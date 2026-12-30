@@ -17,6 +17,7 @@ test "bench/reading a score while it plays" (b : @bench.T) {
         "eight layers with patterns of controls",
         "stack(\{Array::make(8, steps).join(", ")}).gain(sine.slow(4)).pan(\"-1 0 1\").lpf(saw.range(200, 4000).fast(2)).rev()",
       ),
+      ("sides of sides", "\{steps}.gain(sine).jux(rev()).jux(fast(2))"),
     ] {
     let (name, text) = each
     let clock = @transport.Clock::at_start(

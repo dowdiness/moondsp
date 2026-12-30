@@ -453,6 +453,8 @@ priv struct Question {
   /// window shorter than a cycle.
   is_in_one_cycle : Bool
   layers : @core.LayerPath
+  /// What applies to the notes, which is read for each that is made.
+  route : @core.Route
   depth : Int32
   time : TimeBounds
 }
@@ -565,6 +567,7 @@ fn CostAnalyzer::enter_node(
 pub fn CostAnalyzer::cost_of_pattern(
   self : CostAnalyzer,
   root~ : Int32,
+  route~ : Int32,
   layers~ : @core.LayerPath = @core.every_layer,
   width~ : @time.Rational,
   time~ : TimeBounds,
@@ -573,6 +576,7 @@ pub fn CostAnalyzer::cost_of_pattern(
     width,
     is_in_one_cycle: false,
     layers,
+    route: Route(route),
     depth: 1,
     time,
   })
@@ -590,8 +594,7 @@ fn CostAnalyzer::cost_of_notes(
   let below = match node.operation(image) {
     Silence => empty_cost
     Note | Chord | Voice | SliceIndex => self.cost_of_sounds(node, asked)
-    Stack => self.cost_of_layers(node, asked)
-    Jux => self.cost_of_layers(node, asked).and_each_note()
+    Stack | Jux => self.cost_of_layers(node, asked)
     Sequence | Weighted | Euclid =>
       self.cost_of_steps(node, asked).and_each_note()
     Every => self.cost_of_branches(node, asked)
@@ -655,7 +658,9 @@ fn CostAnalyzer::cost_of_sounds(
     share: asked.width.to_double(),
     fixed: Cost(if asked.width.is_positive() { 2 } else { 1 }),
   }.times(Cost(tones))
-  { ..empty_cost, notes, notes_made: notes, }
+  // Each reads what applies to it once.
+  let reads = notes.times(Cost(@core.onset_reads_on_route(image, asked.route)))
+  { ..empty_cost, notes, notes_made: notes, reads, }
 }
 
 ///|
@@ -667,10 +672,11 @@ fn CostAnalyzer::cost_of_layers(
 ) -> ScoreCost[Amount] raise CostError {
   let image = self.image()
   if node.operation(image) is Stack && !asked.layers.is_every_layer() {
-    let layer = node.child(image, asked.layers.layer(image))
-    return self.cost_of_notes(layer, {
+    let layer = asked.layers.layer(image)
+    return self.cost_of_notes(node.child(image, layer), {
       ..asked.through(),
       layers: asked.layers.below(),
+      route: asked.route.branch(image, layer),
     })
   }
   let mut sum = empty_cost
@@ -679,6 +685,7 @@ fn CostAnalyzer::cost_of_layers(
       self.cost_of_notes(node.child(image, i), {
         ..asked.through(),
         layers: @core.every_layer,
+        route: asked.route.branch(image, i),
       })
   }
   sum
@@ -702,6 +709,7 @@ fn CostAnalyzer::cost_of_steps(
       width: step,
       is_in_one_cycle: true,
       layers: @core.every_layer,
+      route: asked.route,
       depth: asked.depth + 2,
       time: asked.time.of_child(image, node, i),
     })
@@ -745,15 +753,16 @@ fn CostAnalyzer::cost_of_branches(
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
   let image = self.image()
-  let in_cycle = {
-    ..asked.through(),
-    width: asked.piece(),
-    is_in_one_cycle: true,
-    layers: @core.every_layer,
+  let cost_of_branch = i => {
+    self.cost_of_notes(node.child(image, i), {
+      ..asked.through(),
+      width: asked.piece(),
+      is_in_one_cycle: true,
+      layers: @core.every_layer,
+      route: asked.route.branch(image, i),
+    })
   }
-  let plain = self.cost_of_notes(node.child(image, 0), in_cycle)
-  let changed = self.cost_of_notes(node.child(image, 1), in_cycle)
-  asked.for_each_cycle(plain.max(changed))
+  asked.for_each_cycle(cost_of_branch(0).max(cost_of_branch(1)))
 }
 
 ///|
@@ -829,7 +838,8 @@ fn CostAnalyzer::cost_of_replacing(
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
   let notes = self.cost_of_child(node, asked.through())
-  self.with_lookups(notes, node.child(self.image(), 1), asked).0
+  let without_route = { ..asked, route: @core.no_route, }
+  self.with_lookups(notes, node.child(self.image(), 1), without_route).0
 }
 
 ///|
@@ -842,6 +852,7 @@ fn CostAnalyzer::cost_of_slices(
   let steps = self.cost_of_notes(node.child(image, 1), {
     ..asked.through(),
     layers: @core.every_layer,
+    route: @core.no_route,
   })
   let (cost, sliced) = self.with_lookups(steps, node.child(image, 0), asked)
   let notes = steps.notes.times(sliced)
@@ -853,29 +864,20 @@ fn CostAnalyzer::cost_of_slices(
 }
 
 ///|
+/// The notes read it on their route, so that its provider is measured before them.
 fn CostAnalyzer::cost_of_setting(
   self : CostAnalyzer,
   node : @core.Node,
   asked : Question,
 ) -> ScoreCost[Amount] raise CostError {
   let image = self.image()
-  let cost = self.cost_of_child(node, asked.through())
   // Every use of a provider costs the same to read. The proof that its times fit, unlike
   // the cost, depends on where it is.
-  let value = if node.has_provider(image) {
+  if node.has_provider(image) {
     let reads = self.cost_of_value(node.provider(image), 1, asked.time)
     node.set_provider_reads(image, reads.admitted(self.budget))
-    reads
-  } else {
-    Cost(1)
   }
-  guard node.is_read_by_notes(image) else { return cost }
-  // A note goes through its route once, however many controls it reads. What is about
-  // sound after an effect is counted too, though a note only passes it.
-  {
-    ..cost,
-    reads: cost.reads + cost.notes.times(Cost(1 + asked.depth) + value),
-  }
+  self.cost_of_child(node, asked.through())
 }
 
 ///|

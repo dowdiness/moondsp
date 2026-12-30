@@ -80,11 +80,12 @@ fn cost_of_pattern(
   analyzer : CostAnalyzer,
   at : Int32,
   root~ : Int32,
+  route~ : Int32,
   layers? : @build.LayerPath,
   width~ : @time.Rational,
   time~ : TimeBounds,
 ) -> ScoreCost[Amount] raise SongProblem {
-  analyzer.cost_of_pattern(root~, layers?, width~, time~) catch {
+  analyzer.cost_of_pattern(root~, route~, layers?, width~, time~) catch {
     error => raise cost_problem(error, at~)
   }
 }

@@ -187,8 +187,7 @@ fn Follower::count_reads(
       has_passed_effect = true
     } else if step.slot_in(image, schema, followed, has_passed_effect~)
       is Some(_) {
-      reads += step.clock(image).length(image) +
-        step.control(image).provider_reads(image)
+      reads += step.control_reads(image)
     }
   }
   reads

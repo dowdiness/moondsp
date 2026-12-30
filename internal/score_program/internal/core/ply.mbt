@@ -33,7 +33,6 @@ fn FoundNote::copy_meaning(self : FoundNote, src : FoundNote) -> Unit {
   self.tone = src.tone
   self.played_by = src.played_by
   self.slice = src.slice
-  self.pan = src.pan
   self.route = src.route
   self.frame = src.frame
   self.source_start = src.source_start

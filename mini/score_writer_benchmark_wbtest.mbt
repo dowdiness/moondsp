@@ -31,7 +31,6 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
         (@build.note_tone(e) +
         @build.note_played_by(e).unwrap_or(0) +
         @build.note_slice(e).unwrap_or(0) +
-        @build.note_pan(e) +
         @build.note_frame(e).unwrap_or(0)).to_double()
     }
     b.keep(sum)

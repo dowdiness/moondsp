@@ -73,14 +73,15 @@ export function transitions(h) {
   assert(h.player_process());
   assert.equal(epochs().size, 4);
   // The old images cost 3 visits per gain plus one release link each.
-  // The candidate reserves 65 × 120 + 260 + 60 = 8120 reads with no future followers.
-  const layer = count => 'note("67")' + '.gain(0.9)'.repeat(count);
-  const candidate = `bpm(120);delay(0.5);stack(${[...Array(65).fill(layer(8)), layer(13), layer(5)].join(',')})`;
-  // QuickCheck seed 570, ([], 0x27, false, false): moving a control
-  // one level deeper adds two reads despite the same control count.
-  const shifted = [layer(7), layer(9), ...Array(63).fill(layer(8)), layer(13), layer(5)];
+  // The candidate reserves 70 layers × 2 notes × 29 controls × 2 = 8120 reads with no
+  // future followers.
+  const layer = 'note("67")' + '.attack(saw)'.repeat(29);
+  const layers = Array(70).fill('a');
+  const candidate = `bpm(120);delay(0.5);let a=${layer};stack(${layers.join(',')})`;
+  // One more fixed control adds two reads, one for each note.
+  const shifted = ['a.attack(0.1)', ...layers.slice(1)];
   for (const [n, text, outcome] of [
-    [5, `bpm(120);stack(${shifted.join(',')})`, 'rejected'],
+    [5, `bpm(120);let a=${layer};stack(${shifted.join(',')})`, 'rejected'],
     [5, candidate, 'accepted'], [6, candidate, 'accepted'], [7, candidate, 'rejected'],
   ]) {
     for (let i = 0; i < n; i++) {

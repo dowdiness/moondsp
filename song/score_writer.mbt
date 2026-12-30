@@ -399,10 +399,6 @@ fn ScoreWriter::emit(
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)
-    // Not among the values, which say what the notes are: with an effect in it or without,
-    // they are the same.
-    Jux(base, changed) if base.has_effect || changed.has_effect =>
-      word(@build.JUX_ON_ROUTES)
     Frame(child, frame) => {
       self.write_int64(frame.serial, at)
       // Source positions wrap on the entire literal, before member selection.

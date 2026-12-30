@@ -54,7 +54,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
 }
 
 ///|
-test "every gates its own branch on rhythm time and jux clears inner pan only" {
+test "every gates its own branch on rhythm time" {
   let q = @build.query_buffer()
   let b = @build.control_reader()
   let score = finish_score(
@@ -69,27 +69,31 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
     let expected = if cycle % 3 == 0 { 0.375 } else { 0.125 }
     assert_eq(test_read_control(q, 0, b, Gain).get(), Some(expected))
   }
-  let jux = finish_score(
-    PlaybackInput::text("note(\"60\").pan(saw).gain(saw).jux(rev()).pan(0.25)"),
-  )
-  let jux_words = jux.words
-  let table = @build.ScoreTables(jux_words).part(0).route
-  let zero_pos = @build.position(0L, 1L)
-  @fixture.find_member_notes(
-    q,
-    @build.part_content(jux.program, 0),
-    0,
-    zero_pos,
-    zero_pos,
-    0L,
-  )
-  assert_eq(@build.note_count(q), 2)
-  for i in 0..<2 {
-    let route = jux_words[table + i]
-    assert_eq(test_read_control(q, i, b, Pan).get(), Some(0.25))
-    assert_eq(test_read_control(q, i, b, Gain).get(), Some(i.to_double()))
-    assert_eq(jux_words[jux_words[-route]], 0)
+}
+
+///|
+test "the outermost pan is heard, and a side of a jux is one" {
+  let q = @build.query_buffer()
+  let reader = @build.control_reader()
+  let start = @build.position(0L, 1L)
+  let pans = text => {
+    let score = finish_score(PlaybackInput::text(text))
+    let part = @build.part_content(score.program, 0)
+    @fixture.find_member_notes(q, part, 0, start, start, 0L)
+    Array::makei(@build.note_count(q), i => {
+      test_read_control(q, i, reader, Pan).get()
+    })
   }
+  let sides = "note(\"60\").pan(saw).gain(saw).jux(rev())"
+  assert_eq(pans(sides), [Some(-1.0), Some(1.0)])
+  assert_eq(pans("\{sides}.pan(0.25)"), [Some(0.25), Some(0.25)])
+  assert_eq(pans("\{sides}.pan(\"~\")"), [Some(-1.0), Some(1.0)])
+  assert_eq(pans("\{sides}.jux(rev())"), [
+    Some(-1.0),
+    Some(-1.0),
+    Some(1.0),
+    Some(1.0),
+  ])
 }
 
 ///|

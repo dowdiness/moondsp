@@ -210,12 +210,13 @@ test "all values of effects are reads, and what reads most is named" {
     score.cost.reads
   }
   let x = "note(\"60\")"
-  // The clock of the mark is one read. A pattern of two values is read on that clock
-  // again, compares once and takes one of them. A gain is a link, its clock and the same.
+  // The mark is one read. A pattern of two values is one, compares once and takes one of
+  // them.
   let bare = of("\{x}.echo(0.3)")
-  assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 4)
-  // Of two, the inner one reads up to the mark of the other.
-  assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 2)
+  assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 3)
+  // Of two, the inner one reads up to the mark of the other, which the two notes of a block
+  // pass too.
+  assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 4)
   let score = compile_with_effects(
     "\{x}.echo(0.3).gain(sine).lpf(sine.range(200, 900))",
   )
@@ -368,10 +369,10 @@ test "a score whose effects read too much is refused by their name" {
   inspect(
     over,
     content=(
-      #|the score is over the limit for control reads (43980 of 8192, 536%)
+      #|the score is over the limit for control reads (31140 of 8192, 380%)
       #|  The largest shares come from:
-      #|    p (line 1)       395%
-      #|    values of .echo  141%
+      #|    p (line 1)       247%
+      #|    values of .echo  132%
     ),
   )
 }

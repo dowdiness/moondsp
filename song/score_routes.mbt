@@ -47,16 +47,13 @@ fn Instruction::route_plan(self : Instruction, offset : Int32) -> RoutePlan {
       } else {
         Plain
       }
-    Every(a, b, _) | Jux(a, b) => {
+    Every(a, b, _) =>
       if a.routes is Plain && b.routes is Plain {
-        return Plain
-      }
-      if self is Every(_, _, _) {
-        Alternating(offset, a.routes, b.routes)
+        Plain
       } else {
-        Stereo(offset, a.routes, b.routes)
+        Alternating(offset, a.routes, b.routes)
       }
-    }
+    Jux(a, b) => Stereo(offset, a.routes, b.routes)
     Fast(c, _)
     | Slow(c, _)
     | Shift(c, _)
@@ -125,7 +122,6 @@ priv struct RouteVisit {
   depth : Int32
   /// The step around it, or 0.
   outer_step : Int32
-  fixed_pan : Bool
   fixed_slice : Bool
   /// What the effects in it stand in, as `EffectTable` numbers it, or 0 without any.
   context : Int32
@@ -153,7 +149,6 @@ fn ScoreWriter::write_routes(
       clock: 0,
       depth: 0,
       outer_step: 0,
-      fixed_pan: false,
       fixed_slice: false,
       context: if root.has_effect {
         effects.enter(section)
@@ -163,14 +158,13 @@ fn ScoreWriter::write_routes(
       plays_into: None,
     },
   ]
-  let seen : Map[(Int32, Int32, Int32, Bool, Bool, Int32), Int32] = Map([])
+  let seen : Map[(Int32, Int32, Int32, Bool, Int32), Int32] = Map([])
   while pending.pop() is Some(visit) {
     let {
       plan,
       destination,
       clock,
       outer_step,
-      fixed_pan,
       fixed_slice,
       depth,
       context,
@@ -186,7 +180,7 @@ fn ScoreWriter::write_routes(
       | Alternating(op, _, _)
       | Stereo(op, _, _)) {
       // What it plays into is in the steps around it.
-      let state = (op, clock, outer_step, fixed_pan, fixed_slice, context)
+      let state = (op, clock, outer_step, fixed_slice, context)
       if seen.get(state) is Some(previous) {
         self.words[destination] = self.words[previous]
         continue
@@ -216,8 +210,7 @@ fn ScoreWriter::write_routes(
           depth: depth + 1,
         })
       Controlled(op, key, child) => {
-        if (fixed_pan && key is Common(Pan)) ||
-          (fixed_slice && key is Common(Begin | End)) {
+        if fixed_slice && key is Common(Begin | End) {
           pending.push({ ..visit, plan: child, })
           continue
         }
@@ -244,8 +237,6 @@ fn ScoreWriter::write_routes(
             0
           },
           plays_into: Some(number),
-          // What a `.jux` around the effect pans is the effect.
-          fixed_pan: false,
         })
       }
       Layers(_, children, stack) => {
@@ -268,11 +259,10 @@ fn ScoreWriter::write_routes(
       Alternating(_, plain, changed) | Stereo(_, plain, changed) => {
         let table = self.reserve(2, at)
         self.words[destination] = table
-        let has_effect = plain.has_effect() || changed.has_effect()
         for i, child in [plain, changed] {
           let mut outer_step = outer_step
           let mut context = context
-          if plan is Stereo(op, _, _) && has_effect {
+          if plan is Stereo(op, _, _) {
             let step = self.reserve(3, at)
             self.words[step] = outer_step
             self.words[step + 1] = self.write_pan(effects, i, at)
@@ -299,7 +289,6 @@ fn ScoreWriter::write_routes(
             } else {
               depth + 1
             },
-            fixed_pan: fixed_pan || plan is Stereo(_, _, _),
           })
         }
       }

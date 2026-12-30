@@ -301,15 +301,11 @@ test "live evaluation refusal preserves the old render and the same cue can rest
     tracked(player, source).start()
     render_blocks(player, 90)
   }
-  // 65 × 120 + 260 + 60 = 8120 onset reads fit alone. Two old routes at 48
-  // reads each already exceed the remaining 72, even during release.
-  let layer = (count : Int32) => {
-    "note(\"67\")" + Array::make(count, ".gain(0.9)").join("")
-  }
-  let layers = Array::make(65, layer(8))
-  layers.push(layer(13))
-  layers.push(layer(5))
-  let candidate = "bpm(120);delay(0.5);stack(" + layers.join(",") + ")"
+  // 70 layers × 2 notes × 29 controls × 2 = 8120 onset reads fit alone. Two old
+  // routes at 48 reads each already exceed the remaining 72, even during release.
+  let layer = "note(\"67\")" + ".attack(saw)".repeat(29)
+  let layers = Array::make(70, "a").join(",")
+  let candidate = "bpm(120);delay(0.5);let a=\{layer};stack(\{layers})"
   let cue = tracked(p, candidate)
   assert_true(
     raised(() => cue.replace()) is Some(ReplaceError::EvaluationLimit),
@@ -326,9 +322,9 @@ test "prop: distinct releasing scores put a replacement one read either side of 
   @qc.quick_check_fn_error(
     fn(seed : (Array[Byte], Byte, Bool, Bool)) raise {
       // At 1000 BPM, fast(90) gives one onset per block. Each old image
-      // costs one release link plus three visits per gain. Moving one
-      // control from depth six to seven costs two more onset reads (one
-      // per possible cycle), so use two fewer old images in that case.
+      // costs one release link plus three visits per gain. One more fixed
+      // control costs two more onset reads (one per possible cycle), so use
+      // two fewer old images in that case.
       let shift = seed.1.to_int() / 3 % 2
       let n = 5 + seed.1.to_int() % 3 - 2 * shift
       let gains = Array::make(n, 1)
@@ -362,17 +358,13 @@ test "prop: distinct releasing scores put a replacement one read either side of 
       if seed.2 {
         p.pause()
       }
-      let layers = Array::makei(67, i => {
-        let count = match i {
-          0 => 8 - shift
-          1 => 8 + shift
-          65 => 13
-          66 => 5
-          _ => 8
-        }
-        "note(\"67\")" + Array::make(count, ".gain(0.9)").join("")
-      })
-      let next = tracked(p, "bpm(120);stack(" + layers.join(",") + ")")
+      let layer = "note(\"67\")" + ".attack(saw)".repeat(29)
+      let layers = Array::make(70, "a")
+      layers[0] += ".attack(0.1)".repeat(shift)
+      let next = tracked(
+        p,
+        "bpm(120);let a=\{layer};stack(\{layers.join(",")})",
+      )
       if seed.3 {
         next.start()
         assert_position(p, 0)

@@ -389,7 +389,7 @@ fn gen_fuzz_expr(rng : SplitMix64, depth : Int32) -> String {
         "note(\"g3 b3\").s(\"h0\").param(\"c2\", sine.range(0.2, 0.8)).param(\"c1\", 0.5)"
     }
   } else {
-    match rng.range(10) {
+    match rng.range(12) {
       0 => {
         let a = gen_fuzz_expr(rng, depth - 1)
         let b = gen_fuzz_expr(rng, depth - 1)
@@ -404,6 +404,8 @@ fn gen_fuzz_expr(rng : SplitMix64, depth : Int32) -> String {
       7 => "(\{gen_fuzz_expr(rng, depth - 1)}).gain(sine.range(0.2, 0.9))"
       8 =>
         "(\{gen_fuzz_expr(rng, depth - 1)}).lpf(tri.range(400, 3200).slow(2))"
+      9 => "(\{gen_fuzz_expr(rng, depth - 1)}).echo(0.3)"
+      10 => "(\{gen_fuzz_expr(rng, depth - 1)}).jux(echo(0.2))"
       _ => "(\{gen_fuzz_expr(rng, depth - 1)}).pan(saw.range(0.1, 0.9))"
     }
   }
@@ -412,6 +414,7 @@ fn gen_fuzz_expr(rng : SplitMix64, depth : Int32) -> String {
 ///|
 test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
   let (catalog, inst_params) = host_catalog(1, 8)
+  let catalog = catalog.add_effect(with_effects.effects()[0])
   let pool_keys = build_pool_keys(catalog, inst_params)
   let rng : SplitMix64 = { state: 0x517cc1b727220a95UL, }
   let mut verified = 0
@@ -453,10 +456,15 @@ test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth,
     "s(\"bd\").slice(4, \"0 1 2 3\")", "note(\"60 64\").s(\"epiano bass\")", "let a = note(\"60 64\"); stack(a, a.rev())",
     "note(\"60\").gain(0.5)", "note(\"60\").gain(saw.slow(2))", "note(\"60\").gain(\"0.25 0.75 ~\")",
     "note(\"60\").gain(\"0.25@1 0.75@3\")", "note(\"60\").gain(\"0.25, 0.75\")",
-    "note(\"60\").gain(\"0.5(3,5)\")", "note(\"60\").gain(saw.fast(2)).rev()",
+    "note(\"60\").gain(\"0.5(3,5)\")", "note(\"60\").gain(saw.fast(2)).rev()", "note(\"60 64\").echo(0.3)",
+    "note(\"60*32\").echo(0.3).jux(rev()).jux(rev()).jux(rev())", "note(\"60 64\").jux(fast(2).echo(0.3))",
+    "note(\"60 64\").echo(0.3).every(2, jux(rev()))", "s(\"bd\").jux(rev()).slice(4, \"0 1\").jux(rev()).ply(3)",
   ]
+  let catalog = @palette.Catalog::standard().add_effect(
+    with_effects.effects()[0],
+  )
   for text in cases {
-    let score = finish_score(PlaybackInput::text(text))
+    let score = finish_score(PlaybackInput::text(text, catalog~))
     let members = @build.ScoreTables(score.words).member_count()
     for w in 0..<45 {
       let lo = @time.Rational((w * 2).to_int64(), 45L)

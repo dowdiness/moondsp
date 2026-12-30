@@ -531,7 +531,7 @@ test "what rings out counts among the reads of a block, and a refusal changes no
     "",
   )
   let steps = Array::makei(16, i => "0.\{100 + i}").join(" ")
-  let after = Array::makei(5, _ => ".gain(\"\{steps}\")").join("")
+  let after = ".gain(\"\{steps}\")".repeat(12)
   let text = time => {
     "let p0 = note(\"c4\").s(\"held\").more(\{time})\{after}; \{names}p5"
   }

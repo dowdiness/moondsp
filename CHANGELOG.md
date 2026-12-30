@@ -69,6 +69,9 @@ Sound and timing are as before
 
 - Scores that split notes with `.ply` or play a dense section twice in a row are no longer
   refused for notes that no block meets (#827). The limits stay as they were.
+- Control reads are counted along the way that each note takes. Settings one after another cost
+  much less than was counted, so more scores fit in the limit. What notes pass in `.jux` and on
+  their way out of a sound was missing, and is counted.
 
 ### Sounds that change while they play
 
