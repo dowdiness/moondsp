@@ -101,7 +101,7 @@ It can be played live. The nearest limit is pattern work, at 29% (1046 of 3500),
     beat in bloom (line 11)  3%
     beat in chops (line 11)  3%
   Other limits: nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
-  Under 10%: control reads, pattern lookups, pattern steps, notation, parts, time precision.
+  Under 10%: pattern lookups, pattern steps, notation, parts, control reads, time precision.
 
 Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
@@ -150,7 +150,7 @@ A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b (line 2).
-  Under 10%: pattern work, text, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, control reads, notation, time precision.
+  Under 10%: pattern work, text, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, notation, control reads, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.

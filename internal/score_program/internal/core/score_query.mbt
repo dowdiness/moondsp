@@ -14,8 +14,6 @@ struct FoundNote {
   /// What gives it another sound.
   mut played_by : Node?
   mut slice : Node?
-  /// -1 or 1 on a side of a `.jux`, or 0.
-  mut pan : Int32
   mut route : Route
   mut frame : Node?
   mut source_start : Double
@@ -37,7 +35,6 @@ fn FoundNote::FoundNote() -> FoundNote {
     tone: 0,
     played_by: None,
     slice: None,
-    pan: 0,
     route: no_route,
     frame: None,
     source_start: 0.0,
@@ -163,7 +160,7 @@ fn ScoreQuery::find_notes(
     Note | Chord | Voice | SliceIndex =>
       self.find_sounds(image, node, window, route, layers)
     Stack => self.find_layers(image, node, window, route, layers, depth)
-    Jux => self.find_sides(image, node, window, route, depth)
+    Jux => self.find_layers(image, node, window, route, every_layer, depth)
     Sequence | Weighted | Euclid =>
       self.find_steps(image, node, window, route, depth)
     Every => self.find_branch(image, node, window, route, depth)
@@ -235,7 +232,6 @@ fn ScoreQuery::find_sounds(
         layers.layer(image)
       }
       note.played_by = None
-      note.pan = 0
       note.slice = None
       note.route = route
       note.frame = None
@@ -275,34 +271,6 @@ fn ScoreQuery::find_layers(
       every_layer,
       depth + 1,
     )
-  }
-}
-
-///|
-fn ScoreQuery::find_sides(
-  self : ScoreQuery,
-  image : ScoreImage,
-  jux : Node,
-  window : Window,
-  route : Route,
-  depth : Int32,
-) -> Unit {
-  for side in 0..<2 {
-    let base = self.note_count
-    self.find_notes(
-      image,
-      jux.child(image, side),
-      window,
-      route.branch(image, side),
-      every_layer,
-      depth + 1,
-    )
-    if jux.pans_by_itself(image) {
-      for i in base..<self.note_count {
-        self.note_visits += 1
-        self.notes[i].pan = 2 * side - 1
-      }
-    }
   }
 }
 

@@ -364,14 +364,7 @@ fn ScoreWriter::emit(
       word(n.count)
       (@build.TAG_EVERY, seed)
     }
-    Jux(base, changed) => {
-      let seed = branch("jux", [base, changed], "")
-      // The routes of effects say which side they are on.
-      if base.has_effect || changed.has_effect {
-        word(@build.JUX_ON_ROUTES)
-      }
-      (@build.TAG_JUX, seed)
-    }
+    Jux(base, changed) => (@build.TAG_JUX, branch("jux", [base, changed], ""))
     Instruments(base, provider) =>
       (@build.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
     Slice(base, provider, count) => {

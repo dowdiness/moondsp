@@ -195,8 +195,9 @@ let operations : FixedArray[Operation] = {
 
 ///|
 /// Where a score has an operation: its number, how many children, value words and source
-/// words it has, and then these. The source words say where it was written, or what it
-/// was measured to cost, and nothing that is heard.
+/// words it has, and then these. The values say what is played, and members of two scores are
+/// compared by them. The source words say where it was written, or what it was measured to
+/// cost, and nothing that is heard.
 #derive(Eq, Hash)
 pub(all) struct Node(Int32)
 
@@ -477,16 +478,6 @@ fn Node::branch_in_cycle(
   }
 }
 
-///|
-/// The one value word of a `Jux` that has effects in it. The routes say then on which side
-/// each effect or note is, as `.pan` after it does.
-pub const JUX_ON_ROUTES : Int32 = 1
-
-///|
-fn Node::pans_by_itself(self : Node, image : ScoreImage) -> Bool {
-  self.value_count(image) == 0
-}
-
 // Values of controls.
 
 ///|
@@ -537,13 +528,6 @@ pub fn Node::provider(self : Node, image : ScoreImage) -> Node {
 #inline
 fn Node::fixed_value(self : Node, image : ScoreImage) -> Double {
   image.double(self.values(children=1))
-}
-
-///|
-/// Whether a `Control` sets something for notes. One that does not is a value in the
-/// brackets of an effect.
-pub fn Node::is_read_by_notes(self : Node, image : ScoreImage) -> Bool {
-  self.value_count(image) != 0
 }
 
 ///|

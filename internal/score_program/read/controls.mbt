@@ -101,7 +101,7 @@ pub impl Show for Controls with fn output(self, logger) {
 
 ///|
 /// Read what is set for note `index`, which starts, on the instrument of `schema`. A
-/// `.jux` and a `.slice` say what the side and the piece are if the text does not.
+/// `.slice` says what the piece is if the text does not.
 pub fn Controls::read_onset(
   self : Controls,
   reader : ControlReader,

@@ -147,11 +147,19 @@ fn ScoreAudit::measure(
   }
   let mut part_cost = empty_cost
   if self.part_query(part_index, window, ticks, target)
-    is Some({ part: { root, members, .. }, width, time, widening, }) {
+    is Some({ part: { root, route, members, .. }, width, time, widening, }) {
     for { layers, comparison_words, } in members {
       self.compare_words(comparison_words)
       part_cost = part_cost +
-        cost_of_pattern(self.analyzer, self.at, root~, layers~, width~, time~)
+        cost_of_pattern(
+          self.analyzer,
+          self.at,
+          root~,
+          route~,
+          layers~,
+          width~,
+          time~,
+        )
     }
     part_cost = part_cost.map(amount => amount.widened(widening))
   }
@@ -333,7 +341,7 @@ fn ScoreAudit::attribute_budget(
     }
     let section = self.section_name(part_index)
     guard self.part_query(part_index, window, ticks, target)
-      is Some({ part: { root, members, .. }, width, time, widening, }) else {
+      is Some({ part: { root, route, members, .. }, width, time, widening, }) else {
       continue
     }
     for member_index, table in members {
@@ -341,6 +349,7 @@ fn ScoreAudit::attribute_budget(
         analyzer,
         self.at,
         root~,
+        route~,
         layers=table.layers,
         width~,
         time~,

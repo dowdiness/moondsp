@@ -213,6 +213,18 @@ test "others around it do not touch it" {
 }
 
 ///|
+test "a fade goes on when an effect comes after its notes or goes" {
+  // Nothing sounds yet at the change, so all is as if the text had been so from the start.
+  let fading = drops("~ ~ g4 ~") + ".fadeIn(4)"
+  for around in ["", ".jux(transpose(7))", ".every(2, transpose(7))"] {
+    let without = fading + around
+    let with_effect = "\{fading}.more(1)\{around}"
+    assert_goes_on(without, with_effect, whole=with_effect)
+    assert_goes_on(with_effect, without, whole=without)
+  }
+}
+
+///|
 test "a change that changes nothing is not heard" {
   let x = drops("c4 ~ g4 ~")
   for
@@ -519,7 +531,7 @@ test "what rings out counts among the reads of a block, and a refusal changes no
     "",
   )
   let steps = Array::makei(16, i => "0.\{100 + i}").join(" ")
-  let after = Array::makei(5, _ => ".gain(\"\{steps}\")").join("")
+  let after = ".gain(\"\{steps}\")".repeat(12)
   let text = time => {
     "let p0 = note(\"c4\").s(\"held\").more(\{time})\{after}; \{names}p5"
   }

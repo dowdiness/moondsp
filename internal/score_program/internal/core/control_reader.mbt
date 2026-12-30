@@ -412,3 +412,24 @@ fn ControlReader::read_route(
     }
   }
 }
+
+///|
+/// The most visits of a `ControlReader` that the control on this step costs, beside that of
+/// the step itself.
+fn RouteStep::control_reads(self : RouteStep, image : ScoreImage) -> Int32 {
+  self.clock(image).length(image) + self.control(image).provider_reads(image)
+}
+
+///|
+/// The most that a note costs that starts on `route`, whatever plays it. It passes every
+/// step, also those of effects.
+pub fn onset_reads_on_route(image : ScoreImage, route : Route) -> Int32 {
+  let mut reads = 0
+  for step = route.innermost(); step.exists(); step = step.outward(image) {
+    reads += 1
+    if step.effect(image) is None {
+      reads += step.control_reads(image)
+    }
+  }
+  reads
+}

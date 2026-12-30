@@ -1,6 +1,6 @@
 ///|
 /// Test helper reading a single control key from a compiled `ScoreQuery` row
-/// via `Controls::read_onset` (including `Pan`/`Begin`/`End` row defaults).
+/// via `Controls::read_onset` (including `Begin`/`End` row defaults).
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
@@ -118,7 +118,7 @@ test "control cursor collects multiply, override, row defaults, and multi-instru
     Some(600.0),
   )
 
-  // Pan default from jux + explicit pan override
+  // Pan of the sides of a jux + explicit pan override
   let (rows_jux, _, _) = collect_cursor_rows(
     "note(\"60\").s(\"h0\").jux(rev())", catalog, inst_params, lo, hi,
   )
@@ -200,7 +200,7 @@ test "Issue #755: single-pass control cursor visits stay within bound for 0, 1, 
   let (rows32, adm32, vis32) = collect_cursor_rows(repro, cat32, p32, lo, hi)
   assert_eq(rows32.length(), 16)
   assert_eq(vis32, 96)
-  assert_eq(adm32, 384)
+  assert_eq(adm32, 192)
   assert_true(vis32 <= adm32)
 
   // Verify visits do NOT grow when declared params grow from 3 to 32 on the same score
@@ -211,36 +211,26 @@ test "Issue #755: single-pass control cursor visits stay within bound for 0, 1, 
 }
 
 ///|
-test "transitions.mjs boundary score reads under Cost(1 + depth) + provider" {
-  let layer = (count : Int32) => "note(\"67\")" + ".gain(0.9)".repeat(count)
-  // Old candidate from transitions.mjs
-  let old_layers = Array::make(29, layer(5)).join(",")
-  let old_score = finish_score(
-    PlaybackInput::text("bpm(120);delay(0.5);stack(\{old_layers})"),
+test "the scores that test the limit of reads come close to it, and to no other limit" {
+  // `player/session_model_wbtest.mbt` and `scripts/score_admission/transitions.mjs` have
+  // them. Each control costs two reads for each of the two notes of a layer, or one if its
+  // value is fixed. Nothing is read again while they sound.
+  let layer = "note(\"67\")" + ".attack(saw)".repeat(29)
+  let layers = Array::make(70, "a")
+  let score = finish_score(
+    PlaybackInput::text(
+      "bpm(120);delay(0.5);let a=\{layer};stack(\{layers.join(",")})",
+    ),
   )
-  assert_eq(old_score.cost.reads, 1740)
-
-  // New candidate landing at exact 8120 reads, and shifted at exact 8122 reads
-  let new_layers = Array::make(65, layer(8))
-  new_layers.push(layer(13))
-  new_layers.push(layer(5))
-  let new_cand = finish_score(
-    PlaybackInput::text("bpm(120);delay(0.5);stack(\{new_layers.join(",")})"),
+  assert_eq(score.cost.reads, 8120)
+  assert_true(score.cost.node_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(score.cost.note_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(score.cost.notes <= MAX_EVENTS_PER_QUERY)
+  assert_true(score.cost.notes_made <= NOTE_LIMIT)
+  assert_true(score.cost.depth <= PLAYBACK_DEPTH_LIMIT)
+  layers[0] += ".attack(0.1)"
+  let more = finish_score(
+    PlaybackInput::text("bpm(120);let a=\{layer};stack(\{layers.join(",")})"),
   )
-  assert_eq(new_cand.cost.reads, 8120)
-  assert_true(new_cand.cost.node_visits.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.note_visits.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.notes <= MAX_EVENTS_PER_QUERY)
-  assert_true(new_cand.cost.notes_made <= NOTE_LIMIT)
-  assert_true(new_cand.cost.depth <= PLAYBACK_DEPTH_LIMIT)
-
-  let shifted_layers = Array::make(63, layer(8))
-  shifted_layers.push(layer(7))
-  shifted_layers.push(layer(9))
-  shifted_layers.push(layer(13))
-  shifted_layers.push(layer(5))
-  let new_shifted = finish_score(
-    PlaybackInput::text("bpm(120);stack(\{shifted_layers.join(",")})"),
-  )
-  assert_eq(new_shifted.cost.reads, 8122)
+  assert_eq(more.cost.reads, 8122)
 }

@@ -27,6 +27,13 @@ Sound and timing are as before
 - In a sound with more than 41 inputs, a fixed value over a pattern for one of them no longer stops a note from
   following the others.
 
+### Effects while a score plays
+
+- A sound that is added before or inside a `.jux`, or taken away there, no longer starts the `ramp`, `.fadeIn` and
+  `.fadeOut` of its pattern again. Without a `.jux` they went on already.
+- A note that is held in a `.jux` goes back to its side in the gaps of a `.pan` around it, as in
+  `.jux(rev()).pan("~ 0.3")`. It stayed at 0.3, unless an effect was in the `.jux`.
+
 ### Sounds in the browser editor
 
 - The live editor plays a text with sounds and effects of its own, and changes them while it
@@ -64,6 +71,9 @@ Sound and timing are as before
 
 - Scores that split notes with `.ply` or play a dense section twice in a row are no longer
   refused for notes that no block meets (#827). The limits stay as they were.
+- Control reads are counted along the way that each note takes. Settings one after another cost
+  much less than was counted, so more scores fit in the limit. What notes pass in `.jux` and on
+  their way out of a sound was missing, and is counted.
 
 ### Sounds that change while they play
 

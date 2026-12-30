@@ -127,8 +127,8 @@ pub fn effect_read_cost(
   let mut reads = 0
   for mark in marks {
     let mark = RouteStep(mark)
-    let clock = 1 + mark.clock(image).length(image)
-    reads += clock
+    let clock = mark.clock(image).length(image)
+    reads += 1 + clock
     for setting in settings {
       reads += clock + Node(setting).provider_reads(image)
     }
@@ -138,9 +138,7 @@ pub fn effect_read_cost(
       let control = step.control(image)
       if control.key_for(image, -1) is Some(key) &&
         @control.Control::is_encoded_about_sound(key) {
-        reads += 1 +
-          step.clock(image).length(image) +
-          control.provider_reads(image)
+        reads += step.control_reads(image)
       }
     }
   }

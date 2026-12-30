@@ -106,11 +106,6 @@ pub fn note_slice(r : FoundNote) -> Int32? {
 }
 
 ///|
-pub fn note_pan(r : FoundNote) -> Int32 {
-  r.pan
-}
-
-///|
 pub fn note_route(r : FoundNote) -> Int32 {
   r.route.0
 }

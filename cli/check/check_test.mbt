@@ -243,8 +243,8 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    5:27  .ply(40)                     230
       #|          2 parts played in one block  252
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
-      #|  Other limits: pattern work 69%, note copies 54%, nesting 20%, pattern steps 18%, control reads 14%.
-      #|  Under 10%: text, compiled size, pattern lookups, parts, notation, time precision.
+      #|  Other limits: pattern work 69%, note copies 54%, nesting 20%, pattern steps 18%.
+      #|  Under 10%: text, control reads, compiled size, pattern lookups, parts, notation, time precision.
     ),
   )
   // Well below the limit, nothing has to change.
@@ -704,75 +704,6 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
     second > 144.0 &&
     second < 145.0,
   )
-}
-
-///|
-fn pad_stack(layers : Int32) -> String {
-  let layer = "note(\"C4\").s(\"pad\")" + ".pan(0)".repeat(29)
-  Array::make(layers, layer).join(" + ")
-}
-
-///|
-/// Two pad sections of the given layer counts, separated by a silent one.
-fn two_pad_sections(first : Int32, second : Int32) -> String {
-  "song(section(\"first\", 4, \{pad_stack(first)}), section(\"rest\", 4, silence()), section(\"second\", 4, \{pad_stack(second)}), part(\"p1\", \"first\"), part(\"p2\", \"rest\"), part(\"p3\", \"second\"))"
-}
-
-///|
-fn block_read_refusal(
-  source : String,
-) -> (@check.Verdict, @song.BudgetUse) raise {
-  let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
-    fail("expected a playback budget refusal")
-  }
-  assert_eq(detail.budget, BlockReads)
-  (verdict, detail)
-}
-
-///|
-test "check blames the heavier of two sections far over the read budget" {
-  // One pad layer costs 1044 block reads. The 10/12 pair is the control: both
-  // of its sections stay below the 16385 at which admission stops counting.
-  let (_, control_first) = block_read_refusal(two_pad_sections(12, 10))
-  let (_, control_second) = block_read_refusal(two_pad_sections(10, 12))
-  for
-    row in [
-      (12, 10, "first", "12528", "152%"),
-      (10, 12, "second", "12528", "152%"),
-      (14, 17, "second", "17748", "216%"),
-      (17, 14, "first", "17748", "216%"),
-    ] {
-    let (first, second, heavier, used, percent) = row
-    let (verdict, detail) = block_read_refusal(two_pad_sections(first, second))
-    let text = report(verdict, "two.mini")
-    let label = "\{first}/\{second}: \{text}"
-    let window = if heavier == "first" {
-      control_first.window
-    } else {
-      control_second.window
-    }
-    assert_eq(detail.window, window, msg=label)
-    assert_eq(detail.heaviest.length(), 5, msg=label)
-    let places : Set[(Int32, Int32)] = Set([])
-    for share in detail.heaviest {
-      guard share.source is Branch(section=Some(section), line~, column~, ..) else {
-        fail(label)
-      }
-      assert_eq(section, heavier, msg=label)
-      places.insert((line, column))
-    }
-    assert_eq(places.length(), 5, msg=label)
-    assert_true(text.contains("(\{used} of 8192, \{percent})"), msg=text)
-  }
-}
-
-///|
-test "check's block-read total follows every layer of a dense stack" {
-  for layers in [10, 12, 14, 16, 17] {
-    let (_, detail) = block_read_refusal(pad_stack(layers))
-    assert_eq(detail.usage, Measured(1044.0 * layers.to_double()))
-  }
 }
 
 ///|

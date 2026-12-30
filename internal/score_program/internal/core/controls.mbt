@@ -150,8 +150,8 @@ fn Controls::set_default(
 }
 
 ///|
-/// Read what is set for note `i`, which starts, on the instrument of `schema`. A `.jux`
-/// and a `.slice` say what the side and the piece are if the text does not.
+/// Read what is set for note `i`, which starts, on the instrument of `schema`. A
+/// `.slice` says what the piece is if the text does not.
 pub fn Controls::read_onset(
   self : Controls,
   reader : ControlReader,
@@ -161,7 +161,7 @@ pub fn Controls::read_onset(
 ) -> Unit {
   self.clear(schema)
   let { image, entry_tick, ticks, .. } = query
-  let { seen_from, route, pan, slice, .. } = query.notes[i]
+  let { seen_from, route, slice, .. } = query.notes[i]
   reader.read_route(
     image,
     route.innermost(),
@@ -173,9 +173,6 @@ pub fn Controls::read_onset(
     no_controls,
     self.values,
   )
-  if pan != 0 {
-    self.set_default(Pan, pan.to_double())
-  }
   if slice is Some(slice) {
     let index = slice.slice_index(image)
     let count = slice.slice_count(image).to_double()

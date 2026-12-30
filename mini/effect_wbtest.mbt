@@ -210,12 +210,13 @@ test "all values of effects are reads, and what reads most is named" {
     score.cost.reads
   }
   let x = "note(\"60\")"
-  // The clock of the mark is one read. A pattern of two values is read on that clock
-  // again, compares once and takes one of them. A gain is a link, its clock and the same.
+  // The mark is one read. A pattern of two values is one, compares once and takes one of
+  // them.
   let bare = of("\{x}.echo(0.3)")
-  assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 4)
-  // Of two, the inner one reads up to the mark of the other.
-  assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 2)
+  assert_eq(of("\{x}.echo(\"0.3 0.1\")") - bare, 3)
+  // Of two, the inner one reads up to the mark of the other, which the two notes of a block
+  // pass too.
+  assert_eq(of("\{x}.echo(0.3).echo(0.1)") - bare, 4)
   let score = compile_with_effects(
     "\{x}.echo(0.3).gain(sine).lpf(sine.range(200, 900))",
   )
@@ -368,10 +369,68 @@ test "a score whose effects read too much is refused by their name" {
   inspect(
     over,
     content=(
-      #|the score is over the limit for control reads (43980 of 8192, 536%)
+      #|the score is over the limit for control reads (31140 of 8192, 380%)
       #|  The largest shares come from:
-      #|    p (line 1)       395%
-      #|    values of .echo  141%
+      #|    p (line 1)       247%
+      #|    values of .echo  132%
     ),
   )
+}
+
+///|
+test "an effect that comes, goes or changes does not start a ramp again" {
+  // `with_effects` has one that is called `rev`.
+  let mut catalog = @palette.Catalog::standard()
+  for name in ["echo", "dull"] {
+    let effect = with_effects.effects().iter().find_first(it => it.name == name)
+    catalog = catalog.add_effect(effect.unwrap())
+  }
+  let compiled = text => {
+    finish_score(PlaybackInput::text(text, catalog~)).program
+  }
+  let goes_on = (before : String, after : String) => {
+    let found = @build.compare_scores(compiled(before), compiled(after))
+    guard @build.loop_predecessors(found) is Some(predecessors) else {
+      fail("not two patterns")
+    }
+    let since = FixedArray::make(@build.MEMBER_LIMIT, 0L)
+    let count = @build.inherit_ticks(
+      predecessors,
+      FixedArray::make(@build.MEMBER_LIMIT, 7L),
+      since,
+      0L,
+    )
+    count > 0 && since[:count].iter().all(tick => tick == 7L)
+  }
+  let effects = [
+    "", ".echo(0.3)", ".echo(0.5)", ".echo(\"0.3 0.5\")", ".dull()", ".echo(0.3).dull()",
+  ]
+  let phrase = "note(\"60 64\").lpf(ramp.range(200, 4000).slow(4))"
+  let restarted = []
+  // `@` is where the effect stands.
+  for
+    text in [
+      "PHRASE@", "PHRASE@.jux(rev())", "PHRASE.jux(rev()@)", "PHRASE.jux(rev())@",
+      "PHRASE@.jux(fast(2)).jux(rev())", "PHRASE.jux(jux(rev()@))", "PHRASE.every(2, jux(rev()@))",
+      "PHRASE@.jux(rev()).slice(2, \"0 1\")", "PHRASE@.jux(rev()).fast(2)", "PHRASE@.every(2, rev())",
+      "PHRASE.every(2, rev()@)", "PHRASE@.superimpose(fast(2))", "PHRASE@.off(1/8, transpose(7))",
+      "PHRASE@.fast(2)", "PHRASE@.slow(3)", "PHRASE@.late(1/8)", "PHRASE@.rev()",
+      "PHRASE@.iter(2)", "PHRASE@.ply(2)", "PHRASE@.loopCycle(1)", "PHRASE@.scramble(4)",
+      "PHRASE@.degradeBy(0.4)", "PHRASE@.s(\"bass pad\")", "PHRASE@.slice(2, \"0 1\")",
+      "PHRASE@.gain(sine)", "stack(PHRASE@, note(\"67\"))", "let p = PHRASE@; stack(p, p.jux(fast(2)))",
+    ] {
+    let text = text.replace_all(old="PHRASE", new=phrase)
+    let with_effect = effect => text.replace(old="@", new=effect)
+    for before in effects {
+      for after in effects {
+        if !goes_on(with_effect(before), with_effect(after)) {
+          restarted.push("\{text}: \{before} -> \{after}")
+        }
+      }
+    }
+    // The check can fail, as other notes do start it again.
+    let other = with_effect("").replace_all(old="60 64", new="60 65")
+    assert_false(goes_on(with_effect(""), other))
+  }
+  assert_eq(restarted.join("\n"), "")
 }
