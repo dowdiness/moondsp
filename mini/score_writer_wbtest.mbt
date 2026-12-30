@@ -289,7 +289,7 @@ test "fixed control and single-value control pattern emit identical image, seed,
   // Verify the control node uses TAG_CONTROL with arity=1 (no provider node, no control_work)
   let drop_off = fixed_nodes[fixed_root.0].offset
   let ctrl_off = fixed_words[drop_off + 4]
-  assert_eq(fixed_words[ctrl_off], @build.TAG_CONTROL)
+  assert_eq(fixed_words[ctrl_off], @layout.TAG_CONTROL)
   assert_eq(fixed_words[ctrl_off + 1], 1)
   assert_eq(fixed_words[ctrl_off + 3], 0)
 

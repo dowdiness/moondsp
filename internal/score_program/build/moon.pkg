@@ -2,5 +2,6 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/internal/score_program/layout",
   "dowdiness/moondsp/time",
 }

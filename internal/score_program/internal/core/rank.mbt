@@ -50,7 +50,7 @@ fn RankCursor::read(self : RankCursor) -> Unit {
   for i in row..<end {
     key.push(image[i])
   }
-  if operations[image[row + 1]] is Stack {
+  if @layout.Operation::of_code(image[row + 1]) is Stack {
     // A layer below 0 says where another list of layers is.
     pending.push(image[end])
     while pending.pop() is Some(layer) {

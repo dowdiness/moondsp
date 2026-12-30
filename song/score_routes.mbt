@@ -101,7 +101,7 @@ fn ScoreWriter::write_pan(
 ) -> Int32 raise SongProblem {
   if effects.pans[side] == 0 {
     let op = self.reserve(5, at)
-    self.words[op] = @build.TAG_CONTROL
+    self.words[op] = @layout.TAG_CONTROL
     // One edge, which only a query follows.
     self.words[op + 1] = 1
     self.words[op + 2] = 3
@@ -224,7 +224,7 @@ fn ScoreWriter::write_routes(
         let number = effects.number(atom, call, readers, context, plays_into)
         let step = self.reserve(3, at)
         self.words[step] = outer_step
-        self.words[step + 1] = @build.effect_word(number)
+        self.words[step + 1] = @layout.effect_word(number)
         self.words[step + 2] = clock
         effects.add_mark(self.words, number, step)
         pending.push({

@@ -6,32 +6,17 @@ import {
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/score_program/internal/core",
+  "dowdiness/moondsp/internal/score_program/layout",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/time",
 }
 
 // Values
-pub const COSINE : Int32 = 2
-
 pub const COST_LIMIT : Int32 = 0x3FFFFFFF
 
 pub const DEPTH_LIMIT : Int32 = 64
 
 pub const FINEST_GRID : Int64 = 10000000
-
-pub const HEADER_BODY : Int32 = 15
-
-pub const HEADER_KIND : Int32 = 14
-
-pub const ISAW : Int32 = 4
-
-pub const KIND_PATTERN : Int32 = 0
-
-pub const KIND_REPEATING_SONG : Int32 = 2
-
-pub const KIND_SONG : Int32 = 1
-
-pub const MEASURED_WORDS : Int32 = 13
 
 pub const MEMBER_LIMIT : Int32 = 256
 
@@ -39,71 +24,7 @@ pub const NOTE_LIMIT : Int32 = 512
 
 pub const PROGRAM_WORDS : Int32 = 24576
 
-pub const RAMP : Int32 = 0
-
 pub const READ_LIMIT : Int32 = 8192
-
-pub const SAW : Int32 = 3
-
-pub const SINE : Int32 = 1
-
-pub const SQUARE : Int32 = 6
-
-pub const TAG_CHORD : Int32 = 4
-
-pub const TAG_CONTROL : Int32 = 25
-
-pub const TAG_DEGRADE : Int32 = 19
-
-pub const TAG_EUCLID : Int32 = 18
-
-pub const TAG_EVERY : Int32 = 20
-
-pub const TAG_FAST : Int32 = 15
-
-pub const TAG_FRAME : Int32 = 10
-
-pub const TAG_INSTRUMENTS : Int32 = 22
-
-pub const TAG_ITER : Int32 = 26
-
-pub const TAG_JUX : Int32 = 21
-
-pub const TAG_LOOP_CYCLE : Int32 = 28
-
-pub const TAG_NOTE : Int32 = 3
-
-pub const TAG_NUMBER : Int32 = 7
-
-pub const TAG_PLY : Int32 = 27
-
-pub const TAG_REFERENCE : Int32 = 11
-
-pub const TAG_REV : Int32 = 17
-
-pub const TAG_SCRAMBLE : Int32 = 29
-
-pub const TAG_SEQUENCE : Int32 = 13
-
-pub const TAG_SHIFT : Int32 = 30
-
-pub const TAG_SIGNAL : Int32 = 9
-
-pub const TAG_SILENCE : Int32 = 0
-
-pub const TAG_SLICE : Int32 = 23
-
-pub const TAG_SLICE_INDEX : Int32 = 8
-
-pub const TAG_SLOW : Int32 = 16
-
-pub const TAG_STACK : Int32 = 12
-
-pub const TAG_VOICE : Int32 = 5
-
-pub const TAG_WEIGHTED : Int32 = 14
-
-pub const TRI : Int32 = 5
 
 pub fn age(@core.ControlReader) -> @clock_grid.Position
 
@@ -131,13 +52,9 @@ pub fn effect_reader(@core.ControlReader) -> @core.EffectReader
 
 pub fn effect_setting(@core.EffectReader, Int32, Int32) -> @value.ControlValue
 
-pub fn effect_word(Int32) -> Int32
-
 pub let empty_cost : ScoreCost[Amount]
 
 pub fn encode_tempo(Double) -> Int32 raise @meter.TempoOutOfRange
-
-pub let every_layer : @core.LayerPath
 
 pub fn finite_end(@core.Program) -> @time.Rational?
 
@@ -201,8 +118,6 @@ pub fn position(Int64, Int64) -> @clock_grid.Position
 
 pub fn position_in_cycle(Int64, Int64, Int64) -> @clock_grid.Position
 
-pub fn provider_word(Int32, is_one_shot~ : Bool) -> Int32
-
 pub fn query_buffer() -> @core.ScoreQuery
 
 pub fn rank_cursor(FixedArray[Int32], Int32) -> @core.RankCursor
@@ -265,13 +180,13 @@ pub struct CostAnalyzer {
   mut remaining : Int32
 }
 pub fn CostAnalyzer::CostAnalyzer(FixedArray[Int32], budget~ : Int32) -> Self
-pub fn CostAnalyzer::cost_of_pattern(Self, root~ : Int32, route~ : Int32, layers? : @core.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
+pub fn CostAnalyzer::cost_of_pattern(Self, root~ : Int32, route~ : Int32, layers? : @layout.LayerPath, width~ : @time.Rational, time~ : TimeBounds) -> ScoreCost[Amount] raise CostError
 pub fn CostAnalyzer::most_follower_reads(Self, pools~ : ArrayView[PoolSpec], instrument_base~ : Int32, parts~ : ArrayView[PartTable]) -> FixedArray[Int32] raise FollowerError
 pub fn CostAnalyzer::spent_budget(Self) -> Int32
 pub fn CostAnalyzer::words(Self) -> FixedArray[Int32]
 
 pub struct MemberTable {
-  layers : @core.LayerPath
+  layers : @layout.LayerPath
   comparison_words : Int32
 }
 
@@ -325,8 +240,6 @@ pub using @core {type ControlReader}
 pub using @core {type EffectReader}
 
 pub using @core {type FoundNote}
-
-pub using @core {type LayerPath}
 
 pub using @core {type PartContent}
 

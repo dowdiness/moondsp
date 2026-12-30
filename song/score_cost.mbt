@@ -81,7 +81,7 @@ fn cost_of_pattern(
   at : Int32,
   root~ : Int32,
   route~ : Int32,
-  layers? : @build.LayerPath,
+  layers? : @layout.LayerPath,
   width~ : @time.Rational,
   time~ : TimeBounds,
 ) -> ScoreCost[Amount] raise SongProblem {

@@ -30,7 +30,7 @@ fn MusicGraph::add(
   let mut arity = 0
   for child in children {
     let node = self.nodes[child]
-    if operation == @build.TAG_STACK && node.operation == @build.TAG_STACK {
+    if operation == @layout.TAG_STACK && node.operation == @layout.TAG_STACK {
       height = height.max(node.height)
       arity = add_visits(arity, node.arity)
     } else {
@@ -45,11 +45,11 @@ fn MusicGraph::add(
 
 ///|
 fn MusicGraph::overlay(self : MusicGraph, children : Array[Int32]) -> Int32 {
-  let live = children.filter(i => self.nodes[i].operation != @build.TAG_SILENCE)
+  let live = children.filter(i => self.nodes[i].operation != @layout.TAG_SILENCE)
   match live {
-    [] => self.add(@build.TAG_SILENCE, [], [])
+    [] => self.add(@layout.TAG_SILENCE, [], [])
     [one] => one
-    _ => self.add(@build.TAG_STACK, [], live)
+    _ => self.add(@layout.TAG_STACK, [], live)
   }
 }
 
@@ -69,7 +69,7 @@ fn MusicGraph::ordered_groups(
   let mut remaining = CONSTRUCTION_LIMIT
   for i = nodes.length() - 1; i >= 0; i = i - 1 {
     let node = nodes[i]
-    if node.operation == @build.TAG_STACK {
+    if node.operation == @layout.TAG_STACK {
       if needed[i] {
         guard node.arity <= remaining else {
           raise OverLimit(Exhausted(Construction, at))
@@ -77,7 +77,7 @@ fn MusicGraph::ordered_groups(
         remaining -= node.arity
       }
       for child in node.children {
-        if nodes[child].operation != @build.TAG_STACK {
+        if nodes[child].operation != @layout.TAG_STACK {
           needed[child] = true
         }
       }
@@ -111,8 +111,8 @@ fn MusicGraph::ordered_groups(
       while pending.pop() is Some(i) {
         if i == id ||
           (
-            node.operation == @build.TAG_STACK &&
-            nodes[i].operation == @build.TAG_STACK
+            node.operation == @layout.TAG_STACK &&
+            nodes[i].operation == @layout.TAG_STACK
           ) {
           let edges = nodes[i].children
           for j = edges.length() - 1; j >= 0; j = j - 1 {
@@ -151,14 +151,14 @@ fn MusicGraph::write_index(
   // are dense local group numbers, including references to opaque operations.
   let ropes = FixedArray::make(nodes.length(), 0)
   for i, node in nodes {
-    if node.operation != @build.TAG_STACK {
+    if node.operation != @layout.TAG_STACK {
       continue
     }
     let pos = writer.reserve(1 + node.children.length(), at)
     ropes[i] = -1 - pos
     writer.words[pos] = node.children.length()
     for j, child in node.children {
-      writer.words[pos + 1 + j] = if nodes[child].operation == @build.TAG_STACK {
+      writer.words[pos + 1 + j] = if nodes[child].operation == @layout.TAG_STACK {
         ropes[child]
       } else {
         ranks[child]
@@ -170,7 +170,7 @@ fn MusicGraph::write_index(
   for i, id in groups {
     let node = nodes[id]
     let size = node.values.length()
-    let edges = if node.operation == @build.TAG_STACK {
+    let edges = if node.operation == @layout.TAG_STACK {
       [ropes[id]]
     } else {
       node.children.map(c => ranks[c])

@@ -532,7 +532,7 @@ fn ScoreAudit::seal(
     }
   }
   let at = self.at
-  let size = self.used + @build.MEASURED_WORDS + pools.length()
+  let size = self.used + @layout.MEASURED_WORDS + pools.length()
   guard size <= @build.PROGRAM_WORDS else {
     raise OverLimit(Exhausted(CompiledSize, at))
   }

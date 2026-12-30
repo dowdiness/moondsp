@@ -153,30 +153,6 @@ fn ControlReader::enter_mirror(self : ControlReader) -> Unit {
 }
 
 ///|
-// The numbers by which a score has the shapes of signals. A ramp rises once.
-
-///|
-pub const RAMP = 0
-
-///|
-pub const SINE = 1
-
-///|
-pub const COSINE = 2
-
-///|
-pub const SAW = 3
-
-///|
-pub const ISAW = 4
-
-///|
-pub const TRI = 5
-
-///|
-pub const SQUARE = 6
-
-///|
 /// Sample one periodic shape on the exact phase grid. Resolve jumps
 /// before conversion to Double, including the previous side of a mirror.
 pub fn periodic_value(
@@ -185,7 +161,7 @@ pub fn periodic_value(
   den : Int64,
   side : BoundarySide,
 ) -> Double {
-  if shape == SQUARE {
+  if shape == @layout.SQUARE {
     if side is Before && num == 0L {
       return 1.0
     }
@@ -197,11 +173,11 @@ pub fn periodic_value(
   }
   let phase = num.to_double() / den.to_double()
   match shape {
-    SAW => if side is Before && num == 0L { 1.0 } else { phase }
-    ISAW => if side is Before && num == 0L { 0.0 } else { 1.0 - phase }
-    SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
-    COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
-    TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
+    @layout.SAW => if side is Before && num == 0L { 1.0 } else { phase }
+    @layout.ISAW => if side is Before && num == 0L { 0.0 } else { 1.0 - phase }
+    @layout.SINE => 0.5 + 0.5 * @trig.sine_of_turns(phase)
+    @layout.COSINE => 0.5 + 0.5 * @trig.cosine_of_turns(phase)
+    @layout.TRI => if phase < 0.5 { 2.0 * phase } else { 2.0 - 2.0 * phase }
     _ => abort("invalid periodic shape")
   }
 }
@@ -216,7 +192,7 @@ fn ControlReader::signal_value(
   let rate_num = signal.signal_rate_num(image)
   let rate_den = signal.signal_rate_den(image)
   let { time, .. } = self
-  let progress = if shape == RAMP {
+  let progress = if shape == @layout.RAMP {
     self.ramp_progress(rate_num, rate_den)
   } else {
     change_rate(time, rate_num~, rate_den~)

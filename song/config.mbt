@@ -408,13 +408,13 @@ fn MiniSignal::signature(self : MiniSignal) -> String {
 ///|
 fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
   match shape {
-    Ramp => @build.RAMP
-    Sine => @build.SINE
-    Cosine => @build.COSINE
-    Saw => @build.SAW
-    InverseSaw => @build.ISAW
-    Triangle => @build.TRI
-    Square => @build.SQUARE
+    Ramp => @layout.RAMP
+    Sine => @layout.SINE
+    Cosine => @layout.COSINE
+    Saw => @layout.SAW
+    InverseSaw => @layout.ISAW
+    Triangle => @layout.TRI
+    Square => @layout.SQUARE
   }
 }
 

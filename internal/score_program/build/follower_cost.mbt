@@ -58,7 +58,7 @@ pub fn CostAnalyzer::most_follower_reads(
     guard self.remaining >= 1 else { raise Exhausted }
     self.remaining -= 1
   }
-  fn pool_of(node : @core.Node) -> Int32 {
+  fn pool_of(node : @layout.Node) -> Int32 {
     let sound = node.sound(image)
     if sound < 0 {
       0
@@ -67,9 +67,9 @@ pub fn CostAnalyzer::most_follower_reads(
     }
   }
   let most = FixedArray::make(pool_count, 0)
-  let known : Map[@core.Node, Players] = Map([])
+  let known : Map[@layout.Node, Players] = Map([])
   // Those that the sounds of `node` give to notes before an `.s`.
-  fn players_from(node : @core.Node) -> Players raise FollowerError {
+  fn players_from(node : @layout.Node) -> Players raise FollowerError {
     charge_one()
     if known.get(node) is Some(players) {
       return players
@@ -93,10 +93,10 @@ pub fn CostAnalyzer::most_follower_reads(
     known[node] = players
     players
   }
-  let seen : Map[(@core.Node, Int32, UInt64), Unit] = Map([])
+  let seen : Map[(@layout.Node, Int32, UInt64), Unit] = Map([])
   fn visit(
-    node : @core.Node,
-    route : @core.Route,
+    node : @layout.Node,
+    route : @layout.Route,
     players : Players,
   ) -> Unit raise FollowerError {
     if route.0 == 0 {

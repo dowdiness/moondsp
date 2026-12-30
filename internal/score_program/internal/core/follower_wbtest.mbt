@@ -33,7 +33,7 @@ fn TestScore::moved(
     0,
     signal,
     key.encode(),
-    provider_word(reads, is_one_shot=false),
+    @layout.provider_word(reads, is_one_shot=false),
   ])
 }
 

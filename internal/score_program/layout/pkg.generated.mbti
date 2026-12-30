@@ -1,0 +1,267 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/internal/score_program/layout"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const COSINE : Int32 = 2
+
+pub const HEADER_BODY : Int32 = 15
+
+pub const HEADER_HIGHEST_TEMPO : Int32 = 1
+
+pub const HEADER_KIND : Int32 = 14
+
+pub const ISAW : Int32 = 4
+
+pub const KIND_PATTERN : Int32 = 0
+
+pub const KIND_REPEATING_SONG : Int32 = 2
+
+pub const KIND_SONG : Int32 = 1
+
+pub const MEASURED_ONSET_READS : Int32 = 10
+
+pub const MEASURED_TICKS : Int32 = 0
+
+pub const MEASURED_WINDOW : Int32 = 2
+
+pub const MEASURED_WORDS : Int32 = 13
+
+pub const RAMP : Int32 = 0
+
+pub const SAW : Int32 = 3
+
+pub const SINE : Int32 = 1
+
+pub const SQUARE : Int32 = 6
+
+pub const TAG_CHORD : Int32 = 4
+
+pub const TAG_CONTROL : Int32 = 25
+
+pub const TAG_DEGRADE : Int32 = 19
+
+pub const TAG_EUCLID : Int32 = 18
+
+pub const TAG_EVERY : Int32 = 20
+
+pub const TAG_FAST : Int32 = 15
+
+pub const TAG_FRAME : Int32 = 10
+
+pub const TAG_INSTRUMENTS : Int32 = 22
+
+pub const TAG_ITER : Int32 = 26
+
+pub const TAG_JUX : Int32 = 21
+
+pub const TAG_LOOP_CYCLE : Int32 = 28
+
+pub const TAG_NOTE : Int32 = 3
+
+pub const TAG_NUMBER : Int32 = 7
+
+pub const TAG_PLY : Int32 = 27
+
+pub const TAG_REFERENCE : Int32 = 11
+
+pub const TAG_REV : Int32 = 17
+
+pub const TAG_SCRAMBLE : Int32 = 29
+
+pub const TAG_SEQUENCE : Int32 = 13
+
+pub const TAG_SHIFT : Int32 = 30
+
+pub const TAG_SIGNAL : Int32 = 9
+
+pub const TAG_SILENCE : Int32 = 0
+
+pub const TAG_SLICE : Int32 = 23
+
+pub const TAG_SLICE_INDEX : Int32 = 8
+
+pub const TAG_SLOW : Int32 = 16
+
+pub const TAG_STACK : Int32 = 12
+
+pub const TAG_VOICE : Int32 = 5
+
+pub const TAG_WEIGHTED : Int32 = 14
+
+pub const TRI : Int32 = 5
+
+pub fn effect_word(Int32) -> Int32
+
+pub let every_layer : LayerPath
+
+pub let no_route : Route
+
+pub fn provider_word(Int32, is_one_shot~ : Bool) -> Int32
+
+// Errors
+
+// Types and methods
+pub(all) struct ClockStep(Int32)
+pub fn ClockStep::exists(Self) -> Bool
+pub fn ClockStep::is_plain_branch(Self, ScoreImage) -> Bool
+pub fn ClockStep::node(Self, ScoreImage) -> Node
+pub fn ClockStep::outward(Self, ScoreImage) -> Self
+
+pub(all) struct LayerPath(Int32)
+pub fn LayerPath::below(Self) -> Self
+pub fn LayerPath::is_every_layer(Self) -> Bool
+pub fn LayerPath::layer(Self, ScoreImage) -> Int32
+
+pub(all) struct MemberRow(Int32)
+pub fn MemberRow::has_period_of(Self, ScoreImage, Self, ScoreImage) -> Bool
+pub fn MemberRow::key(Self) -> Int32
+pub fn MemberRow::layers(Self, ScoreImage) -> LayerPath
+pub fn MemberRow::rank_row(Self, ScoreImage) -> Int32
+
+#derive(Eq, Hash)
+pub(all) struct Node(Int32)
+pub fn Node::child(Self, ScoreImage, Int32) -> Self
+pub fn Node::child_at_step(Self, ScoreImage, Int32) -> Self?
+pub fn Node::child_count(Self, ScoreImage) -> Int32
+pub fn Node::chord_pitch(Self, ScoreImage, Int32) -> Double
+pub fn Node::degrade_seed(Self, ScoreImage) -> Int32
+pub fn Node::degrade_threshold(Self, ScoreImage) -> UInt64
+pub fn Node::every_period(Self, ScoreImage) -> Int64
+pub fn Node::fixed_value(Self, ScoreImage) -> Double
+pub fn Node::has_provider(Self, ScoreImage) -> Bool
+pub fn Node::has_source(Self, ScoreImage) -> Bool
+pub fn Node::has_source_period(Self, ScoreImage) -> Bool
+pub fn Node::is_one_shot(Self, ScoreImage) -> Bool
+pub fn Node::iter_pieces(Self, ScoreImage) -> Int64
+pub fn Node::key_for(Self, ScoreImage, Int32) -> Int32?
+pub fn Node::loop_length(Self, ScoreImage) -> Int64
+pub fn Node::loop_start(Self, ScoreImage) -> Int64
+pub fn Node::number(Self, ScoreImage) -> Double
+pub fn Node::operation(Self, ScoreImage) -> Operation
+pub fn Node::pitch(Self, ScoreImage) -> Double
+pub fn Node::ply_copies(Self, ScoreImage) -> Int32
+pub fn Node::provider(Self, ScoreImage) -> Self
+pub fn Node::provider_reads(Self, ScoreImage) -> Int32
+pub fn Node::rate_den(Self, ScoreImage) -> Int64
+pub fn Node::rate_num(Self, ScoreImage) -> Int64
+pub fn Node::reference_serial(Self, ScoreImage, Int32) -> Int64
+pub fn Node::scramble_seed(Self, ScoreImage) -> Int32
+pub fn Node::scramble_slots(Self, ScoreImage) -> Int32
+pub fn Node::scramble_threshold(Self, ScoreImage) -> UInt64
+pub fn Node::set_provider_reads(Self, ScoreImage, Int32) -> Unit
+pub fn Node::shift_den(Self, ScoreImage) -> Int64
+pub fn Node::shift_num(Self, ScoreImage) -> Int64
+pub fn Node::signal_high(Self, ScoreImage) -> Double
+pub fn Node::signal_low(Self, ScoreImage) -> Double
+pub fn Node::signal_rate_den(Self, ScoreImage) -> Int64
+pub fn Node::signal_rate_num(Self, ScoreImage) -> Int64
+pub fn Node::signal_shape(Self, ScoreImage) -> Int32
+pub fn Node::slice_count(Self, ScoreImage) -> Int32
+pub fn Node::slice_index(Self, ScoreImage) -> Int32
+pub fn Node::sound(Self, ScoreImage) -> Int32
+pub fn Node::source_atom(Self, ScoreImage) -> Int64
+pub fn Node::source_frame(Self, ScoreImage) -> Int64
+pub fn Node::source_period(Self, ScoreImage) -> Int64
+pub fn Node::step_count(Self, ScoreImage) -> Int32
+pub fn Node::step_ends(Self, ScoreImage) -> StepEnds
+pub fn Node::tone_count(Self, ScoreImage) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Operation {
+  Silence
+  Note
+  Chord
+  Voice
+  Number
+  SliceIndex
+  Signal
+  Frame
+  Reference
+  Stack
+  Sequence
+  Weighted
+  Fast
+  Slow
+  Rev
+  Euclid
+  Degrade
+  Every
+  Jux
+  Instruments
+  Slice
+  Control
+  Iter
+  Ply
+  LoopCycle
+  Scramble
+  Shift
+  Unknown
+}
+pub fn Operation::code(Self) -> Int32
+pub fn Operation::of_code(Int32) -> Self
+
+pub(all) struct PartRow(Int32)
+pub fn PartRow::end_den(Self, ScoreImage) -> Int64
+pub fn PartRow::end_num(Self, ScoreImage) -> Int64
+pub fn PartRow::name(Self, ScoreImage) -> Int32
+pub fn PartRow::section(Self, ScoreImage) -> SectionRow
+pub fn PartRow::start_den(Self, ScoreImage) -> Int64
+pub fn PartRow::start_num(Self, ScoreImage) -> Int64
+
+pub(all) struct PatternTable(Int32)
+pub fn PatternTable::member_by_key(Self, ScoreImage, Int32) -> Int32
+pub fn PatternTable::member_count(Self, ScoreImage) -> Int32
+pub fn PatternTable::member_row(Self, ScoreImage, Int32) -> MemberRow
+pub fn PatternTable::root(Self, ScoreImage) -> Node
+pub fn PatternTable::route(Self, ScoreImage) -> Route
+
+pub(all) struct Route(Int32)
+pub fn Route::branch(Self, ScoreImage, Int32) -> Self
+pub fn Route::innermost(Self) -> RouteStep
+
+pub(all) struct RouteStep(Int32)
+pub fn RouteStep::clock(Self, ScoreImage) -> ClockStep
+pub fn RouteStep::control(Self, ScoreImage) -> Node
+pub fn RouteStep::effect(Self, ScoreImage) -> Int32?
+pub fn RouteStep::exists(Self) -> Bool
+pub fn RouteStep::outward(Self, ScoreImage) -> Self
+
+pub(all) struct ScoreImage(FixedArray[Int32])
+pub fn ScoreImage::body(Self) -> Int32
+pub fn ScoreImage::double(Self, Int32) -> Double
+#alias("_[_]")
+pub fn ScoreImage::get(Self, Int32) -> Int32
+pub fn ScoreImage::highest_milli_bpm(Self) -> Int32
+pub fn ScoreImage::kind(Self) -> ScoreKind
+pub fn ScoreImage::long(Self, Int32) -> Int64
+pub fn ScoreImage::milli_bpm(Self) -> Int32
+pub fn ScoreImage::part(Self, Int32) -> PartRow
+pub fn ScoreImage::part_by_name(Self, Int32) -> PartRow
+pub fn ScoreImage::part_count(Self) -> Int32
+pub fn ScoreImage::song_length_den(Self) -> Int64
+pub fn ScoreImage::song_length_num(Self) -> Int64
+pub fn ScoreImage::source_epoch(Self) -> Int64
+pub fn ScoreImage::written_setting(Self, Int32) -> Double
+
+pub(all) enum ScoreKind {
+  Pattern
+  Song
+  RepeatingSong
+}
+
+pub(all) struct SectionRow(Int32)
+pub fn SectionRow::pattern(Self, ScoreImage) -> PatternTable
+pub fn SectionRow::rate_den(Self, ScoreImage) -> Int64
+pub fn SectionRow::rate_num(Self, ScoreImage) -> Int64
+
+pub(all) struct StepEnds(Int32)
+pub fn StepEnds::end(Self, ScoreImage, Int32) -> Int32
+pub fn StepEnds::start(Self, ScoreImage, Int32) -> Int32
+
+// Type aliases
+
+// Traits

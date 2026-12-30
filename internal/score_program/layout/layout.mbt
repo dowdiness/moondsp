@@ -38,7 +38,7 @@ pub(all) enum ScoreKind {
 const HEADER_TEMPO : Int32 = 0
 
 ///|
-const HEADER_HIGHEST_TEMPO : Int32 = 1
+pub const HEADER_HIGHEST_TEMPO : Int32 = 1
 
 ///|
 const HEADER_SETTINGS : Int32 = 2
@@ -72,19 +72,19 @@ pub fn ScoreImage::kind(self : ScoreImage) -> ScoreKind {
 }
 
 ///|
-fn ScoreImage::milli_bpm(self : ScoreImage) -> Int32 {
+pub fn ScoreImage::milli_bpm(self : ScoreImage) -> Int32 {
   self[HEADER_TEMPO]
 }
 
 ///|
 /// The fastest tempo, in the same unit, at which a song does not start again more than
 /// once in one block.
-fn ScoreImage::highest_milli_bpm(self : ScoreImage) -> Int32 {
+pub fn ScoreImage::highest_milli_bpm(self : ScoreImage) -> Int32 {
   self[HEADER_HIGHEST_TEMPO]
 }
 
 ///|
-fn ScoreImage::written_setting(self : ScoreImage, index : Int32) -> Double {
+pub fn ScoreImage::written_setting(self : ScoreImage, index : Int32) -> Double {
   self.double(HEADER_SETTINGS + 2 * index)
 }
 
@@ -95,18 +95,18 @@ pub fn ScoreImage::body(self : ScoreImage) -> Int32 {
 }
 
 ///|
-fn ScoreImage::source_epoch(self : ScoreImage) -> Int64 {
+pub fn ScoreImage::source_epoch(self : ScoreImage) -> Int64 {
   self.long(HEADER_SOURCE_EPOCH)
 }
 
 ///|
 /// The length of a song in cycles, over `song_length_den`.
-fn ScoreImage::song_length_num(self : ScoreImage) -> Int64 {
+pub fn ScoreImage::song_length_num(self : ScoreImage) -> Int64 {
   self.long(self.body())
 }
 
 ///|
-fn ScoreImage::song_length_den(self : ScoreImage) -> Int64 {
+pub fn ScoreImage::song_length_den(self : ScoreImage) -> Int64 {
   self.long(self.body() + 2)
 }
 
@@ -118,7 +118,7 @@ pub fn ScoreImage::part_count(self : ScoreImage) -> Int32 {
 
 ///|
 /// The parts of a song in the order of their names, as `part` numbers them.
-fn ScoreImage::part_by_name(self : ScoreImage, i : Int32) -> PartRow {
+pub fn ScoreImage::part_by_name(self : ScoreImage, i : Int32) -> PartRow {
   self.part(self[self.body() + 5 + i])
 }
 
@@ -215,7 +215,7 @@ pub fn PatternTable::member_row(
 ///|
 /// The number of the member that is at `i` when they are ordered by their keys. Only the
 /// one pattern of a score that is not a song has them, since a song starts afresh.
-fn PatternTable::member_by_key(
+pub fn PatternTable::member_by_key(
   self : PatternTable,
   image : ScoreImage,
   i : Int32,
@@ -248,12 +248,12 @@ pub fn MemberRow::key(self : MemberRow) -> Int32 {
 }
 
 ///|
-fn MemberRow::rank_row(self : MemberRow, image : ScoreImage) -> Int32 {
+pub fn MemberRow::rank_row(self : MemberRow, image : ScoreImage) -> Int32 {
   image[self.0 + 6]
 }
 
 ///|
-fn MemberRow::has_period_of(
+pub fn MemberRow::has_period_of(
   self : MemberRow,
   image : ScoreImage,
   other : MemberRow,
@@ -391,7 +391,7 @@ pub fn ClockStep::node(self : ClockStep, image : ScoreImage) -> Node {
 ///|
 /// Whether it is the branch of an `.every` that is not changed.
 #inline
-fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool {
+pub fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool {
   image[self.0 + 1] < 0
 }
 
@@ -399,13 +399,13 @@ fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool {
 /// Where after `playable_words` a score has what it was measured to need, for the window
 /// that starts with `MEASURED_WINDOW` and at the grid `MEASURED_TICKS`. After these words
 /// it has the most reads of a follower, for each pool.
-const MEASURED_TICKS : Int32 = 0
+pub const MEASURED_TICKS : Int32 = 0
 
 ///|
-const MEASURED_WINDOW : Int32 = 2
+pub const MEASURED_WINDOW : Int32 = 2
 
 ///|
-const MEASURED_ONSET_READS : Int32 = 10
+pub const MEASURED_ONSET_READS : Int32 = 10
 
 ///|
 pub const MEASURED_WORDS : Int32 = 13

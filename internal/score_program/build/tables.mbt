@@ -18,13 +18,13 @@ pub struct PartTable {
 /// A member of a part: what sounds by itself, one layer of all of its stacks.
 pub struct MemberTable {
   /// Which layer of each stack it is in.
-  layers : @core.LayerPath
+  layers : @layout.LayerPath
   /// How many words it takes to find the member of another score that goes on with it.
   comparison_words : Int32
 }
 
 ///|
-fn ScoreTables::image(self : ScoreTables) -> @core.ScoreImage {
+fn ScoreTables::image(self : ScoreTables) -> @layout.ScoreImage {
   ScoreImage(self.0)
 }
 
@@ -60,7 +60,7 @@ pub fn ScoreTables::member_count(self : ScoreTables) -> Int32 {
 fn ScoreTables::pattern_of(
   self : ScoreTables,
   part : Int32,
-) -> @core.PatternTable {
+) -> @layout.PatternTable {
   let image = self.image()
   if self.is_song() {
     image.part(part).section(image).pattern(image)
@@ -70,7 +70,7 @@ fn ScoreTables::pattern_of(
 }
 
 ///|
-fn fraction(image : @core.ScoreImage, at : Int32) -> @time.Rational {
+fn fraction(image : @layout.ScoreImage, at : Int32) -> @time.Rational {
   @time.Rational(image.long(at), image.long(at + 2))
 }
 
@@ -155,7 +155,7 @@ pub fn ScoreTables::comparison_words_of_ranks(
     let row = image[table + 1 + i]
     let values = image[row + 2]
     let children = image[row + 3 + values]
-    let lists = if image[row + 1] == @core.TAG_STACK { children } else { 0 }
+    let lists = if image[row + 1] == @layout.TAG_STACK { children } else { 0 }
     4 + values + children + lists
   })
 }

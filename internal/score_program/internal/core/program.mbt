@@ -40,8 +40,8 @@ let no_program : Program = {
 pub fn seal(words : FixedArray[Int32], playable_words : Int32) -> Program {
   let image = ScoreImage(words)
   if image.kind() is RepeatingSong {
-    let window = playable_words + MEASURED_WINDOW
-    words[HEADER_HIGHEST_TEMPO] = highest_tempo_for(
+    let window = playable_words + @layout.MEASURED_WINDOW
+    words[@layout.HEADER_HIGHEST_TEMPO] = highest_tempo_for(
       image.song_length_num(),
       image.song_length_den(),
       image.long(window),
@@ -58,7 +58,7 @@ pub fn seal(words : FixedArray[Int32], playable_words : Int32) -> Program {
       image.part_count()
     },
     is_pattern,
-    ticks: image.long(playable_words + MEASURED_TICKS),
+    ticks: image.long(playable_words + @layout.MEASURED_TICKS),
   }
 }
 
@@ -109,13 +109,13 @@ pub fn playable_words(program : Program) -> Int32 {
 ///|
 /// The most reads that the notes of one block can cost.
 pub fn onset_reads(program : Program) -> Int32 {
-  program.image[program.playable_words + MEASURED_ONSET_READS]
+  program.image[program.playable_words + @layout.MEASURED_ONSET_READS]
 }
 
 ///|
 /// The most reads that following one note of `pool` can cost in one block.
 pub fn most_follower_reads(program : Program, pool : Int32) -> Int32 {
-  program.image[program.playable_words + MEASURED_WORDS + pool]
+  program.image[program.playable_words + @layout.MEASURED_WORDS + pool]
 }
 
 ///|

@@ -60,8 +60,8 @@ fn query_window(
 fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
   let p = @build.note_written_as(e)
   let pitch = match w[p] {
-    @build.TAG_NOTE => read_serial(w, p + 5).reinterpret_as_double()
-    @build.TAG_CHORD => w[p + 5 + @build.note_tone(e)].to_double()
+    @layout.TAG_NOTE => read_serial(w, p + 5).reinterpret_as_double()
+    @layout.TAG_CHORD => w[p + 5 + @build.note_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
   let chooser = @build.note_played_by(e).unwrap_or(p)

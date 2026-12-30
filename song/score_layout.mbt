@@ -223,7 +223,7 @@ fn ScoreWriter::project_loop(
   at : Int32,
 ) -> ProjectedScore raise SongProblem {
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-  self.words[@build.HEADER_KIND] = @build.KIND_PATTERN
+  self.words[@layout.HEADER_KIND] = @layout.KIND_PATTERN
   let effects = EffectTable()
   let entry_period_exceeded = Ref(false)
   let (material, origins) = self.write_material(
@@ -233,7 +233,7 @@ fn ScoreWriter::project_loop(
     entry_period_exceeded~,
     effects~,
   )
-  self.words[@build.HEADER_BODY] = material
+  self.words[@layout.HEADER_BODY] = material
   {
     music: Some(music),
     member_origins: [origins],
@@ -256,12 +256,12 @@ fn ScoreWriter::project(
         written.at,
         effects~,
       )
-      self.words[@build.HEADER_KIND] = if arrangement.repeat {
-        @build.KIND_REPEATING_SONG
+      self.words[@layout.HEADER_KIND] = if arrangement.repeat {
+        @layout.KIND_REPEATING_SONG
       } else {
-        @build.KIND_SONG
+        @layout.KIND_SONG
       }
-      self.words[@build.HEADER_BODY] = table
+      self.words[@layout.HEADER_BODY] = table
       {
         music: None,
         member_origins,

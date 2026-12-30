@@ -31,6 +31,7 @@ import {
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/internal/compiled_score" @compiled,
   "dowdiness/moondsp/internal/score_program/build",
+  "dowdiness/moondsp/internal/score_program/layout",
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/internal/score_program/fixture",
   "dowdiness/moondsp/transport",

@@ -178,14 +178,14 @@ fn ScoreWriter::emit(
   let (tag, (content, address)) = match op {
     Silence(name) =>
       (
-        @build.TAG_SILENCE,
+        @layout.TAG_SILENCE,
         (@identity.ContentSeed::from_text("silence"), Atom(name)),
       )
     Note(note, _, name) => {
       word(note.sound.code())
       number(note.pitch)
       (
-        @build.TAG_NOTE,
+        @layout.TAG_NOTE,
         (@identity.ContentSeed::from_text(note.content()), Atom(name)),
       )
     }
@@ -196,7 +196,7 @@ fn ScoreWriter::emit(
         self.words[start + i] = midi
       }
       (
-        @build.TAG_CHORD,
+        @layout.TAG_CHORD,
         (
           @identity.ContentSeed::from_text(
             "chord:\{notes.map(n => n.to_string()).join(":")}",
@@ -208,7 +208,7 @@ fn ScoreWriter::emit(
     Voice(sound, name) => {
       word(sound.code())
       (
-        @build.TAG_VOICE,
+        @layout.TAG_VOICE,
         (
           @identity.ContentSeed::from_text("instrument:\{sound.name()}"),
           Atom(name),
@@ -218,7 +218,7 @@ fn ScoreWriter::emit(
     Number(control, value) => {
       number(value)
       (
-        @build.TAG_NUMBER,
+        @layout.TAG_NUMBER,
         (
           @identity.ContentSeed::from_text("control:\{control}:\{value}"),
           Atom(semantic_atom_name("control", "\{control}:\{value}")),
@@ -229,7 +229,7 @@ fn ScoreWriter::emit(
       word(count)
       word(index)
       (
-        @build.TAG_SLICE_INDEX,
+        @layout.TAG_SLICE_INDEX,
         (
           @identity.ContentSeed::from_text("slice:\{count}:\{index}"),
           Atom(name),
@@ -257,20 +257,20 @@ fn ScoreWriter::emit(
         )
       }
       (
-        @build.TAG_SIGNAL,
+        @layout.TAG_SIGNAL,
         (seed, Atom(semantic_atom_name("signal", "\{control}:\{signature}"))),
       )
     }
     Frame(child, _) => {
       edges([child])
-      (@build.TAG_FRAME, (child.content, child.address))
+      (@layout.TAG_FRAME, (child.content, child.address))
     }
     Reference(child, _, name) => {
       edges([child])
-      (@build.TAG_REFERENCE, (child.content, Atom(name)))
+      (@layout.TAG_REFERENCE, (child.content, Atom(name)))
     }
-    Stack(nodes, _) => (@build.TAG_STACK, branch("stack", nodes, ""))
-    Sequence(nodes) => (@build.TAG_SEQUENCE, branch("seq", nodes, ""))
+    Stack(nodes, _) => (@layout.TAG_STACK, branch("stack", nodes, ""))
+    Sequence(nodes) => (@layout.TAG_SEQUENCE, branch("seq", nodes, ""))
     Weighted(slots) => {
       let nodes = slots.members()
       let weights = slots.weights()
@@ -284,13 +284,13 @@ fn ScoreWriter::emit(
         end += weight
         word(end)
       }
-      (@build.TAG_WEIGHTED, seed)
+      (@layout.TAG_WEIGHTED, seed)
     }
     Fast(child, rate) | Slow(child, rate) => {
       let (code, kind) = if op is Fast(_, _) {
-        (@build.TAG_FAST, "fast")
+        (@layout.TAG_FAST, "fast")
       } else {
-        (@build.TAG_SLOW, "slow")
+        (@layout.TAG_SLOW, "slow")
       }
       let factor = rate.factor
       let seed = branch(
@@ -308,19 +308,19 @@ fn ScoreWriter::emit(
         "\{delta.numerator}:\{delta.denominator}",
       )
       self.write_rational(delta, at)
-      (@build.TAG_SHIFT, seed)
+      (@layout.TAG_SHIFT, seed)
     }
-    Rev(child) => (@build.TAG_REV, branch("rev", [child], ""))
+    Rev(child) => (@layout.TAG_REV, branch("rev", [child], ""))
     Iter(c, n) => {
       let seed = branch("iter", [c], n.count.to_string())
       word(n.count)
-      (@build.TAG_ITER, seed)
+      (@layout.TAG_ITER, seed)
     }
     LoopCycle(c, span) => {
       let seed = branch("loopCycle", [c], "\{span.start}:\{span.cycles.count}")
       word(span.start)
       word(span.cycles.count)
-      (@build.TAG_LOOP_CYCLE, seed)
+      (@layout.TAG_LOOP_CYCLE, seed)
     }
     Scramble(c, scramble) => {
       let seed = branch(
@@ -334,12 +334,12 @@ fn ScoreWriter::emit(
         scramble.probability.u53_threshold().reinterpret_as_int64(),
         at,
       )
-      (@build.TAG_SCRAMBLE, seed)
+      (@layout.TAG_SCRAMBLE, seed)
     }
     Ply(c, n) => {
       let seed = branch("ply", [c], n.value.to_string())
       word(n.value)
-      (@build.TAG_PLY, seed)
+      (@layout.TAG_PLY, seed)
     }
     Euclid(child, rhythm) => {
       let seed = branch("euclid", [child], "\{rhythm}")
@@ -348,7 +348,7 @@ fn ScoreWriter::emit(
       for i in 0..<steps {
         self.words[start + i] = if rhythm[i] { 1 } else { 0 }
       }
-      (@build.TAG_EUCLID, seed)
+      (@layout.TAG_EUCLID, seed)
     }
     Degrade(child, p, step) => {
       let salt = drop_salt(step)
@@ -357,20 +357,20 @@ fn ScoreWriter::emit(
         child.content.then(@identity.ContentSeed::from_text(salt)).rng_seed(),
       )
       self.write_int64(p.u53_threshold().reinterpret_as_int64(), at)
-      (@build.TAG_DEGRADE, seed)
+      (@layout.TAG_DEGRADE, seed)
     }
     Every(base, changed, n) => {
       let seed = branch("every", [base, changed], n.count.to_string())
       word(n.count)
-      (@build.TAG_EVERY, seed)
+      (@layout.TAG_EVERY, seed)
     }
-    Jux(base, changed) => (@build.TAG_JUX, branch("jux", [base, changed], ""))
+    Jux(base, changed) => (@layout.TAG_JUX, branch("jux", [base, changed], ""))
     Instruments(base, provider) =>
-      (@build.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
+      (@layout.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
     Slice(base, provider, count) => {
       let seed = branch("slice", [base, provider], count.to_string())
       word(count)
-      (@build.TAG_SLICE, seed)
+      (@layout.TAG_SLICE, seed)
     }
     Control(base, control, Fixed(value)) => {
       let name = control.name()
@@ -389,16 +389,16 @@ fn ScoreWriter::emit(
         ),
         Address::Branch("merge_control:\{name}:\{value}", [base]),
       )
-      (@build.TAG_CONTROL, seed)
+      (@layout.TAG_CONTROL, seed)
     }
     Control(base, control, Provider(provider)) => {
       let seed = branch("merge_control", [base, provider], control.name())
       keys(control)
-      (@build.TAG_CONTROL, seed)
+      (@layout.TAG_CONTROL, seed)
     }
     Given(base, provider) => {
       edges([base, provider])
-      (@build.TAG_CONTROL, (base.content, base.address))
+      (@layout.TAG_CONTROL, (base.content, base.address))
     }
   }
   self.words[offset] = tag
@@ -406,7 +406,7 @@ fn ScoreWriter::emit(
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
     Control(_, _, Provider(provider)) | Given(_, provider) =>
-      word(@build.provider_word(0, is_one_shot=provider.has_ramp))
+      word(@layout.provider_word(0, is_one_shot=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)

@@ -11,7 +11,7 @@ fn MusicGraph::tone(
   midi : Int32,
 ) -> Int32 {
   self.add(
-    @build.TAG_NOTE,
+    @layout.TAG_NOTE,
     [sound.code()] + music_pair(midi.to_double().reinterpret_as_int64()),
     [],
   )
@@ -25,7 +25,7 @@ fn MusicGraph::scaled(
 ) -> Int32 {
   let rate = scale.factor
   self.add(
-    @build.TAG_FAST,
+    @layout.TAG_FAST,
     music_pair(rate.numerator) + music_pair(rate.denominator),
     [id],
   )
@@ -57,7 +57,7 @@ fn MusicGraph::operation(
     if keys.is_empty() {
       children[0]
     } else {
-      self.add(@build.TAG_CONTROL, keys, [children[0], provider])
+      self.add(@layout.TAG_CONTROL, keys, [children[0], provider])
     }
   }
   fn values() -> Array[Int32] {
@@ -70,7 +70,7 @@ fn MusicGraph::operation(
       self.overlay(notes.map(n => self.tone(sound, n)))
     Slow(_, scale) => self.scaled(children[0], scale.inverse())
     Euclid(_, _) => {
-      let rest = self.add(@build.TAG_SILENCE, [], [])
+      let rest = self.add(@layout.TAG_SILENCE, [], [])
       let steps = Array::makei(words[node.offset + 2], i => {
         if words[start + i] == 1 {
           children[0]
@@ -78,17 +78,17 @@ fn MusicGraph::operation(
           rest
         }
       })
-      self.add(@build.TAG_SEQUENCE, [], steps)
+      self.add(@layout.TAG_SEQUENCE, [], steps)
     }
     Control(_, key, Fixed(value)) =>
       control(
         key,
-        self.add(@build.TAG_NUMBER, music_pair(value.reinterpret_as_int64()), []),
+        self.add(@layout.TAG_NUMBER, music_pair(value.reinterpret_as_int64()), []),
       )
     Control(_, key, Provider(_)) => control(key, children[1])
     Degrade(_, p, _) =>
       self.add(
-        @build.TAG_DEGRADE,
+        @layout.TAG_DEGRADE,
         [words[start]] + music_pair(p.value.reinterpret_as_int64()),
         children,
       )
@@ -110,7 +110,7 @@ fn MusicGraph::complete(
       continue
     }
     if node.summary.shape is Empty {
-      self.whole[node.offset] = self.add(@build.TAG_SILENCE, [], [])
+      self.whole[node.offset] = self.add(@layout.TAG_SILENCE, [], [])
       continue
     }
     let children = match node.op {
