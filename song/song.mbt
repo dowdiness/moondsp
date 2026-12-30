@@ -370,7 +370,7 @@ fn Song::compile_detail(
   for i in 0..<self.used {
     buffer[i] = self.words[i]
   }
-  let analyzer = cost_analyzer(buffer)
+  let analyzer = cost_analyzer(ScoreImage(buffer))
   let audit : ScoreAudit = {
     catalog: self.catalog,
     analyzer,

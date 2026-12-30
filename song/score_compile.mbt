@@ -262,14 +262,17 @@ fn ScoreAudit::peak(
 }
 
 ///|
-/// The name of the instrument that `pool` plays.
+/// The name of the instrument that `pool` plays, or what plays the samples.
 fn pool_label(catalog : @palette.Catalog, pool : Int32) -> String {
+  if pool == 0 {
+    return "sampler"
+  }
   for instrument in catalog.instruments() {
     if instrument.sound.pool() == pool {
       return instrument.sound.name()
     }
   }
-  "sampler"
+  abort("no instrument has this pool")
 }
 
 ///|

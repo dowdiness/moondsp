@@ -3,7 +3,8 @@
 - **Status:** Accepted, built
 - **Date:** 2026-12-30
 - **Scope:** `internal/score_program`, `song`, and the code in `scheduler`, `player`, `mini` and
-  `palette` that uses their numbers. What is heard and what a score costs do not change.
+  `palette` that uses their numbers. What is heard and what playing costs do not change. A score is a little smaller, so
+  one that was just too large for the compiler can fit now.
 
 ## Problem
 
@@ -19,7 +20,7 @@ A package `internal/score_program/layout` says what stands where, for the one th
 - **It does not have** what the numbers mean in time or sound. Whether a `Degrade` leaves out a note, and where a
   `Scramble` reads, stay in `core`, as private methods on the types.
 - **It imports** `control`, because a key says which instrument it belongs to, and nothing else of moondsp.
-- `core`, `build` and `song` import it. `scripts/check-architecture-boundaries.sh` allows that.
+- `core`, `build` and `song` import it, and the tests of `mini`. `scripts/check-architecture-boundaries.sh` allows that.
 
 ### Writing
 

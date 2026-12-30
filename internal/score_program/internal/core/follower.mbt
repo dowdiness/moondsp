@@ -193,11 +193,9 @@ pub fn copy_signals(follower : Follower, serials : FixedArray[Int64]) -> Unit {
   walk.begin(route.innermost(), Follow)
   while walk.next(image, schema, followed) is Some(slot) {
     let control = walk.step.control(image)
-    if control.has_provider(image) {
-      let provider = control.provider(image)
-      if provider.operation(image) is Signal && provider.has_source(image) {
-        serials[slot] = provider.source_atom(image)
-      }
+    // Of what gives values, only a signal has a source.
+    if control.has_provider(image) && control.provider(image).has_source(image) {
+      serials[slot] = control.provider(image).source_atom(image)
     }
   }
 }

@@ -107,8 +107,13 @@ pub(all) struct MeasuredRecord {
 pub fn MeasuredRecord::to_words(Self) -> Array[Int32]
 
 pub(all) struct MeasuredRow(Int32)
+pub fn MeasuredRow::depth(Self, ScoreImage) -> Int32
 pub fn MeasuredRow::follower_reads(Self, ScoreImage, Int32) -> Int32
 pub fn MeasuredRow::highest_milli_bpm(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::node_visits(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::note_visits(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::notes(Self, ScoreImage) -> Int32
+pub fn MeasuredRow::notes_made(Self, ScoreImage) -> Int32
 pub fn MeasuredRow::onset_reads(Self, ScoreImage) -> Int32
 pub fn MeasuredRow::ticks(Self, ScoreImage) -> Int64
 

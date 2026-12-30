@@ -181,7 +181,17 @@ test "what a score needs is read back as it was measured" {
   let image = test_image.image()
   assert_eq(row.ticks(image), 1L << 40)
   assert_eq(row.highest_milli_bpm(image), 10)
-  assert_eq(row.onset_reads(image), 5)
+  assert_eq(
+    [
+      row.node_visits(image),
+      row.note_visits(image),
+      row.notes_made(image),
+      row.notes(image),
+      row.onset_reads(image),
+      row.depth(image),
+    ],
+    [1, 2, 3, 4, 5, 6],
+  )
   assert_eq([0, 1].map(pool => row.follower_reads(image, pool)), [8, 9])
 }
 

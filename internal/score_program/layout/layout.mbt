@@ -635,7 +635,9 @@ pub fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool 
 }
 
 ///|
-/// Where a score has what it was measured to need, after all that plays.
+/// Where a score has what it was measured to need, after all that plays. A player asks for
+/// the reads and the tempo. `scripts/score_admission/check-work.mjs` compares the rest with
+/// what playing costs.
 pub(all) struct MeasuredRow(Int32)
 
 ///|
@@ -678,11 +680,42 @@ pub fn MeasuredRow::ticks(self : MeasuredRow, image : ScoreImage) -> Int64 {
 }
 
 ///|
+pub fn MeasuredRow::node_visits(
+  self : MeasuredRow,
+  image : ScoreImage,
+) -> Int32 {
+  image[self.0 + 2]
+}
+
+///|
+pub fn MeasuredRow::note_visits(
+  self : MeasuredRow,
+  image : ScoreImage,
+) -> Int32 {
+  image[self.0 + 3]
+}
+
+///|
+pub fn MeasuredRow::notes_made(self : MeasuredRow, image : ScoreImage) -> Int32 {
+  image[self.0 + 4]
+}
+
+///|
+pub fn MeasuredRow::notes(self : MeasuredRow, image : ScoreImage) -> Int32 {
+  image[self.0 + 5]
+}
+
+///|
 pub fn MeasuredRow::onset_reads(
   self : MeasuredRow,
   image : ScoreImage,
 ) -> Int32 {
   image[self.0 + 6]
+}
+
+///|
+pub fn MeasuredRow::depth(self : MeasuredRow, image : ScoreImage) -> Int32 {
+  image[self.0 + 7]
 }
 
 ///|
