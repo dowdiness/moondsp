@@ -83,6 +83,5 @@ decoded channel count: a mono file can be replaced with a stereo file.
 Factory files and CLI replacements keep their source layout too. Reserve
 the decoded frame count times the file's channel count, including for FLAC.
 The project owns the worker's interleaved Float32Array. A port receives a
-copy, so transferring ownership never detaches the original. Only audition
-creates a planar AudioBuffer. The worklet spends at most 16,384 **scalars** per quantum regardless
+copy, so transferring ownership never detaches the original. The worklet spends at most 16,384 **scalars** per quantum regardless
 of layout. Only a successful receipt replaces the previous loaded recording.

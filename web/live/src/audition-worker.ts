@@ -1,57 +1,15 @@
-import { BLOCK_FRAMES } from "../../sound-ring.js";
-import { ScoreProgram, type ScoreText } from "./score-program";
-
-const PREVIEW_DURATION_SECONDS = 0.85;
-const PREVIEW_FADE_OUT_SECONDS = 0.02;
+import { Previewer, type Preview, type PreviewRequest } from "./preview";
 
 export type AuditionRenderRequest = Readonly<{
   id: number;
   wasmModule: WebAssembly.Module;
   sampleRate: number;
-  text: ScoreText;
+  preview: PreviewRequest;
 }>;
 
 export type AuditionRenderResponse =
-  | Readonly<{ id: number; ok: true; left: Float32Array; right: Float32Array }>
+  | Readonly<{ id: number; ok: true; preview: Preview }>
   | Readonly<{ id: number; ok: false; message: string }>;
-
-let cached: { program: ScoreProgram; sampleRate: number } | null = null;
-
-function programAt(module: WebAssembly.Module, sampleRate: number): ScoreProgram {
-  if (cached?.sampleRate !== sampleRate) {
-    cached = { program: new ScoreProgram(module, sampleRate, () => {}), sampleRate };
-  }
-  return cached.program;
-}
-
-function renderPreview(request: AuditionRenderRequest): { left: Float32Array; right: Float32Array } {
-  const program = programAt(request.wasmModule, request.sampleRate);
-  const score = program.compile(request.text);
-  if (!("words" in score)) throw new Error(score.message);
-  const refusal = program.take(score, "beginning");
-  if (refusal) throw new Error(refusal.message);
-
-  const blocks = Math.max(1, Math.ceil((PREVIEW_DURATION_SECONDS * request.sampleRate) / BLOCK_FRAMES));
-  const totalFrames = blocks * BLOCK_FRAMES;
-  const left = new Float32Array(totalFrames);
-  const right = new Float32Array(totalFrames);
-
-  for (let b = 0; b < blocks; b++) {
-    program.process();
-    left.set(program.left, b * BLOCK_FRAMES);
-    right.set(program.right, b * BLOCK_FRAMES);
-  }
-
-  const fadeFrames = Math.min(totalFrames, Math.floor(PREVIEW_FADE_OUT_SECONDS * request.sampleRate));
-  const fadeStart = totalFrames - fadeFrames;
-  for (let i = 0; i < fadeFrames; i++) {
-    const scale = (fadeFrames - i) / fadeFrames;
-    left[fadeStart + i] *= scale;
-    right[fadeStart + i] *= scale;
-  }
-
-  return { left, right };
-}
 
 type WorkerScope = {
   addEventListener(type: "message", listener: (event: MessageEvent<AuditionRenderRequest>) => void): void;
@@ -59,19 +17,14 @@ type WorkerScope = {
 };
 
 const workerSelf = self as unknown as WorkerScope;
+let previewer: Previewer | null = null;
 
-workerSelf.addEventListener("message", event => {
-  const request = event.data;
+workerSelf.addEventListener("message", ({ data: { id, wasmModule, sampleRate, preview: request } }) => {
   try {
-    const { left, right } = renderPreview(request);
-    const response: AuditionRenderResponse = { id: request.id, ok: true, left, right };
-    workerSelf.postMessage(response, [left.buffer, right.buffer]);
+    if (previewer?.sampleRate !== sampleRate) previewer = new Previewer(wasmModule, sampleRate);
+    const preview = previewer.render(request);
+    workerSelf.postMessage({ id, ok: true, preview }, [preview.left.buffer, preview.right.buffer]);
   } catch (error) {
-    const response: AuditionRenderResponse = {
-      id: request.id,
-      ok: false,
-      message: error instanceof Error ? error.message : String(error),
-    };
-    workerSelf.postMessage(response);
+    workerSelf.postMessage({ id, ok: false, message: error instanceof Error ? error.message : String(error) });
   }
 });

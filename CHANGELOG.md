@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   6 dB less than before in the editor, and 4.4 dB less in `@render`. So a score that the command calls free of
   clipping does not clip in the editor any more, and `master` acts on it in the same way.
   `Player::set_gain(0.5)` gives what `@render` gave before.
+- In the live editor, a preview of a sound is as loud as the sound in a score. Recordings were five times as loud.
 - `Player::gain` is the output gain.
 - **Breaking:** the browser program has no `player_set_gain`.
 
