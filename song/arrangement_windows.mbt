@@ -11,8 +11,7 @@ priv struct SweepPoint {
 /// each part and one per overlapping interval (start - r, end). This includes
 /// the window straddling a seam when r = 0. Copies saturate at
 /// `COST_LIMIT`, like any `Cost`. The view is valid during the call.
-#internal(mini_lowering)
-pub fn arrangement_windows(
+fn arrangement_windows(
   parts : Array[@time.Span],
   duration : @time.Rational,
   repeating : Bool,
@@ -106,8 +105,7 @@ pub fn arrangement_windows(
 ///|
 /// For each part, those that sound when it starts, itself among them. More
 /// parts sound together only where one of them starts.
-#internal(mini_lowering)
-pub fn sounding_together(parts : Array[@time.Span]) -> Array[Array[Int32]] {
+fn sounding_together(parts : Array[@time.Span]) -> Array[Array[Int32]] {
   parts.map(part => {
     [
       for i, other in parts if other.start <= part.start &&
@@ -120,8 +118,7 @@ pub fn sounding_together(parts : Array[@time.Span]) -> Array[Array[Int32]] {
 /// The largest sum of shares at any instant of one window. Parts that follow
 /// one another divide the window's width between them, so what each spends in
 /// proportion to its width is added only while they sound together.
-#internal(mini_lowering)
-pub fn most_together(
+fn most_together(
   together : Array[Array[Int32]],
   counts : ArrayView[Int32],
   share : (Int32) -> Double,
@@ -148,8 +145,7 @@ pub fn most_together(
 /// sweep timestamp `at`. When the active parts share a non-empty overlap span,
 /// report that overlap (`cycles start..end`); when they only meet across a
 /// seam or repeat boundary, report `[at, at + width)`.
-#internal(mini_lowering)
-pub fn peak_cycle_window(
+fn peak_cycle_window(
   spans : Array[@time.Span],
   active : ArrayView[Int32],
   at : @time.Rational,
@@ -181,22 +177,19 @@ pub fn peak_cycle_window(
 
 ///|
 /// Running peak measurement for one metric across swept arrangement windows.
-#internal(mini_lowering)
-pub(all) struct PeakWindow[T] {
+priv struct PeakWindow[T] {
   value : T
   at : @time.Rational
   active : FixedArray[Int32]
 }
 
 ///|
-#internal(mini_lowering)
-pub fn[T] PeakWindow::empty(zero : T) -> PeakWindow[T] {
+fn[T] PeakWindow::empty(zero : T) -> PeakWindow[T] {
   { value: zero, at: @time.Rational::from_int(0), active: [], }
 }
 
 ///|
-#internal(mini_lowering)
-pub fn[T : Compare] PeakWindow::record(
+fn[T : Compare] PeakWindow::record(
   self : PeakWindow[T],
   value : T,
   at : @time.Rational,

@@ -11,7 +11,7 @@ const SCORE_COMPARE_WORDS : Int32 = 32768
 
 ///|
 #internal(mini_lowering)
-pub const COST_LIMIT : Int32 = @build.COST_LIMIT
+const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
 
@@ -66,8 +66,7 @@ fn common_grid(a : Int64, b : Int64) -> Int64 raise SongProblem {
 ///|
 /// Only one occurrence, and one lap if the song repeats, participate in
 /// converting a tick to local time. Independent parts never share a grid.
-#internal(mini_lowering)
-pub fn placement_grid(
+fn placement_grid(
   start_den : Int64,
   end_den : Int64,
   repeat_den : Int64,

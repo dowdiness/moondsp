@@ -11,6 +11,12 @@ const SCORE_ROWS : Int32 = @build.SCORE_ROWS
 const PLAYBACK_DEPTH_LIMIT : Int32 = @song.PLAYBACK_DEPTH_LIMIT
 
 ///|
+const PLAYBACK_WORK_LIMIT : Double = @song.PLAYBACK_WORK_LIMIT
+
+///|
+let playback_magnitude_limit : Double = @build.SCORE_GROWTH.to_double()
+
+///|
 let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
@@ -25,22 +31,6 @@ fn score_i64(w : FixedArray[Int32], at : Int32) -> Int64 {
 priv struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
-}
-
-///|
-fn ScoreWriter::pair(
-  self : ScoreWriter,
-  value : Int64,
-  at : Int32,
-) -> Unit raise SourceProblem {
-  let w : @song.ScoreWriter = { words: self.words, used: self.used, }
-  w.pair(value, at) catch {
-    err => {
-      self.used = w.used
-      raise SourceProblem::from_song(err)
-    }
-  }
-  self.used = w.used
 }
 
 ///|
@@ -179,7 +169,7 @@ fn compile_song_for_test(
 const INSTRUMENT_BASE : Int32 = 1
 
 ///|
-const COST_LIMIT : Int32 = @song.COST_LIMIT
+const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
 fn compare_member_keys(

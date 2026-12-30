@@ -49,19 +49,22 @@ pub fn capture_pattern(
   guard source.body() is Pattern(expr) else { raise UnsupportedSong }
   let span = window.span
   let width = span.to_double()
-  let cost = expr.query_cost(width, from_cycle_start=true)
   // A fractional endpoint contributes both its numerator and denominator
   // to the exact times computed inside the query.
   let time_scale = span.numerator.max(span.denominator).to_double()
   try {
-    refuse_over(
-      query_spendings(
-        cost,
-        work_limit=CAPTURE_WORK_LIMIT,
-        time_scale~,
-        blame=blame_expr(expr, width, source.info.sources),
-      ),
-    )
+    @song.admit_expr_cost(
+      expr,
+      width,
+      work_limit=CAPTURE_WORK_LIMIT,
+      time_scale~,
+      from_cycle_start=true,
+      culprit_source=(culprit, section) => {
+        source.info.sources.culprit_source(culprit, section?)
+      },
+    ) catch {
+      err => raise SourceProblem::from_song(err)
+    }
     source.construction.require_compilable()
   } catch {
     problem => raise InvalidSource(problem)

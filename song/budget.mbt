@@ -68,8 +68,7 @@ pub impl Compare for BudgetUsage with fn compare(self, other) {
 }
 
 ///|
-#internal(mini_lowering)
-pub fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
+fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
   if value.is_nan() || value.is_inf() {
     Overflow
   } else {
@@ -139,25 +138,21 @@ pub struct Spending {
 
 ///|
 /// The heaviest sources, and the window where they add up.
-#internal(mini_lowering)
-pub(all) struct Blame {
+priv struct Blame {
   heaviest : ReadOnlyArray[BudgetShare]
   window : @time.Span?
 }
 
 ///|
-#internal(mini_lowering)
-pub type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
+type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 ///|
-#internal(mini_lowering)
-pub fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
+fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
   { heaviest: [], window: None, }
 }
 
 ///|
-#internal(mini_lowering)
-pub fn Spending::of(
+fn Spending::of(
   budget : PlaybackBudget,
   used : Double,
   limit : Double,
@@ -200,8 +195,7 @@ pub fn Spending::ratio(self : Spending) -> Double {
 
 ///|
 /// The spending nearest its limit, or furthest past it. The first of equals.
-#internal(mini_lowering)
-pub fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
+fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
   match self {
     Some(best) if !(other.ratio() > best.ratio()) => self
     _ => Some(other)

@@ -292,7 +292,7 @@ pub(all) struct OriginTable {
 }
 
 ///|
-pub fn OriginTable::empty(
+fn OriginTable::empty(
   section_names~ : ReadOnlyArray[String] = [],
 ) -> OriginTable {
   {
@@ -364,7 +364,7 @@ pub const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
 pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
 ///|
-pub const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
+const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
 
 ///|
 const PATTERN_EXPR_MAX_DEPTH : Int32 = 128
@@ -380,14 +380,13 @@ fn add_visits(total : Int32, added : Int32) -> Int32 {
 }
 
 ///|
-pub const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
+const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 
 ///|
 let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
-#internal(mini_lowering)
-pub fn single_share(
+fn single_share(
   usage : BudgetUsage,
   source : BudgetSource?,
 ) -> ReadOnlyArray[BudgetShare] {
@@ -420,7 +419,8 @@ pub fn magnitude_limit_error(
 }
 
 ///|
-fn admit_parts(count : Int32) -> Spending raise SongProblem {
+#internal(mini_lowering)
+pub fn admit_parts(count : Int32) -> Spending raise SongProblem {
   let parts = Spending::counted(SongParts, count, PLAYBACK_OCCURRENCE_LIMIT)
   refuse_over([parts])
   parts
@@ -431,8 +431,7 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 
 ///|
 /// Top contributors sorted by usage descending, capped at 5.
-#internal(mini_lowering)
-pub fn top_heaviest(shares : Array[BudgetShare]) -> ReadOnlyArray[BudgetShare] {
+fn top_heaviest(shares : Array[BudgetShare]) -> ReadOnlyArray[BudgetShare] {
   if shares.is_empty() {
     return []
   }

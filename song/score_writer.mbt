@@ -36,8 +36,7 @@ fn ScoreWriter::reserve(
 }
 
 ///|
-#internal(score_compilation)
-pub fn ScoreWriter::pair(
+fn ScoreWriter::pair(
   self : ScoreWriter,
   value : Int64,
   at : Int32,

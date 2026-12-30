@@ -15,8 +15,6 @@ import {
 // Values
 pub const CONSTRUCTION_LIMIT : Int32 = 16384
 
-pub const COST_LIMIT : Int32 = 0x3FFFFFFF
-
 pub const DEFAULT_DELAY_DAMPING : Double = 0.35
 
 pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
@@ -33,15 +31,15 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
 
-pub const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
-
 pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
-pub const SCORE_GROWTH : Int64 = 10000000
+pub fn admit_expr_cost(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Unit raise SongProblem
 
-pub fn arrangement_windows(Array[@time.Span], @time.Rational, Bool, @time.Rational, last_start? : @time.Rational, (@time.Rational, ArrayView[Int32]) -> Unit) -> Unit raise SongProblem
+pub fn admit_parts(Int32) -> Spending raise SongProblem
 
-pub fn blame_nothing(PlaybackBudget, BudgetUsage) -> Blame
+pub fn admit_pattern_queries(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
+
+pub fn admit_timeline_queries(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
 
 pub fn from_lowered_pattern(@score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
 
@@ -55,21 +53,9 @@ pub fn from_timeline(@timeline.Timeline[@score.Pattern], repeat? : Bool, delay? 
 
 pub fn magnitude_limit_error(used? : Double, source? : BudgetSource) -> SongProblem
 
-pub fn most_together(Array[Array[Int32]], ArrayView[Int32], (Int32) -> Double) -> Double
-
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
-pub fn peak_cycle_window(Array[@time.Span], ArrayView[Int32], @time.Rational, @time.Rational) -> @time.Span
-
-pub fn placement_grid(Int64, Int64, Int64, section? : String) -> Int64 raise SongProblem
-
 pub fn refuse_over(Array[Spending]) -> Unit raise SongProblem
-
-pub fn single_share(BudgetUsage, BudgetSource?) -> ReadOnlyArray[BudgetShare]
-
-pub fn sounding_together(Array[@time.Span]) -> Array[Array[Int32]]
-
-pub fn top_heaviest(Array[BudgetShare]) -> ReadOnlyArray[BudgetShare]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -82,11 +68,6 @@ pub fn SongProblem::message(Self) -> String
 pub impl Show for SongProblem
 
 // Types and methods
-pub(all) struct Blame {
-  heaviest : ReadOnlyArray[BudgetShare]
-  window : @time.Span?
-}
-
 pub(all) struct BranchLabel {
   line : Int32
   column : Int32
@@ -116,7 +97,6 @@ pub(all) enum BudgetUsage {
   Measured(Double)
   Overflow
 }
-pub fn BudgetUsage::from_double(Double) -> Self
 pub impl Add for BudgetUsage
 pub impl Compare for BudgetUsage
 
@@ -185,15 +165,6 @@ pub(all) struct OriginTable {
   branches : Map[(Int32, Int32), BranchLabel]
   is_text : Bool
 }
-pub fn OriginTable::empty(section_names? : ReadOnlyArray[String]) -> Self
-
-pub(all) struct PeakWindow[T] {
-  value : T
-  at : @time.Rational
-  active : FixedArray[Int32]
-}
-pub fn[T] PeakWindow::empty(T) -> Self[T]
-pub fn[T : Compare] PeakWindow::record(Self[T], T, @time.Rational, ArrayView[Int32]) -> Self[T]
 
 pub(all) struct PlaceArg {
   tree : @score.PatternTree[@score.ControlInput]
@@ -244,7 +215,6 @@ pub(all) struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
 }
-pub fn ScoreWriter::pair(Self, Int64, Int32) -> Unit raise SongProblem
 pub fn ScoreWriter::write_lowered_expressions(Self, ReadOnlyArray[@score.PatternExpr], LoweredText) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
 pub fn ScoreWriter::write_lowered_pattern_layout(Self, @score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
 pub fn ScoreWriter::write_lowered_timeline_layout(Self, @timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
@@ -287,8 +257,6 @@ pub struct Spending {
 }
 pub fn Spending::counted(PlaybackBudget, Int32, Int32) -> Self
 pub fn Spending::explain(Self) -> BudgetUse
-pub fn Spending::nearer(Self?, Self) -> Self?
-pub fn Spending::of(PlaybackBudget, Double, Double, (PlaybackBudget, BudgetUsage) -> Blame) -> Self
 pub fn Spending::percent(Self) -> String
 pub fn Spending::ratio(Self) -> Double
 
@@ -304,6 +272,5 @@ pub(all) struct WrittenStack {
 }
 
 // Type aliases
-pub type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 // Traits
