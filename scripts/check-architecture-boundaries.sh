@@ -199,7 +199,7 @@ check_manifest \
 check_manifest \
   "instrument/text/moon.pkg" \
   '^dowdiness/moondsp/(instrument|mini|palette|sound_bank)$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|presets|sound_bank))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|pattern|presets|sound_bank|time))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|palette|presets))$'
 check_manifest \
   "render/moon.pkg" \
