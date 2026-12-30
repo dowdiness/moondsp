@@ -15,14 +15,12 @@ pub struct CostStep {
 const STEP_FACTOR : Double = 1.5
 
 ///|
-/// What `cost` spends of a budget that grows with each call. Nesting only counts
-/// the calls, and the other budgets are not counted from the text.
-fn stepwise_cost(cost : @score.QueryCost, budget : PlaybackBudget) -> Double? {
-  match budget {
-    EventsPerBlock => Some(cost.events)
-    QueryWork => Some(cost.work)
-    TimePrecision => Some(cost.magnitude)
-    _ => None
+/// What to count for the steps of a budget. Nesting grows by one with each call,
+/// so its steps would say nothing.
+fn step_metric(budget : PlaybackBudget) -> @score.QueryCostMetric? {
+  match query_metric_for_budget(budget) {
+    Some(Depth) => None
+    metric => metric
   }
 }
 
@@ -89,63 +87,55 @@ fn ScoreSources::cost_steps(
   costs : @score.QueryCosts,
   section? : String,
 ) -> Array[CostStep] {
-  guard self is Mini(sources) && sources.roots.get(section) is Some(root) else {
+  guard step_metric(budget) is Some(metric) &&
+    self is Mini(sources) &&
+    sources.roots.get(section) is Some(root) else {
     return []
   }
   let steps : Array[CostStep] = []
-  // One call can stand for several expressions, all with its span.
-  for id = root, around = (None : MiniSpan?) {
-    let { span, node, .. } = sources.expressions[id.0]
-    // What it is written after, if anything, and what to follow.
-    let (receiver, next) = match node {
-      Reference(_, { body, .. }) => (None, Some(body))
-      Stack([only], ..) => (None, Some(only))
-      Stack([first, second, ..], ..) if !sources.are_apart(first, second) =>
-        (Some(first), Some(first))
+  for id = root, call = (None : Int32?) {
+    let { span, dot, node, .. } = sources.expressions[id.0]
+    let next = match node {
+      Reference(_, { body, .. }) => Some(body)
       Stack([first, .. rest], ..) =>
-        (
-          None,
-          Some(
-            // The first of equals.
-            rest.fold(
-              init=(first, sources.spent(first, budget, width, costs)),
-              (best, child) => {
-                let spent = sources.spent(child, budget, width, costs)
-                if spent > best.1 {
-                  (child, spent)
-                } else {
-                  best
-                }
-              },
-            ).0,
-          ),
+        // The first of equals. The copy of `.off` leads back to what it copies.
+        Some(
+          rest.fold(init=(first, sources.spent(first, metric, width, costs)), (
+            best,
+            child,
+          ) => {
+            let spent = sources.spent(child, metric, width, costs)
+            if spent > best.1 {
+              (child, spent)
+            } else {
+              best
+            }
+          }).0,
         )
-      Apply(child, _) | Instruments(child, _) => (Some(child), Some(child))
-      Sounds(_) | Notes(_) | Chords(_) | Silence | Stack([], ..) => (None, None)
+      Apply(child, _) | Instruments(child, _) => Some(child)
+      Sounds(_) | Notes(_) | Chords(_) | Silence | Stack([], ..) => None
     }
-    let is_call = !(node is (Reference(_, _) | Stack([_], ..)))
-    if is_call && around != Some(span) {
-      guard sources.spent(id, budget, width, costs) is Some(used) else {
-        return []
-      }
-      let usage = BudgetUsage::from_double(used)
-      let { start, end, } : MiniSpan = match receiver {
-        Some(child) =>
-          { start: sources.call_after(child, span), end: span.end, }
-        None => sources.harmonies.get(id).unwrap_or(span)
-      }
-      let code = match (receiver, node) {
-        (None, Stack(branches, ..)) => "\{branches.length()} patterns together"
-        _ => excerpt(sources.text[start:end])
+    let is_step = match dot {
+      // Another half of the same call.
+      Some(_) => dot != call
+      None => !(node is (Reference(_, _) | Stack([_], ..)))
+    }
+    if is_step {
+      let written = sources.harmonies.get(id).unwrap_or(span)
+      let start = dot.unwrap_or(written.start)
+      let code = match node {
+        Stack(branches, ..) if dot is None =>
+          "\{branches.length()} patterns together"
+        _ => excerpt(sources.text[start:written.end])
       }
       steps.push({
         position: Some(TextPosition(sources.text, start)),
         code,
-        usage,
+        usage: BudgetUsage::from_double(sources.spent(id, metric, width, costs)),
       })
     }
     match next {
-      Some(next) => continue next, Some(span)
+      Some(next) => continue next, dot
       None => break
     }
   }
@@ -164,7 +154,9 @@ fn ScoreInfo::cost_steps(
   active : ArrayView[Int32],
   anchors? : @score.SourceAnchors,
 ) -> Array[CostStep] {
-  guard self.sources is Mini(sources) else { return [] }
+  guard step_metric(budget) is Some(metric) && self.sources is Mini(sources) else {
+    return []
+  }
   let costs = @score.QueryCosts(anchors?)
   guard self.layout is Song(_) else {
     return self.sources.cost_steps(budget, width, costs)
@@ -173,10 +165,7 @@ fn ScoreInfo::cost_steps(
   let mut heaviest : (String, Double)? = None
   for section, copies in section_copies(self.outline, active) {
     guard! sources.roots.get(Some(section)) is Some(id)
-    guard sources.spent(id, budget, width, costs) is Some(each) else {
-      return []
-    }
-    let spent = repeated_cost(copies, each)
+    let spent = repeated_cost(copies, sources.spent(id, metric, width, costs))
     if !(heaviest is Some((_, most)) && spent <= most) {
       heaviest = Some((section, spent))
     }
@@ -196,47 +185,11 @@ fn ScoreInfo::cost_steps(
 fn MiniSources::spent(
   self : MiniSources,
   id : ExprId,
-  budget : PlaybackBudget,
+  metric : @score.QueryCostMetric,
   width : Double,
   costs : @score.QueryCosts,
-) -> Double? {
-  stepwise_cost(costs.of(self.nodes[id.0], width), budget)
-}
-
-///|
-/// Whether an author wrote the two as patterns of their own.
-fn MiniSources::are_apart(
-  self : MiniSources,
-  first : ExprId,
-  second : ExprId,
-) -> Bool {
-  written_apart(self.expressions[first.0].span, self.expressions[second.0].span)
-}
-
-///|
-/// Where the call that ends `span` starts, after the code of its receiver and
-/// the parentheses and comments around that.
-fn MiniSources::call_after(
-  self : MiniSources,
-  receiver : ExprId,
-  span : MiniSpan,
-) -> Int32 {
-  // An expression with the same span is another half of the same call.
-  let mut inner = receiver
-  while self.expressions[inner.0] is { span: same, node, .. } && same == span {
-    match node {
-      Apply(child, _) | Instruments(child, _) | Stack([child, ..], ..) =>
-        inner = child
-      _ => return span.start
-    }
-  }
-  let written = self.harmonies
-    .get(inner)
-    .unwrap_or(self.expressions[inner.0].span)
-  for at = written.end {
-    guard at < span.end && self.text[at] != '.' else { break at }
-    continue mini_comment_end(self.text, at).unwrap_or(at + 1)
-  }
+) -> Double {
+  costs.of(self.nodes[id.0], width).metric(metric)
 }
 
 ///|

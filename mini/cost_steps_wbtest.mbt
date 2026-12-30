@@ -362,9 +362,50 @@ test "what stands before an effect is blamed by its own name" {
 }
 
 ///|
-test "a budget that ran out tells its place in words" {
+test "a page gets the place of every problem that has one" {
   assert_eq(OverLimit(Exhausted(Construction, 17)).wire_json(), {
     "kind": "over-limit",
-    "message": "position 17: the score is over the limit for notation",
+    "at": 17,
+    "message": "the score is over the limit for notation",
   })
+  let text = "s(\"hh*64\").ply(64).fast(8).fast(2)"
+  guard! OverLimit(Budget(over_limit(text))).wire_json()
+    is { "kind": "over-limit", "at": Number(at, ..), .. }
+  assert_eq(at, 10)
+  assert_true(OverLimit(EntryPeriod).wire_json() is { "at": Null, .. })
+}
+
+///|
+/// A `let` can spend the most in all its uses together and still not be in the
+/// heaviest pattern. The way is of that one pattern, and says so.
+test "the way is of one pattern, whatever heads the shares" {
+  let over = over_limit(
+    "let a = s(\"hh*64\").ply(12).fast(9);\n$: a\n$: a.rev()\n$: a.late(1/8)\n$: s(\"bd*64\").ply(12).fast(18)",
+    catalog=@palette.Catalog::standard(),
+  )
+  assert_eq("\{over.heaviest[0].source}", "a (line 1)")
+  debug_inspect(
+    rows(over),
+    content=(
+      #|[
+      #|  "5:4 s(\"bd*64\") 3",
+      #|  "5:14 .ply(12) 11",
+      #|  "5:22 .fast(18) 156",
+      #|  "2:4 4 patterns together 393",
+      #|]
+    ),
+  )
+  assert_eq(
+    over.step_lines()[0],
+    "  How it adds up along the heaviest single pattern:",
+  )
+}
+
+///|
+test "a space or a comment after the dot is part of the call" {
+  let use_ = explained(
+    "s(\"hh*128\"). /* . */ ply(9) .\n  fast(5)",
+    EventsPerBlock,
+  )
+  assert_eq(use_.steps.map(step => step.position.unwrap().at), [0, 11, 28])
 }

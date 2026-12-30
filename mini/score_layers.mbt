@@ -98,22 +98,14 @@ fn MiniSources::definitions(self : MiniSources) -> ArrayView[LiveDefinition] {
 /// One branch of a stack that an author wrote, such as a `$:` line.
 priv struct Branch {
   span : MiniSpan
-  /// The whole source.
-  text : String
   /// The `let` that it names and nothing else.
   definition : String?
 }
 
 ///|
 /// The start of its code.
-fn Branch::name(self : Branch) -> String {
-  excerpt(self.text[self.span.start:self.span.end])
-}
-
-///|
-/// `.off` and `.superimpose` stack a sound on itself, in one place.
-fn written_apart(first : MiniSpan, second : MiniSpan) -> Bool {
-  first.end <= second.start
+fn MiniSources::branch_name(self : MiniSources, branch : Branch) -> String {
+  excerpt(self.text[branch.span.start:branch.span.end])
 }
 
 ///|
@@ -126,12 +118,11 @@ fn outermost_stack(
   let found : Map[ExprId, ExprId?] = Map([])
   fn find(id : ExprId) -> ExprId? {
     found.get_or_init(id, () => {
-      match expressions[id.0].node {
+      let { node, dot, .. } = expressions[id.0]
+      match node {
         Stack([only], ..) => find(only)
-        Stack([first, second, ..], ..) if written_apart(
-            expressions[first.0].span,
-            expressions[second.0].span,
-          ) => Some(id)
+        // `.off` and `.superimpose` stack a sound on itself, in one place.
+        Stack([_, ..], ..) if dot is None => Some(id)
         // Both sides play the same stack, unless one stacks it on itself.
         Apply(child, Every(_, other) | Jux(other)) => {
           let stack = find(child)
@@ -171,7 +162,7 @@ fn Parser::branch(self : Parser, id : ExprId) -> Branch {
     Reference(name, _) if span.end == named.end => Some(name)
     _ => None
   }
-  { span, text: self.input, definition, }
+  { span, definition, }
 }
 
 ///|
@@ -227,8 +218,8 @@ fn ScoreSources::branch_source(
         return None
       }
       let branch = branches[index - 1]
-      let position = TextPosition(branch.text, branch.span.start)
-      Some(Branch(section~, position~, name=branch.name()))
+      let position = TextPosition(sources.text, branch.span.start)
+      Some(Branch(section~, position~, name=sources.branch_name(branch)))
     }
   }
 }
@@ -248,17 +239,14 @@ priv enum LayerScope {
 /// holds a song's notes outside every `let`.
 struct ScoreLayer {
   scope : LayerScope
+  /// The name of a `let` or the code of a branch, cut to fit in a table.
+  name : String
   uses : Set[String?]
 }
 
 ///|
-/// The name of a `let` or the code of a branch, cut to fit in a table.
 pub fn ScoreLayer::name(self : ScoreLayer) -> String {
-  match self.scope {
-    Definition(definition) => excerpt(definition.name[:])
-    Branch(branch, _) => branch.name()
-    Rest => "(rest)"
-  }
+  self.name
 }
 
 ///|
@@ -342,7 +330,7 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   }
   let layers : Array[ScoreLayer] = [
     for d in sources.definitions() if uses.get(d.name) is Some(used) => {
-      { scope: Definition(d), uses: used, }
+      { scope: Definition(d), name: excerpt(d.name[:]), uses: used, }
     }
   ]
   if sources.origins is Some(origins) {
@@ -353,6 +341,7 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
       }
       layers.push({
         scope: Branch(branch, origins.serials_in(branch.span)),
+        name: sources.branch_name(branch),
         uses: Set([None]),
       })
     }
@@ -360,7 +349,7 @@ pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
   layers.sort_by_key(layer => layer.at().unwrap())
   // The branches of a pattern hold all its notes.
   if self.layout is Song(_) && !inline_uses.is_empty() {
-    layers.push({ scope: Rest, uses: inline_uses, })
+    layers.push({ scope: Rest, name: "(rest)", uses: inline_uses, })
   }
   layers
 }

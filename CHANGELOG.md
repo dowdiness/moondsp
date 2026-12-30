@@ -11,11 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A refusal for notes at once, pattern work or time precision starts at the call that
   multiplies the count the most, as `file:line:column`, and `moondsp` shows how the count grows call by call along
-  the heaviest layer. A score at half of such a limit or more shows the same (#819).
+  the heaviest single pattern. A score at half of such a limit or more shows the same (#819).
 - Shares of a limit give the line of a `let`.
 - **Breaking:** `BudgetSource::Layer` has `line`, and `BudgetUse` has `steps` and
   `step_lines`. `SourceProblem::at` gives a place for some limits, and `Show` then
   starts with it.
+- Live marks that call in the code. Every problem for a page has `at`, or `null`.
 - A limit no longer names a light layer when the heavy one stands before an effect.
 
 ### A truer count of notes at once

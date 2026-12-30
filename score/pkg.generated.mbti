@@ -206,6 +206,7 @@ pub struct QueryCost {
   depth : Int32
   magnitude : Double
 }
+pub fn QueryCost::metric(Self, QueryCostMetric) -> Double
 
 #derive(Eq, @debug.Debug)
 pub(all) enum QueryCostMetric {

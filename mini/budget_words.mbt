@@ -49,12 +49,12 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
 /// How the author can spend less of it.
 pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
   match self {
-    EventsPerBlock => "lower a *n, .ply or .fast, or play fewer layers together"
+    EventsPerBlock | EmittedRows =>
+      "lower a *n, .ply or .fast, or play fewer layers together"
     BlockReads =>
       "use fewer controls such as .gain and .lpf, or fewer notes at once"
     QueryWork | QueryCalls | QueryPasses =>
       "play fewer layers together, or transform them less"
-    EmittedRows => "lower a *n, .ply or .fast, or play fewer layers together"
     QueryDepth => "put fewer transforms and lets inside one another"
     TimePrecision => "divide time into simpler fractions"
     TextLength => "shorten the source"
@@ -198,7 +198,7 @@ pub fn BudgetUse::step_lines(self : BudgetUse) -> Array[String] {
     widest(r => r.2),
   )
   [
-    "  How it adds up along the heaviest layer:",
+    "  How it adds up along the heaviest single pattern:",
     ..rows.map(row => {
       "    \{row.0.pad_start(places, ' ')}  \{row.1.pad_end(codes, ' ')}  \{row.2.pad_start(counts, ' ')}"
     }),

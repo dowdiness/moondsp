@@ -77,8 +77,8 @@ moondsp 0.6.0
 The first part is known before anything is played: what the score is, warnings
 about its text, and how near it is to each limit of live playback. The nearest
 limit is explained: where the score spends the most, and on what. From half of
-the limit on, the report also shows how each call along the heaviest layer changes
-the count, and how to make room.
+the limit on, the report also shows how each call along the heaviest single pattern
+changes the count, and how to make room.
 
 A limit counts what the score spends in its most demanding audio block, but
 `text`, `parts`, `notation` and `compiled size` count the whole score. Some
@@ -435,7 +435,7 @@ tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quot
 ```mooncram
 $ moondsp tests/cram/fixtures/over-limit.mini
 tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
-  How it adds up along the heaviest layer:
+  How it adds up along the heaviest single pattern:
     1:20  s("bd*256")                     5
           96 parts played in one block  466
   To make room, lower a *n, .ply or .fast, or play fewer layers together.
@@ -451,7 +451,7 @@ $ printf 'let g = s("hh*64").ply(12).fast(4).fast(8);\n$: g\n$: s("bd*4")\n' | m
   The largest shares come from:
     g (line 1)              107%
     s("bd*4") (line 3)  under 1%
-  How it adds up along the heaviest layer:
+  How it adds up along the heaviest single pattern:
      1:9  s("hh*64")             3
     1:19  .ply(12)              11
     1:27  .fast(4)              37

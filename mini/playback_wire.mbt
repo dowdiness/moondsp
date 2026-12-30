@@ -349,16 +349,17 @@ pub fn PlaybackInput::decode_wire(
 }
 
 ///|
-/// The problem as a page shows it: what kind it is, and where a mistake stands.
+/// The problem as a page shows it: what kind it is, and where it is, if one place
+/// is to blame.
 pub fn SourceProblem::wire_json(self : SourceProblem) -> Json {
-  let message = Json(self.message())
-  match self {
-    Mistake(at, _) | Answered(at, _, _) =>
-      { "kind": "mistake", "at": Json(at), "message": message }
-    // Its place is told in words.
-    OverLimit(Exhausted(_)) =>
-      { "kind": "over-limit", "message": Json("\{self}") }
-    OverLimit(_) => { "kind": "over-limit", "message": message }
-    Internal(_) => { "kind": "internal", "message": message }
+  let kind = match self {
+    Mistake(_) | Answered(_) => "mistake"
+    OverLimit(_) => "over-limit"
+    Internal(_) => "internal"
   }
+  let at = match self.at() {
+    Some(at) => Json(at)
+    None => Json::null()
+  }
+  { "kind": Json(kind), "at": at, "message": Json(self.message()) }
 }

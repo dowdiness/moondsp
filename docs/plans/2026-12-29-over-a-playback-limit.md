@@ -47,7 +47,7 @@ score: from a literal, through the calls and stacks around it, to the whole.
      The largest shares come from:
        g (line 1)            107%
        s("bd*4") (line 2)  under 1%
-     How it adds up along the heaviest layer:
+     How it adds up along the heaviest single pattern:
         1:9  s("hh*64")               3
        1:19  .ply(12)                11
        1:27  .fast(4)                37
@@ -57,7 +57,8 @@ score: from a literal, through the calls and stacks around it, to the whole.
    ```
 
    The shares stay. They say what is beside the heaviest way, and the steps say what
-   is along it.
+   is along it. The two can differ: a `let` in three light patterns can spend more in
+   all than the one heaviest pattern. So the steps are said to be of a single pattern.
 
 2. **Start the refusal with the step that multiplies the count the most**, or with the
    literal, if that is over the limit by itself. An editor can then go to it. The step
@@ -77,8 +78,8 @@ The steps are there for the limits that are counted from the text: notes at once
 work and time precision. Nesting grows by one with each call, so steps would say
 nothing. The other limits are counted from the compiled score and keep the shares.
 
-Live shows the refusal and the shares, as before. The steps are data of the
-refusal, so it can show them later.
+Live shows the refusal and the shares, as before, and marks the place where the
+refusal starts. The steps are data of the refusal, so it can show them later.
 
 ## Not taken
 

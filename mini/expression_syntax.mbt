@@ -2,7 +2,6 @@
 /// Shared expression syntax. This representation contains data and source spans,
 /// never runtime closures or compiled documents.
 #valtype
-#derive(Eq)
 priv struct MiniSpan {
   start : Int32
   end : Int32
@@ -155,7 +154,8 @@ priv enum MiniExprNode {
   Silence
   Stack(Array[MiniExpr])
   Reference(String)
-  Apply(MiniExpr, MiniTransform)
+  /// A method, with the place of its dot.
+  Apply(MiniExpr, MiniTransform, dot~ : Int32)
   /// With `input`, where a sound of the text has an input of that name, which it
   /// sets on everything but a chord.
   ChordOp(
@@ -163,9 +163,10 @@ priv enum MiniExprNode {
     Result[MiniChordOp, SourceProblem],
     Int32,
     input~ : (String, MiniTransform)?,
+    dot~ : Int32,
   )
   /// `.s("bass pad")`: the instrument each note plays.
-  Instruments(MiniExpr, QuotedNotation)
+  Instruments(MiniExpr, QuotedNotation, dot~ : Int32)
 }
 
 ///|
@@ -223,13 +224,14 @@ fn Parser::parse_syntax_chain(
       self.pos = before_ws
       break
     }
+    let dot = self.pos
     self.pos += 1
     self.skip_whitespace()
     chain_depth += 1
     guard chain_depth < SYNTAX_NESTING_LIMIT else {
       raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
     }
-    let node = self.parse_method(expr, chain_depth)
+    let node = self.parse_method(expr, dot, chain_depth)
     expr = { span: { start, end: self.pos, }, node, }
   }
   expr
@@ -313,20 +315,27 @@ fn Parser::parse_syntax_primary(
 }
 
 ///|
-/// The method after `receiver` and its `.`, applied to `receiver`.
+/// The method after `receiver` and the `.` at `dot`, applied to `receiver`.
 fn Parser::parse_method(
   self : Parser,
   receiver : MiniExpr,
+  dot : Int32,
   depth : Int32,
 ) -> MiniExprNode raise SourceProblem {
   let method_start = self.pos
   let name = self.read_ident()
   match self.read_input(name, method_start, depth) {
-    Some(Input(transform)) => return Apply(receiver, transform)
+    Some(Input(transform)) => return Apply(receiver, transform, dot~)
     Some(InputOrChord(transform, op)) =>
-      return ChordOp(receiver, op, method_start, input=Some((name, transform)))
+      return ChordOp(
+        receiver,
+        op,
+        method_start,
+        input=Some((name, transform)),
+        dot~,
+      )
     Some(Chord(op)) =>
-      return ChordOp(receiver, Ok(op), method_start, input=None)
+      return ChordOp(receiver, Ok(op), method_start, input=None, dot~)
     None => ()
   }
   guard (parse_vocab(name) : Method?) is Some(called) else {
@@ -338,7 +347,7 @@ fn Parser::parse_method(
     )
   }
   reading(called, () => {
-    self.parse_method_body(called, receiver, method_start, depth)
+    self.parse_method_body(called, receiver, dot, method_start, depth)
   })
 }
 
@@ -348,6 +357,7 @@ fn Parser::parse_method_body(
   self : Parser,
   called : Method,
   receiver : MiniExpr,
+  dot : Int32,
   method_start : Int32,
   depth : Int32,
 ) -> MiniExprNode raise SourceProblem {
@@ -356,7 +366,7 @@ fn Parser::parse_method_body(
       let open_at = self.expect_open_paren()
       let (text, at) = self.read_quoted_string_with_start()
       self.expect_close_paren(open_at)
-      Instruments(receiver, { text, at, })
+      Instruments(receiver, { text, at, }, dot~)
     }
     Chord(chord_method) =>
       ChordOp(
@@ -364,9 +374,14 @@ fn Parser::parse_method_body(
         Ok(self.parse_chord_op_body(chord_method, method_start)),
         method_start,
         input=None,
+        dot~,
       )
     Transform(transform) =>
-      Apply(receiver, self.parse_transform_body(transform, method_start, depth))
+      Apply(
+        receiver,
+        self.parse_transform_body(transform, method_start, depth),
+        dot~,
+      )
   }
 }
 

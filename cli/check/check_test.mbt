@@ -220,7 +220,7 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    chords in intro (line 2)        3%
       #|    hats in ride (line 3)     under 1%
       #|    bass in ride (line 4)     under 1%
-      #|  How it adds up along the heaviest layer:
+      #|  How it adds up along the heaviest single pattern:
       #|    5:12  s("shaker*512")                8
       #|    5:27  .ply(52)                     298
       #|          2 parts played in one block  319
@@ -238,7 +238,7 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    chords in intro (line 2)        3%
       #|    hats in ride (line 3)           1%
       #|    bass in ride (line 4)     under 1%
-      #|  How it adds up along the heaviest layer:
+      #|  How it adds up along the heaviest single pattern:
       #|    5:12  s("shaker*512")                8
       #|    5:27  .ply(40)                     230
       #|          2 parts played in one block  252

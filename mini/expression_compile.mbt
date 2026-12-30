@@ -11,6 +11,8 @@ priv struct MiniDefinition[A] {
 ///|
 priv struct ResolvedMiniExpr {
   span : MiniSpan
+  /// The dot of the method that makes it. All that one call makes has the same.
+  dot : Int32?
   node : ResolvedMiniExprNode
   visits : Int32
   /// The sounds written in it, for `.param`.
@@ -174,13 +176,14 @@ fn ControlArgument::read(
 fn Parser::append_expression(
   self : Parser,
   span : MiniSpan,
+  dot? : Int32,
   node : ResolvedMiniExprNode,
 ) -> ExprId {
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
   let contents = self.contents(node)
-  self.expressions.push({ span, node, visits, sounds, contents, })
+  self.expressions.push({ span, dot, node, visits, sounds, contents, })
   id
 }
 
@@ -366,6 +369,7 @@ fn Parser::validate_transpose(
 fn Parser::resolve_transform(
   self : Parser,
   span : MiniSpan,
+  dot : Int32,
   child : ExprId,
   transform : MiniTransform,
 ) -> ExprId raise SourceProblem {
@@ -391,6 +395,7 @@ fn Parser::resolve_transform(
         })
         let id = self.append_expression(
           span,
+          dot~,
           Apply(child, Control(Common(key), value)),
         )
         if key is (Attack | Hold | Decay | Sustain | Release) {
@@ -419,7 +424,7 @@ fn Parser::resolve_transform(
           input
         }
       }
-      return self.resolve_transform(span, child, chosen)
+      return self.resolve_transform(span, dot, child, chosen)
     }
     NamedControl(name, name_at, argument) => {
       let control = self.named_control(child, name, name_at)
@@ -429,10 +434,12 @@ fn Parser::resolve_transform(
     LoopAt(cycles) => {
       let slowed = self.append_expression(
         span,
+        dot~,
         Apply(child, Timing(Slow(cycles))),
       )
       return self.append_expression(
         span,
+        dot~,
         Apply(
           slowed,
           Control(Common(LoopCycles), Number(cycles.factor.to_double())),
@@ -443,13 +450,13 @@ fn Parser::resolve_transform(
       Every(
         n,
         chain.fold(init=child, (base, op) => {
-          self.resolve_transform(span, base, op)
+          self.resolve_transform(span, dot, base, op)
         }),
       )
     Jux(chain) =>
       Jux(
         chain.fold(init=child, (base, op) => {
-          self.resolve_transform(span, base, op)
+          self.resolve_transform(span, dot, base, op)
         }),
       )
     Place(call) => {
@@ -458,23 +465,23 @@ fn Parser::resolve_transform(
     }
     Off(offset, chain) => {
       let branch = chain.fold(init=child, (base, op) => {
-        self.resolve_transform(span, base, op)
+        self.resolve_transform(span, dot, base, op)
       })
       let shifted = if offset.is_zero() {
         branch
       } else {
-        self.append_expression(span, Apply(branch, Timing(Shift(offset))))
+        self.append_expression(span, dot~, Apply(branch, Timing(Shift(offset))))
       }
-      return self.beside(span, child, shifted)
+      return self.beside(span, dot, child, shifted)
     }
     Superimpose(chain) => {
       let branch = chain.fold(init=child, (base, op) => {
-        self.resolve_transform(span, base, op)
+        self.resolve_transform(span, dot, base, op)
       })
-      return self.beside(span, child, branch)
+      return self.beside(span, dot, child, branch)
     }
   }
-  self.append_expression(span, Apply(child, step))
+  self.append_expression(span, dot~, Apply(child, step))
 }
 
 ///|
@@ -547,14 +554,14 @@ fn Parser::resolve_value(
         binding_refs: @list.List([]),
         realized: Ref(None),
       })
-    ChordOp(child, op, at, input~) => {
+    ChordOp(child, op, at, input~, dot~) => {
       let value = self.resolve_value(child)
       if input is Some((name, input)) {
         let of_chord = value is Harmony(_) &&
           !self.names_input(self.catalog.default_sound(), name)
         if !of_chord {
           let child = self.realize(value, child.span)
-          return Compiled(self.resolve_transform(expr.span, child, input))
+          return Compiled(self.resolve_transform(expr.span, dot, child, input))
         }
       }
       let op = op.unwrap_or_error()
@@ -574,13 +581,17 @@ fn Parser::resolve_value(
     Silence => Silence
     Stack(children) =>
       Stack(children.map(child => self.resolve(child)), sides=Apart)
-    Apply(child, transform) =>
+    Apply(child, transform, dot~) =>
       return Compiled(
-        self.resolve_transform(expr.span, self.resolve(child), transform),
+        self.resolve_transform(expr.span, dot, self.resolve(child), transform),
       )
-    Instruments(child, quoted) => {
+    Instruments(child, quoted, dot~) => {
       let child = self.resolve(child)
-      Instruments(child, quoted.parse(sounds_of(self.catalog)))
+      let node = ResolvedMiniExprNode::Instruments(
+        child,
+        quoted.parse(sounds_of(self.catalog)),
+      )
+      return Compiled(self.append_expression(expr.span, dot~, node))
     }
     Reference(name) =>
       match unique_definition(self.bindings.get(name).iter(), false) {
