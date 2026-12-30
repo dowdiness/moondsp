@@ -3,13 +3,11 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/engine/lifecycle",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/instrument",
   "dowdiness/moondsp/instrument/text",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/presets",
-  "dowdiness/moondsp/song",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }

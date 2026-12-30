@@ -90,29 +90,32 @@ fn refuse_text(problem : @mini.SourceProblem) -> ScoreAnswer {
 }
 
 ///|
-/// Read the text that was pushed. Its sounds can have no name of a sample of `player`.
+/// The score and all sounds of the text that was pushed. No sound can have the name of a
+/// sample of `player`.
 fn read_text(
   player : @player.Player,
-) -> @instrument.Document raise @mini.SourceProblem {
-  @text.read(pushed.text.to_string(), player.sounds(), player.catalog())
+) -> (String, @sound_bank.Sounds) raise @mini.SourceProblem {
+  let { score, sounds, .. } = @text.read(
+    pushed.text.to_string(),
+    player.sounds(),
+    player.catalog(),
+  )
+  (score, sounds)
 }
 
 ///|
-/// The score in the text that was pushed, with the identities that came with it.
-fn read_song(
-  player : @player.Player,
-) -> (@song.Song, @sound_bank.Sounds) raise @mini.SourceProblem {
-  let { sounds, score, .. } = read_text(player)
-  let catalog = sounds.catalog()
+/// `score` with the identities that were pushed with it.
+fn identified(
+  score : String,
+  catalog : @palette.Catalog,
+) -> @mini.PlaybackInput raise @mini.SourceProblem {
   let { identities, .. } = pushed
-  let input = if identities.is_empty() {
-    @mini.PlaybackInput::text(score, catalog~) catch {
+  guard !identities.is_empty() else {
+    return @mini.PlaybackInput::text(score, catalog~) catch {
       error => raise Internal("\{Repr(error)}")
     }
-  } else {
-    @mini.PlaybackInput::identified(score, identities, catalog~)
   }
-  (input.to_song(), sounds)
+  @mini.PlaybackInput::identified(score, identities, catalog~)
 }
 
 ///|
@@ -122,7 +125,10 @@ pub fn score_compile() -> ScoreAnswer {
   guard playback_host.state is Playing(player~, ..) else {
     return refuse(Rejected, "Player is not initialized")
   }
-  let (song, sounds) = read_song(player) catch {
+  let (song, sounds) = try {
+    let (score, sounds) = read_text(player)
+    (identified(score, sounds.catalog()).to_song(), sounds)
+  } catch {
     problem => return refuse_text(problem)
   }
   let cue = player.compile(song, sounds~) catch {
@@ -142,7 +148,7 @@ fn take_score(restart~ : Bool, between : () -> Unit) -> ScoreAnswer {
   guard playback_host.state is (Playing(player~, ..) as state) else {
     return refuse(Rejected, "Player is not initialized")
   }
-  let { sounds, .. } = read_text(player) catch {
+  let (_, sounds) = read_text(player) catch {
     problem => return refuse(Rejected, problem.message())
   }
   let cue = player.cue_from_words(pushed.words, sounds~) catch {
