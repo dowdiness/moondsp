@@ -15,8 +15,12 @@ Sound and timing are as before
 - **Breaking:** what a score writes after a phrase is an effect everywhere, and no longer a "place".
   `PlaceInput` is `EffectFeed`. In `scheduler`, `PlaceSpec` is `PlayableEffect`, `PlaceSpecs` is
   `PlayableEffects`, `PlaceValue` is `ChangingInput`, `no_places` is `no_effects`, and
-  `PatternScheduler::places_sound` is `effects_sound`. An effect that plays into the mix has `plays_into`
-  `None` instead of `into` -1.
+  `PatternScheduler::places_sound` is `effects_sound`, and `at` takes `effects~` instead of `places~`. In
+  `song`, `PlacedEffect` is `EffectCall`. An effect that plays into the mix has `plays_into` `None` instead
+  of `into` -1, and its `ways` are `marks`.
+- **Breaking:** what was called `hums`, of `EffectPatch` and `PlayableEffect`, is `sounds_by_itself`.
+- **Breaking:** the `calls`, `passes`, `emitted` and `events` of a `CompileStats` are `node_visits`, `note_visits`,
+  `notes_made` and `notes`.
 - **Breaking:** `Instrument::is_of_text` is `origin`, a `SoundOrigin`: the `Text` of the score or the `Host`.
   `Catalog::add_instrument` takes `origin?`.
 - **Breaking:** `Ago::aim` is `Ago::set_times`.
