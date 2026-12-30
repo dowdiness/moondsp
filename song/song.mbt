@@ -26,24 +26,39 @@ pub fn Song::catalog(self : Song) -> @palette.Catalog {
 }
 
 ///|
-fn finish_stage1(
-  writer : ScoreWriter,
+fn ScoreWriter::scratch() -> ScoreWriter {
+  { words: FixedArray::make(SCORE_WORDS, 0), used: 0, }
+}
+
+///|
+fn ScoreWriter::project_stage1(
+  self : ScoreWriter,
+  written : WrittenScore,
+  reject_entry_period~ : Bool = false,
+) -> ProjectedScore raise SongProblem {
+  written.check_projection_size()
+  let projected = self.project(written)
+  if reject_entry_period && projected.entry_period_exceeded {
+    raise OverLimit(EntryPeriod)
+  }
+  if projected.music is Some(graph) {
+    graph.write_index(self, written.at)
+  }
+  projected
+}
+
+///|
+fn ScoreWriter::finish_song(
+  self : ScoreWriter,
   written : WrittenScore,
   catalog : @palette.Catalog,
   info : SongInfo,
   part_count : Int32,
   origins : OriginTable,
 ) -> Song raise SongProblem {
-  written.check_projection_size()
-  let projected = writer.project(written)
-  if projected.music is Some(graph) {
-    graph.write_index(writer, written.at)
-  }
-  let used = writer.used
-  let words = FixedArray::make(used, 0)
-  for i in 0..<used {
-    words[i] = writer.words[i]
-  }
+  let projected = self.project_stage1(written)
+  let used = self.used
+  let words = FixedArray::makei(used, i => self.words[i])
   {
     words,
     used,
@@ -56,6 +71,58 @@ fn finish_stage1(
     places: projected.places,
     origins,
   }
+}
+
+///|
+fn ScoreWriter::begin_lowered(
+  self : ScoreWriter,
+  all_exprs : ReadOnlyArray[@score.PatternExpr],
+  text : LoweredText,
+  info : SongInfo,
+) -> Map[@score.PatternExpr, WrittenNode] raise SongProblem {
+  self.write_header(info, text.body_at)
+  self.pair(text.epoch, 0)
+  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
+  for expr in all_exprs {
+    ignore(self.write_pattern_expr(expr, memo, text~))
+  }
+  memo
+}
+
+///|
+fn ScoreWriter::write_lowered_pattern_body(
+  self : ScoreWriter,
+  root_expr : @score.PatternExpr,
+  root_at : Int32,
+  all_exprs : ReadOnlyArray[@score.PatternExpr],
+  text : LoweredText,
+  info : SongInfo,
+) -> WrittenScore raise SongProblem {
+  let memo = self.begin_lowered(all_exprs, text, info)
+  let root = self.write_pattern_expr(root_expr, memo, text~)
+  { body: Loop(root, root_at), at: text.body_at, }
+}
+
+///|
+fn ScoreWriter::write_lowered_timeline_body(
+  self : ScoreWriter,
+  timeline : @timeline.Timeline[(@score.PatternExpr, Int32)],
+  repeat~ : Bool,
+  all_exprs : ReadOnlyArray[@score.PatternExpr],
+  text : LoweredText,
+  info : SongInfo,
+) -> WrittenScore raise SongProblem {
+  let memo = self.begin_lowered(all_exprs, text, info)
+  let arrangement = collect_written_arrangement(
+    timeline,
+    repeat,
+    section => {
+      let (expr, at) = section.layers()[0].content
+      (self.write_pattern_expr(expr, memo, text~), at)
+    },
+    same_content=(a, b) => physical_equal(a.0, b.0) && a.1 == b.1,
+  )
+  { body: Arrangement(arrangement), at: text.body_at, }
 }
 
 ///|
@@ -81,16 +148,12 @@ pub fn from_pattern(
     master: master.unwrap_or(MasterConfig::default()),
     samples: ReadOnlyArray::from_array(samples),
   }
-  let writer : ScoreWriter = {
-    words: FixedArray::make(SCORE_WORDS, 0),
-    used: 0,
-  }
+  let writer = ScoreWriter::scratch()
   writer.write_header(info, 0)
   writer.pair(0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
   let root = writer.write_pattern_expr(expr, memo)
-  finish_stage1(
-    writer,
+  writer.finish_song(
     { body: Loop(root, 0), at: 0, },
     catalog,
     info,
@@ -134,10 +197,7 @@ pub fn from_timeline(
     master: master.unwrap_or(MasterConfig::default()),
     samples: ReadOnlyArray::from_array(samples),
   }
-  let writer : ScoreWriter = {
-    words: FixedArray::make(SCORE_WORDS, 0),
-    used: 0,
-  }
+  let writer = ScoreWriter::scratch()
   writer.write_header(info, 0)
   writer.pair(0L, 0)
   let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
@@ -156,8 +216,7 @@ pub fn from_timeline(
     }
     (root, 0)
   })
-  finish_stage1(
-    writer,
+  writer.finish_song(
     { body: Arrangement(arrangement), at: 0, },
     catalog,
     info,
@@ -188,25 +247,11 @@ pub fn from_lowered_pattern(
   info : SongInfo,
   catalog : @palette.Catalog,
 ) -> Song raise SongProblem {
-  let writer : ScoreWriter = {
-    words: FixedArray::make(SCORE_WORDS, 0),
-    used: 0,
-  }
-  writer.write_header(info, text.body_at)
-  writer.pair(text.epoch, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  for expr in all_exprs {
-    ignore(writer.write_pattern_expr(expr, memo, text~))
-  }
-  let root = writer.write_pattern_expr(root_expr, memo, text~)
-  finish_stage1(
-    writer,
-    { body: Loop(root, root_at), at: text.body_at, },
-    catalog,
-    info,
-    0,
-    text.origins,
+  let writer = ScoreWriter::scratch()
+  let written = writer.write_lowered_pattern_body(
+    root_expr, root_at, all_exprs, text, info,
   )
+  writer.finish_song(written, catalog, info, 0, text.origins)
 }
 
 ///|
@@ -220,28 +265,16 @@ pub fn from_lowered_timeline(
   info : SongInfo,
   catalog : @palette.Catalog,
 ) -> Song raise SongProblem {
-  let writer : ScoreWriter = {
-    words: FixedArray::make(SCORE_WORDS, 0),
-    used: 0,
-  }
-  writer.write_header(info, text.body_at)
-  writer.pair(text.epoch, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  for expr in all_exprs {
-    ignore(writer.write_pattern_expr(expr, memo, text~))
-  }
-  let arrangement = collect_written_arrangement(
+  let writer = ScoreWriter::scratch()
+  let written = writer.write_lowered_timeline_body(
     timeline,
-    repeat,
-    section => {
-      let (expr, at) = section.layers()[0].content
-      (writer.write_pattern_expr(expr, memo, text~), at)
-    },
-    same_content=(a, b) => physical_equal(a.0, b.0) && a.1 == b.1,
+    repeat~,
+    all_exprs,
+    text,
+    info,
   )
-  finish_stage1(
-    writer,
-    { body: Arrangement(arrangement), at: text.body_at, },
+  writer.finish_song(
+    written,
     catalog,
     info,
     timeline.occurrences().length(),
@@ -292,22 +325,10 @@ pub fn ScoreWriter::write_lowered_pattern_layout(
   text : LoweredText,
   info : SongInfo,
 ) -> Unit raise SongProblem {
-  self.write_header(info, text.body_at)
-  self.pair(text.epoch, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  for expr in all_exprs {
-    ignore(self.write_pattern_expr(expr, memo, text~))
-  }
-  let root = self.write_pattern_expr(root_expr, memo, text~)
-  let written : WrittenScore = { body: Loop(root, root_at), at: text.body_at, }
-  written.check_projection_size()
-  let projected = self.project(written)
-  if projected.entry_period_exceeded {
-    raise OverLimit(EntryPeriod)
-  }
-  if projected.music is Some(graph) {
-    graph.write_index(self, written.at)
-  }
+  let written = self.write_lowered_pattern_body(
+    root_expr, root_at, all_exprs, text, info,
+  )
+  ignore(self.project_stage1(written, reject_entry_period=true))
 }
 
 ///|
@@ -321,33 +342,14 @@ pub fn ScoreWriter::write_lowered_timeline_layout(
   text : LoweredText,
   info : SongInfo,
 ) -> Unit raise SongProblem {
-  self.write_header(info, text.body_at)
-  self.pair(text.epoch, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  for expr in all_exprs {
-    ignore(self.write_pattern_expr(expr, memo, text~))
-  }
-  let arrangement = collect_written_arrangement(
+  let written = self.write_lowered_timeline_body(
     timeline,
-    repeat,
-    section => {
-      let (expr, at) = section.layers()[0].content
-      (self.write_pattern_expr(expr, memo, text~), at)
-    },
-    same_content=(a, b) => physical_equal(a.0, b.0) && a.1 == b.1,
+    repeat~,
+    all_exprs,
+    text,
+    info,
   )
-  let written : WrittenScore = {
-    body: Arrangement(arrangement),
-    at: text.body_at,
-  }
-  written.check_projection_size()
-  let projected = self.project(written)
-  if projected.entry_period_exceeded {
-    raise OverLimit(EntryPeriod)
-  }
-  if projected.music is Some(graph) {
-    graph.write_index(self, written.at)
-  }
+  ignore(self.project_stage1(written, reject_entry_period=true))
 }
 
 ///|

@@ -34,6 +34,22 @@ priv struct ScoreWriter {
 }
 
 ///|
+fn[T] ScoreWriter::run(
+  self : ScoreWriter,
+  op : (@song.ScoreWriter) -> T raise @song.SongProblem,
+) -> T raise SourceProblem {
+  let w : @song.ScoreWriter = { words: self.words, used: self.used, }
+  let res = op(w) catch {
+    err => {
+      self.used = w.used
+      raise SourceProblem::from_song(err)
+    }
+  }
+  self.used = w.used
+  res
+}
+
+///|
 priv struct WrittenTestNode {
   offset : Int32
   content : @identity.ContentSeed
@@ -44,27 +60,15 @@ fn ScoreWriter::write_expressions(
   self : ScoreWriter,
   tracked : TrackedScore,
 ) -> Map[Int32, WrittenTestNode] raise SourceProblem {
-  let score = tracked.score
-  let text = tracked.to_lowered_text()
-  let keys : Array[Int32] = []
-  let exprs : Array[@score.PatternExpr] = []
-  for i, expr in score.graph.nodes {
-    keys.push(i)
-    exprs.push(expr)
-  }
-  let all_exprs = ReadOnlyArray::from_array(exprs)
-  let w : @song.ScoreWriter = { words: self.words, used: self.used, }
-  let pairs = w.write_lowered_expressions(all_exprs, text) catch {
-    err => {
-      self.used = w.used
-      raise SourceProblem::from_song(err)
-    }
-  }
-  self.used = w.used
+  let nodes = tracked.score.graph.nodes
+  let keys = [ for i, _ in nodes => i ]
+  let all_exprs = ReadOnlyArray::from_iter(nodes.values())
+  let pairs = self.run(w => {
+    w.write_lowered_expressions(all_exprs, tracked.to_lowered_text())
+  })
   let out : Map[Int32, WrittenTestNode] = Map([])
   for idx, key in keys {
-    let pair = pairs[idx]
-    out[key] = WrittenTestNode::{ offset: pair.0, content: pair.1, }
+    out[key] = { offset: pairs[idx].0, content: pairs[idx].1, }
   }
   out
 }
@@ -79,40 +83,28 @@ fn ScoreWriter::write_layout(
   let text = tracked.to_lowered_text()
   let song_info = score.info.to_song_info()
   let all_exprs = ReadOnlyArray::from_iter(score.graph.nodes.values())
-  let w : @song.ScoreWriter = { words: self.words, used: self.used, }
-  match score.body {
-    Pattern(root) =>
-      w.write_lowered_pattern_layout(
-        score.graph.nodes[root.0],
-        score.expressions[root.0].span.start,
-        all_exprs,
-        text,
-        song_info,
-      ) catch {
-        err => {
-          self.used = w.used
-          raise SourceProblem::from_song(err)
-        }
-      }
-    Arrangement(timeline, repeat) => {
-      let expr_timeline = timeline.map(expr_id => {
-        (score.graph.nodes[expr_id.0], score.expressions[expr_id.0].span.start)
-      })
-      w.write_lowered_timeline_layout(
-        expr_timeline,
-        repeat~,
-        all_exprs,
-        text,
-        song_info,
-      ) catch {
-        err => {
-          self.used = w.used
-          raise SourceProblem::from_song(err)
-        }
-      }
+  self.run(w => {
+    match score.body {
+      Pattern(root) =>
+        w.write_lowered_pattern_layout(
+          score.graph.nodes[root.0],
+          score.expressions[root.0].span.start,
+          all_exprs,
+          text,
+          song_info,
+        )
+      Arrangement(timeline, repeat) =>
+        w.write_lowered_timeline_layout(
+          timeline.map(id => {
+            (score.graph.nodes[id.0], score.expressions[id.0].span.start)
+          }),
+          repeat~,
+          all_exprs,
+          text,
+          song_info,
+        )
     }
-  }
-  self.used = w.used
+  })
 }
 
 ///|
