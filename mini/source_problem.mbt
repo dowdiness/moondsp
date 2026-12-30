@@ -16,9 +16,9 @@ pub(all) suberror SourceProblem {
 #derive(Eq, Debug)
 pub(all) enum SourceLimit {
   /// More of a budget than there is.
-  Budget(BudgetUse)
+  Budget(@song.BudgetUse)
   /// A budget that ran out at this UTF-16 offset, before all was counted.
-  Exhausted(PlaybackBudget, Int32)
+  Exhausted(@song.PlaybackBudget, Int32)
   /// Brackets, calls, or transform chains nested deeper than this.
   Nesting(Int32)
   EntryPeriod
@@ -32,8 +32,34 @@ pub(all) enum SourceLimit {
 
 ///|
 /// Refuse a text that is too long to read.
+fn refuse_over(spendings : Array[@song.Spending]) -> Unit raise SourceProblem {
+  @song.refuse_over(spendings) catch {
+    err => raise SourceProblem::from_song(err)
+  }
+}
+
+///|
 fn check_length(text : String) -> Unit raise SourceProblem {
-  refuse_over([Spending::counted(TextLength, text.length(), MAX_SOURCE_LENGTH)])
+  refuse_over([
+    @song.Spending::counted(TextLength, text.length(), MAX_SOURCE_LENGTH),
+  ])
+}
+
+///|
+pub fn SourceProblem::from_song(problem : @song.SongProblem) -> SourceProblem {
+  match problem {
+    @song.SongProblem::Invalid(at, message) => Mistake(at.unwrap_or(0), message)
+    @song.SongProblem::Internal(message) => Internal(message)
+    @song.SongProblem::OverLimit(limit) =>
+      OverLimit(
+        match limit {
+          @song.SongLimit::Budget(use_) => Budget(use_)
+          @song.SongLimit::Exhausted(budget, at) => Exhausted(budget, at)
+          @song.SongLimit::Nesting(depth) => Nesting(depth)
+          @song.SongLimit::EntryPeriod => EntryPeriod
+        },
+      )
+  }
 }
 
 ///|
@@ -42,6 +68,8 @@ pub fn SourceProblem::at(self : SourceProblem) -> Int32? {
   match self {
     Mistake(at, _) | Answered(at, _, _) | OverLimit(Exhausted(_, at)) =>
       Some(at)
+    OverLimit(Budget(over)) =>
+      over.steepest().bind(step => step.position).map(p => p.at)
     OverLimit(_) | Internal(_) => None
   }
 }

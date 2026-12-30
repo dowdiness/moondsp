@@ -7,25 +7,27 @@ import {
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/internal/take",
-  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/meter",
-  "dowdiness/moondsp/transport",
 }
 
 import {
+  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
-  "dowdiness/moondsp/song",
+  "dowdiness/moondsp/timeline",
+  "dowdiness/moondsp/transport",
   "moonbitlang/core/bench",
   "moonbitlang/core/cmp",
   "moonbitlang/core/double",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
+  "dowdiness/moondsp/pitch",
 } for "test"
 
 #cfg(target="native")

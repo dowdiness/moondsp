@@ -14,8 +14,8 @@ import { scoreCompletion, type ScoreLanguage } from "./minilive-completion";
 const parserWithMetadata = parser.configure({
   props: [
     styleTags({
-      BindingName: t.definition(t.variableName),
-      let: t.definitionKeyword,
+      "BindingName SoundName ValueName": t.definition(t.variableName),
+      "let sound output": t.definitionKeyword,
       "=": t.definitionOperator,
       ";": t.separator,
       CallName: t.function(t.variableName),
@@ -25,6 +25,8 @@ const parserWithMetadata = parser.configure({
       LineComment: t.lineComment,
       BlockComment: t.blockComment,
       "( )": t.paren,
+      "{ }": t.brace,
+      SoundOperator: t.operator,
       ".": t.derefOperator,
       ",": t.separator,
       "$: +": t.operator,
@@ -36,7 +38,7 @@ export const miniliveLanguage = LRLanguage.define({
   parser: parserWithMetadata,
   languageData: {
     commentTokens: { line: "//", block: { open: "/*", close: "*/" } },
-    closeBrackets: { brackets: ["(", "[", '"'] },
+    closeBrackets: { brackets: ["(", "[", "{", '"'] },
   },
 });
 

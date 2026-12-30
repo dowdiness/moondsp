@@ -93,40 +93,6 @@ test "every gates its own branch on rhythm time and jux clears inner pan only" {
 }
 
 ///|
-test "a shared route costs one table per fork, not one binding per leaf" {
-  let defs = Array::makei(7, i => "let a\{i+1}=stack(a\{i},a\{i});").join("")
-  let input = PlaybackInput::text("let a0=note(\"60\").gain(saw);\{defs}a7")
-  let tracked = input.resolve()
-  guard tracked.score.body is Pattern(id) else { fail("expected loop") }
-  let expr : ScoreWriter = { words: FixedArray::make(1024, 0), used: 16, }
-  let root = expr.write_expressions(tracked)[id.0]
-  // Root pointer, seven pairs of sibling routes, one provider record.
-  for capacity in [17, 18, 19] {
-    let writer : ScoreWriter = {
-      words: FixedArray::make(capacity, -1),
-      used: 1,
-    }
-    let result = Ok(
-      writer.write_routes(root, 0, 42, places=PlaceTable(), section=0),
-    ) catch {
-      e => Err(e)
-    }
-    if capacity < 18 {
-      assert_eq(result, Err(OverLimit(Exhausted(CompiledSize, 42))))
-      continue
-    }
-    assert_eq(result, Ok(()))
-    assert_eq(writer.used, 18)
-    let mut route = writer.words[0]
-    for _ in 0..<7 {
-      assert_eq(writer.words[route], writer.words[route + 1])
-      route = writer.words[route]
-    }
-    assert_eq(route, -15)
-  }
-}
-
-///|
 test "song occurrences reuse the route but each fade starts in its own section" {
   let score = finish_score(
     PlaybackInput::text(

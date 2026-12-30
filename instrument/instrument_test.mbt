@@ -490,9 +490,9 @@ test "the score keeps its place, and a text without sounds is all score" {
 
 ///|
 fn render(text : String) -> Array[Float] raise {
-  let { score, sounds, } = @instrument.read(text, @presets.standard())
+  let { score, sounds, .. } = @instrument.read(text, @presets.standard())
   @render.audio(
-    @mini.PlaybackInput::text(score, catalog=sounds.catalog()),
+    @mini.PlaybackInput::text(score, catalog=sounds.catalog()).to_song(),
     length=Seconds(1.0),
     sounds~,
   ).samples.to_owned()

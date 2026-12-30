@@ -5,20 +5,23 @@ fn request() -> @compiled.Request {
 
 ///|
 /// What a player measures when it checks the draft and then compiles it.
-fn admit(draft : Draft) -> Array[Spending] raise {
+fn admit(draft : Draft) -> Array[@song.Spending] raise {
   let request = request()
   let { spendings, .. } = match draft.check_playback_within(request.window) {
     Ok(playable) => playable
     Err(diagnostic) => raise diagnostic.problem
   }
   let input = draft.prepare_playback().unwrap()
-  let (_, _, compiled) = PreparedScore::from_input(input).compile(request)
+  let song = input.to_song()
+  let (_, _, compiled) = song.compile(request) catch {
+    err => raise SourceProblem::from_song(err)
+  }
   [..spendings, ..compiled]
 }
 
 ///|
 /// What the source spends, or `None` when it is refused.
-fn spendings_of(text : String) -> Array[Spending]? raise {
+fn spendings_of(text : String) -> Array[@song.Spending]? raise {
   let spendings = admit(Draft(text)) catch {
     SourceProblem::OverLimit(Budget(_)) => return None
     error => raise error
@@ -104,7 +107,7 @@ test "a budget names what spends it as the layers are named" {
       #|  "s(\"hh*64\").ply(2) (line 4)",
       #|  "s(\"hh*64\").ply(2) (line 2)",
       #|  "s(\"hh*64\").ply(2) (line 2)",
-      #|  "fast",
+      #|  "fast (line 1)",
       #|]
     ),
   )
@@ -153,9 +156,13 @@ test "prop: a limit never names another branch than the heavy one" {
       let merged = around.has_prefix(".every") || around.has_prefix(".jux")
       match events.unwrap().explain().heaviest[:] {
         [] => merged
-        [{ source: Section(_), .. }, ..] => merged && as_song
-        [{ source, .. }, ..] =>
-          "\{source}" == "note(\"C4*32\").ply(2)\{place} (line \{heavy + 2})"
+        [first, ..] =>
+          match first.source {
+            Section(_) => merged && as_song
+            source =>
+              "\{source}" ==
+              "note(\"C4*32\").ply(2)\{place} (line \{heavy + 2})"
+          }
       }
     }),
     max_success=150,
@@ -226,7 +233,9 @@ test "prop: no share of a budget passes what the score spends of it" {
       uses
       .iter()
       .all(spending => {
-        let { usage, heaviest, .. } = spending.explain()
+        let explained = spending.explain()
+        let usage = explained.usage
+        let heaviest = explained.heaviest
         heaviest.iter().all(share => share.usage <= usage)
       })
     }),

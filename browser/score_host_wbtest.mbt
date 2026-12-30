@@ -61,9 +61,9 @@ test "a page hears a score as a player in one program plays it" {
       }
     }
   }
-  player.compile(a).start()
+  player.compile(@mini.compile(a)).start()
   hear(300)
-  player.compile(b).replace()
+  player.compile(@mini.compile(b)).replace()
   hear(300)
   assert_eq(compile_for_test(a), Accepted)
   assert_eq(send_for_test(restart=true), Accepted)
@@ -73,6 +73,113 @@ test "a page hears a score as a player in one program plays it" {
   assert_true(heard + hear_for_test(300) == expected)
   assert_true(expected.iter().any(y => y.abs() > 0.01))
   assert_eq(player_bpm(), 150.0)
+}
+
+///|
+/// Read the sounds of `text` for the scores that follow, and give its score.
+fn sounds_for_test(text : String) -> String raise {
+  score_text_clear()
+  for unit in text {
+    score_text_push(unit.to_int())
+  }
+  assert_eq(score_sounds(), Accepted)
+  @text.read(text, test_sounds, test_sounds.catalog()).score
+}
+
+///|
+test "a text with sounds plays, and a change that lets the music go on is that change" {
+  let beep = "sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }\n"
+  let echo = "sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }\n"
+  let tune = "note(\"a4 ~ e5 a5\").s(\"beep\").open(\"500 4000\").echo(0.1)"
+  let changed = (beep + echo).replace(old="saw", new="square") +
+    tune.replace(old="0.1", new="0.05")
+  let player = @player.Player(
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=128,
+    ),
+    test_sounds,
+  )
+  let expected = []
+  let hear = blocks => {
+    for _ in 0..<blocks {
+      assert_eq(player.process(), None)
+      let { left, right, } = player.output()
+      for i in 0..<128 {
+        expected.push(left[i].to_double() + 2.0 * right[i].to_double())
+      }
+    }
+  }
+  let cue = (text : String) => {
+    let { sounds, score, .. } = @text.read(
+      text,
+      test_sounds,
+      test_sounds.catalog(),
+    )
+    player.compile(@mini.compile(score, catalog=sounds.catalog()), sounds~)
+  }
+  fresh_store_for_test()
+  assert_true(player_init_for_test())
+  assert_eq(compile_for_test(sounds_for_test(beep + echo + tune)), Accepted)
+  assert_eq(send_for_test(restart=true), Accepted)
+  cue(beep + echo + tune).start()
+  let heard = hear_for_test(300)
+  hear(300)
+  let steps = []
+  assert_eq(compile_for_test(sounds_for_test(changed)), Accepted)
+  assert_eq(
+    send_for_test(restart=false, between=() => {
+      steps.push(())
+      for _ in 0..<3 {
+        ignore(player_process())
+        for i in 0..<128 {
+          heard.push(player_left_sample(i) + 2.0 * player_right_sample(i))
+        }
+      }
+    }),
+    Accepted,
+  )
+  assert_true(steps.length() >= 2)
+  hear(3 * steps.length())
+  cue(changed).replace()
+  hear(300)
+  assert_true(heard + hear_for_test(300) == expected)
+  assert_true(expected.iter().any(y => y.abs() > 0.01))
+  // The sounds of the text are gone with it, and the built-in ones are not.
+  assert_eq(sounds_for_test("s(\"bd\")"), "s(\"bd\")")
+  assert_eq(compile_for_test(tune), Problem)
+  assert_eq(compile_for_test("s(\"bd\")"), Accepted)
+}
+
+///|
+test "sounds with a mistake are refused, and those from before stay" {
+  fresh_store_for_test()
+  assert_true(player_init_for_test())
+  let above = "sound it(pitch) { output sine(pitch) * decay(1); }"
+  ignore(sounds_for_test(above))
+  score_text_clear()
+  for unit in above.replace(old="sine(pitch)", new="sine(pich)") {
+    score_text_push(unit.to_int())
+  }
+  assert_eq(score_sounds(), Rejected)
+  assert_true(playback_host.last_error.contains("pich"))
+  assert_eq(compile_for_test("s(\"it\")"), Accepted)
+}
+
+///|
+test "a sound with the name of a sample of the page is refused" {
+  fresh_store_for_test()
+  assert_true(player_init_for_test())
+  sample_push_char('a'.to_int())
+  assert_true(sample_layout_stage(0, 69))
+  assert_true(sample_layout_commit(1))
+  score_text_clear()
+  for unit in "sound a() { output decay(1); }" {
+    score_text_push(unit.to_int())
+  }
+  assert_eq(score_sounds(), Rejected)
+  assert_true(playback_host.last_error.contains("duplicate sound name 'a'"))
+  fresh_store_for_test()
 }
 
 ///|

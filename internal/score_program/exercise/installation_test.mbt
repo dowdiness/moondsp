@@ -7,7 +7,7 @@ fn finish_score(
   window~ : @pattern.QueryWindow = @pattern.QueryWindow::from_span(
     @time.Rational(2L, 45L),
   ).unwrap(),
-) -> @core.Program raise @mini.SourceProblem {
+) -> @core.Program raise {
   let n = 1 + @palette.standard_instruments.length()
   let all_keys = @control.Control::all()
   let pools = ReadOnlyArray::from_array(
@@ -18,9 +18,7 @@ fn finish_score(
     ],
   )
   @compiled.unpack(
-    @mini.PreparedScore::from_input(input).compile(
-      @compiled.Request(window~, hz=48000, pools~),
-    ).0,
+    input.to_song().compile(@compiled.Request(window~, hz=48000, pools~)).0,
   ).0
 }
 

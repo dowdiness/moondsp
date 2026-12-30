@@ -31,14 +31,16 @@ pub(all) enum PlaybackBudget {
 
 ///|
 /// What in the score spends some of a budget.
+#non_exhaustive
 #derive(Eq, Compare, Hash, Debug)
 pub(all) enum BudgetSource {
   /// Whole song section contribution (when no single layer is attributed).
   Section(name~ : String)
-  /// Named `let` binding layer, optionally inside a song section.
-  Layer(section~ : String?, name~ : String)
+  /// Named `let` binding layer, optionally inside a song section. The line is
+  /// that of the `let`.
+  Layer(section~ : String?, name~ : String, line~ : Int32?)
   /// A branch of a stack, named by the start of its code.
-  Branch(section~ : String?, position~ : TextPosition, name~ : String)
+  Branch(section~ : String?, line~ : Int32, column~ : Int32, name~ : String)
   /// A branch of a stack whose text is not known, counted from 1.
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.
@@ -101,6 +103,109 @@ pub fn BudgetShare::BudgetShare(
 }
 
 ///|
+/// Where a cost step begins in source text.
+#valtype
+#derive(Eq, Debug)
+pub(all) struct StepPosition {
+  at : Int32
+  line : Int32
+  column : Int32
+}
+
+///|
+/// A step on the way from a literal to the whole score, and what the score would
+/// spend of a budget if it ended there.
+#derive(Eq, Debug)
+pub(all) struct CostStep {
+  /// Parts that sound together are written in no one place.
+  position : StepPosition?
+  /// The start of its code, or how many sound together there.
+  code : String
+  usage : BudgetUsage
+}
+
+///|
+/// A step that changes the count by less than this factor is left out.
+#internal(mini_lowering)
+pub const STEP_FACTOR : Double = 1.5
+
+///|
+/// The most steps to show. A long way is shown by its larger changes.
+#internal(mini_lowering)
+pub const MAX_COST_STEPS : Int32 = 10
+
+///|
+/// How many times over a step changes the count.
+#internal(mini_lowering)
+pub fn CostStep::factor(self : CostStep, before : CostStep) -> Double {
+  match (before.usage, self.usage) {
+    (Overflow, Overflow) => 1.0
+    (Measured(_), Overflow) => 1.0 / 0.0
+    (Overflow, Measured(_)) => 0.0
+    (Measured(before), Measured(after)) =>
+      if before == after {
+        1.0
+      } else {
+        after / before
+      }
+  }
+}
+
+///|
+/// Leave out the steps that leave the count about as it was. One that lowers it,
+/// such as `.slow`, is as much a part of the way as one that raises it. The way
+/// ends at the `whole`.
+#internal(mini_lowering)
+pub fn telling_steps(
+  steps : Array[CostStep],
+  whole : BudgetUsage,
+) -> Array[CostStep] {
+  guard steps.last() is Some(last) else { return [] }
+  let mut least = STEP_FACTOR
+  let mut kept = []
+  while true {
+    kept = [steps[0]]
+    for step in steps[1:] {
+      let factor = step.factor(kept[kept.length() - 1])
+      if factor >= least || factor <= 1.0 / least {
+        kept.push(step)
+      }
+    }
+    if kept.length() < MAX_COST_STEPS {
+      break
+    }
+    least *= STEP_FACTOR
+  }
+  if kept[kept.length() - 1].usage.shown() != whole.shown() {
+    if kept[kept.length() - 1] == last {
+      ignore(kept.pop())
+    }
+    kept.push({ ..last, usage: whole, })
+  }
+  kept
+}
+
+///|
+/// The step to change: the one that multiplies the count the most, or the
+/// literal, if that is over the limit by itself.
+#internal(mini_lowering)
+pub fn BudgetUse::steepest(self : BudgetUse) -> CostStep? {
+  guard self.steps.get(0) is Some(literal) else { return None }
+  if literal.usage.ratio(self.limit) > 1.0 {
+    return Some(literal)
+  }
+  // A step that changes little can only be the last.
+  let mut best = (literal, STEP_FACTOR)
+  for i in 1..<self.steps.length() {
+    let factor = self.steps[i].factor(self.steps[i - 1])
+    if factor > best.1 {
+      best = (self.steps[i], factor)
+    }
+  }
+  Some(best.0)
+}
+
+///|
 /// What a score spends of one budget at its most demanding, whether that
 /// refuses it or not.
 #derive(Eq, Debug)
@@ -113,6 +218,9 @@ pub struct BudgetUse {
   window : @time.Span?
   /// Top contributors sorted by usage descending (empty when unattributed).
   heaviest : ReadOnlyArray[BudgetShare]
+  /// How the heaviest way through the score adds up to the usage, from a
+  /// literal. Empty for a budget that the calls of the text do not multiply.
+  steps : ReadOnlyArray[CostStep]
 }
 
 ///|
@@ -123,7 +231,7 @@ pub fn BudgetUse::BudgetUse(
   window? : @time.Span,
   heaviest~ : ReadOnlyArray[BudgetShare] = [],
 ) -> BudgetUse {
-  { budget, usage, limit, window, heaviest, }
+  { budget, usage, limit, window, heaviest, steps: [], }
 }
 
 ///|
@@ -137,9 +245,10 @@ pub struct Spending {
 }
 
 ///|
-/// The heaviest sources, and the window where they add up.
+/// The heaviest sources, the way through the heaviest, and the window where they add up.
 priv struct Blame {
   heaviest : ReadOnlyArray[BudgetShare]
+  steps : Array[CostStep]
   window : @time.Span?
 }
 
@@ -148,7 +257,7 @@ type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 ///|
 fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
-  { heaviest: [], window: None, }
+  { heaviest: [], steps: [], window: None, }
 }
 
 ///|
@@ -162,7 +271,8 @@ fn Spending::of(
 }
 
 ///|
-fn Spending::counted(
+#internal(mini_lowering)
+pub fn Spending::counted(
   budget : PlaybackBudget,
   used : Int32,
   limit : Int32,
@@ -205,7 +315,7 @@ fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
 /// Name what spends the most.
 pub fn Spending::explain(self : Spending) -> BudgetUse {
   let { budget, usage, limit, blame, } = self
-  let { heaviest, window, } = blame(budget, usage)
+  let { heaviest, steps, window, } = blame(budget, usage)
   // A share counts its source alone, which can be less exact than the whole.
   let heaviest = heaviest.map(share => {
     ..share,
@@ -215,12 +325,14 @@ pub fn Spending::explain(self : Spending) -> BudgetUse {
       usage
     },
   })
-  { budget, usage, limit, window, heaviest, }
+  let steps = ReadOnlyArray::from_array(telling_steps(steps, usage))
+  { budget, usage, limit, window, heaviest, steps, }
 }
 
 ///|
 /// Refuse a score that is over one of the limits, naming the one furthest past.
-fn refuse_over(spendings : Array[Spending]) -> Unit raise SourceProblem {
+#internal(mini_lowering)
+pub fn refuse_over(spendings : Array[Spending]) -> Unit raise SongProblem {
   let worst = for next in spendings; worst = None {
     continue if next.is_over() { Spending::nearer(worst, next) } else { worst }
   } nobreak {

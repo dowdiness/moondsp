@@ -142,51 +142,44 @@ test "wire validates safe integers versions and input bounds" {
 test "wire preserves rotated source epochs independently of document versions" {
   let text = "let tone = note(\"60\"); tone"
   let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
-  for
-    interruption in [
-      "song(section(\"a\",1,note(\"60\")),part(\"p\",\"a\"))",
-      " ".repeat(8193),
-    ] {
-    let draft = @mini.Draft(text)
-    guard draft.prepare_playback() is Ok(initial) else {
-      fail("expected input")
+  let interruption = "song(section(\"a\",1,note(\"60\")),part(\"p\",\"a\"))"
+  let draft = @mini.Draft(text)
+  guard draft.prepare_playback() is Ok(initial) else { fail("expected input") }
+  let old_origin = TestOrigin::from_event(
+    query_program(wire_test_program(initial), arc)[0],
+  )
+  for replacement in [interruption, text] {
+    let state = draft.state()
+    guard draft.edit(
+        @mini.EditTransaction::EditTransaction(base=state.version(), edits=[
+          @mini.TextEdit::TextEdit(
+            from=0,
+            to=state.text().length(),
+            inserted=replacement,
+          ),
+        ]),
+      )
+      is Ok(_) else {
+      fail("expected edit")
     }
-    let old_origin = TestOrigin::from_event(
-      query_program(wire_test_program(initial), arc)[0],
-    )
-    for replacement in [interruption, text] {
-      let state = draft.state()
-      guard draft.edit(
-          @mini.EditTransaction::EditTransaction(base=state.version(), edits=[
-            @mini.TextEdit::TextEdit(
-              from=0,
-              to=state.text().length(),
-              inserted=replacement,
-            ),
-          ]),
-        )
-        is Ok(_) else {
-        fail("expected edit")
-      }
-    }
-    guard draft.prepare_playback() is Ok(input) else {
-      fail("expected restored input")
-    }
-    let expected = TestOrigin::from_event(
-      query_program(wire_test_program(input), arc)[0],
-    )
-    guard @mini.PlaybackInput::decode_wire(input.encode_wire()) is Ok(decoded) else {
-      fail("expected transported input")
-    }
-    let actual = TestOrigin::from_event(
-      query_program(wire_test_program(decoded), arc)[0],
-    )
-    assert_eq(decoded.encode_wire(), input.encode_wire())
-    assert_eq(actual, expected)
-    assert_true(actual.atom().epoch != old_origin.atom().epoch)
-    assert_true(actual.locate_in(draft) is Located(_, _))
-    assert_true(old_origin.locate_in(draft) is Unavailable(SourceReset))
   }
+  guard draft.prepare_playback() is Ok(input) else {
+    fail("expected restored input")
+  }
+  let expected = TestOrigin::from_event(
+    query_program(wire_test_program(input), arc)[0],
+  )
+  guard @mini.PlaybackInput::decode_wire(input.encode_wire()) is Ok(decoded) else {
+    fail("expected transported input")
+  }
+  let actual = TestOrigin::from_event(
+    query_program(wire_test_program(decoded), arc)[0],
+  )
+  assert_eq(decoded.encode_wire(), input.encode_wire())
+  assert_eq(actual, expected)
+  assert_true(actual.atom().epoch != old_origin.atom().epoch)
+  assert_true(actual.locate_in(draft) is Located(_, _))
+  assert_true(old_origin.locate_in(draft) is Unavailable(SourceReset))
 }
 
 ///|

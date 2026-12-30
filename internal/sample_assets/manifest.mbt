@@ -127,7 +127,7 @@ pub fn declare_sample(
   name : String,
   pitch : String,
 ) -> Result[@palette.Catalog, String] {
-  guard @mini.sample_root(pitch) is Some(root) else {
+  guard @pitch.RootPitch::parse(pitch) is Some(root) else {
     return Err("sample '\{name}' needs a root note such as A4")
   }
   Ok(catalog.add_sample(name[:], root~)) catch {

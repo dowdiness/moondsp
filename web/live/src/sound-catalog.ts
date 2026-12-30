@@ -10,8 +10,10 @@ export type SoundCategory = "instrument" | "sample" | "drum";
  */
 export type AuditionPlan =
   | Readonly<{ kind: "local"; name: string }>
-  | Readonly<{ kind: "recorded"; cacheKey: string; name: string }>
-  | Readonly<{ kind: "synthesized"; cacheKey: string; score: string }>;
+  | Readonly<{ kind: "recorded"; name: string }>
+  | Readonly<{ kind: "synthesized"; score: string }>
+  /** The same below the sounds of the text, as they are when it is heard. */
+  | Readonly<{ kind: "written"; score: string }>;
 
 export type CatalogSound = Readonly<{
   category: SoundCategory;
@@ -27,9 +29,10 @@ export type SoundCatalog = Readonly<{
 
 function auditionOf({ name, source }: SoundTerm): AuditionPlan {
   switch (source) {
-    case "instrument": return { kind: "synthesized", cacheKey: `instrument:${name}`, score: `bpm(120); s("${name}").gate(0.5)` };
-    case "generated": return { kind: "synthesized", cacheKey: `sample:${name}`, score: `bpm(120); s("${name}")` };
-    case "recorded": return { kind: "recorded", cacheKey: `recorded:${name}`, name };
+    case "instrument": return { kind: "synthesized", score: `bpm(120); s("${name}").gate(0.5)` };
+    case "written": return { kind: "written", score: `bpm(120); s("${name}").gate(0.5)` };
+    case "generated": return { kind: "synthesized", score: `bpm(120); s("${name}")` };
+    case "recorded": return { kind: "recorded", name };
     case "local": return { kind: "local", name };
   }
 }
@@ -39,7 +42,8 @@ export function parseSoundCatalog(vocab: Vocabulary): SoundCatalog {
   return {
     defaultSound: vocab.defaultSound,
     sounds: vocab.sounds.map(term => ({
-      category: term.source !== "instrument" ? "sample" : isDrum(term.name) ? "drum" : "instrument",
+      category: term.source !== "instrument" && term.source !== "written" ? "sample"
+        : isDrum(term.name) ? "drum" : "instrument",
       name: term.name,
       description: term.description,
       audition: auditionOf(term),

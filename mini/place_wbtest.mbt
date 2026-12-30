@@ -6,7 +6,7 @@ let with_effects : @palette.Catalog = {
       name: input.0,
       is_needed: input.1,
     })
-    catalog.add_effect(@palette.Effect(name, inputs~, refusal=None))
+    try! catalog.add_effect(@palette.Effect(name, inputs~, refusal=None))
   }
   add(@palette.Catalog::standard(), "echo", [("time", true)])
   |> add("crunch", [("amount", true)])
@@ -327,12 +327,7 @@ test "an instrument whose notes ring in one body goes nowhere else" {
   )
   let result = text => {
     let input = PlaybackInput::text(text, catalog=with_effects)
-    let job = compile_score(input, calibrated_window(), 48000, pools)
-    try {
-      while job.advance() is None {
-
-      }
-    } catch {
+    try ignore(compile_score(input, calibrated_window(), 48000, pools)) catch {
       problem => "\{problem}"
     } noraise {
       _ => "plays"
@@ -372,7 +367,7 @@ test "a score whose effects read too much is refused by their name" {
     content=(
       #|the score is over the limit for control reads (43980 of 8192, 536%)
       #|  The largest shares come from:
-      #|    p                395%
+      #|    p (line 1)       395%
       #|    values of .echo  141%
     ),
   )

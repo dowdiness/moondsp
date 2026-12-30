@@ -48,6 +48,7 @@ pub fn RootPitch::RootPitch(Double) -> Self raise InvalidRootPitch
 pub fn RootPitch::assume_valid(Double) -> Self
 pub fn RootPitch::is_valid(Double) -> Bool
 pub fn RootPitch::name(Self) -> String
+pub fn RootPitch::parse(StringView) -> Self?
 
 // Type aliases
 

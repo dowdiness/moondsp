@@ -1,11 +1,11 @@
 // How long it takes until an edit is heard, and whether the sound breaks off.
-//   npm --prefix web/live run measure:playback -- [chromium|firefox|webkit] [seconds]
+//   npm --prefix web/live run measure:playback -- [chromium|firefox|webkit] [seconds] [text...]
 // Prints one line for each text, first on a quiet machine, then with a busy worker for each core.
 import { availableParallelism } from "node:os";
 import { chromium, firefox, webkit } from "@playwright/test";
 import { preview } from "vite";
 
-const [name = "chromium", seconds = "8"] = process.argv.slice(2);
+const [name = "chromium", seconds = "8", ...chosen] = process.argv.slice(2);
 const launch = {
   chromium: () => chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] }),
   firefox: () => firefox.launch({ firefoxUserPrefs: { "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0 } }),
@@ -17,10 +17,26 @@ if (!launch) throw new Error(`Not a browser: ${name}`);
 const short = pitch => `note("${pitch}*128").gain(0.1)`;
 const long = pitch => `stack(${[short(pitch), ...Array.from({ length: 40 }, (_, i) =>
   `note("${40 + i} ~ [${50 + i} ${52 + i}] ~").gain(0.02).lpf(sine.range(300, 3000)).pan(tri).release(0.3)`)].join(",")})`;
-const texts = { short: [short(60), short(72)], long: [long(60), long(72)] };
+// What a sound remembers is memory that has to be made when the sound is changed.
+const echo = (pitch, time) => ({
+  sounds: "sound echo(signal, time) { output signal + 0.6 * self.ago(time); }",
+  score: `stack(${short(pitch)}, note("c3 e3 g3 e3").gain(0.2).echo(${time}))`,
+});
+const pasts = (pitch, time) => ({
+  sounds: Array.from({ length: 12 }, (_, i) =>
+    `sound s${i}(pitch) { output 0.3 * sine(pitch) * decay(0.2) + 0.5 * self.ago(${time} - ${i} / 100); }`).join("\n"),
+  score: `stack(${short(pitch)}, ${Array.from({ length: 12 }, (_, i) => `note("${48 + i}").s("s${i}").gain(0.1)`).join(", ")})`,
+});
+const plain = score => ({ sounds: "", score });
+const texts = {
+  short: [plain(short(60)), plain(short(72))],
+  long: [plain(long(60)), plain(long(72))],
+  echo: [echo(60, 170), echo(72, 169)],
+  pasts: [pasts(60, 2), pasts(72, 1.9)],
+};
 
 /** Runs in the page. */
-async function measure({ texts, milliseconds, busy }) {
+async function measure({ texts, milliseconds, busy, pause }) {
   const wait = until => new Promise(resolve => setTimeout(resolve, until - performance.now()));
   const loop = URL.createObjectURL(new Blob(["for (;;);"], { type: "text/javascript" }));
   const engine = window.__moondspEngine;
@@ -31,19 +47,19 @@ async function measure({ texts, milliseconds, busy }) {
   });
   if (opened.kind !== "opened") throw new Error(JSON.stringify(opened));
   const { session } = opened;
-  const wire = text => ({ wire: JSON.stringify({ schema: 2, text }) });
+  const input = ({ sounds, score }) => ({ wire: JSON.stringify({ schema: 2, text: score }), sounds });
   const workers = Array.from({ length: busy }, () => new Worker(loop));
   let id = 0;
-  session.restart(++id, wire(texts[0]));
+  session.restart(++id, input(texts[0]));
   while (!engine.readOnsets(performance.now()).length) await wait(performance.now() + 5);
   const heard = [];
   const end = performance.now() + milliseconds;
-  for (let next = performance.now() + 500; next < end; next += 200 + (id * 37) % 50) {
+  for (let next = performance.now() + 500; next < end; next += pause + (id * 37) % 50) {
     await wait(next);
     const pitch = id % 2 ? 72 : 60;
     const asked = performance.now();
     engine.readOnsets(asked);
-    session.update(++id, wire(texts[pitch === 72 ? 1 : 0]));
+    session.update(++id, input(texts[pitch === 72 ? 1 : 0]));
     while (performance.now() < asked + 1000) {
       await wait(performance.now() + 2);
       // When the callback has taken the note. What the device adds is not moondsp's.
@@ -63,7 +79,7 @@ async function measure({ texts, milliseconds, busy }) {
 const server = await preview({ preview: { port: 0, host: "127.0.0.1" }, build: { outDir: "dist-e2e" }, logLevel: "error" });
 const browser = await launch();
 try {
-  const cases = Object.entries(texts).flatMap(([text, both]) =>
+  const cases = Object.entries(texts).filter(([text]) => !chosen.length || chosen.includes(text)).flatMap(([text, both]) =>
     [0, availableParallelism()].map(busy => ({ text, busy, texts: both })));
   for (const { text, busy, texts } of cases) {
     // One after the other: they would disturb each other.
@@ -71,7 +87,9 @@ try {
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForFunction(() => window.__moondspEngine);
     await page.mouse.click(5, 5);
-    const result = await page.evaluate(measure, { texts, busy, milliseconds: 1000 * Number(seconds) });
+    // An old past rings out beside the new one, and there is a limit to both.
+    const pause = texts[0].sounds ? 500 : 200;
+    const result = await page.evaluate(measure, { texts, busy, pause, milliseconds: 1000 * Number(seconds) });
     console.log(JSON.stringify({ browser: name, text, busy, ...result }, (_, value) =>
       typeof value === "number" ? Math.round(value) : value));
     await page.close();

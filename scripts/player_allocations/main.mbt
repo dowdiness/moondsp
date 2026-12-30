@@ -96,7 +96,7 @@ fn prepare(
 
 ///|
 fn score(player : @player.Player, source : String) -> @player.Cue raise {
-  player.compile(@mini.PlaybackInput::text(source))
+  player.compile(@mini.compile(source))
 }
 
 ///|
@@ -222,14 +222,15 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|  section("b", 4, stack(s("bd*4").echo(0.07, "1.4 0.5"), s("hh*8")).echo(0.3)
     #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))
-  let { score: source, sounds, } = @instrument.read(text, @presets.standard()) catch {
+  let { score: source, sounds, .. } = @instrument.read(
+    text,
+    @presets.standard(),
+  ) catch {
     _ => abort("text")
   }
   prepare(
     player => {
-      player
-      .compile(@mini.PlaybackInput::text(source, catalog=sounds.catalog()))
-      .start()
+      player.compile(@mini.compile(source, catalog=sounds.catalog())).start()
     },
     state => state is Playing,
     warm_up=375,

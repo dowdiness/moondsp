@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { expect, test } from "@playwright/test";
 import { Player } from "../src/playback";
-import { Draft, type PlaybackInput } from "../src/authoring";
+import { Draft, ScoreNames, type PlaybackInput } from "../src/authoring";
 import type { AudioEvent, AudioFormat, AudioSession, OpenSessionResult } from "../src/audio";
 import type { PlayerOperation, PlayerReceipt, PlayState } from "../src/playback-protocol";
 
@@ -92,11 +92,11 @@ test("the draft reports what the player would refuse as soon as the player's for
   const limit = 'section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4';
   // A configured sample rate is known before audio starts.
   const configured = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(96) });
-  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
+  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", at: null, message: limit });
   expect(configured.player.view().draftStatus).toBe("over-limit");
   configured.draft.declare([{ name: "rain", root: "A4" }]);
   configured.player.editDraft();
-  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", message: limit });
+  expect(configured.player.view().diagnostic).toEqual({ kind: "over-limit", at: null, message: limit });
   const fitting = harness(false, false, false, { plannedFormat: PLAYER_FORMAT, text: layered(32) });
   expect(fitting.player.view().diagnostic).toBeNull();
   // A native rate is known once audio opens, and Play then sends nothing the player would refuse.
@@ -166,23 +166,23 @@ test("a catalog revision preserves the document and supersedes an outstanding re
   const pending = h.player.update(h.draft.prepare());
   const old = await h.command(1);
   const [epoch, revision] = h.draft.state().version;
-  const samples = () => h.draft.vocabulary().sounds.filter(sound => sound.source !== "instrument");
-  const before = samples();
+  const before = new ScoreNames().vocabulary().sounds.filter(sound => sound.source !== "instrument");
   const rain = { name: "rain", root: "A4" };
   expect(() => h.draft.declare([rain, { name: "wind", root: "\u00a0C4" }])).toThrow(/needs a root note/);
   expect(h.draft.state().version).toEqual([epoch, revision]);
-  expect(samples()).toEqual(before);
   expect(h.draft.declare([rain, { name: "wind", root: "C4" }])).toEqual([
     { name: "rain", root: "A4", midi: 69, slot: before.length },
     { name: "wind", root: "C4", midi: 60, slot: before.length + 1 },
   ]);
-  expect(samples().slice(-2).map(sample => sample.name)).toEqual(["rain", "wind"]);
   h.player.editDraft();
   h.reply(old, "rejected"); await pending;
   expect(h.player.view().diagnostic).toBeNull();
   expect(h.draft.state().version).toEqual([epoch, revision + 1]);
   h.draft.declare([]);
-  expect(h.draft.state().version).toEqual([epoch, revision + 1]);
+  const { text, version } = h.draft.state();
+  expect(version).toEqual([epoch, revision + 1]);
+  const named = h.draft.edit({ base: version, edits: [{ from: 0, to: text.length, inserted: 's("rain wind")' }] });
+  expect(named.problem).toBeNull();
   await h.player.close();
 });
 

@@ -9,5 +9,5 @@ import {
   "dowdiness/moondsp/internal/score_program/read",
   "dowdiness/moondsp/internal/score_program/session/internal/model",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/song",
 }

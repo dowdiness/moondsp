@@ -19,7 +19,7 @@ pub fn start_loop(sounds : @sound_bank.Sounds) -> @player.Player raise {
     block_size=128,
   )
   let player = @player.Player(ctx, sounds)
-  let cue = player.compile("bpm(120); note(\"C4 E4 G4\")")
+  let cue = player.compile(@mini.compile("bpm(120); note(\"C4 E4 G4\")"))
   cue.start()
   player
 }
@@ -60,7 +60,7 @@ the oldest end at once.
 `@instrument.read` gives both parts for a text with sounds of its own:
 
 ```mbt nocheck
-let { score, sounds, } = @instrument.read(text, @presets.standard())
+let { score, sounds, .. } = @instrument.read(text, @presets.standard())
 player.compile(score, sounds~).replace()
 ```
 
@@ -91,9 +91,11 @@ available for later notes.
 ///|
 pub fn play_keys(player : @player.Player) -> Unit raise {
   let cue = player.compile(
-    (
-      #|let keys = note("C4 E4").s("piano_c4");
-      #|keys.s("ping")
+    @mini.compile(
+      (
+        #|let keys = note("C4 E4").s("piano_c4");
+        #|keys.s("ping")
+      ),
     ),
   )
   assert_eq(cue.samples().map(sample => sample.sound.name()), ["ping"])
@@ -136,6 +138,6 @@ exceeds the [clock's range](../docs/decisions/0047-exact-playback-clocks.md).
 Pause, resume and the end of a song preserve the count. Playing from
 the beginning resets it. A live host can keep playing the other notes.
 
-For a one-shot recording of Mini text, `@score.Pattern`, or `@song.Song`, use
+For a one-shot recording of Mini text, `@score.Pattern`, or `@timeline.Timeline`, use
 [`@render.audio`](../render/README.mbt.md). For a fixed number of
 frames from the player's current position, see [`@render.capture`](../render/README.mbt.md#capture-a-running-performance).

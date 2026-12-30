@@ -10,6 +10,8 @@ import {
 // Values
 pub fn add_recording(@palette.Catalog, String, String, (@palette.Catalog, Double, Int32) -> Unit, (String) -> Unit) -> Unit
 
+pub fn catalog_below(String, @palette.Catalog, (@palette.Catalog) -> Unit) -> Unit
+
 pub fn check_draft_within(@mini.Draft, @pattern.QueryWindow) -> String
 
 pub fn control_nesting() -> String

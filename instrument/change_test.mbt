@@ -5,8 +5,8 @@
 
 ///|
 fn cue_of(player : @player.Player, text : String) -> @player.Cue raise {
-  let { score, sounds, } = @instrument.read(text, @presets.standard())
-  player.compile(score, sounds~)
+  let { score, sounds, .. } = @instrument.read(text, @presets.standard())
+  player.compile(@mini.compile(score, catalog=sounds.catalog()), sounds~)
 }
 
 ///|
@@ -402,14 +402,14 @@ test "voices of new sounds are observed too" {
 test "the sounds of a cue are those of the player with more of them" {
   let player = player_for_changes()
   let host = @presets.standard()
-  let { score, sounds, } = @instrument.read(
+  let { score, sounds, .. } = @instrument.read(
     pad("saw", 900) + "note(\"c4\").s(\"pad\")",
     host,
   )
   // A player made with more than the cue brings.
   let larger = @render.player(sample_rate=RATE, block_size=128, sounds~)
   let is_refused = try {
-    ignore(larger.compile("note(\"c4\")", sounds=host))
+    ignore(larger.compile(@mini.compile("note(\"c4\")"), sounds=host))
     false
   } catch {
     @player.CompileError::Refused(IncompatibleCatalog) => true
@@ -419,7 +419,7 @@ test "the sounds of a cue are those of the player with more of them" {
   // The score was read with the sounds, but the player is not told of them.
   let input = @mini.PlaybackInput::text(score, catalog=sounds.catalog())
   let is_refused = try {
-    ignore(player.compile(input))
+    ignore(player.compile(input.to_song()))
     false
   } catch {
     @player.CompileError::Refused(IncompatibleCatalog) => true

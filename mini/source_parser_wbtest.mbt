@@ -233,11 +233,7 @@ fn parse_play_source(
   input : String,
   query_window? : @pattern.QueryWindow,
 ) -> Result[ParsedSource, SourceProblem] {
-  let (_, _, sources) = fresh_sources(
-    input,
-    next_text_epoch(),
-    @palette.Catalog::standard(),
-  ) catch {
+  let { sources, .. } = PlaybackInput::text(input) catch {
     _ => abort("draft identities exhausted")
   }
   try {
@@ -247,7 +243,7 @@ fn parse_play_source(
       catalog=@palette.Catalog::standard(),
     )
     if query_window is Some(window) {
-      ignore(source.admit(window))
+      ignore(source.check_limits(window))
     }
     source
   } catch {

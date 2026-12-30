@@ -1,10 +1,10 @@
 ///|
-using @song {
+using @timeline {
   type Section,
   type SectionBuildError,
-  type Song,
-  type SongBuildError,
-  type SongPart,
+  type Timeline,
+  type TimelineBuildError,
+  type TimelinePart,
 }
 
 ///|
@@ -63,22 +63,22 @@ fn[C] at(
   id : String,
   start : @time.Rational,
   section : Section[C],
-) -> SongPart[C] {
-  SongPart::at(id=oid(id), start~, section~) catch {
+) -> TimelinePart[C] {
+  TimelinePart::at(id=oid(id), start~, section~) catch {
     _ => abort("part creation failed")
   }
 }
 
 ///|
-fn[C] song(parts : Array[SongPart[C]]) -> Song[C] {
-  Song(parts~) catch {
+fn[C] song(parts : Array[TimelinePart[C]]) -> Timeline[C] {
+  Timeline(parts~) catch {
     _ => abort("song creation failed")
   }
 }
 
 ///|
 /// Each occurrence as its id and span, in written order.
-fn[C] layout(song : Song[C]) -> Array[(String, @time.Span)] {
+fn[C] layout(song : Timeline[C]) -> Array[(String, @time.Span)] {
   song.occurrences().iter().map(o => (o.id.0, o.span)).collect()
 }
 
@@ -87,11 +87,11 @@ test "parts without a start follow the latest end, in written order" {
   let one = section("one", cycles(1), pat(60.0))
   let two = section("two", cycles(2), pat(62.0))
   let laid_out = song([
-    SongPart(id=oid("intro"), section=one),
-    SongPart(id=oid("verse"), section=two),
+    TimelinePart(id=oid("intro"), section=one),
+    TimelinePart(id=oid("verse"), section=two),
     // Overlaps the verse; the next implicit part follows its end, not its start.
     at("pad", rat(1L, 2L), two),
-    SongPart(id=oid("outro"), section=one),
+    TimelinePart(id=oid("outro"), section=one),
   ])
   @debug.assert_eq(layout(laid_out), [
     ("intro", span(cycles(0), cycles(1))),
@@ -106,7 +106,7 @@ test "parts without a start follow the latest end, in written order" {
 test "an explicit start leaves a gap, and the song lasts to its latest end" {
   let one = section("one", cycles(1), pat(60.0))
   let laid_out = song([
-    SongPart(id=oid("first"), section=one),
+    TimelinePart(id=oid("first"), section=one),
     at("late", cycles(5), one),
     at("middle", cycles(3), one),
   ])
@@ -118,8 +118,8 @@ test "an explicit start leaves a gap, and the song lasts to its latest end" {
     span(cycles(4), cycles(5)),
   ])
   let contiguous = song([
-    SongPart(id=oid("a"), section=one),
-    SongPart(id=oid("b"), section=one),
+    TimelinePart(id=oid("a"), section=one),
+    TimelinePart(id=oid("b"), section=one),
   ])
   @debug.assert_eq(contiguous.gap_spans(), [])
 }
@@ -127,16 +127,16 @@ test "an explicit start leaves a gap, and the song lasts to its latest end" {
 ///|
 test "a song needs a part, and its parts distinct ids" {
   let one = section("one", cycles(1), pat(60.0))
-  let none : Array[SongPart[@score.Pattern]] = []
-  let empty = try Song(parts=none) catch {
+  let none : Array[TimelinePart[@score.Pattern]] = []
+  let empty = try Timeline(parts=none) catch {
     error => Some(error)
   } noraise {
     _ => None
   }
-  @debug.assert_eq(empty, Some(SongBuildError::EmptySong))
+  @debug.assert_eq(empty, Some(TimelineBuildError::EmptyTimeline))
   let repeated = try
-    Song(parts=[
-      SongPart(id=oid("same"), section=one),
+    Timeline(parts=[
+      TimelinePart(id=oid("same"), section=one),
       at("same", cycles(4), one),
     ])
   catch {
@@ -144,7 +144,10 @@ test "a song needs a part, and its parts distinct ids" {
   } noraise {
     _ => None
   }
-  @debug.assert_eq(repeated, Some(SongBuildError::DuplicateOccurrence("same")))
+  @debug.assert_eq(
+    repeated,
+    Some(TimelineBuildError::DuplicateOccurrence("same")),
+  )
 }
 
 ///|
@@ -204,7 +207,7 @@ test "a part cannot start before the song begins" {
     (c : PartStartCase) => {
       let den = c.den.0.to_int64()
       let refused = try
-        SongPart::at(
+        TimelinePart::at(
           id=oid("early"),
           start=rat(c.neg_num.0.to_int64(), den),
           section=one,
@@ -274,14 +277,14 @@ test "a section lasts, plays at a positive rate, and has distinct layers" {
 }
 
 ///|
-test "Song::events evaluates layered sections in layer order" {
+test "Timeline::events evaluates layered sections in layer order" {
   let layered = Section(id=sid("section:layered"), duration=cycles(1), layers=[
     SectionLayer(id=lid("layer:lead"), content=pat(60.0)),
     SectionLayer(id=lid("layer:pad"), content=pat(67.0)),
   ])
-  let events = song([SongPart(id=oid("occurrence:layered"), section=layered)]).events(
-    during=span(cycles(0), rat(1L, 100L)),
-  )
+  let events = song([
+    TimelinePart(id=oid("occurrence:layered"), section=layered),
+  ]).events(during=span(cycles(0), rat(1L, 100L)))
   @debug.assert_eq(events.map(e => e.value.note.pitch), [60.0, 67.0])
 }
 
@@ -408,13 +411,13 @@ test "Song rejects parts whose start + length overflows Int64" {
       let start_cycles = backoff + c.extra.0.to_int64()
       let huge = section("huge", cycles(max_val - backoff), pat(60.0))
       let overflow = try
-        Song(parts=[at("p1", cycles(start_cycles), huge)])
+        Timeline(parts=[at("p1", cycles(start_cycles), huge)])
       catch {
         error => Some(error)
       } noraise {
         _ => None
       }
-      @debug.assert_eq(overflow, Some(SongBuildError::DurationOverflow))
+      @debug.assert_eq(overflow, Some(TimelineBuildError::DurationOverflow))
       true
     },
     observe=c => {

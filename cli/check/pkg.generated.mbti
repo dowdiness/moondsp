@@ -8,6 +8,7 @@ import {
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
+  "dowdiness/moondsp/song",
   "moonbitlang/core/debug",
 }
 
@@ -39,9 +40,10 @@ pub struct AcceptedScore {
   player : @player.Player
   store : @dsp.SampleStore
   cue : @player.Cue
+  info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]
-  budgets : Array[@mini.Spending]
+  budgets : Array[@song.Spending]
 }
 pub fn AcceptedScore::budget_lines(Self) -> Array[String]
 

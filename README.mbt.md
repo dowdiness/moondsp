@@ -43,7 +43,7 @@ your app handle a score or encoding error.
 ```mbt check
 ///|
 fn piano() -> Bytes raise {
-  @render.audio("note(\"C4 E4 G4\").s(\"piano_c4\")").wav()
+  @render.audio(@mini.compile("note(\"C4 E4 G4\").s(\"piano_c4\")")).wav()
 }
 
 ///|
@@ -58,7 +58,9 @@ Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
 ///|
 fn melody() -> @render.Audio raise {
   let tune = @score.sequence([@score.note(60), @score.rest(), @score.note(67)])
-  @render.audio(tune.gain(0.5).fast(2).room(0.3) + @score.sound("bd"))
+  @render.audio(
+    @song.from_pattern(tune.gain(0.5).fast(2).room(0.3) + @score.sound("bd")),
+  )
 }
 
 ///|

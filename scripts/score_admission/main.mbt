@@ -25,7 +25,7 @@ pub fn measure() -> Bool {
   mark()
   let input = try! @mini.PlaybackInput::text(text)
   mark()
-  let cue = player.compile(input) catch {
+  let cue = player.compile(input.to_song()) catch {
     problem => {
       mark()
       println(problem)

@@ -10,10 +10,10 @@ const SCORE_WORDS : Int32 = 16384
 const SCORE_COMPARE_WORDS : Int32 = 32768
 
 ///|
+#internal(mini_lowering)
 const COST_LIMIT : Int32 = @build.COST_LIMIT
 
 ///|
-const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 
 ///|
 using @build {
@@ -44,17 +44,20 @@ fn cost_problem(
   err : @build.CostError,
   at~ : Int32 = 0,
   section? : String,
-) -> SourceProblem {
+) -> SongProblem {
   match err {
     BudgetExhausted => OverLimit(Exhausted(Construction, at))
     NestingLimit(limit) => OverLimit(Nesting(limit))
     MagnitudeLimit(used) =>
-      magnitude_limit_error(used?, source?=section.map(name => Section(name~)))
+      magnitude_limit_error(
+        used?,
+        source?=section.map(name => BudgetSource::Section(name~)),
+      )
   }
 }
 
 ///|
-fn common_grid(a : Int64, b : Int64) -> Int64 raise SourceProblem {
+fn common_grid(a : Int64, b : Int64) -> Int64 raise SongProblem {
   @build.common_grid(a, b) catch {
     e => raise cost_problem(e)
   }
@@ -68,7 +71,7 @@ fn placement_grid(
   end_den : Int64,
   repeat_den : Int64,
   section? : String,
-) -> Int64 raise SourceProblem {
+) -> Int64 raise SongProblem {
   @build.placement_grid(start_den, end_den, repeat_den) catch {
     e => raise cost_problem(e, section?)
   }
@@ -79,7 +82,7 @@ fn clock_path_scaled(
   path : ClockPath,
   n : Int64,
   d : Int64,
-) -> ClockPath raise SourceProblem {
+) -> ClockPath raise SongProblem {
   path.scaled(num=n, den=d) catch {
     e => raise cost_problem(e)
   }
@@ -102,7 +105,7 @@ fn query_cost(
   choice~ : Int32 = 0,
   width~ : @time.Rational,
   clock~ : ClockPath,
-) -> ScoreCost[Amount] raise SourceProblem {
+) -> ScoreCost[Amount] raise SongProblem {
   witness.query(root~, choice~, width~, clock~) catch {
     e => raise cost_problem(e, at~)
   }

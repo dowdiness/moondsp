@@ -68,7 +68,7 @@ test("Pause overtakes compilation, and a text that Stop left behind is never hea
     let graphs = 0;
     Worker.prototype.postMessage = function(data, transfer) {
       if (data.module && data.engine) graphs++;
-      if (hold && data.wire) { release = () => post.call(this, data, transfer as Transferable[]); return; }
+      if (hold && data.text) { release = () => post.call(this, data, transfer as Transferable[]); return; }
       post.call(this, data, transfer as Transferable[]);
     };
     const trace: string[] = [];
@@ -85,7 +85,7 @@ test("Pause overtakes compilation, and a text that Stop left behind is never hea
     const until = async (ready: () => boolean) => {
       while (!ready()) await new Promise(resolve => setTimeout(resolve, 5));
     };
-    const score = (bpm: number) => ({ wire: JSON.stringify({ schema: 2, text: `bpm(${bpm}); note("60")` }) } as import("../src/authoring").PlaybackInput);
+    const score = (bpm: number) => ({ wire: JSON.stringify({ schema: 2, text: `bpm(${bpm}); note("60")` }), sounds: "" } as import("../src/authoring").PlaybackInput);
     const session = await open();
     session.restart(1, score(120));
     await until(() => trace.length === 1);
@@ -122,7 +122,7 @@ test("compiler loss with an outstanding request fails the run and Retry creates 
     const post = Worker.prototype.postMessage;
     let fail = true;
     Worker.prototype.postMessage = function(data, transfer) {
-      if (data.wire && fail) {
+      if (data.text && fail) {
         fail = false;
         this.dispatchEvent(new ErrorEvent("error"));
       } else post.call(this, data, transfer as Transferable[]);
@@ -205,7 +205,7 @@ test("immediate reopen cannot replay the old score or continue it on Update", as
   await page.locator(".cm-content").click();
   const result = await page.evaluate(async () => {
     const engine = window.__moondspEngine!;
-    const score = { wire: JSON.stringify({ schema: 2, text: 'note("60").room(0.7).release(1)' }) } as import("../src/authoring").PlaybackInput;
+    const score = { wire: JSON.stringify({ schema: 2, text: 'note("60").room(0.7).release(1)' }), sounds: "" } as import("../src/authoring").PlaybackInput;
     const replies: string[] = [];
     let state = "";
     let next = Promise.withResolvers<void>();

@@ -19,13 +19,15 @@ test "bench/sounds after a phrase" (b : @bench.T) {
       ("nothing, eight echoes asleep", "stack(\{silent})"),
     ] {
     let (name, score) = each
-    let { score, sounds, } = @instrument.read(
+    let { score, sounds, .. } = @instrument.read(
       sounds_of_the_tests + "\n" + score,
       @presets.standard(),
     )
     let player = @render.player(sample_rate=48000, block_size=128, sounds~)
     player
-    .compile(@mini.PlaybackInput::text(score, catalog=sounds.catalog()))
+    .compile(
+      @mini.PlaybackInput::text(score, catalog=sounds.catalog()).to_song(),
+    )
     .start()
     for _ in 0..<750 {
       ignore(player.process())

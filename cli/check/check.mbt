@@ -47,10 +47,11 @@ pub struct AcceptedScore {
   /// The player's waveforms. `check` loads none.
   store : @moondsp.SampleStore
   cue : @player.Cue
+  info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]
   /// Nearest its limit first. There is always one, for the text.
-  budgets : Array[@mini.Spending]
+  budgets : Array[@song.Spending]
 }
 
 ///|
@@ -63,7 +64,7 @@ pub(all) enum Verdict {
 /// Nothing can be said of the score.
 #derive(Eq, @debug.Debug)
 pub(all) suberror CheckError {
-  /// A project's sample does not fit the others or the sounds of the score.
+  /// A project's sample does not fit the others.
   UnusableSample(String)
   UnreadableSource(@mini.DraftEditError)
 }
@@ -103,18 +104,18 @@ pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Verdict raise CheckError {
-  let { score, sounds, } = @instrument.read(text, @presets.standard()) catch {
-    Mistake(at, message) =>
-      return Refused(Refusal::unready(text, Mistake(at, message)))
+  let bank = @presets.standard()
+  let samples = add_samples(bank.catalog(), samples)
+  let { score, sounds, .. } = @text.read(text, bank, samples) catch {
+    problem => return Refused(Refusal::unready(text, problem))
   }
-  admit(score, sounds, add_samples(sounds.catalog(), samples))
+  admit(score, sounds)
 }
 
 ///|
 fn player_with(
   store : @moondsp.SampleStore,
   sounds : @sound_bank.Sounds,
-  catalog : @palette.Catalog,
 ) -> @player.Player {
   try {
     let context = @moondsp.DspContext(
@@ -122,7 +123,7 @@ fn player_with(
       block_size=BLOCK,
       samples=store,
     )
-    @player.Player(context, sounds, catalog~)
+    @player.Player(context, sounds)
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
@@ -132,8 +133,8 @@ fn player_with(
 fn admit(
   text : String,
   sounds : @sound_bank.Sounds,
-  catalog : @palette.Catalog,
 ) -> Verdict raise CheckError {
+  let catalog = sounds.catalog()
   let draft = @mini.Draft(text, catalog~) catch {
     error => raise UnreadableSource(error)
   }
@@ -142,7 +143,7 @@ fn admit(
     max_frames=FrameCount(@sample_bank.MAX_FRAMES),
     capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
-  let player = player_with(store, sounds, catalog)
+  let player = player_with(store, sounds)
   let { info, spendings, } = match
     draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable
@@ -159,17 +160,22 @@ fn admit(
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem))
   }
-  let (cue, compiled) = player.compile_measured(input) catch {
-    Input(error) => raise UnreadableSource(error)
-    Source(error) => return Refused(Refusal::unready(text, error))
+  let song = input.to_song() catch {
+    error => return Refused(Refusal::unready(text, error))
+  }
+  let (cue, compiled) = player.compile_measured(song) catch {
+    Source(error) =>
+      return Refused(
+        Refusal::unready(text, @mini.SourceProblem::from_song(error)),
+      )
     Refused(error) => return Refused(Uncued(error))
   }
-  let warnings = cue.score().info
+  let warnings = info
     .warnings()
     .map(warning => {
       position: @mini.TextPosition(text, warning.at),
       message: warning.message,
     })
-  let budgets = @mini.nearest_limits([..spendings, ..compiled])
-  Accepted({ player, store, cue, text, warnings, budgets, })
+  let budgets = @song.nearest_limits([..spendings, ..compiled])
+  Accepted({ player, store, cue, info, text, warnings, budgets, })
 }

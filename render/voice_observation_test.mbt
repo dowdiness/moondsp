@@ -17,7 +17,7 @@ fn played_observed(
           Some((offset, onset, slice) => observe(start + offset, onset, slice)),
         )
       }
-      player.compile(source).start()
+      player.compile(@mini.compile(source, catalog=sounds.catalog())).start()
       let output = []
       for _ in 0..<blocks {
         assert_true(player.process() is None)
@@ -77,7 +77,7 @@ test "a stolen voice is reported under the note that took it" {
     #|let left = note("C2*16").s("pad").gain(0.5).release(8).pan(-1);
     #|let right = note("C4*15").s("pad").gain(0.5).release(8).pan(1);
     #|stack(left, right)
-  let names = @render.player().compile(source).score().info.definitions()
+  let names = @mini.PlaybackInput::text(source).info().definitions()
   let left = names.search_by(item => item.1 == "left").map(i => names[i].0)
   let heard = [0, 0]
   let mut started = 0

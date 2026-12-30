@@ -1013,7 +1013,7 @@ test "parse and parse_song refuse a text that is too long to read" {
 }
 
 ///|
-test "Draft tracking limit and reset each establish fresh source epochs" {
+test "a text that is too long keeps what is known of it, and reset does not" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
   let padding = " ".repeat(8192)
@@ -1023,10 +1023,10 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(old.locate_in(draft) is Unavailable(SourceReset))
+  assert_true(old.locate_in(draft) is Located({ start: 8198, .. }, _))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
-  assert_true(old.atom().epoch != recovered.atom().epoch)
+  assert_eq(recovered, old)
   assert_true(draft.reset("note(\"60\")") is Ok(_))
   assert_true(recovered.locate_in(draft) is Unavailable(SourceReset))
 }
@@ -2796,7 +2796,7 @@ test "top-level delay() declaration configures shared delay bus" {
 
   // Default when omitted: (0.75, 1.0, 0.42, 0.35)
   let default_cfg = check_declaration("note(\"C4\").delay(0.4)", window).delay()
-  assert_eq(default_cfg, @mini.DelayConfig::default())
+  assert_eq(default_cfg, @song.DelayConfig::default())
   assert_eq(default_cfg.left_beats, 0.75)
   assert_eq(default_cfg.right_beats, 1.0)
   assert_eq(default_cfg.feedback, 0.42)
@@ -2900,7 +2900,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
 test "master() declaration parses drive and optional compression with transparent default" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let default_cfg = check_declaration("note(\"C4\")", window).master()
-  assert_eq(default_cfg, @mini.MasterConfig::default())
+  assert_eq(default_cfg, @song.MasterConfig::default())
   assert_true(default_cfg.is_transparent())
   assert_eq(default_cfg.drive, 0.0)
   assert_eq(default_cfg.compression, 0.0)

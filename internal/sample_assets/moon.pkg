@@ -2,7 +2,7 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/palette",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

@@ -78,22 +78,47 @@ fn internal_problem(message : String) -> ScoreAnswer {
 }
 
 ///|
+/// Read the sounds in the text that was pushed. The scores that are compiled and played
+/// from now on can name them, and not those from before.
+#export_name("score_sounds")
+pub fn score_sounds() -> ScoreAnswer {
+  guard playback_host.state is (Playing(player~, ..) as state) else {
+    return refuse(Rejected, "Player is not initialized")
+  }
+  let text = score_input.text.to_string()
+  let { sounds, .. } = @text.read(text, player.sounds(), player.catalog()) catch {
+    problem => return refuse(Rejected, problem.message())
+  }
+  state.sounds = sounds
+  clear_playback_error()
+  Accepted
+}
+
+///|
 /// Compile the wire text that was pushed to numbers for `score_word`.
 #export_name("score_compile")
 pub fn score_compile() -> ScoreAnswer {
-  guard playback_host.state.player() is Some(player) else {
+  guard playback_host.state is Playing(player~, sounds~, ..) else {
     return refuse(Rejected, "Player is not initialized")
   }
   let wire = score_input.text.to_string()
-  let input = match
-    @mini.PlaybackInput::decode_wire(wire, catalog=player.catalog()) {
+  let catalog = player.catalog_with(sounds) catch {
+    error => return refuse(Rejected, "\{error}")
+  }
+  let input = match @mini.PlaybackInput::decode_wire(wire, catalog~) {
     Ok(input) => input
     Err(message) => return internal_problem(message)
   }
-  let cue = player.compile(input) catch {
-    Source(problem) => return refuse(Problem, problem.wire_json().stringify())
+  let song = input.to_song() catch {
+    problem => return refuse(Problem, problem.wire_json().stringify())
+  }
+  let cue = player.compile(song, sounds~) catch {
+    Source(problem) =>
+      return refuse(
+        Problem,
+        @mini.SourceProblem::from_song(problem).wire_json().stringify(),
+      )
     Refused(error) => return refuse(Rejected, "\{error}")
-    Input(_) as error => return internal_problem("\{error}")
   }
   score_input.words = cue.words()
   clear_playback_error()
@@ -104,10 +129,10 @@ pub fn score_compile() -> ScoreAnswer {
 /// Play the score whose numbers were pushed, from the beginning or where the music is.
 /// `between` is as in `Cue::replace`.
 fn take_score(restart~ : Bool, between : () -> Unit) -> ScoreAnswer {
-  guard playback_host.state is (Playing(player~, ..) as state) else {
+  guard playback_host.state is (Playing(player~, sounds~, ..) as state) else {
     return refuse(Rejected, "Player is not initialized")
   }
-  let cue = player.cue_from_words(score_input.words) catch {
+  let cue = player.cue_from_words(score_input.words, sounds~) catch {
     error => return refuse(Rejected, "\{error}")
   }
   if restart {

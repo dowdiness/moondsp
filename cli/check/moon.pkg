@@ -1,10 +1,11 @@
 import {
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp",
-  "dowdiness/moondsp/instrument",
+  "dowdiness/moondsp/instrument/text",
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/presets",

@@ -6,7 +6,7 @@ for target in wasm wasm-gc js; do
   python3 scripts/score_admission/check-imports.py "_build/$target/debug/check/packages.json"
 done
 
-if grep -nE "internal/score_program|@(core|build|read)\.(Program|ScoreMatch)" {mini,scheduler,player}/pkg.generated.mbti; then
+if grep -nE "internal/score_program|@(core|build|read)\.(Program|ScoreMatch)" {mini,song,scheduler,player}/pkg.generated.mbti; then
   echo "score implementation escaped its facade" >&2
   exit 1
 fi
@@ -16,7 +16,7 @@ mkdir -p .amp/in/orb-backup
 root=$(mktemp -d "$PWD/.amp/in/orb-backup/score-boundary.XXXXXXXX")
 trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/client/probe"
-cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity instrument mini pattern pitch player random scheduler score song meter palette presets sound_bank time transport trig voice harmony codec render step_score "$root/client/"
+cp -R moon.mod moon.pkg ./*.mbt internal control dsp engine rhythm graph identity instrument mini pattern pitch player random scheduler score song timeline meter palette presets sound_bank time transport trig voice harmony codec render step_score "$root/client/"
 ln -s "$PWD/.mooncakes" "$root/client/.mooncakes"
 cat > "$root/client/probe/moon.pkg" <<'PKG'
 import {
@@ -25,12 +25,12 @@ import {
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/internal/score_program/session/local" @compiler,
   "dowdiness/moondsp/internal/score_program/session",
-  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/song",
 }
 PKG
 probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
-pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @mini.PreparedScore, session : @session.Session) -> Unit raise {
+pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @song.Song, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
   let (score, _, _) = @compiler.compile(owner, input, sounds=[])
   ignore(score.at(fast, places=@scheduler.no_places))

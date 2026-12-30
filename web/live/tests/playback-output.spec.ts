@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
-import { ScoreProgram } from "../src/score-program";
+import { Draft } from "../src/authoring";
+import { ScoreProgram, type ScoreText } from "../src/score-program";
 import { wasm } from "./score-player";
 
 const BLOCKS = 700;
@@ -8,15 +9,23 @@ const SCORES = {
   attack: 'note("64 ~ 64 ~").attack(0.001).hold(0.005).release(0.002).pan(0.25)',
   sustained: 'note("60 64 67 65").fast(3).pan(tri).room(0.6).delay(0.4).release(1)',
   fan: `bpm(1000);let a=note("60").pan(tri).release(2);stack(${Array(73).fill("a").join(",")})`,
+  written: `sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
+note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)`,
 };
+
+function textOf(whole: string): ScoreText {
+  const { wire, sounds } = new Draft(whole).prepare();
+  return { wire, sounds };
+}
 
 /** What the player renders without a browser, left and right in turn. */
 function reference(text: string, rate: number): number[] {
   const program = new ScoreProgram(wasm, rate, () => {});
-  const words = program.compile(JSON.stringify({ schema: 2, text }));
-  if (!(words instanceof Int32Array)) throw Error(words.message);
+  const score = program.compile(textOf(text));
+  if (!("words" in score)) throw Error(score.message);
   program.wasm.player_set_gain(0.6);
-  program.take(words, "beginning");
+  program.take(score, "beginning");
   const samples: number[] = [];
   for (let block = 0; block < BLOCKS; block++) {
     program.process();
@@ -30,7 +39,7 @@ for (const rate of [44100, 48000, 96000]) {
     test(`the browser gives out what the player renders: ${name} at ${rate} Hz`, async ({ page }) => {
       await page.goto(`/?sampleRate=${rate}`);
       await page.locator(".cm-content").click();
-      const { heard, misses } = await page.evaluate(async ({ wire, frames }) => {
+      const { heard, misses } = await page.evaluate(async ({ wire, sounds, frames }) => {
         const recorder = URL.createObjectURL(new Blob([`
           registerProcessor("recorder", class extends AudioWorkletProcessor {
             process([[left, right]]) {
@@ -51,7 +60,7 @@ for (const rate of [44100, 48000, 96000]) {
         const tap = new AudioWorkletNode(output.context, "recorder", { numberOfOutputs: 0 });
         output.connect(tap);
         const { session } = opened;
-        const input = { wire } as import("../src/authoring").PlaybackInput;
+        const input = { wire, sounds } as import("../src/authoring").PlaybackInput;
         let id = 0;
         for (let attempt = 1; ; attempt++) {
           const before = engine.statistics()!.misses;
@@ -76,7 +85,7 @@ for (const rate of [44100, 48000, 96000]) {
           session.pause(++id);
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-      }, { wire: JSON.stringify({ schema: 2, text }), frames: (BLOCKS - 8) * BLOCK_FRAMES });
+      }, { ...textOf(text), frames: (BLOCKS - 8) * BLOCK_FRAMES });
       const rendered = reference(text, rate);
       // The recorder sees the first block that is not silent.
       const first = Math.floor(rendered.findIndex(Boolean) / (2 * BLOCK_FRAMES)) * 2 * BLOCK_FRAMES;

@@ -1,6 +1,7 @@
 import {
   create_draft as createDraft,
   factory_catalog,
+  catalog_below,
   draft_catalog,
   extend_draft_catalog,
   add_recording,
@@ -43,14 +44,23 @@ export function parseManifest(bytes: Uint8Array) {
 }
 
 /** Why the draft cannot play, as the parser decided it. */
-export type SourceProblem =
-  /** The code is wrong at `at`, a UTF-16 offset into the draft's text. */
-  | Readonly<{ kind: "mistake"; at: number; message: string }>
-  /** The code is valid but more than playback can afford. */
-  | Readonly<{ kind: "over-limit"; message: string }>
-  /** The compiler broke its own invariant; the author cannot fix it. */
-  | Readonly<{ kind: "internal"; message: string }>;
-export type DraftState = Readonly<{ text: string; version: DraftVersion; problem: SourceProblem | null }>;
+export type SourceProblem = Readonly<{
+  /**
+   * The code is wrong, or valid but more than playback can afford, or the compiler
+   * broke its own invariant, which the author cannot fix.
+   */
+  kind: "mistake" | "over-limit" | "internal";
+  /** A UTF-16 offset into the draft's text, if one place is to blame. */
+  at: number | null;
+  message: string;
+}>;
+export type DraftState = Readonly<{
+  text: string;
+  /** The text above the score, with its sounds. While that has a mistake, what it was before. */
+  sounds: string;
+  version: DraftVersion;
+  problem: SourceProblem | null;
+}>;
 export type DraftEdit = Readonly<{ from: number; to: number; inserted: string }>;
 export type LocatedOnset = Readonly<{
   from: number;
@@ -61,8 +71,11 @@ export type LocatedOnset = Readonly<{
 
 /** A name written on its own, such as a signal. */
 export type Term = Readonly<{ name: string; description: string }>;
-/** A playable sound and what makes it: a voice of its own, or a waveform (ADR-0026). */
-export type SoundSource = "instrument" | "generated" | "recorded" | "local";
+/**
+ * A playable sound and what makes it: a voice of its own, which is `written` if the
+ * text above the score says how it sounds, or a waveform (ADR-0026).
+ */
+export type SoundSource = "instrument" | "written" | "generated" | "recorded" | "local";
 export type SoundTerm = Readonly<{ name: string; description: string; source: SoundSource }>;
 /** Where a call is written. */
 export type Position = "declaration" | "arrangement" | "pattern" | "song-item" | "after-song" | "after-pattern" | "callback" | "after-signal";
@@ -89,7 +102,7 @@ export type Vocabulary = Readonly<{
 
 const POSITIONS: readonly Position[] = ["declaration", "arrangement", "pattern", "song-item", "after-song", "after-pattern", "callback", "after-signal"];
 const ARGUMENT_KINDS: readonly ArgumentKind[] = ["sounds", "callback", "control", "pattern", "song-item", "number", "text"];
-const SOUND_SOURCES: readonly SoundSource[] = ["instrument", "generated", "recorded", "local"];
+const SOUND_SOURCES: readonly SoundSource[] = ["instrument", "written", "generated", "recorded", "local"];
 
 const invalidVocabulary = (): never => { throw new Error("invalid vocabulary"); };
 const record = (value: unknown): Record<string, unknown> =>
@@ -126,8 +139,8 @@ function decodeCall(value: unknown): Call {
   });
 }
 
-function vocabulary(catalog: CatalogHandle): Vocabulary {
-  const wire = record(JSON.parse(vocabularyWire(catalog)));
+function decodeVocabulary(json: string): Vocabulary {
+  const wire = record(JSON.parse(json));
   return Object.freeze({
     sounds: list(wire.sounds, decodeSoundTerm),
     defaultSound: text(wire.defaultSound),
@@ -169,19 +182,17 @@ function decodeProblem(raw: unknown, text: string): SourceProblem | null | undef
   if (typeof raw !== "object") return undefined;
   const { kind, at, message } = raw as Record<string, unknown>;
   if (typeof message !== "string") return undefined;
-  if (kind === "mistake") {
-    return Number.isSafeInteger(at) && Number(at) >= 0 && Number(at) <= text.length
-      ? Object.freeze({ kind, at: Number(at), message }) : undefined;
-  }
-  return kind === "over-limit" || kind === "internal" ? Object.freeze({ kind, message }) : undefined;
+  if (kind !== "mistake" && kind !== "over-limit" && kind !== "internal") return undefined;
+  if (at !== null && !(typeof at === "number" && Number.isSafeInteger(at) && at >= 0 && at <= text.length)) return undefined;
+  return Object.freeze({ kind, at, message });
 }
 
-function decodeState(raw: { text: unknown; version: unknown; problem: unknown }): DraftState {
+function decodeState(raw: { text: unknown; sounds: unknown; version: unknown; problem: unknown }): DraftState {
   const version = decodeDraftVersion(raw.version);
-  const text = raw.text;
+  const { text, sounds } = raw;
   const problem = typeof text === "string" ? decodeProblem(raw.problem, text) : undefined;
-  if (!version || typeof text !== "string" || problem === undefined) throw new Error("invalid authoring state");
-  return Object.freeze({ text, version, problem });
+  if (!version || typeof text !== "string" || typeof sounds !== "string" || problem === undefined) throw new Error("invalid authoring state");
+  return Object.freeze({ text, sounds, version, problem });
 }
 
 
@@ -203,29 +214,61 @@ export function playerWindow(format: AudioFormat): { kind: "runs"; window: Playe
 declare const prepared: unique symbol;
 export type PlaybackInput = Readonly<{
   [prepared]: void;
+  /** The score with the identities of its parts. */
   wire: string;
+  /** The text of the sounds above it. */
+  sounds: string;
+  /** The whole text. */
   source: string;
   draftVersion: DraftVersion;
 }>;
 
-export class SampleNames {
-  constructor(public sampleCatalog = factory_catalog()) {}
-  vocabulary(): Vocabulary { return vocabulary(this.sampleCatalog); }
-  methodsAfter(receiver: string): readonly Call[] {
-    return list(JSON.parse(methodsAfterWire(this.sampleCatalog, receiver)), decodeCall);
+type Names = Readonly<{ catalog: CatalogHandle; wire: string; vocabulary: Vocabulary }>;
+
+function namesOf(catalog: CatalogHandle, previous?: Names): Names {
+  const wire = vocabularyWire(catalog);
+  return { catalog, wire, vocabulary: wire === previous?.wire ? previous.vocabulary : decodeVocabulary(wire) };
+}
+
+/** What a score can name: the built-in sounds, the samples that were added, and what is written above it. */
+export class ScoreNames {
+  private sounds = "";
+  private names = namesOf(factory_catalog());
+
+  /**
+   * `sounds` is the text above the score. The names stay as they were if it has a sound
+   * with the name of a sample that was added meanwhile, which is a mistake in the text.
+   */
+  write(sounds: string) {
+    if (sounds === this.sounds) return;
+    this.sounds = sounds;
+    catalog_below(sounds, this.catalog, catalog => { this.names = namesOf(catalog, this.names); });
   }
+  get catalog(): CatalogHandle { return this.names.catalog; }
+  /** The same object until a name is new, is gone or takes other values. */
+  vocabulary(): Vocabulary { return this.names.vocabulary; }
+  methodsAfter(receiver: string): readonly Call[] {
+    return list(JSON.parse(methodsAfterWire(this.catalog, receiver)), decodeCall);
+  }
+  /** Refuses the names of the samples that are there, and of the sounds above the score. */
   declare<T extends { name: string; root: string }>(entries: readonly T[]) {
-    let catalog = this.sampleCatalog;
-    const additions: (T & { midi: number; slot: number })[] = [];
-    for (const entry of entries) {
-      add_recording(catalog, entry.name, entry.root, (next, midi, slot) => {
-        catalog = next;
-        additions.push({ ...entry, midi, slot });
-      }, reason => { throw new Error(reason); });
-    }
-    this.sampleCatalog = catalog;
+    const { catalog, additions } = declare(this.catalog, entries);
+    this.names = namesOf(catalog, this.names);
     return additions;
   }
+}
+
+/** `samples` with these after them. */
+function declare<T extends { name: string; root: string }>(samples: CatalogHandle, entries: readonly T[]) {
+  let catalog = samples;
+  const additions: (T & { midi: number; slot: number })[] = [];
+  for (const entry of entries) {
+    add_recording(catalog, entry.name, entry.root, (next, midi, slot) => {
+      catalog = next;
+      additions.push({ ...entry, midi, slot });
+    }, reason => { throw new Error(reason); });
+  }
+  return { catalog, additions };
 }
 
 /** The document owns its source identities across playback runs. */
@@ -239,15 +282,9 @@ export class Draft {
   }
   /** Publish the entire batch as one revision, preserving the document's history. */
   declare<T extends { name: string; root: string }>(entries: readonly T[]) {
-    const names = new SampleNames(this.sampleCatalog);
-    const additions = names.declare(entries);
-    extend_draft_catalog(this.handle, names.sampleCatalog, reason => { throw new Error(reason); });
+    const { catalog, additions } = declare(draft_catalog(this.handle), entries);
+    extend_draft_catalog(this.handle, catalog, reason => { throw new Error(reason); });
     return additions;
-  }
-  get sampleCatalog(): CatalogHandle { return draft_catalog(this.handle); }
-  vocabulary(): Vocabulary { return vocabulary(this.sampleCatalog); }
-  methodsAfter(receiver: string): readonly Call[] {
-    return list(JSON.parse(methodsAfterWire(this.sampleCatalog, receiver)), decodeCall);
   }
   state(): DraftState {
     return decodeState(JSON.parse(draftState(this.handle)));
@@ -266,7 +303,7 @@ export class Draft {
     if (!result.ok) throw new Error(result.message);
     if (typeof result.input !== "string") throw new Error("Invalid prepared playback input");
     const state = this.state();
-    return Object.freeze({ wire: result.input, source: state.text, draftVersion: state.version }) as PlaybackInput;
+    return Object.freeze({ wire: result.input, sounds: state.sounds, source: state.text, draftVersion: state.version }) as PlaybackInput;
   }
   locateOnsets(rows: readonly (readonly number[])[]): readonly (LocatedOnset | null)[] {
     const result: unknown = JSON.parse(locateOnsets(this.handle, JSON.stringify(rows)));

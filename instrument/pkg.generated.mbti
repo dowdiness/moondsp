@@ -18,6 +18,7 @@ pub(all) suberror Mistake {
 // Types and methods
 pub struct Document {
   sounds : @sound_bank.Sounds
+  above : String
   score : String
 }
 

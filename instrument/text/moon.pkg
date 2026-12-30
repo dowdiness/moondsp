@@ -1,0 +1,14 @@
+import {
+  "dowdiness/moondsp/instrument",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/sound_bank",
+}
+
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/presets",
+  "dowdiness/moondsp/time",
+  "moonbitlang/core/json",
+} for "test"

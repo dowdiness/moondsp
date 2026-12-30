@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Sounds in the browser editor
+
+- The live editor plays a text with sounds and effects of its own, and changes them while it
+  plays (#805). A mistake in a sound is marked at its place. The editor completes the names of the text,
+  gives sounds colours, and lists and previews them beside the built-in ones.
+- `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
+  the whole text. An edit in a sound that is there touches no identity in the score.
+- The package `instrument/text` has that function for sounds, `heading`, and `read`, which is
+  `@instrument.read` beside the samples of a catalog, with a `SourceProblem` for a mistake.
+- A text that is too long for a `Draft` for a moment keeps the identities in it.
+- No sample can have the name of a sound of the text, also if that is an effect or a part of others.
+  The command line marks such a sound at its place in the text. It reads the samples of the project
+  first, so a mistake in their list is told before one in a sound.
+- `Player::sounds` has what the player was made with, and `Player::catalog_with` what a score can
+  name with more sounds.
+- `@instrument.read` says so when a sound stands below something else than sounds.
+- **Breaking:** `@instrument.Document` has `above`, the text of the sounds. A pattern that names
+  its fields needs `..`.
+- `@mini.vocabulary` has the inputs and effects of the text, and the source `Written` for its sounds.
+- The browser program has `score_sounds`, which reads the text above a score.
+
+### Where to change a score that is over a limit
+
+- A refusal for notes at once, pattern work or time precision starts at the call that
+  multiplies the count the most, as `file:line:column`, and `moondsp` shows how the count grows call by call along
+  the heaviest single pattern. A score at half of such a limit or more shows the same (#819).
+- Shares of a limit give the line of a `let`.
+- **Breaking:** `BudgetSource::Layer` has `line`, and `BudgetUse` has `steps` and
+  `step_lines`. `SourceProblem::at` gives a place for some limits, and `Show` then
+  starts with it.
+- Live marks that call in the code. Every problem for a page has `at`, or `null`.
+- A limit no longer names a light layer when the heavy one stands before an effect.
+
 ### A truer count of notes at once
 
 - Scores that split notes with `.ply` or play a dense section twice in a row are no longer

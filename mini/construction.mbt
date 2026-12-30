@@ -1,6 +1,6 @@
 ///|
 /// Logical visits when lowering material, independent of the render window.
-const CONSTRUCTION_LIMIT : Int32 = 16384
+const CONSTRUCTION_LIMIT : Int32 = @song.CONSTRUCTION_LIMIT
 
 ///|
 priv struct Construction {

@@ -143,3 +143,19 @@ test "panic RootPitch::assume_valid aborts on positive infinity" {
 test "panic RootPitch::assume_valid aborts on negative infinity" {
   ignore(@pitch.RootPitch::assume_valid(-@double.infinity))
 }
+
+///|
+test "RootPitch::parse accepts one MIDI pitch or note name in range" {
+  assert_eq(@pitch.RootPitch::parse("C-1").unwrap().midi, 0.0)
+  assert_eq(@pitch.RootPitch::parse("G9").unwrap().midi, 127.0)
+  assert_eq(@pitch.RootPitch::parse(" Bb ").unwrap().midi, 70.0)
+  assert_eq(@pitch.RootPitch::parse("60.5").unwrap().midi, 60.5)
+  assert_eq(@pitch.RootPitch::parse("A4").unwrap().midi, 69.0)
+  for
+    text in [
+      "", "~", "C10", "-1", "127.1", "C4 D4", "C4*2", "[60]", "60x", "NaN", ".",
+      "60..5",
+    ] {
+    assert_eq(@pitch.RootPitch::parse(text), None, msg=text)
+  }
+}
