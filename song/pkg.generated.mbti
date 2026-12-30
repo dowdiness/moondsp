@@ -33,13 +33,13 @@ pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
 
 pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
-pub fn admit_expr_cost(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Unit raise SongProblem
+pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Unit raise SongProblem
 
-pub fn admit_parts(Int32) -> Spending raise SongProblem
+pub fn check_part_limit(Int32) -> Spending raise SongProblem
 
-pub fn admit_pattern_queries(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
+pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
 
-pub fn admit_timeline_queries(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
+pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?) -> Array[Spending] raise SongProblem
 
 pub fn from_lowered_pattern(@score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
 

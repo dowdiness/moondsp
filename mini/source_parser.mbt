@@ -185,7 +185,7 @@ fn Parser::parse_master_statement(
 /// is used.
 ///
 /// A tempo can be written once, either before the music or inside the song.
-/// What a player can afford is decided afterwards, by `ParsedSource::admit`.
+/// What a player can afford is decided afterwards, by `ParsedSource::check_limits`.
 fn parse_source(
   input : String,
   origins? : SourceMap,

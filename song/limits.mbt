@@ -111,7 +111,7 @@ fn query_spendings(
 /// Check whether `expr` stays within static work, depth, and time-precision
 /// budgets at `width`.
 #internal(mini_lowering)
-pub fn admit_expr_cost(
+pub fn check_expr_limits(
   expr : @score.PatternExpr,
   width : Double,
   work_limit~ : Double = PLAYBACK_WORK_LIMIT,
@@ -131,7 +131,7 @@ pub fn admit_expr_cost(
 ///|
 /// Bound the work of one live playback query for a looping pattern expression.
 #internal(mini_lowering)
-pub fn admit_pattern_queries(
+pub fn check_pattern_limits(
   expr : @score.PatternExpr,
   span : @time.Rational,
   anchors? : @score.SourceAnchors,
@@ -156,7 +156,7 @@ pub fn admit_pattern_queries(
 ///|
 /// Bound the work of one live playback query for a timeline arrangement.
 #internal(mini_lowering)
-pub fn admit_timeline_queries(
+pub fn check_timeline_limits(
   song : @timeline.Timeline[@score.PatternExpr],
   section_names : ReadOnlyArray[String],
   repeating~ : Bool,

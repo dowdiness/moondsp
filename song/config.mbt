@@ -420,7 +420,7 @@ pub fn magnitude_limit_error(
 
 ///|
 #internal(mini_lowering)
-pub fn admit_parts(count : Int32) -> Spending raise SongProblem {
+pub fn check_part_limit(count : Int32) -> Spending raise SongProblem {
   let parts = Spending::counted(SongParts, count, PLAYBACK_OCCURRENCE_LIMIT)
   refuse_over([parts])
   parts

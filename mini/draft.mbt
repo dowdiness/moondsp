@@ -718,7 +718,7 @@ fn draft_verdict(
   match parse {
     Unparsable(diagnostic) => Unparsable(diagnostic)
     Parsed(source) =>
-      try source.admit(window) catch {
+      try source.check_limits(window) catch {
         problem => TooCostly(source, DraftDiagnostic(at, problem))
       } noraise {
         spendings => Affordable(source, spendings)

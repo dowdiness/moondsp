@@ -29,7 +29,7 @@ fn check_expr_compilable(
   sources : MiniSources,
   anchors? : @score.SourceAnchors,
 ) -> Unit raise SourceProblem {
-  @song.admit_expr_cost(expr, 0.0, work_limit=CAPTURE_WORK_LIMIT, anchors?, culprit_source=(
+  @song.check_expr_limits(expr, 0.0, work_limit=CAPTURE_WORK_LIMIT, anchors?, culprit_source=(
     culprit,
     section,
   ) => sources.culprit_source(culprit, section?)) catch {
@@ -49,14 +49,14 @@ fn magnitude_limit_error(
 /// What this source spends in blocks `window` long, or why one query of such a
 /// block could cost more than playback affords. Each document is costed as
 /// `pattern` lowers it, before it is lowered.
-fn ParsedSource::admit(
+fn ParsedSource::check_limits(
   self : ParsedSource,
   window : @pattern.QueryWindow,
 ) -> Array[@song.Spending] raise SourceProblem {
-  let parts = @song.admit_parts(self.info.outline.length()) catch {
+  let parts = @song.check_part_limit(self.info.outline.length()) catch {
     err => raise SourceProblem::from_song(err)
   }
-  let queries = self.admit_queries(window.span)
+  let queries = self.check_query_limits(window.span)
   self.construction.require_compilable()
   if self.body is Pattern(expr) && !expr.can_loop() {
     raise OverLimit(EntryPeriod)
@@ -74,7 +74,7 @@ fn ParsedSource::admit(
 
 ///|
 /// Bound the work of one live playback query.
-fn ParsedSource::admit_queries(
+fn ParsedSource::check_query_limits(
   self : ParsedSource,
   span : @time.Rational,
 ) -> Array[@song.Spending] raise SourceProblem {
@@ -84,11 +84,11 @@ fn ParsedSource::admit_queries(
   }
   match self.body {
     Pattern(expr) =>
-      @song.admit_pattern_queries(expr, span, anchors?, culprit_source~) catch {
+      @song.check_pattern_limits(expr, span, anchors?, culprit_source~) catch {
         err => raise SourceProblem::from_song(err)
       }
     Arrangement(song, repeating) =>
-      @song.admit_timeline_queries(
+      @song.check_timeline_limits(
         song,
         ReadOnlyArray::from_array(self.info.outline.map(p => p.section)),
         repeating~,

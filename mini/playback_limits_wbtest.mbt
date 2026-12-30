@@ -337,7 +337,7 @@ test "prop: a Draft and the wire input of its text play the same, or refuse with
             origins=input.sources,
             catalog=input.catalog,
           )
-          ignore(source.admit(window))
+          ignore(source.check_limits(window))
           source.info
         } catch {
           problem => Err(problem)

@@ -365,7 +365,7 @@ fn Song::compile_detail(
     Some(until) => OfflineExport(until~)
   }
   if target is LivePlayback {
-    ignore(admit_parts(self.part_count))
+    ignore(check_part_limit(self.part_count))
     if self.entry_period_exceeded {
       raise OverLimit(EntryPeriod)
     }

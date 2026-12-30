@@ -340,7 +340,7 @@ fn[W] project_notation_full(
     span_value <= 16.0 else {
     raise OverLimit(EntryPeriod)
   }
-  @song.admit_expr_cost(expr, span_value, from_cycle_start=true) catch {
+  @song.check_expr_limits(expr, span_value, from_cycle_start=true) catch {
     err => raise SourceProblem::from_song(err)
   }
   let span = span_value.to_int()
@@ -361,7 +361,7 @@ fn[W] project_notation_full(
       word=word_expr,
       combine=(s, _) => @score.PatternExpr(Combine(s)),
     )
-    @song.admit_expr_cost(rest_expr, span_value, from_cycle_start=true) catch {
+    @song.check_expr_limits(rest_expr, span_value, from_cycle_start=true) catch {
       err => raise SourceProblem::from_song(err)
     }
     let rest_result = query_projected_events(

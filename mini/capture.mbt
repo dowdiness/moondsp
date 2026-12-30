@@ -53,7 +53,7 @@ pub fn capture_pattern(
   // to the exact times computed inside the query.
   let time_scale = span.numerator.max(span.denominator).to_double()
   try {
-    @song.admit_expr_cost(
+    @song.check_expr_limits(
       expr,
       width,
       work_limit=CAPTURE_WORK_LIMIT,
