@@ -68,14 +68,57 @@ test "a range sounds as it does in the whole score" {
 }
 
 ///|
+test "what one loud hit leaves in the room, the delay, the duck and the master is heard" {
+  // The hit at cycle 20 is over at once, and little is played before the range.
+  let sounds = "sound tick(pitch, envelope = decay(0.02)) { output sine(pitch) * envelope; } sound bd(pitch, envelope = decay(0.02)) { output sine(100) * envelope; }"
+  let song = (head, quiet, hit) => {
+    "\{sounds} bpm(480); \{head} song(section(\"a\", 20, \{quiet}), section(\"b\", 4, stack(\{quiet}, \{hit}.slow(4))), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  let quiet = "note(\"c4*8\").s(\"tick\").gain(0.1)"
+  let hit = "note(\"[c4 ~ ~ ~ ~ ~ ~ ~] ~ ~ ~\").s(\"tick\")"
+  for
+    text in [
+      song("", quiet, "\{hit}.room(1)"),
+      song("delay(0.5, 0.75, 0.6);", quiet, "\{hit}.delay(1)"),
+      song("", "\{quiet}.duck(1)", "s(\"[bd ~ ~ ~ ~ ~ ~ ~] ~ ~ ~\")"),
+      song("master(0, 1);", "\{quiet}.gain(20)", "\{hit}.gain(20)"),
+    ] {
+    let part = assert_sounds_as_in_whole(text, cycles((41, 2), (21, 1))) catch {
+      error => fail("\{text}\n\{error}")
+    }
+    assert_true(part.before is Some({ is_all: false, .. }))
+  }
+}
+
+///|
+test "a start that falls between two blocks is not missed" {
+  // Each starts within the last sample of a block, and so sounds in the next one.
+  let effects = "sound grow(signal) { output signal + 1.2 * self.ago(0.25); } sound hum(signal) { output signal + 0.1 * sine(110); }"
+  let late = effect => {
+    "\{effects} bpm(377); song(section(\"a\", 11, s(\"hh\")), section(\"b\", 14, note(\"c4 ~\").s(\"pluck\").\{effect}), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  }
+  for
+    text in [
+      "bpm(491); song(section(\"a\", 20, note(\"c3\").s(\"organ\").slow(10)), part(\"p\", \"a\"))",
+      late("grow()"),
+      late("hum()"),
+    ] {
+    let part = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1))) catch {
+      error => fail("\{text}\n\{error}")
+    }
+    assert_true(part.before is Some({ is_all: false, .. }))
+  }
+}
+
+///|
 test "only as much is played before a range as still sounds in it" {
   let text = "bpm(480); song(section(\"a\", 100, s(\"bd hh\")), part(\"p\", \"a\"))"
   let part = assert_sounds_as_in_whole(text, cycles((90, 1), (91, 1)))
-  guard part.lead is Some({ frames, is_all: false, endless: [], }) else {
+  guard part.before is Some({ frames, is_all: false, endless: [], }) else {
     fail("its beginning was played")
   }
   assert_true(frames < 5 * RATE)
-  guard Job(loaded(text), range=cycles((0, 1), (1, 1))).play().lead
+  guard Job(loaded(text), range=cycles((0, 1), (1, 1))).play().before
     is Some({ frames: 0, .. }) else {
     fail("nothing comes before the beginning")
   }
@@ -85,13 +128,13 @@ test "only as much is played before a range as still sounds in it" {
 test "an effect that never comes to rest is played from the start of its section" {
   let text = "sound sway(signal) { output signal.ago(0.004 + 0.003 * sine(0.3)); } bpm(480); song(section(\"a\", 20, s(\"hh\")), section(\"b\", 20, note(\"c4*2\").s(\"pluck\").sway()), part(\"p\", \"a\"), part(\"q\", \"b\"))"
   let part = assert_sounds_as_in_whole(text, cycles((38, 1), (39, 1)))
-  guard part.lead is Some({ frames, is_all: false, endless: ["sway"], }) else {
+  guard part.before is Some({ frames, is_all: false, endless: ["sway"], }) else {
     fail("it was not played for the sway")
   }
   assert_eq(frames, 18 * RATE / 2)
   // Nothing of the section is heard yet.
   let before = assert_sounds_as_in_whole(text, cycles((18, 1), (19, 1)))
-  assert_true(before.lead is Some({ endless: [], .. }))
+  assert_true(before.before is Some({ endless: [], .. }))
 }
 
 ///|
@@ -134,7 +177,7 @@ test "a range must be in the score, and long enough to hear" {
   )
   inspect(
     refusal("s(\"bd\")", cycles((1, 1000000), (2, 1000000))),
-    content="the range is shorter than a sample",
+    content="no sample falls into the range",
   )
   // A pattern goes on for ever.
   ignore(Job(accepted("s(\"bd\")"), range=cycles((3, 1), (400, 1))))

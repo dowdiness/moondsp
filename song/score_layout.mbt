@@ -57,7 +57,7 @@ priv struct WrittenSection {
 }
 
 ///|
-priv struct WrittenOccurrence {
+priv struct WrittenPart {
   id : String
   section_index : Int32
   start : @time.Rational
@@ -69,7 +69,7 @@ priv struct WrittenArrangement {
   duration : @time.Rational
   repeat : Bool
   sections : Array[WrittenSection]
-  occurrences : Array[WrittenOccurrence]
+  parts : Array[WrittenPart]
 }
 
 ///|
@@ -95,7 +95,7 @@ fn[C] collect_written_arrangement(
 ) -> WrittenArrangement raise SongProblem {
   let seen : Array[@timeline.Section[C]] = []
   let sections : Array[WrittenSection] = []
-  let occurrences : Array[WrittenOccurrence] = []
+  let parts : Array[WrittenPart] = []
   for part in song.occurrences() {
     let section = part.section
     let section_index = match
@@ -111,14 +111,14 @@ fn[C] collect_written_arrangement(
         idx
       }
     }
-    occurrences.push({
+    parts.push({
       id: part.id.0,
       section_index,
       start: part.start(),
       ends_at: part.end(),
     })
   }
-  { duration: song.duration(), repeat, sections, occurrences, }
+  { duration: song.duration(), repeat, sections, parts, }
 }
 
 ///|
@@ -128,7 +128,7 @@ fn ScoreWriter::write_arrangement(
   self : ScoreWriter,
   arrangement : WrittenArrangement,
   at : Int32,
-  places~ : PlaceTable,
+  effects~ : EffectTable,
 ) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SongProblem {
   let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
@@ -136,7 +136,7 @@ fn ScoreWriter::write_arrangement(
   )
   let labels : Array[(Int32, Int32)] = []
   let part_origins : Array[ReadOnlyArray[MemberOrigin]] = []
-  for part in arrangement.occurrences {
+  for part in arrangement.parts {
     let (section_pos, origins) = match section_entries[part.section_index] {
       Some(entry) => entry
       None => {
@@ -146,7 +146,7 @@ fn ScoreWriter::write_arrangement(
           Section,
           at,
           entry_period_exceeded=Ref(false),
-          places~,
+          effects~,
           section=part.section_index,
         )
         let start = self.reserve(1, at)
@@ -163,17 +163,17 @@ fn ScoreWriter::write_arrangement(
   let table = self.used
   self.write_rational(arrangement.duration, at)
   let count = self.reserve(1, at)
-  self.words[count] = arrangement.occurrences.length()
-  // The scheduler compares by occurrence ID, but dispatches in source order.
-  let order = Array::makei(arrangement.occurrences.length(), i => i)
+  self.words[count] = arrangement.parts.length()
+  // The scheduler compares by the ID of a part, but dispatches in source order.
+  let order = Array::makei(arrangement.parts.length(), i => i)
   order.sort_by((a, b) => {
-    arrangement.occurrences[a].id.compare(arrangement.occurrences[b].id)
+    arrangement.parts[a].id.compare(arrangement.parts[b].id)
   })
   let index = self.reserve(order.length(), at)
   for i, row in order {
     self.words[index + i] = row
   }
-  for i, part in arrangement.occurrences {
+  for i, part in arrangement.parts {
     let row = self.reserve(2, at)
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
@@ -212,7 +212,7 @@ fn ScoreWriter::write_header(
 priv struct ProjectedScore {
   music : MusicGraph?
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
   entry_period_exceeded : Bool
 }
 
@@ -222,23 +222,22 @@ fn ScoreWriter::project_loop(
   root : WrittenNode,
   at : Int32,
 ) -> ProjectedScore raise SongProblem {
-  let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
-  self.words[body] = 0
-  let places = PlaceTable()
+  self.words[@build.HEADER_KIND] = @build.KIND_PATTERN
+  let effects = EffectTable()
   let entry_period_exceeded = Ref(false)
   let (material, origins) = self.write_material(
     root,
     Loop(music),
     at,
     entry_period_exceeded~,
-    places~,
+    effects~,
   )
-  self.words[body + 1] = material
+  self.words[@build.HEADER_BODY] = material
   {
     music: Some(music),
     member_origins: [origins],
-    places: places.finish([0]),
+    effects: effects.finish([0]),
     entry_period_exceeded: entry_period_exceeded.val,
   }
 }
@@ -251,20 +250,23 @@ fn ScoreWriter::project(
   match written.body {
     Loop(root, _) => self.project_loop(root, written.at)
     Arrangement(arrangement) => {
-      let body = 14
-      let places = PlaceTable()
+      let effects = EffectTable()
       let (table, member_origins) = self.write_arrangement(
         arrangement,
         written.at,
-        places~,
+        effects~,
       )
-      self.words[body] = if arrangement.repeat { 2 } else { 1 }
-      self.words[body + 1] = table
+      self.words[@build.HEADER_KIND] = if arrangement.repeat {
+        @build.KIND_REPEATING_SONG
+      } else {
+        @build.KIND_SONG
+      }
+      self.words[@build.HEADER_BODY] = table
       {
         music: None,
         member_origins,
-        places: places.finish(
-          arrangement.occurrences.map(part => part.section_index),
+        effects: effects.finish(
+          arrangement.parts.map(part => part.section_index),
         ),
         entry_period_exceeded: false,
       }

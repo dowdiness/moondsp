@@ -7,9 +7,9 @@ fn effect_ids(draft : Draft) -> Array[@identity.EffectId] raise {
   guard draft.prepare_playback() is Ok(input) else {
     fail("not a score: \{draft.state().text()}")
   }
-  let written = finish_score(input).places.written.iter().collect()
+  let written = finish_score(input).effects.written.iter().collect()
   written.sort_by((a, b) => (a.at, a.id.nth).compare((b.at, b.id.nth)))
-  written.map(place => place.id)
+  written.map(effect => effect.id)
 }
 
 ///|

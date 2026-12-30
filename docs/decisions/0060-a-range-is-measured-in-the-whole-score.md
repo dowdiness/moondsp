@@ -48,7 +48,8 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
    Notes count their place from its start, as in a loop.
 
 A cue can start at a frame, a multiple of the block, so that signals move at the same
-frames as from the beginning. The path of the audio thread does not change.
+frames as from the beginning. It starts at the block in which the whole score finds the
+note or the section, since that can be the block before the one in which it is heard.
 
 ## Consequences
 
@@ -57,8 +58,10 @@ frames as from the beginning. The path of the audio thread does not change.
 - `examples/light-orbit.mini` takes 9.4 seconds, and a range of it 0.4 to 2.0.
 - An echo that keeps 0.9 takes 33 seconds to fall by 75 dB, so its song begins that much
   earlier. A sound that hums for ever is played from cycle 0.
-- To find the held notes, all notes before the range are looked at, but not played. That
-  takes 4 seconds for 10,000 cycles.
+- To find the held notes, all blocks before the range are looked at, but not played. That
+  takes about a second for each hour of music.
+- A song has the cycles that its report shows, also when it repeats. What its end leaves in
+  its beginning is heard with `--loop`.
 - A `Song` remembers the sounds that it writes and the range of each control.
 - A layer that no part in the range uses is not in the report. One is called silent only
   for parts that are in the range as a whole.

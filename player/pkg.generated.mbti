@@ -84,7 +84,7 @@ pub struct Cue {
   player : Player
   // private fields
 }
-pub fn Cue::lead(Self, @song.Song, Int64, starts~ : ArrayView[Int64]) -> Lead
+pub fn Cue::lead(Self, @song.Song, Int64) -> Lead
 pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@palette.Sample]
 pub fn Cue::score(Self) -> Score

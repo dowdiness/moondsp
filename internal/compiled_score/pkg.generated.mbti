@@ -12,9 +12,9 @@ import {
 // Values
 pub const MAX_SAMPLE_RATE : Int32 = 384000
 
-pub fn pack(@core.Program, @palette.Catalog, Places) -> Output
+pub fn pack(@core.Program, @palette.Catalog, WrittenEffects) -> Output
 
-pub fn unpack(Output) -> (@core.Program, @palette.Catalog, Places)
+pub fn unpack(Output) -> (@core.Program, @palette.Catalog, WrittenEffects)
 
 // Errors
 
@@ -22,24 +22,6 @@ pub fn unpack(Output) -> (@core.Program, @palette.Catalog, Places)
 type Output
 pub fn Output::from_words(FixedArray[Int32], @palette.Catalog) -> (Self, ReadOnlyArray[Int32])
 pub fn Output::words(Self, samples~ : ReadOnlyArray[Int32]) -> FixedArray[Int32]
-
-pub(all) struct Place {
-  id : @identity.EffectId
-  effect : Int32
-  values : ReadOnlyArray[@palette.EffectValue]
-  readers : ReadOnlyArray[Int32]
-  ways : ReadOnlyArray[Int32]
-  has_lowpass : Bool
-  has_highpass : Bool
-  at : Int32
-  into : Int32
-  section : Int32
-}
-
-pub(all) struct Places {
-  written : ReadOnlyArray[Place]
-  sections : ReadOnlyArray[Int32]
-}
 
 pub struct PoolProfile {
   keys : ReadOnlyArray[@control.Control]
@@ -54,6 +36,24 @@ pub struct Request {
   pools : ReadOnlyArray[PoolProfile]
 }
 pub fn Request::Request(window~ : @pattern.QueryWindow, hz~ : Int32, pools~ : ReadOnlyArray[PoolProfile]) -> Self
+
+pub(all) struct WrittenEffect {
+  id : @identity.EffectId
+  effect : Int32
+  values : ReadOnlyArray[@palette.EffectValue]
+  readers : ReadOnlyArray[Int32]
+  marks : ReadOnlyArray[Int32]
+  has_lowpass : Bool
+  has_highpass : Bool
+  at : Int32
+  plays_into : Int32?
+  section : Int32
+}
+
+pub(all) struct WrittenEffects {
+  written : ReadOnlyArray[WrittenEffect]
+  sections : ReadOnlyArray[Int32]
+}
 
 // Type aliases
 

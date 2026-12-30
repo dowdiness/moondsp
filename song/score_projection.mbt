@@ -209,7 +209,7 @@ fn WrittenScore::check_projection_size(
   match self.body {
     Loop(root, at) => check_projection_node(root, 0, at, remaining)
     Arrangement(arrangement) =>
-      for part in arrangement.occurrences {
+      for part in arrangement.parts {
         let section = arrangement.sections[part.section_index]
         check_projection_node(section.root, 1, section.at, remaining)
       }
@@ -242,7 +242,7 @@ fn ScoreWriter::write_material(
   placement : MaterialPlacement,
   at : Int32,
   entry_period_exceeded~ : Ref[Bool],
-  places~ : PlaceTable,
+  effects~ : EffectTable,
   section~ : Int32 = 0,
 ) -> (Int32, ReadOnlyArray[MemberOrigin]) raise SongProblem {
   let count = root.summary.shape.count()
@@ -410,7 +410,7 @@ fn ScoreWriter::write_material(
   )
   self.words[cursor] = self.used
   // Write each anchor's address once and sort loop members by key,
-  // preserving appearance order within equal-key blocks for occurrence matching.
+  // preserving appearance order within equal-key blocks for matching.
   for (first, anchor) in anchors {
     let address = self.write_address(anchor, at)
     for i in first..<(first + anchor.summary.shape.count()) {
@@ -430,6 +430,6 @@ fn ScoreWriter::write_material(
     cursor += 1
     self.words[cursor] = row
   }
-  self.write_routes(root, cursor + 1, at, places~, section~)
+  self.write_routes(root, cursor + 1, at, effects~, section~)
   (start, ReadOnlyArray::from_array(origins))
 }

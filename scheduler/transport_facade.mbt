@@ -171,7 +171,7 @@ pub struct ExecutableScore {
   priv tempo : @meter.Tempo
   priv stop : Int64
   priv sounds : ArrayView[PoolSpec]
-  priv places : PlaceSpecs
+  priv effects : PlayableEffects
 }
 
 ///|
@@ -233,7 +233,7 @@ pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @meter.Tempo,
   sounds~ : ReadOnlyArray[PoolSpec],
-  places~ : PlaceSpecs,
+  effects~ : PlayableEffects,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -244,7 +244,7 @@ pub fn at(
   if first_block_reads(program, sounds) > @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  { source: candidate, tempo, stop, sounds: sounds[:], places, }
+  { source: candidate, tempo, stop, sounds: sounds[:], effects, }
 }
 
 ///|
@@ -299,7 +299,7 @@ fn ExecutableScore::install(
 /// nothing.
 pub fn ExecutableScore::restart(self : ExecutableScore) -> Unit {
   let owner = @session.owner(self.source)
-  guard owner.mix.places.playing.program is Some(program) &&
+  guard owner.mix.effects.playing.program is Some(program) &&
     physical_equal(program, @session.program(self.source)) else {
     abort("the scheduler has the sounds of another score")
   }
@@ -329,39 +329,57 @@ fn PatternScheduler::skip_to(self : PatternScheduler, at : Int64) -> Unit {
 }
 
 ///|
-/// The sample at which the first of the notes starts that are written to last until `at`
-/// or beyond, or `at` without one. Ends what plays.
+/// Where a score has to start to be heard from the sample `at` on, a multiple of the
+/// block, as from its beginning: at the first block in which a note starts that is written
+/// to last until `at` or beyond, or in which one of `sections` plays, whose number is then
+/// given too. That is `at` itself without any. Ends what plays.
 ///
-/// It looks at all notes from the beginning on: the score finds what plays at a moment,
+/// It looks at all blocks from the beginning on: the score finds what plays at a moment,
 /// but a note can last longer than the part or the cycle that it was written in.
-pub fn ExecutableScore::first_held(self : ExecutableScore, at : Int64) -> Int64 {
+pub fn ExecutableScore::start_for(
+  self : ExecutableScore,
+  at : Int64,
+  sections~ : ArrayView[Int32],
+) -> (Int64, Int32?) {
   let owner = @session.owner(self.source)
   let { compiled: { run, .. }, block_frames, .. } = owner
   owner.reset_transport()
   self.begin(owner)
-  owner.skip_to(at)
-  let until = owner.clock.tick()
-  let start = @transport.Clock::at_start(self.tempo, owner.sample_rate)
-  let width = start.block_ticks(block_frames)
+  defer owner.reset_transport()
+  let size = block_frames.count().to_int64()
+  let width = owner.clock.grid().block_ticks(block_frames, self.tempo)
+  let until = at / size * width
   let span = @read.span()
-  let mut first = until
-  // Later blocks have only later notes.
-  for tick = 0L; tick < until && first == until; tick = tick + width {
-    // Where the transport ends, nothing can be played.
-    guard @read.begin_window(run, tick, self.tempo) is Completed else { break }
-    while @read.next_entry(run) {
-      let rows = @read.rows(run)
-      for i in 0..<@read.row_count(rows) {
-        if @read.is_onset(rows, i) &&
-          @read.project_span(rows, i, span) is Completed &&
+  for block = 0L; block * size < at; block = block + 1L {
+    let found = (block * size, None)
+    // What cannot be read here cannot be played from here on either, as in the whole.
+    guard @read.begin_block(run, block * width, self.tempo) is Completed else {
+      return found
+    }
+    let mut section = None
+    while @read.next_member(run) {
+      let notes = @read.notes(run)
+      for i in 0..<@read.note_count(notes) {
+        guard @read.is_onset(notes, i) else { continue }
+        if @read.project_span(notes, i, span) is Exhausted ||
           @read.finish_tick(span) >= until {
-          first = first.min(@read.start_tick(span))
+          return found
+        }
+      }
+      if !sections.is_empty() {
+        // A pattern is one section.
+        let part = @read.part_index(notes).max(0)
+        let its_section = self.effects.sections[part]
+        if sections.contains(its_section) {
+          section = Some(its_section)
         }
       }
     }
+    if section is Some(_) {
+      return (block * size, section)
+    }
   }
-  owner.reset_transport()
-  start.sample_at_tick(first)
+  (at, None)
 }
 
 ///|
@@ -370,8 +388,8 @@ pub fn ExecutableScore::sounds(self : ExecutableScore) -> ArrayView[PoolSpec] {
 }
 
 ///|
-pub fn ExecutableScore::places(self : ExecutableScore) -> PlaceSpecs {
-  self.places
+pub fn ExecutableScore::effects(self : ExecutableScore) -> PlayableEffects {
+  self.effects
 }
 
 ///|

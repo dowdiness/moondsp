@@ -318,7 +318,7 @@ test "fixed control and single-value control pattern emit identical image, seed,
 ///|
 test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   let during = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(2),
@@ -344,10 +344,10 @@ test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
       @time.Rational::from_int(0),
       @time.Rational::from_int(2),
     )
-    assert_eq(@build.row_count(q), vm_events.length(), msg=label)
+    assert_eq(@build.note_count(q), vm_events.length(), msg=label)
     for i in 0..<vm_events.length() {
       let expected = vm_events[i].value.controls.get(Gain)
-      let actual = test_read_control(q, i, bus, Gain).get()
+      let actual = test_read_control(q, i, reader, Gain).get()
       match (expected, actual) {
         (Some(e), Some(a)) =>
           assert_true(
@@ -377,14 +377,14 @@ test "fixed control does not add construction visits in PreparedScore::from_patt
       @time.Rational::from_int(0),
       @time.Rational(1L, 6000L),
     )
-    assert_eq(@build.row_count(q), 1, msg="n=\{n}")
+    assert_eq(@build.note_count(q), 1, msg="n=\{n}")
   }
 }
 
 ///|
-test "compile-time ramp bit keeps follower_work non-negative and avoids linear scans (#797)" {
+test "compile-time ramp bit keeps follower_reads non-negative and avoids linear scans (#797)" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
 
   // 1024-step pattern has no ramp and reads cleanly in O(log N)
   let vals = Array::makei(1024, i => if i % 2 == 0 { 0.25 } else { 0.75 })
@@ -398,10 +398,10 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  assert_eq(@build.row_count(q), 1)
-  assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.25))
+  assert_eq(@build.note_count(q), 1)
+  assert_eq(test_read_control(q, 0, reader, Gain).get(), Some(0.25))
 
-  // Reversed ramp sets the compile-time ramp bit without corrupting follower_work
+  // Reversed ramp sets the compile-time ramp bit without corrupting follower_reads
   let ramped = @score.note(60.0).fast(2).gain(@score.ramp().reverse())
   let (score_ramp, _) = compile_prepared_to_score(@song.from_pattern(ramped))
   query_window(
@@ -412,7 +412,7 @@ test "compile-time ramp bit keeps follower_work non-negative and avoids linear s
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  assert_eq(@build.row_count(q), 2)
-  assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.0))
-  assert_eq(test_read_control(q, 1, bus, Gain).get(), Some(0.5))
+  assert_eq(@build.note_count(q), 2)
+  assert_eq(test_read_control(q, 0, reader, Gain).get(), Some(0.0))
+  assert_eq(test_read_control(q, 1, reader, Gain).get(), Some(0.5))
 }

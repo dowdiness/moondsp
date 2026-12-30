@@ -21,7 +21,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], places~ : PlaceSpecs) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], effects~ : PlayableEffects) -> ExecutableScore raise FitError
 
 pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
 
@@ -33,7 +33,7 @@ pub fn destination(@port.Key, PatternScheduler) -> @port.Destination[PatternSche
 
 pub fn max_query_window_for(sample_rate~ : @meter.SampleRate, frames~ : @meter.BlockFrames) -> @pattern.QueryWindow
 
-pub let no_places : PlaceSpecs
+pub let no_effects : PlayableEffects
 
 pub fn reader_count(ExecutableScore) -> Int32
 
@@ -86,6 +86,12 @@ pub(all) suberror StepCompileError {
 pub fn StepCompileError::message(Self) -> String
 
 // Types and methods
+pub(all) struct ChangingInput {
+  key : @control.PatchControl
+  reader : Int32
+  usual : Double
+}
+
 type EndPosition
 pub fn EndPosition::EndPosition() -> Self
 pub fn EndPosition::cycle(Self) -> Double
@@ -100,11 +106,11 @@ pub struct ExecutableScore {
   // private fields
 }
 pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::first_held(Self, Int64) -> Int64
-pub fn ExecutableScore::places(Self) -> PlaceSpecs
+pub fn ExecutableScore::effects(Self) -> PlayableEffects
 pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
 pub fn ExecutableScore::restart(Self) -> Unit
 pub fn ExecutableScore::sounds(Self) -> ArrayView[PoolSpec]
+pub fn ExecutableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
 pub fn ExecutableScore::tempo(Self) -> @meter.Tempo
 pub fn ExecutableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
 
@@ -138,12 +144,12 @@ pub fn PatternScheduler::active_note_count(Self) -> Int32
 pub fn PatternScheduler::bpm(Self) -> Double
 pub fn PatternScheduler::cycle_position(Self) -> Double
 pub fn PatternScheduler::duck_tail(Self) -> Double
+pub fn PatternScheduler::effects_sound(Self) -> Bool
 pub fn PatternScheduler::last_sanitized_count(Self) -> Int32
 pub fn PatternScheduler::max_query_window(Self) -> @pattern.QueryWindow
 pub fn PatternScheduler::observe_dispatch(Self, ((Int64, Onset) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_signals(Self, ((Int64, Int64, Int64, Double, Double) -> Unit)?) -> Unit
 pub fn PatternScheduler::observe_voices(Self, ((Int32, Onset, @voice.VoiceSlice) -> Unit)?) -> Unit
-pub fn PatternScheduler::places_sound(Self) -> Bool
 pub fn PatternScheduler::process(Self, output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView) -> @meter.ClockStatus
 pub fn PatternScheduler::rejected_note_count(Self) -> Int32
 pub fn PatternScheduler::reset_transport(Self) -> Unit
@@ -154,25 +160,19 @@ pub fn PatternScheduler::tempo(Self) -> @meter.Tempo
 pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
 pub impl @cuts.Performance for PatternScheduler
 
-pub(all) struct PlaceSpec {
+pub(all) struct PlayableEffect {
   id : @identity.EffectId
   patch : @graph.Patch[@control.PatchControl]
-  hums : Bool
-  into : Int32
+  sounds_by_itself : Bool
+  plays_into : Int32?
   section : Int32
-  ways : ReadOnlyArray[Int32]
-  inputs : ReadOnlyArray[PlaceValue]
+  marks : ReadOnlyArray[Int32]
+  inputs : ReadOnlyArray[ChangingInput]
 }
 
-pub(all) struct PlaceSpecs {
-  written : ReadOnlyArray[PlaceSpec]
+pub(all) struct PlayableEffects {
+  written : ReadOnlyArray[PlayableEffect]
   sections : ReadOnlyArray[Int32]
-}
-
-pub(all) struct PlaceValue {
-  key : @control.PatchControl
-  reader : Int32
-  usual : Double
 }
 
 pub(all) struct PoolSpec {

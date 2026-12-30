@@ -118,12 +118,3 @@ pub fn RenderSpec::RenderSpec(
     frame_at,
   }
 }
-
-///|
-/// The first frame of the score at or after `cycle`, one that the score has.
-pub fn RenderSpec::frame_of(self : RenderSpec, cycle : @time.Rational) -> Int64 {
-  guard (self.frame_at)(cycle) is Some(frame) else {
-    abort("the transport reaches all of a score that is played")
-  }
-  frame
-}

@@ -73,9 +73,18 @@ pub struct Instrument {
   description : String?
   controls : ReadOnlyArray[ControlSpec]
   shaping : Shaping
-  /// Whether the text of the score defines it. The names of its controls then
-  /// come before the methods of Mini.
-  is_of_text : Bool
+  origin : SoundOrigin
+}
+
+///|
+/// Where an instrument is defined.
+#derive(Eq, Debug)
+pub(all) enum SoundOrigin {
+  /// In the text of the score. The names of its controls come before the methods of
+  /// Mini.
+  Text
+  /// In the program: built in, or added by the host.
+  Host
 }
 
 ///|
@@ -427,7 +436,7 @@ pub fn Catalog::add_instrument(
   controls~ : ReadOnlyArray[ControlSpec] = [],
   root~ : @pitch.RootPitch = default_root,
   shaping~ : Shaping = Parts,
-  is_of_text~ : Bool = false,
+  origin~ : SoundOrigin = Host,
 ) -> Catalog raise SoundNameError {
   self.check_new_name(name)
   guard self.instruments.length() < INSTRUMENT_ENTRIES else {
@@ -439,7 +448,7 @@ pub fn Catalog::add_instrument(
     description,
     controls,
     shaping,
-    is_of_text,
+    origin,
   }
   {
     ..self,

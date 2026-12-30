@@ -26,21 +26,21 @@ pub fn VoicePoolError::to_string(Self) -> String
 pub impl Show for VoicePoolError
 
 // Types and methods
+type EffectFeed
+pub fn EffectFeed::EffectFeed(@dsp.DspContext) -> Self
+pub fn EffectFeed::empty(Self) -> Unit
+pub fn EffectFeed::feed(Self) -> @dsp.MutStereoView
+pub fn EffectFeed::is_fed(Self) -> Bool
+pub fn EffectFeed::left(Self) -> @dsp.AudioBuffer
+pub fn EffectFeed::right(Self) -> @dsp.AudioBuffer
+pub fn EffectFeed::sanitize(Self, Int32) -> Int32
+
 #derive(Eq, @debug.Debug)
 pub(all) enum NoteOnResult {
   Started(VoiceHandle)
   PatchRejected
 }
 pub fn NoteOnResult::is_started(Self) -> Bool
-
-type PlaceInput
-pub fn PlaceInput::PlaceInput(@dsp.DspContext) -> Self
-pub fn PlaceInput::empty(Self) -> Unit
-pub fn PlaceInput::feed(Self) -> @dsp.MutStereoView
-pub fn PlaceInput::is_fed(Self) -> Bool
-pub fn PlaceInput::left(Self) -> @dsp.AudioBuffer
-pub fn PlaceInput::right(Self) -> @dsp.AudioBuffer
-pub fn PlaceInput::sanitize(Self, Int32) -> Int32
 
 type PreparedPatch[K]
 pub fn[K : Eq] PreparedPatch::install(Self[K]) -> Unit
@@ -117,12 +117,12 @@ pub fn[K] VoicePool::note_off_all(Self[K]) -> Unit
 pub fn[K : Eq, S] VoicePool::note_on(Self[K], S, value~ : (S, K) -> @value.ControlValue, follows? : (S, K) -> Bool) -> NoteOnResult
 pub fn[K] VoicePool::observe_voices(Self[K], (VoiceSlice, (VoiceSlice) -> Unit)?) -> Unit
 pub fn[K] VoicePool::past(Self[K]) -> Double
-pub fn[K] VoicePool::plays_into(Self[K], PlaceInput) -> Bool
+pub fn[K] VoicePool::plays_into(Self[K], EffectFeed) -> Bool
 pub fn[K : Eq] VoicePool::prepare_patch(Self[K], @graph.Patch[K]) -> PreparedPatch[K] raise VoicePoolError
 pub fn[K] VoicePool::process(Self[K], output~ : @dsp.MutStereoView, reverb_send? : @dsp.MutStereoView, delay_send? : @dsp.MutStereoView, duck_envelope? : ArrayView[Float]) -> Unit
 pub fn[K, S] VoicePool::push_follows(Self[K], VoiceHandle, S, value~ : (S, K) -> @value.ControlValue) -> Bool
 pub fn[K, S] VoicePool::push_follows_all(Self[K], S, value~ : (S, K) -> @value.ControlValue) -> Unit
-pub fn[K] VoicePool::send_to(Self[K], VoiceHandle, PlaceInput) -> Unit
+pub fn[K] VoicePool::send_to(Self[K], VoiceHandle, EffectFeed) -> Unit
 pub fn[K : Eq] VoicePool::set(Self[K], VoiceHandle, K, Double) -> VoiceStatus
 pub fn[K] VoicePool::set_body(Self[K], @graph.ParamHandle[K], Double) -> @graph.ControlStatus
 pub fn[K : Eq] VoicePool::set_patch(Self[K], @graph.Patch[K]) -> Unit raise VoicePoolError

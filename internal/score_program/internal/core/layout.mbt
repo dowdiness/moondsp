@@ -1,222 +1,411 @@
 ///|
-/// Single source of truth for the flat Int32 score-image binary ABI shared by
-/// the score writer, cost analyzer, query engine, and browser SharedArrayBuffer
-/// reader.
+/// A compiled score, as one row of numbers. First its header, then the nodes of its
+/// patterns with their routes, then either the members of one pattern or the sections and
+/// parts of a song. `ScoreWriter` of `song` writes them. This file says how they are read.
+pub(all) struct ScoreImage(FixedArray[Int32])
 
 ///|
-pub const HEADER_REPEAT_CEILING : Int32 = 1
+/// Two words, the low one first.
+#inline
+pub fn ScoreImage::long(self : ScoreImage, at : Int32) -> Int64 {
+  (self.0[at + 1].to_int64() << 32) | (self.0[at].to_int64() & 0xffffffffL)
+}
+
+///|
+#inline
+pub fn ScoreImage::double(self : ScoreImage, at : Int32) -> Double {
+  self.long(at).reinterpret_as_double()
+}
+
+///|
+#alias("_[_]")
+#inline
+pub fn ScoreImage::get(self : ScoreImage, at : Int32) -> Int32 {
+  self.0[at]
+}
+
+///|
+pub(all) enum ScoreKind {
+  /// One pattern, which goes round until it is stopped.
+  Pattern
+  /// Parts, and then an end.
+  Song
+  /// Parts, and then the first one again.
+  RepeatingSong
+}
+
+///|
+const HEADER_TEMPO : Int32 = 0
+
+///|
+const HEADER_HIGHEST_TEMPO : Int32 = 1
+
+///|
+const HEADER_SETTINGS : Int32 = 2
 
 ///|
 pub const HEADER_KIND : Int32 = 14
 
 ///|
-pub const HEADER_TABLE : Int32 = 15
+pub const HEADER_BODY : Int32 = 15
 
 ///|
-pub const KIND_LOOP : Int32 = 0
+const HEADER_SOURCE_EPOCH : Int32 = 16
 
 ///|
-pub const KIND_FINITE_SONG : Int32 = 1
+pub const KIND_PATTERN : Int32 = 0
+
+///|
+pub const KIND_SONG : Int32 = 1
 
 ///|
 pub const KIND_REPEATING_SONG : Int32 = 2
 
 ///|
-pub const TABLE_OCCURRENCE_COUNT : Int32 = 4
-
-///|
-pub const TAG_SILENCE : Int32 = 0
-
-///|
-/// A sound, by `@palette.Sound::code`, at a pitch.
-pub const TAG_NOTE : Int32 = 3
-
-///|
-/// A sound, by code, at several MIDI pitches.
-pub const TAG_CHORD : Int32 = 4
-
-///|
-/// A sound, by code, that takes the place of another.
-pub const TAG_VOICE : Int32 = 5
-
-///|
-pub const TAG_NUMBER : Int32 = 7
-
-///|
-pub const TAG_SLICE_INDEX : Int32 = 8
-
-///|
-pub const TAG_SIGNAL : Int32 = 9
-
-///|
-pub const TAG_FRAME : Int32 = 10
-
-///|
-pub const TAG_REFERENCE : Int32 = 11
-
-///|
-pub const TAG_STACK : Int32 = 12
-
-///|
-pub const TAG_SEQUENCE : Int32 = 13
-
-///|
-pub const TAG_WEIGHTED : Int32 = 14
-
-///|
-pub const TAG_FAST : Int32 = 15
-
-///|
-pub const TAG_SLOW : Int32 = 16
-
-///|
-pub const TAG_REV : Int32 = 17
-
-///|
-pub const TAG_EUCLID : Int32 = 18
-
-///|
-pub const TAG_DEGRADE : Int32 = 19
-
-///|
-pub const TAG_EVERY : Int32 = 20
-
-///|
-pub const TAG_JUX : Int32 = 21
-
-///|
-pub const TAG_INSTRUMENTS : Int32 = 22
-
-///|
-pub const TAG_SLICE : Int32 = 23
-
-///|
-pub const TAG_CONTROL : Int32 = 25
-
-///|
-pub const TAG_ITER : Int32 = 26
-
-///|
-pub const TAG_PLY : Int32 = 27
-
-///|
-pub const TAG_LOOP_CYCLE : Int32 = 28
-
-///|
-pub const TAG_SCRAMBLE : Int32 = 29
-
-///|
-pub const TAG_SHIFT : Int32 = 30
-
-///|
-/// The one value word of a `TAG_JUX` that has effects in it. The routes say then on which
-/// side each effect or note is, as `.pan` after it does.
-pub const JUX_ON_ROUTES : Int32 = 1
-
-///|
-/// Offsets from the start of a node, after its four header words and its
-/// edges. A number and a signal do not say which control they are for.
-pub const NUMBER_VALUE : Int32 = 4
-
-///|
-pub const SIGNAL_SHAPE : Int32 = 4
-
-///|
-pub const SIGNAL_LOW : Int32 = 5
-
-///|
-pub const SIGNAL_HIGH : Int32 = 7
-
-///|
-pub const SIGNAL_RATE_NUM : Int32 = 9
-
-///|
-pub const SIGNAL_RATE_DEN : Int32 = 11
-
-///|
-pub const SIGNAL_ATOM : Int32 = 13
-
-///|
-/// Inline fixed value of a 1-edge `TAG_CONTROL` node (no provider in the image).
-pub const CONTROL_VALUE : Int32 = 5
-
-///|
-/// What a 1-edge fixed `TAG_CONTROL` sets, up to its last value word. See `sets_key`.
-pub const CONTROL_FIXED_KEYS : Int32 = 7
-
-///|
-/// Provider edge of a 2-edge `TAG_CONTROL` node.
-pub const CONTROL_PROVIDER : Int32 = 5
-
-///|
-/// What a 2-edge `TAG_CONTROL` sets. `control_work` follows it. See `sets_key`.
-pub const CONTROL_KEYS : Int32 = 6
-
-///|
-/// Whether a `TAG_CONTROL` node with `arity` edges reads a provider node
-/// (2 edges) rather than an inline fixed value (1 edge).
-#inline
-pub fn control_has_provider(arity : Int32) -> Bool {
-  arity == 2
-}
-
-///|
-/// Start of the key table for the `TAG_CONTROL` at `op`.
-#inline
-fn control_keys(w : FixedArray[Int32], op : Int32) -> Int32 {
-  op +
-  (if control_has_provider(w[op + 1]) {
-    CONTROL_KEYS
-  } else {
-    CONTROL_FIXED_KEYS
-  })
-}
-
-///|
-/// Inline constant value of a 1-edge `TAG_CONTROL` at `op`.
-#inline
-fn control_fixed_value(w : FixedArray[Int32], op : Int32) -> Double {
-  score_i64(w, op + CONTROL_VALUE).reinterpret_as_double()
-}
-
-///|
-/// Sign bit of the 2-edge `TAG_CONTROL` metadata word, set at compile time when
-/// the provider tree contains any one-shot `RAMP` signal.
-const CONTROL_WORK_RAMP_BIT : Int32 = -2147483648
-
-///|
-/// Where a 2-edge `TAG_CONTROL` at `op` keeps the cost of reading its provider
-/// (and the compile-time `has_ramp` flag in the sign bit), after its `size`
-/// value words.
-#inline
-pub fn control_work(op : Int32, size : Int32) -> Int32 {
-  op + CONTROL_KEYS + size
-}
-
-///|
-/// Pack a 2-edge `TAG_CONTROL` provider lookup cost and compile-time `has_ramp`
-/// flag into its single metadata word without growing the image.
-#inline
-pub fn encode_control_work(work : Int32, has_ramp~ : Bool) -> Int32 {
-  let masked = work & 0x7fffffff
-  if has_ramp {
-    masked | CONTROL_WORK_RAMP_BIT
-  } else {
-    masked
+pub fn ScoreImage::kind(self : ScoreImage) -> ScoreKind {
+  match self[HEADER_KIND] {
+    KIND_PATTERN => Pattern
+    KIND_SONG => Song
+    KIND_REPEATING_SONG => RepeatingSong
+    _ => abort("not a kind of score")
   }
 }
 
 ///|
-/// Provider lookup cost stored in a 2-edge `TAG_CONTROL` metadata word.
-#inline
-pub fn control_work_cost(word : Int32) -> Int32 {
-  word & 0x7fffffff
+fn ScoreImage::milli_bpm(self : ScoreImage) -> Int32 {
+  self[HEADER_TEMPO]
 }
 
 ///|
-/// Whether a 2-edge `TAG_CONTROL` provider tree contains a one-shot `RAMP`
-/// signal, precomputed at compile time in the metadata word's sign bit.
-#inline
-pub fn control_work_has_ramp(word : Int32) -> Bool {
-  word < 0
+/// The fastest tempo, in the same unit, at which a song does not start again more than
+/// once in one block.
+fn ScoreImage::highest_milli_bpm(self : ScoreImage) -> Int32 {
+  self[HEADER_HIGHEST_TEMPO]
 }
+
+///|
+fn ScoreImage::written_setting(self : ScoreImage, index : Int32) -> Double {
+  self.double(HEADER_SETTINGS + 2 * index)
+}
+
+///|
+/// Where the members of its pattern are, or the length and the parts of its song.
+pub fn ScoreImage::body(self : ScoreImage) -> Int32 {
+  self[HEADER_BODY]
+}
+
+///|
+fn ScoreImage::source_epoch(self : ScoreImage) -> Int64 {
+  self.long(HEADER_SOURCE_EPOCH)
+}
+
+///|
+/// The length of a song in cycles, over `song_length_den`.
+fn ScoreImage::song_length_num(self : ScoreImage) -> Int64 {
+  self.long(self.body())
+}
+
+///|
+fn ScoreImage::song_length_den(self : ScoreImage) -> Int64 {
+  self.long(self.body() + 2)
+}
+
+///|
+/// How many parts a song has.
+pub fn ScoreImage::part_count(self : ScoreImage) -> Int32 {
+  self[self.body() + 4]
+}
+
+///|
+/// The parts of a song in the order of their names, as `part` numbers them.
+fn ScoreImage::part_by_name(self : ScoreImage, i : Int32) -> PartRow {
+  self.part(self[self.body() + 5 + i])
+}
+
+///|
+pub fn ScoreImage::part(self : ScoreImage, i : Int32) -> PartRow {
+  PartRow(self.body() + 5 + self.part_count() + 10 * i)
+}
+
+///|
+/// Where a song has one of its parts: its name, its section, and the cycles that it is on.
+pub(all) struct PartRow(Int32)
+
+///|
+/// Where its name is: a length and then the letters, four in a word.
+pub fn PartRow::name(self : PartRow, image : ScoreImage) -> Int32 {
+  image[self.0]
+}
+
+///|
+pub fn PartRow::section(self : PartRow, image : ScoreImage) -> SectionRow {
+  SectionRow(image[self.0 + 1])
+}
+
+///|
+pub fn PartRow::start_num(self : PartRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 2)
+}
+
+///|
+pub fn PartRow::start_den(self : PartRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 4)
+}
+
+///|
+pub fn PartRow::end_num(self : PartRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 6)
+}
+
+///|
+pub fn PartRow::end_den(self : PartRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 8)
+}
+
+///|
+/// Where a song has one of its sections: what it plays, and how fast. Several parts can
+/// play one section.
+pub(all) struct SectionRow(Int32)
+
+///|
+pub fn SectionRow::pattern(
+  self : SectionRow,
+  image : ScoreImage,
+) -> PatternTable {
+  PatternTable(image[self.0])
+}
+
+///|
+pub fn SectionRow::rate_num(self : SectionRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 1)
+}
+
+///|
+pub fn SectionRow::rate_den(self : SectionRow, image : ScoreImage) -> Int64 {
+  image.long(self.0 + 3)
+}
+
+///|
+/// Where a score has a pattern: its node, its members, and its route. A member is what
+/// sounds by itself, one layer of all of its stacks.
+pub(all) struct PatternTable(Int32)
+
+///|
+pub fn PatternTable::root(self : PatternTable, image : ScoreImage) -> Node {
+  Node(image[self.0])
+}
+
+///|
+pub fn PatternTable::member_count(
+  self : PatternTable,
+  image : ScoreImage,
+) -> Int32 {
+  image[self.0 + 1]
+}
+
+///|
+pub fn PatternTable::member_row(
+  self : PatternTable,
+  image : ScoreImage,
+  i : Int32,
+) -> MemberRow {
+  MemberRow(image[self.0 + 2 + i])
+}
+
+///|
+/// The number of the member that is at `i` when they are ordered by their keys. Only the
+/// one pattern of a score that is not a song has them, since a song starts afresh.
+fn PatternTable::member_by_key(
+  self : PatternTable,
+  image : ScoreImage,
+  i : Int32,
+) -> Int32 {
+  image[self.0 + 3 + self.member_count(image) + i]
+}
+
+///|
+pub fn PatternTable::route(self : PatternTable, image : ScoreImage) -> Route {
+  let members = self.member_count(image)
+  let ordered = if image.kind() is Pattern { members } else { 0 }
+  Route(image[self.0 + 3 + members + ordered])
+}
+
+///|
+/// Where a score has a member. That of a song has only the layers that it is in. That of
+/// a pattern begins with its period, its key and the group of what it plays, by which the
+/// member of an edited score is found that goes on with it.
+pub(all) struct MemberRow(Int32)
+
+///|
+pub fn MemberRow::layers(self : MemberRow, image : ScoreImage) -> LayerPath {
+  LayerPath(if image.kind() is Pattern { self.0 + 7 } else { self.0 })
+}
+
+///|
+/// Where its key is: an address, that says where it is written, and its number there.
+pub fn MemberRow::key(self : MemberRow) -> Int32 {
+  self.0 + 4
+}
+
+///|
+fn MemberRow::rank_row(self : MemberRow, image : ScoreImage) -> Int32 {
+  image[self.0 + 6]
+}
+
+///|
+fn MemberRow::has_period_of(
+  self : MemberRow,
+  image : ScoreImage,
+  other : MemberRow,
+  in_image : ScoreImage,
+) -> Bool {
+  image.long(self.0) == in_image.long(other.0) &&
+  image.long(self.0 + 2) == in_image.long(other.0 + 2)
+}
+
+///|
+/// Which layer to take of each stack on the way down, or all of them.
+pub(all) struct LayerPath(Int32)
+
+///|
+pub let every_layer : LayerPath = LayerPath(0)
+
+///|
+#inline
+pub fn LayerPath::is_every_layer(self : LayerPath) -> Bool {
+  self.0 == 0
+}
+
+///|
+/// Of the next stack, or the tone of the next chord.
+#inline
+pub fn LayerPath::layer(self : LayerPath, image : ScoreImage) -> Int32 {
+  image[self.0]
+}
+
+///|
+/// What is left of it below that stack.
+#inline
+pub fn LayerPath::below(self : LayerPath) -> LayerPath {
+  LayerPath(self.0 + 1)
+}
+
+///|
+/// What applies to a note, from the inside out: a chain of steps. While its notes can
+/// still be in one of several branches it is a table with a route for each of them. The
+/// sign says which of the two it is.
+pub(all) struct Route(Int32)
+
+///|
+/// Nothing applies.
+pub let no_route : Route = Route(0)
+
+///|
+/// The route in branch `i` of a stack, an `.every` or a `.jux`.
+#inline
+pub fn Route::branch(self : Route, image : ScoreImage, i : Int32) -> Route {
+  if self.0 > 0 {
+    Route(image[self.0 + i])
+  } else {
+    self
+  }
+}
+
+///|
+#inline
+pub fn Route::innermost(self : Route) -> RouteStep {
+  RouteStep(-self.0)
+}
+
+///|
+/// A control that is set on a route, or an effect that the notes go into.
+pub(all) struct RouteStep(Int32)
+
+///|
+#inline
+pub fn RouteStep::exists(self : RouteStep) -> Bool {
+  self.0 != 0
+}
+
+///|
+#inline
+pub fn RouteStep::outward(self : RouteStep, image : ScoreImage) -> RouteStep {
+  RouteStep(image[self.0])
+}
+
+///|
+/// The number of the effect that stands here, if one does. Its word is below 0, which a
+/// node never is.
+#inline
+pub fn RouteStep::effect(self : RouteStep, image : ScoreImage) -> Int32? {
+  let word = image[self.0 + 1]
+  if word < 0 {
+    Some(-word - 1)
+  } else {
+    None
+  }
+}
+
+///|
+/// The word by which a route has effect number `effect`, from 0.
+pub fn effect_word(effect : Int32) -> Int32 {
+  -effect - 1
+}
+
+///|
+/// The control that is set here. An effect has none.
+#inline
+pub fn RouteStep::control(self : RouteStep, image : ScoreImage) -> Node {
+  Node(image[self.0 + 1])
+}
+
+///|
+/// The clock on which the value of the control is read.
+#inline
+pub fn RouteStep::clock(self : RouteStep, image : ScoreImage) -> ClockStep {
+  ClockStep(image[self.0 + 2])
+}
+
+///|
+/// An operation on time that stands outside of a control, from the innermost one out.
+pub(all) struct ClockStep(Int32)
+
+///|
+#inline
+pub fn ClockStep::exists(self : ClockStep) -> Bool {
+  self.0 != 0
+}
+
+///|
+#inline
+pub fn ClockStep::outward(self : ClockStep, image : ScoreImage) -> ClockStep {
+  ClockStep(image[self.0])
+}
+
+///|
+#inline
+pub fn ClockStep::node(self : ClockStep, image : ScoreImage) -> Node {
+  Node(image[self.0 + 1].abs())
+}
+
+///|
+/// Whether it is the branch of an `.every` that is not changed.
+#inline
+fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool {
+  image[self.0 + 1] < 0
+}
+
+///|
+/// Where after `playable_words` a score has what it was measured to need, for the window
+/// that starts with `MEASURED_WINDOW` and at the grid `MEASURED_TICKS`. After these words
+/// it has the most reads of a follower, for each pool.
+const MEASURED_TICKS : Int32 = 0
+
+///|
+const MEASURED_WINDOW : Int32 = 2
+
+///|
+const MEASURED_ONSET_READS : Int32 = 10
+
+///|
+pub const MEASURED_WORDS : Int32 = 13

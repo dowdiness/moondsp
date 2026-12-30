@@ -5,7 +5,7 @@ const SCORE_WORDS : Int32 = 16384
 const SCORE_COMPARE_WORDS : Int32 = 32768
 
 ///|
-const SCORE_ROWS : Int32 = @build.SCORE_ROWS
+const NOTE_LIMIT : Int32 = @build.NOTE_LIMIT
 
 ///|
 const PLAYBACK_DEPTH_LIMIT : Int32 = @song.PLAYBACK_DEPTH_LIMIT
@@ -14,18 +14,13 @@ const PLAYBACK_DEPTH_LIMIT : Int32 = @song.PLAYBACK_DEPTH_LIMIT
 const PLAYBACK_WORK_LIMIT : Double = @song.PLAYBACK_WORK_LIMIT
 
 ///|
-let playback_magnitude_limit : Double = @build.SCORE_GROWTH.to_double()
+let playback_magnitude_limit : Double = @build.FINEST_GRID.to_double()
 
 ///|
 let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 let pool_count : Int32 = 1 + @palette.standard_instruments.length()
-
-///|
-fn score_i64(w : FixedArray[Int32], at : Int32) -> Int64 {
-  @build.score_i64(w, at)
-}
 
 ///|
 priv struct ScoreWriter {
@@ -118,7 +113,7 @@ priv struct CompiledScore {
   cost : @song.CompileStats
   comparison : Int32
   spendings : Array[@song.Spending]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
 }
 
 ///|
@@ -140,7 +135,7 @@ fn compile_song_for_test(
   ) catch {
     err => raise SourceProblem::from_song(err)
   }
-  let (program, _, places) = @compiled.unpack(output)
+  let (program, _, effects) = @compiled.unpack(output)
   {
     program,
     words: @build.words(program),
@@ -149,7 +144,7 @@ fn compile_song_for_test(
     cost: stats,
     comparison: stats.comparison,
     spendings,
-    places,
+    effects,
   }
 }
 
@@ -186,34 +181,3 @@ fn compile_score(
 
 ///|
 let one_cycle : @time.Rational = @time.Rational::from_int(1)
-
-///|
-priv struct ScoreImage(FixedArray[Int32])
-
-///|
-priv struct MaterialOffset(Int32)
-
-///|
-fn ScoreImage::material_for_part(
-  self : ScoreImage,
-  part : Int32,
-) -> MaterialOffset {
-  let w = self.0
-  let table = w[@build.HEADER_TABLE]
-  if w[@build.HEADER_KIND] == @build.KIND_LOOP {
-    MaterialOffset(table)
-  } else {
-    let count = w[table + @build.TABLE_OCCURRENCE_COUNT]
-    let rows = table + 5 + count
-    let section = w[rows + part * 10 + 1]
-    MaterialOffset(w[section])
-  }
-}
-
-///|
-fn MaterialOffset::member_count(
-  self : MaterialOffset,
-  image : ScoreImage,
-) -> Int32 {
-  image.0[self.0 + 1]
-}

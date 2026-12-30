@@ -139,10 +139,10 @@ pub fn BudgetUse::to_string(Self) -> String
 pub impl Show for BudgetUse
 
 pub(all) struct CompileStats {
-  calls : Int32
-  passes : Int32
-  emitted : Int32
-  events : Int32
+  node_visits : Int32
+  note_visits : Int32
+  notes_made : Int32
+  notes : Int32
   reads : Int32
   depth : Int32
   comparison : Int32
@@ -188,6 +188,14 @@ pub(all) struct EffectArg {
   as_known : @palette.EffectValue
 }
 
+pub(all) struct EffectCall {
+  atom : @identity.SourceAtomId
+  name : String
+  effect : Int32
+  at : Int32
+  values : Array[EffectArg]
+}
+
 pub(all) struct LocatedExpr {
   expr : @score.PatternExpr
   at : Int32
@@ -205,14 +213,6 @@ pub fn MasterConfig::is_transparent(Self) -> Bool
 pub(all) enum OriginTable {
   Programmatic(section_names~ : ReadOnlyArray[String])
   Text(definitions~ : Map[Int64, DefinitionLabel], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel], step_roots~ : Map[String?, CostStepNode])
-}
-
-pub(all) struct PlacedEffect {
-  atom : @identity.SourceAtomId
-  name : String
-  effect : Int32
-  at : Int32
-  values : Array[EffectArg]
 }
 
 #non_exhaustive
@@ -300,7 +300,7 @@ pub(all) struct SourceMap {
   frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
   stacks : Map[@score.PatternExpr, WrittenStack]
   ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
-  effects : Map[@score.PatternExpr, PlacedEffect]
+  effects : Map[@score.PatternExpr, EffectCall]
   signals : Map[@score.PatternExpr, SignalOrigin]
   origins : OriginTable
 }

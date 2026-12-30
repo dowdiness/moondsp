@@ -135,8 +135,8 @@ pub fn Job::to_lines(self : Job) -> Array[String] {
 ///|
 /// How much was played, and how long it lasts.
 fn Rendering::length_text(self : Rendering) -> String {
-  if self.lead is Some(lead) {
-    return self.range_text(lead)
+  if self.before is Some(before) {
+    return self.range_text(before)
   }
   let played = match self.extent {
     WholeSong(_) | OnePass(..) => "Played once, it lasts"
@@ -154,12 +154,12 @@ fn Rendering::length_text(self : Rendering) -> String {
 }
 
 ///|
-fn Rendering::range_text(self : Rendering, lead : Lead) -> String {
+fn Rendering::range_text(self : Rendering, before : Before) -> String {
   let { start, end, } = self.cycles
-  let { frames, is_all, endless, } = lead
+  let { frames, is_all, endless, } = before
   let text = "Cycles \{start}..\{end} last \{seconds_text(self.whole.frames())}, and sound as they do in the whole score."
   guard frames > 0 else { return text }
-  let before = if is_all {
+  let played = if is_all {
     "All before them was"
   } else {
     "The \{seconds_text(frames)} before them were"
@@ -169,7 +169,7 @@ fn Rendering::range_text(self : Rendering, lead : Lead) -> String {
     [name] => "\{name}, which never comes to rest"
     names => "\{names.join(", ")}, which never come to rest"
   }
-  "\{text} \{before} played too, for \{why}."
+  "\{text} \{played} played too, for \{why}."
 }
 
 ///|
@@ -264,7 +264,7 @@ fn Rendering::part_table(self : Rendering) -> Array[String] {
     (WholeSong(_) | OnePass(..), Pattern) => "whole pattern"
     _ => "all played"
   }
-  let whole = if self.lead is None { whole } else { "all played" }
+  let whole = if self.before is None { whole } else { "all played" }
   let widest = self.sections
     .iter()
     .map(s => s.part_text().length())

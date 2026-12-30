@@ -1,54 +1,57 @@
+// What tests see of a query. Nodes and routes are numbers here, since only the packages
+// beside this one can use their types.
+
 ///|
-pub fn row(q : ScoreQuery, i : Int32) -> ScoreRow {
-  q.rows[i]
+pub fn note(q : ScoreQuery, i : Int32) -> FoundNote {
+  q.notes[i]
 }
 
 ///|
-pub fn row_count(q : ScoreQuery) -> Int32 {
-  q.used
+pub fn note_count(q : ScoreQuery) -> Int32 {
+  q.note_count
 }
 
 ///|
-pub fn calls(q : ScoreQuery) -> Int32 {
-  q.calls
+pub fn node_visits(q : ScoreQuery) -> Int32 {
+  q.node_visits
 }
 
 ///|
-pub fn passes(q : ScoreQuery) -> Int32 {
-  q.passes
+pub fn note_visits(q : ScoreQuery) -> Int32 {
+  q.note_visits
 }
 
 ///|
-pub fn emitted(q : ScoreQuery) -> Int32 {
-  q.emitted
+pub fn notes_made(q : ScoreQuery) -> Int32 {
+  q.notes_made
 }
 
 ///|
-pub fn deepest(q : ScoreQuery) -> Int32 {
-  q.deepest
+pub fn deepest_visit(q : ScoreQuery) -> Int32 {
+  q.deepest_visit
 }
 
 ///|
-pub fn visits(b : BusReader) -> Int32 {
+pub fn control_visits(b : ControlReader) -> Int32 {
   b.visits
 }
 
 ///|
-pub fn age(b : BusReader) -> Position {
+pub fn age(b : ControlReader) -> Position {
   b.age
 }
 
 ///|
 pub fn position(n : Int64, d : Int64) -> Position {
   let t = Position()
-  t.set(n, d)
+  t.set_fraction(n, d)
   t
 }
 
 ///|
-pub fn mixed(c : Int64, n : Int64, d : Int64) -> Position {
+pub fn position_in_cycle(c : Int64, n : Int64, d : Int64) -> Position {
   let t = Position()
-  t.mixed(c, n, d)
+  t.set_cycle(c, n, d)
   t
 }
 
@@ -59,75 +62,77 @@ pub fn onset_numerator(t : Position) -> Int64 {
 
 ///|
 pub fn components(t : Position) -> (Int64, Int64, Int64) {
-  (t.c, t.num, t.den)
+  (t.cycle, t.num, t.den)
 }
 
 ///|
-pub fn row_start(r : ScoreRow) -> Position {
-  r.start
+pub fn note_starts(r : FoundNote) -> Position {
+  r.starts
 }
 
 ///|
-pub fn row_finish(r : ScoreRow) -> Position {
-  r.finish
+pub fn note_ends(r : FoundNote) -> Position {
+  r.ends
 }
 
 ///|
-pub fn row_lo(r : ScoreRow) -> Position {
-  r.lo
+pub fn note_seen_from(r : FoundNote) -> Position {
+  r.seen_from
 }
 
 ///|
-pub fn row_hi(r : ScoreRow) -> Position {
-  r.hi
+pub fn note_seen_until(r : FoundNote) -> Position {
+  r.seen_until
 }
 
 ///|
-pub fn row_atom(r : ScoreRow) -> Int32 {
-  r.atom
+pub fn note_written_as(r : FoundNote) -> Int32 {
+  r.written_as.0
 }
 
 ///|
-pub fn row_tone(r : ScoreRow) -> Int32 {
+pub fn note_tone(r : FoundNote) -> Int32 {
   r.tone
 }
 
 ///|
-pub fn row_voice(r : ScoreRow) -> Int32 {
-  r.voice
+pub fn note_played_by(r : FoundNote) -> Int32? {
+  r.played_by.map(node => node.0)
 }
 
 ///|
-pub fn row_slice(r : ScoreRow) -> Int32 {
-  r.slice
+pub fn note_slice(r : FoundNote) -> Int32? {
+  r.slice.map(node => node.0)
 }
 
 ///|
-pub fn row_pan(r : ScoreRow) -> Int32 {
+pub fn note_pan(r : FoundNote) -> Int32 {
   r.pan
 }
 
 ///|
-pub fn row_route(r : ScoreRow) -> Int32 {
-  r.route
+pub fn note_route(r : FoundNote) -> Int32 {
+  r.route.0
 }
 
 ///|
-pub fn row_frame(r : ScoreRow) -> Int32 {
-  r.frame
+pub fn note_frame(r : FoundNote) -> Int32? {
+  r.frame.map(node => node.0)
 }
 
 ///|
-pub fn row_source_start(r : ScoreRow) -> Double {
+pub fn note_source_start(r : FoundNote) -> Double {
   r.source_start
 }
 
 ///|
-pub fn row_refs(r : ScoreRow) -> FixedArray[Int32] {
-  r.refs
+pub fn note_references(r : FoundNote) -> Array[Int32] {
+  [
+    for i in 0..<r.reference_count => r.references[i].0
+  ]
 }
 
 ///|
-pub fn row_ref_count(r : ScoreRow) -> Int32 {
-  r.count
+pub fn note_reference_count(r : FoundNote) -> Int32 {
+  r.reference_count
 }

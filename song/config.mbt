@@ -260,7 +260,7 @@ pub(all) struct ReferenceOrigin {
 }
 
 ///|
-/// One argument to an effect placed after a pattern.
+/// A value in the brackets of an effect after a pattern.
 #internal(mini_lowering)
 pub(all) struct EffectArg {
   tree : @score.PatternTree[@score.ControlInput]
@@ -268,9 +268,9 @@ pub(all) struct EffectArg {
 }
 
 ///|
-/// One effect placed after a pattern in Mini source.
+/// One call of an effect after a pattern in Mini source.
 #internal(mini_lowering)
-pub(all) struct PlacedEffect {
+pub(all) struct EffectCall {
   atom : @identity.SourceAtomId
   name : String
   effect : Int32
@@ -385,7 +385,7 @@ pub(all) struct SourceMap {
   frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
   stacks : Map[@score.PatternExpr, WrittenStack]
   ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
-  effects : Map[@score.PatternExpr, PlacedEffect]
+  effects : Map[@score.PatternExpr, EffectCall]
   signals : Map[@score.PatternExpr, SignalOrigin]
   origins : OriginTable
 }
@@ -448,10 +448,10 @@ fn add_visits(total : Int32, added : Int32) -> Int32 {
 }
 
 ///|
-const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
+const FINEST_GRID : Int64 = @build.FINEST_GRID
 
 ///|
-let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
+let playback_magnitude_limit : Double = FINEST_GRID.to_double()
 
 ///|
 fn single_share(

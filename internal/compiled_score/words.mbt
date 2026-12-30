@@ -73,19 +73,19 @@ fn[T] Reader::list(self : Reader, get : () -> T) -> ReadOnlyArray[T] {
 }
 
 ///|
-fn Writer::place(self : Writer, place : Place) -> Unit {
+fn Writer::effect(self : Writer, effect : WrittenEffect) -> Unit {
   let {
     id: { call, nth, },
     effect,
     values,
     readers,
-    ways,
+    marks,
     has_lowpass,
     has_highpass,
     at,
-    into,
+    plays_into,
     section,
-  } = place
+  } = effect
   self.long(call.epoch.serial)
   self.long(call.serial)
   self.int(nth)
@@ -98,17 +98,17 @@ fn Writer::place(self : Writer, place : Place) -> Unit {
     self.flag(may_rest)
   })
   self.list(readers, reader => self.int(reader))
-  self.list(ways, way => self.int(way))
+  self.list(marks, mark => self.int(mark))
   self.flag(has_lowpass)
   self.flag(has_highpass)
   self.int(at)
-  self.int(into)
+  self.int(plays_into.unwrap_or(-1))
   self.int(section)
 }
 
 ///|
 /// The fields of a record are read in the order in which they stand here.
-fn Reader::place(self : Reader) -> Place {
+fn Reader::effect(self : Reader) -> WrittenEffect {
   let epoch = @identity.SourceEpoch(self.long()) catch {
     _ => abort("not an epoch")
   }
@@ -124,22 +124,25 @@ fn Reader::place(self : Reader) -> Place {
     @palette.EffectValue::{ at, least, most, may_rest: self.flag(), }
   })
   let readers = self.list(() => self.int())
-  let ways = self.list(() => self.int())
+  let marks = self.list(() => self.int())
   let has_lowpass = self.flag()
   let has_highpass = self.flag()
   let at = self.int()
-  let into = self.int()
+  let plays_into = match self.int() {
+    -1 => None
+    number => Some(number)
+  }
   let section = self.int()
   {
     id,
     effect,
     values,
     readers,
-    ways,
+    marks,
     has_lowpass,
     has_highpass,
     at,
-    into,
+    plays_into,
     section,
   }
 }
@@ -152,12 +155,12 @@ pub fn Output::words(
   self : Output,
   samples~ : ReadOnlyArray[Int32],
 ) -> FixedArray[Int32] {
-  let { program, places: { written, sections, }, .. } = self
+  let { program, effects: { written, sections, }, .. } = self
   let writer = Writer::{ words: [], }
   writer.list(samples, slot => writer.int(slot))
   writer.list(sections, section => writer.int(section))
-  writer.list(written, place => writer.place(place))
-  writer.int(@build.executable_words(program))
+  writer.list(written, effect => writer.effect(effect))
+  writer.int(@build.playable_words(program))
   let image = @build.words(program)
   writer.int(image.length())
   let from = writer.words.length()
@@ -179,10 +182,10 @@ pub fn Output::from_words(
   let reader = Reader::{ words, at: 0, }
   let samples = reader.list(() => reader.int())
   let sections = reader.list(() => reader.int())
-  let written = reader.list(() => reader.place())
+  let written = reader.list(() => reader.effect())
   let prefix = reader.int()
   let image = FixedArray::make(reader.int(), 0)
   words.blit_to(image, src_offset=reader.at, len=image.length())
-  let places : Places = { written, sections, }
-  ({ program: @build.seal(image, prefix), catalog, places, }, samples)
+  let effects : WrittenEffects = { written, sections, }
+  ({ program: @build.seal(image, prefix), catalog, effects, }, samples)
 }

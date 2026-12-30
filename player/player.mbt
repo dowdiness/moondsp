@@ -619,7 +619,7 @@ pub fn Player::process(
 /// it, whatever the voices do.
 #internal(offline_rendering)
 pub fn Player::effects_sound(self : Player) -> Bool {
-  self.scheduler.places_sound()
+  self.scheduler.effects_sound()
 }
 
 ///|

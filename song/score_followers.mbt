@@ -5,38 +5,29 @@ const INSTRUMENT_BASE : Int32 = 1
 ///|
 
 ///|
-/// Map `@build.CostWitness::follower_maxima` bounds back to mini diagnostics.
-fn follower_maxima(
-  witness : CostWitness,
+/// What `@build.CostAnalyzer::most_follower_reads` counts for these pools, or a mistake
+/// where the text has an effect that they cannot go into.
+fn most_follower_reads(
+  analyzer : CostAnalyzer,
   at : Int32,
   pools : ReadOnlyArray[@compiled.PoolProfile],
-  places~ : @compiled.Places,
+  effects~ : @compiled.WrittenEffects,
   catalog~ : @palette.Catalog,
 ) -> FixedArray[Int32] raise SongProblem {
-  let words = witness.words()
-  let image = ScoreImage(words)
-  let parts : Array[@build.PartRoute] = []
-  for part_index in 0..<image.part_count() {
-    let material = image.material_for_part(part_index)
-    if material.member_count(image) != 0 {
-      parts.push({
-        root: material.root_node(image),
-        route: @build.route_root(words, material.0),
-      })
-    }
-  }
+  let tables = @build.ScoreTables(analyzer.words())
+  let parts = Array::makei(tables.part_count(), i => tables.part(i))
   let pool_specs = pools.map(p => @build.PoolSpec::{
     keys: p.keys,
     has_body: p.has_body,
   })
-  witness.follower_maxima(
+  analyzer.most_follower_reads(
     pools=pool_specs,
     instrument_base=INSTRUMENT_BASE,
-    parts~,
+    parts=parts.filter(part => !part.members.is_empty()),
   ) catch {
     Exhausted => raise OverLimit(Exhausted(Construction, at))
-    PlaceConflict(n, pool) => {
-      let { effect, at, .. } = places.written[n]
+    EffectConflict(n, pool) => {
+      let { effect, at, .. } = effects.written[n]
       raise Invalid(
         Some(at),
         "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",

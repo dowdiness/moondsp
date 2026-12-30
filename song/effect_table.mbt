@@ -1,13 +1,13 @@
 ///|
 /// An effect of a score, once for each way in which it is used.
-priv struct WrittenPlace {
+priv struct EffectUse {
   id : @identity.EffectId
-  call : PlacedEffect
+  call : EffectCall
   readers : ReadOnlyArray[Int32]
-  into : Int32
+  plays_into : Int32?
   section : Int32
   /// The marks on the routes, the last in the text first.
-  ways : Array[Int32]
+  marks : Array[Int32]
   mut has_lowpass : Bool
   mut has_highpass : Bool
 }
@@ -23,8 +23,8 @@ priv enum Side {
 }
 
 ///|
-priv struct PlaceTable {
-  written : Array[WrittenPlace]
+priv struct EffectTable {
+  written : Array[EffectUse]
   /// By what writes it and what it stands in, its number.
   numbers : Map[(@identity.SourceAtomId, Int32), Int32]
   /// How many each call has.
@@ -37,7 +37,7 @@ priv struct PlaceTable {
 }
 
 ///|
-fn PlaceTable::PlaceTable() -> PlaceTable {
+fn EffectTable::EffectTable() -> EffectTable {
   {
     written: [],
     numbers: Map([]),
@@ -51,24 +51,33 @@ fn PlaceTable::PlaceTable() -> PlaceTable {
 
 ///|
 /// `sections` has the section of each part.
-fn PlaceTable::finish(
-  self : PlaceTable,
+fn EffectTable::finish(
+  self : EffectTable,
   sections : Array[Int32],
-) -> @compiled.Places {
-  let written = self.written.map(place => {
-    let { id, call, readers, into, section, ways, has_lowpass, has_highpass, } = place
+) -> @compiled.WrittenEffects {
+  let written = self.written.map(use_ => {
+    let {
+      id,
+      call,
+      readers,
+      plays_into,
+      section,
+      marks,
+      has_lowpass,
+      has_highpass,
+    } = use_
     // Routes are written from the end of the text on.
-    let ways = ReadOnlyArray::from_array(ways.rev())
-    @compiled.Place::{
+    let marks = ReadOnlyArray::from_array(marks.rev())
+    @compiled.WrittenEffect::{
       id,
       effect: call.effect,
       values: ReadOnlyArray::from_array(call.values.map(it => it.as_known)),
       readers,
-      ways,
+      marks,
       has_lowpass,
       has_highpass,
       at: call.at,
-      into,
+      plays_into,
       section,
     }
   })
@@ -80,14 +89,14 @@ fn PlaceTable::finish(
 
 ///|
 /// What no other section stands in, as each has effects of its own.
-fn PlaceTable::enter(self : PlaceTable, section : Int32) -> Int32 {
+fn EffectTable::enter(self : EffectTable, section : Int32) -> Int32 {
   self.section = section
   self.contexts += 1
   self.contexts
 }
 
 ///|
-fn PlaceTable::side(self : PlaceTable, context : Int32, side : Side) -> Int32 {
+fn EffectTable::side(self : EffectTable, context : Int32, side : Side) -> Int32 {
   self.sides.get_or_init((context, side), () => {
     self.contexts += 1
     self.contexts
@@ -96,22 +105,23 @@ fn PlaceTable::side(self : PlaceTable, context : Int32, side : Side) -> Int32 {
 
 ///|
 /// How many can run in time, if all of them sound at once.
-const PLACE_LIMIT : Int32 = 64
+const EFFECT_LIMIT : Int32 = 64
 
 ///|
-/// The number of the effect that `call`, which is known as `atom`, writes. An effect plays into one
-/// thing, `into`.
-fn PlaceTable::number(
-  self : PlaceTable,
+/// The number of the effect that `call`, which is known as `atom`, writes. An effect
+/// plays into one thing.
+fn EffectTable::number(
+  self : EffectTable,
   atom : @identity.SourceAtomId,
-  call : PlacedEffect,
+  call : EffectCall,
   readers : ReadOnlyArray[Int32],
   context : Int32,
-  into : Int32,
+  plays_into : Int32?,
 ) -> Int32 raise SongProblem {
   if self.numbers.get((atom, context)) is Some(number) {
-    guard self.written[number].into == into else {
-      let outer = if into < 0 { self.written[number].into } else { into }
+    let before = self.written[number].plays_into
+    let outer = if plays_into is None { before } else { plays_into }
+    if before != plays_into && outer is Some(outer) {
       raise Invalid(
         Some(self.written[outer].call.at),
         "'\{call.name}' would play into this only in some cycles; write this for all cycles, or before '\{call.name}'",
@@ -120,10 +130,10 @@ fn PlaceTable::number(
     return number
   }
   let number = self.written.length()
-  guard number < PLACE_LIMIT else {
+  guard number < EFFECT_LIMIT else {
     raise Invalid(
       Some(call.at),
-      "a score can have \{PLACE_LIMIT} sounds after patterns, with the patterns that names stand for written out",
+      "a score can have \{EFFECT_LIMIT} sounds after patterns, with the patterns that names stand for written out",
     )
   }
   self.numbers[(atom, context)] = number
@@ -133,9 +143,9 @@ fn PlaceTable::number(
     id: { call: atom, nth, },
     call,
     readers,
-    into,
+    plays_into,
     section: self.section,
-    ways: [],
+    marks: [],
     has_lowpass: false,
     has_highpass: false,
   })
@@ -143,17 +153,17 @@ fn PlaceTable::number(
 }
 
 ///|
-/// The mark at `link` is a way to the effect `number`.
-fn PlaceTable::add_way(
-  self : PlaceTable,
+/// The effect `number` is reached by the mark at `mark` too.
+fn EffectTable::add_mark(
+  self : EffectTable,
   words : FixedArray[Int32],
   number : Int32,
-  link : Int32,
+  mark : Int32,
 ) -> Unit {
-  let place = self.written[number]
-  place.ways.push(link)
-  place.has_lowpass = place.has_lowpass ||
-    @build.way_sets(words, link, [LowpassCutoff, LowpassResonance])
-  place.has_highpass = place.has_highpass ||
-    @build.way_sets(words, link, [HighpassCutoff, HighpassResonance])
+  let effect = self.written[number]
+  effect.marks.push(mark)
+  effect.has_lowpass = effect.has_lowpass ||
+    @build.mark_sets(words, mark, [LowpassCutoff, LowpassResonance])
+  effect.has_highpass = effect.has_highpass ||
+    @build.mark_sets(words, mark, [HighpassCutoff, HighpassResonance])
 }

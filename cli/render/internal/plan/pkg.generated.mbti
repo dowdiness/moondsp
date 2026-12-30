@@ -64,7 +64,6 @@ pub struct RenderSpec {
   // private fields
 }
 pub fn RenderSpec::RenderSpec(@mini.ScoreInfo, @meter.Tempo, @meter.SampleRate, range? : @time.Span) -> Self raise BoundsError
-pub fn RenderSpec::frame_of(Self, @time.Rational) -> Int64
 pub fn RenderSpec::repeating(Self) -> Repeating?
 
 type Repeating

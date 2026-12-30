@@ -60,7 +60,7 @@ fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
 ///|
 fn position(t : @time.Rational) -> @clock_grid.Position {
   let result = @clock_grid.Position()
-  result.set(t.numerator, t.denominator)
+  result.set_fraction(t.numerator, t.denominator)
   result
 }
 
@@ -78,22 +78,22 @@ priv enum PatternClock {
 }
 
 ///|
-/// Slot boundaries are right-inclusive only for a limit from below.
+/// A boundary is in the slot that `side` says.
 fn TimeMap::slot_at(
   self : TimeMap,
   t : @clock_grid.Position,
-  before : Bool,
+  side : @clock_grid.BoundarySide,
 ) -> Int32 {
   match self {
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
-      let phase = t.phase(before)
+      let phase = t.phase_at(side)
       let mut lo = 0
       let mut hi = bounds.length() - 2
       while lo < hi {
         let mid = (lo + hi) / 2
         let cmp = @clock_grid.compare_slot(phase, total, t.den, bounds[mid + 1])
-        if cmp < 0 || (before && cmp == 0) {
+        if cmp < 0 || (side is Before && cmp == 0) {
           hi = mid
         } else {
           lo = mid + 1
@@ -102,7 +102,7 @@ fn TimeMap::slot_at(
       lo
     }
     ScrambleSlots(scramble) =>
-      @clock_grid.uniform_slot_index(t, scramble.slots, before)
+      @clock_grid.uniform_slot_index(t, scramble.slots, side)
     _ => 0
   }
 }
@@ -206,23 +206,23 @@ fn TimeSegment::convert_position(
   to~ : PatternClock,
 ) -> Unit raise QueryError {
   let ok = match self {
-    Reflected(anchor~) => t.try_reflect(anchor~)
+    Reflected(anchor~) => t.try_mirror(anchor~)
     Scaled(rate_num~, rate_den~, offset~, anchor~) =>
       if to is Parent {
-        t.try_retime(
+        t.try_change_rate(
           rate_num=rate_den,
           rate_den=rate_num,
           offset=-offset,
           anchor~,
         )
       } else {
-        t.try_retime(rate_num~, rate_den~, offset~, anchor~)
+        t.try_change_rate(rate_num~, rate_den~, offset~, anchor~)
       }
     Placed(at) => {
       let r = at.rate.factor
       let origin = at.origin
       if to is Parent {
-        t.try_retime(
+        t.try_change_rate(
           rate_num=r.denominator,
           rate_den=r.numerator,
           offset=0L,
@@ -231,7 +231,7 @@ fn TimeSegment::convert_position(
         t.try_shift(origin.numerator, origin.denominator, subtract=false)
       } else {
         t.try_shift(origin.numerator, origin.denominator, subtract=true) &&
-        t.try_retime(
+        t.try_change_rate(
           rate_num=r.numerator,
           rate_den=r.denominator,
           offset=0L,
@@ -312,7 +312,7 @@ fn slot_boundary(
 ) -> @time.Rational raise QueryError {
   let t = @clock_grid.Position()
   let g = @clock_grid.gcd(start, total)
-  t.mixed(cycle, start / g, total / g)
+  t.set_cycle(cycle, start / g, total / g)
   as_rational(t)
 }
 
@@ -336,8 +336,8 @@ fn[A] TimeMap::query_into(
       match self {
         Slots(bounds) => {
           let total = bounds[bounds.length() - 1]
-          let first = self.slot_at(position(overlap.start), false)
-          let last = self.slot_at(position(overlap.end), true)
+          let first = self.slot_at(position(overlap.start), After)
+          let last = self.slot_at(position(overlap.end), Before)
           let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {
@@ -356,8 +356,8 @@ fn[A] TimeMap::query_into(
         }
         ScrambleSlots(scramble) => {
           let total = scramble.slots.to_int64()
-          let first = self.slot_at(position(overlap.start), false)
-          let last = self.slot_at(position(overlap.end), true)
+          let first = self.slot_at(position(overlap.start), After)
+          let last = self.slot_at(position(overlap.end), Before)
           let mut lo = overlap.start
           for slot in first..<=last {
             let hi = if slot == last {

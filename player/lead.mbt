@@ -4,13 +4,13 @@
 pub struct Lead {
   /// A sample, a multiple of the block.
   from : Int64
-  /// The effects or sounds that nothing says the end of, if it is earlier for them.
+  /// The effects or sounds that nothing says the end of, if it is as early as that for them.
   endless : Array[String]
 }
 
 ///|
 /// Where to start for what is heard from the sample `at` on. `song` is what the cue was
-/// compiled from, and `starts` are the samples at which its parts start. Ends what plays.
+/// compiled from, which one from words does not have. Ends what plays.
 ///
 /// What is heard at `at` came through the sounds, their effects, the room or the delay,
 /// and the master, one after the other. Each has its time to fall by 75 dB. The notes that
@@ -19,14 +19,8 @@ pub struct Lead {
 ///
 /// An effect that never ends is as it is because of all that it played. That began with
 /// its section.
-pub fn Cue::lead(
-  self : Cue,
-  song : @song.Song,
-  at : Int64,
-  starts~ : ArrayView[Int64],
-) -> Lead {
+pub fn Cue::lead(self : Cue, song : @song.Song, at : Int64) -> Lead {
   let { player, selection: { playback, score, .. }, compiled, } = self
-  let endless = []
   let rate = player.context.sample_rate.hz
   let most = key => song.range_of(key).map_or(0.0, range => range.1)
   // The sounds.
@@ -48,15 +42,14 @@ pub fn Cue::lead(
     }
   }
   // The effects.
-  let { written, sections, } = playback.places()
-  let calls = @local.places(compiled).written
-  let names = @local.catalog(compiled).effects()
+  let { written, .. } = playback.effects()
+  let calls = @local.effects(compiled).written
   let mut effects = 0.0
-  let mut from = at
+  let endless = []
   let tails : Array[Double] = []
-  for i, place in written {
-    let { patch, into, section, .. } = place
-    let values = calls[i].values
+  for i, effect in written {
+    let { patch, plays_into, section, .. } = effect
+    let { values, effect: number, .. } = calls[i]
     let given = (key : @moondsp.PatchControl) => {
       for j, value in values {
         if key == @sound_bank.effect_input(j) {
@@ -65,26 +58,11 @@ pub fn Cue::lead(
       }
       key.as_common().bind(key => song.range_of(key))
     }
-    let after = if into < 0 { 0.0 } else { tails[into] }
+    let after = plays_into.map_or(0.0, into => tails[into])
     let own = patch.tail(given)
     tails.push(after + own.unwrap_or(0.0))
     if own is None || patch.moves() {
-      let start = for part, its_section in sections; start = at {
-        continue if its_section == section {
-            start.min(if starts.is_empty() { 0L } else { starts[part] })
-          } else {
-            start
-          }
-      } nobreak {
-        start
-      }
-      if start < at {
-        let name = names[calls[i].effect].name
-        if !endless.contains(name) {
-          endless.push(name)
-        }
-      }
-      from = from.min(start)
+      endless.push((section, number))
     }
     effects = effects.max(tails[i])
   }
@@ -96,19 +74,18 @@ pub fn Cue::lead(
   )
   let duck = if most(Duck) > 0.0 { player.scheduler.duck_tail() } else { 0.0 }
   let ringing = ((notes + effects + duck + mix) * rate).ceil().to_int64()
-  if ringing < at {
-    let held = playback.first_held(at - ringing)
-    // It is not for the effects that it starts there.
-    if held <= from {
-      endless.clear()
-    }
-    from = from.min(held)
-  } else {
-    endless.clear()
-    from = 0L
-  }
   let block = player.context.block_size.to_int64()
-  { from: from / block * block, endless, }
+  let (from, section) = playback.start_for(
+    (at - ringing).max(0L) / block * block,
+    sections=endless.map(effect => effect.0)[:],
+  )
+  let names = @local.catalog(compiled).effects()
+  let endless = [
+    for effect in endless if section == Some(effect.0) => names[effect.1].name
+  ]
+  endless.sort()
+  endless.dedup()
+  { from, endless, }
 }
 
 ///|

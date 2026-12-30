@@ -81,9 +81,9 @@ fn binding_node_id(
   counters : Map[String, Int32],
   binding : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
-  let occurrence = counters.get(binding).unwrap_or(0)
-  counters[binding] = occurrence + 1
-  let raw = "s:binding:\{@identity.encode_name(binding)}:\{occurrence}"
+  let nth = counters.get(binding).unwrap_or(0)
+  counters[binding] = nth + 1
+  let raw = "s:binding:\{@identity.encode_name(binding)}:\{nth}"
   @identity.PatternNodeId::from_string(raw) catch {
     _ => raise Internal("invalid binding node id for \{binding}")
   }
@@ -107,7 +107,7 @@ priv struct LoweredGraph {
   /// How each stack of patterns is written.
   stacks : Map[@score.PatternExpr, WrittenStack]
   /// The effects that stand after patterns.
-  places : Map[@score.PatternExpr, PlaceCall[GivenValue]]
+  effects : Map[@score.PatternExpr, EffectCall[GivenValue]]
 }
 
 ///|
@@ -152,7 +152,7 @@ fn build_pattern_expr_graph(
   let ref_spans : Map[@score.PatternExpr, MiniSpan] = Map([])
   let signal_spans : Map[@score.PatternExpr, (MiniSpan?, Int32)] = Map([])
   let stacks : Map[@score.PatternExpr, WrittenStack] = Map([])
-  let places : Map[@score.PatternExpr, PlaceCall[GivenValue]] = Map([])
+  let effects : Map[@score.PatternExpr, EffectCall[GivenValue]] = Map([])
 
   fn record_leaf(
     expr : @score.PatternExpr,
@@ -318,13 +318,13 @@ fn build_pattern_expr_graph(
             }
             node
           }
-          Place(call) => {
+          Effect(call) => {
             // To the notes it is no more than a name for what stands before it.
             let site = binding_node_id(binding_counters, "after:\{call.name}")
             let node = @score.PatternExpr(
               Reference(site, lower(child, delta), label=None),
             )
-            places[node] = call
+            effects[node] = call
             node
           }
         }
@@ -350,7 +350,7 @@ fn build_pattern_expr_graph(
     ref_spans,
     signal_spans,
     stacks,
-    places,
+    effects,
   }
 }
 

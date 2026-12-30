@@ -50,8 +50,8 @@ fn verify_score_cost_invariants(
 ) -> (Int32, Int32, Int32) raise {
   let score = finish_score(PlaybackInput::text(text, catalog~), keys=pool_keys)
   let q = @build.query_buffer()
-  let bus_onset = @build.bus_reader()
-  let bus_follow = @build.bus_reader()
+  let bus_onset = @build.control_reader()
+  let bus_follow = @build.control_reader()
   let binding = @read.follower()
   let schemas = FixedArray::makei(pool_keys.length(), p => {
     @read.Schema(pool_keys[p])
@@ -68,9 +68,7 @@ fn verify_score_cost_invariants(
     @meter.Tempo(120.0),
     @meter.SampleRate(48000.0),
   )
-  let image = ScoreImage(score.words)
-  let material = image.material_for_part(0)
-  let members = material.member_count(image)
+  let members = @build.ScoreTables(score.words).member_count()
   let mut max_onset_visits = 0
   let mut max_depth = 0
   let mut total_follow_samples = 0
@@ -97,10 +95,10 @@ fn verify_score_cost_invariants(
     if w > 0 {
       assert_true(clock.sample() > 0L)
     }
-    let onset_before = @build.visits(bus_onset)
+    let onset_before = @build.control_visits(bus_onset)
     for index in 0..<members {
       query_window(q, score, 0, index, lo, hi)
-      let depth = @build.deepest(q)
+      let depth = @build.deepest_visit(q)
       if depth > max_depth {
         max_depth = depth
       }
@@ -108,7 +106,7 @@ fn verify_score_cost_invariants(
         depth <= score.cost.depth,
         msg="depth \{depth} > admitted \{score.cost.depth} at window \{w} in: \{text}",
       )
-      for i in 0..<@build.row_count(q) {
+      for i in 0..<@build.note_count(q) {
         rows_checked += 1
         let sound = catalog.sound_at(@read.sound(q, i))
         let pool = match sound.kind {
@@ -118,7 +116,7 @@ fn verify_score_cost_invariants(
         let schema = schemas[pool]
         onset_controls.read_onset(bus_onset, q, i, schema~)
         let keys = pool_keys[pool]
-        @read.bind_follower(binding, q, i, keys, schema~)
+        @read.follow_note(binding, q, i, keys, schema~)
         for r_idx in 0..<req_len {
           let rk = required_followed_keys[r_idx]
           assert_true(
@@ -126,7 +124,7 @@ fn verify_score_cost_invariants(
             msg="required key #\{r_idx} not followed at window \{w} row \{i} in: \{text}",
           )
         }
-        let follow_before = @build.visits(bus_follow)
+        let follow_before = @build.control_visits(bus_follow)
         if follow_controls.read_follow(binding, bus_follow, clock.tick()) {
           for k in keys {
             if @read.follows(binding, k) {
@@ -154,20 +152,20 @@ fn verify_score_cost_invariants(
             }
           }
         }
-        let follow_delta = @build.visits(bus_follow) - follow_before
-        let work = @read.follower_work(binding)
-        let maximum = @read.follower_maximum(score.program, pool)
+        let follow_delta = @build.control_visits(bus_follow) - follow_before
+        let work = @read.follower_reads(binding)
+        let maximum = @read.most_follower_reads(score.program, pool)
         assert_true(
           follow_delta <= work,
-          msg="follow visits \{follow_delta} > follower_work \{work} at window \{w} row \{i} in: \{text}",
+          msg="follow visits \{follow_delta} > follower_reads \{work} at window \{w} row \{i} in: \{text}",
         )
         assert_true(
           work <= maximum,
-          msg="follower_work \{work} > follower_maximum \{maximum} (pool \{pool}) at window \{w} row \{i} in: \{text}",
+          msg="follower_reads \{work} > most_follower_reads \{maximum} (pool \{pool}) at window \{w} row \{i} in: \{text}",
         )
       }
     }
-    let window_onset_visits = @build.visits(bus_onset) - onset_before
+    let window_onset_visits = @build.control_visits(bus_onset) - onset_before
     if window_onset_visits > max_onset_visits {
       max_onset_visits = window_onset_visits
     }
@@ -312,16 +310,16 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     required_followed_keys=required_12,
   )
   assert_true(follow_samples >= 12 * 180)
-  // Verify Phase 3 single-pass O(R + K) follower_maximum (~24 vs old ~156).
+  // Its cost grows with the route and the controls together, not with their product.
   let lfo12_score = finish_score(
     PlaybackInput::text(lfo12_text, catalog=cat_lfo),
     keys=keys_lfo,
   )
   let h0_pool = INSTRUMENT_BASE + cat_lfo.find("h0").unwrap().slot
-  let lfo12_max = @read.follower_maximum(lfo12_score.program, h0_pool)
+  let lfo12_max = @read.most_follower_reads(lfo12_score.program, h0_pool)
   assert_true(
     lfo12_max <= 30,
-    msg="12-LFO follower_maximum \{lfo12_max} expected <= 30 under single-pass walk_route",
+    msg="12-LFO most_follower_reads \{lfo12_max} expected <= 30",
   )
 
   // 20 simultaneous LFO follows (c0, c2, ..., c38) comfortably inside READ_LIMIT.
@@ -353,10 +351,10 @@ test "Layer 2: multi-bank differential oracle across cycles 0..8 and 0/3/32/65 p
     keys=keys_lfo20,
   )
   let h0_pool20 = INSTRUMENT_BASE + cat_lfo20.find("h0").unwrap().slot
-  let lfo20_max = @read.follower_maximum(lfo20_score.program, h0_pool20)
+  let lfo20_max = @read.most_follower_reads(lfo20_score.program, h0_pool20)
   assert_true(
     lfo20_max <= 45,
-    msg="20-LFO follower_maximum \{lfo20_max} expected <= 45 under single-pass walk_route",
+    msg="20-LFO most_follower_reads \{lfo20_max} expected <= 45",
   )
 }
 
@@ -442,9 +440,9 @@ test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
 }
 
 ///|
-test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, depth, and reads" {
+test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth, and reads" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   let controls = @read.Controls()
   let cases = [
     "silence()", "note(\"60\")", "note(\"[60,64,67]\")", "note(\"60 64 ~\")", "note(\"60@1 64@3\")",
@@ -459,39 +457,37 @@ test "Layer 4: real-writer per-operator oracle bounds calls, passes, emitted, de
   ]
   for text in cases {
     let score = finish_score(PlaybackInput::text(text))
-    let image = ScoreImage(score.words)
-    let mat = image.material_for_part(0)
-    let members = mat.member_count(image)
+    let members = @build.ScoreTables(score.words).member_count()
     for w in 0..<45 {
       let lo = @time.Rational((w * 2).to_int64(), 45L)
       let hi = @time.Rational(((w + 1) * 2).to_int64(), 45L)
-      let mut calls = 0
-      let mut passes = 0
-      let mut emitted = 0
+      let mut node_visits = 0
+      let mut note_visits = 0
+      let mut notes_made = 0
       let mut deepest = 0
-      let visits_before = @build.visits(bus)
+      let visits_before = @build.control_visits(reader)
       for idx in 0..<members {
         query_window(q, score, 0, idx, lo, hi)
-        calls += @build.calls(q)
-        passes += @build.passes(q)
-        emitted += @build.emitted(q)
-        deepest = deepest.max(@build.deepest(q))
-        for i in 0..<@build.row_count(q) {
-          controls.read_onset(bus, q, i)
+        node_visits += @build.node_visits(q)
+        note_visits += @build.note_visits(q)
+        notes_made += @build.notes_made(q)
+        deepest = deepest.max(@build.deepest_visit(q))
+        for i in 0..<@build.note_count(q) {
+          controls.read_onset(reader, q, i)
         }
       }
-      let reads = @build.visits(bus) - visits_before
+      let reads = @build.control_visits(reader) - visits_before
       assert_true(
-        calls <= score.cost.calls,
-        msg="\{text}: calls \{calls} > \{score.cost.calls}",
+        node_visits <= score.cost.node_visits,
+        msg="\{text}: node_visits \{node_visits} > \{score.cost.node_visits}",
       )
       assert_true(
-        passes <= score.cost.passes,
-        msg="\{text}: passes \{passes} > \{score.cost.passes}",
+        note_visits <= score.cost.note_visits,
+        msg="\{text}: note_visits \{note_visits} > \{score.cost.note_visits}",
       )
       assert_true(
-        emitted <= score.cost.emitted,
-        msg="\{text}: emitted \{emitted} > \{score.cost.emitted}",
+        notes_made <= score.cost.notes_made,
+        msg="\{text}: notes_made \{notes_made} > \{score.cost.notes_made}",
       )
       assert_true(
         deepest <= score.cost.depth,

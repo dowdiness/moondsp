@@ -6,7 +6,7 @@ priv struct SweepPoint {
 }
 
 ///|
-/// Visit the sweep timestamp and occurrence multiplicities at every potential
+/// Visit the sweep timestamp and how many of each part play at every potential
 /// peak of a half-open query. A window of k periods plus r touches k copies of
 /// each part and one per overlapping interval (start - r, end). This includes
 /// the window straddling a seam when r = 0. Copies saturate at
@@ -81,7 +81,7 @@ fn arrangement_windows(
       // For positive residual width, `open = start - residual` is an open lower
       // bound: `[open, open + residual)` touches `start` only at its excluded
       // upper endpoint. Pick the midpoint to the next sweep event so `[t, t + width)`
-      // genuinely intersects every active occurrence in `active`.
+      // genuinely intersects every active part in `active`.
       let sample_at = if residual.is_positive() && i < points.length() {
         let next_at = match last_start {
           Some(last) if last < points[i].time => last
@@ -141,7 +141,7 @@ fn most_together(
 }
 
 ///|
-/// Resolve a human-readable cycle interval for an active set of occurrences at
+/// Resolve a human-readable cycle interval for an active set of parts at
 /// sweep timestamp `at`. When the active parts share a non-empty overlap span,
 /// report that overlap (`cycles start..end`); when they only meet across a
 /// seam or repeat boundary, report `[at, at + width)`.

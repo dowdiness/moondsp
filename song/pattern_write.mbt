@@ -269,11 +269,11 @@ fn ScoreWriter::write_control_values(
 
 ///|
 /// `child` with the effect of `call` after it. The notes stay the same.
-fn ScoreWriter::write_placed_effect(
+fn ScoreWriter::write_effect(
   self : ScoreWriter,
   child : WrittenNode,
   atom : @identity.SourceAtomId,
-  call : PlacedEffect,
+  call : EffectCall,
   memo : Map[@score.PatternExpr, WrittenNode],
 ) -> WrittenNode raise SongProblem {
   if child.summary.shape is Empty {
@@ -303,7 +303,11 @@ fn ScoreWriter::write_placed_effect(
     )
   }
   let readers = ReadOnlyArray::from_array(readers)
-  { ..node, buses: Placed(atom, call, readers, node), has_effect: true, }
+  {
+    ..node,
+    routes: ThroughEffect(atom, call, readers, node),
+    has_effect: true,
+  }
 }
 
 ///|
@@ -337,12 +341,7 @@ fn ScoreWriter::write_pattern_expr(
     Reference(id, target, ..) =>
       match source {
         Some(src) if src.effects.get(expr) is Some(effect) =>
-          self.write_placed_effect(
-            write_child(target),
-            effect.atom,
-            effect,
-            memo,
-          )
+          self.write_effect(write_child(target), effect.atom, effect, memo)
         Some(src) => {
           guard src.ref_edges.get(expr) is Some(edge) else {
             raise Internal("missing reference origin")

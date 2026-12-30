@@ -7,9 +7,9 @@ priv struct CompiledPlayback {
   /// ring out.
   mut pools : FixedArray[Pool]
   session : @session.Session
-  bus : @read.BusReader
+  control_reader : @read.ControlReader
   follow_feed : FollowFeed
-  place_reader : @read.PlaceReader
+  effect_reader : @read.EffectReader
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
@@ -23,20 +23,20 @@ fn CompiledPlayback::CompiledPlayback(
   clock : @transport.Clock,
   frames : @meter.BlockFrames,
 ) -> CompiledPlayback {
-  let bus = @read.bus_reader()
+  let control_reader = @read.control_reader()
   let session = @session.create(clock.grid(), frames)
   let rows = FixedArray::makei(256, _ => NoteRow(controls.length()))
   {
     pools: [],
     session,
-    bus,
+    control_reader,
     follow_feed: {
       controls: @read.Controls(),
       row: rows[0],
       sample: 0L,
       report: None,
     },
-    place_reader: @read.place_reader(bus),
+    effect_reader: @read.effect_reader(control_reader),
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
@@ -135,7 +135,10 @@ fn CompiledPlayback::required_block_reads(
     @read.reserve_future(pool.reservation, 0)
   }
   for i, pool in pools {
-    @read.reserve_future(pool.reservation, @read.follower_maximum(program, i))
+    @read.reserve_future(
+      pool.reservation,
+      @read.most_follower_reads(program, i),
+    )
   }
   for pool in self.pools {
     for note in pool.notes {
@@ -146,13 +149,13 @@ fn CompiledPlayback::required_block_reads(
     let row = self.rows[i]
     @read.reserve_follower(self.pools[row.pool].reservation, row.binding)
   }
-  let mut sum = @read.onset_work(program).to_int64()
+  let mut sum = @read.onset_reads(program).to_int64()
   for pool in self.pools {
-    sum += @read.reserved_work(pool.reservation)
+    sum += @read.reserved_reads(pool.reservation)
   }
   for pool in pools {
     if !self.has_pool(pool) {
-      sum += @read.reserved_work(pool.reservation)
+      sum += @read.reserved_reads(pool.reservation)
     }
   }
   sum
@@ -164,10 +167,10 @@ fn first_block_reads(
   program : @read.Program,
   specs : ReadOnlyArray[PoolSpec],
 ) -> Int64 {
-  let mut sum = @read.onset_work(program).to_int64()
+  let mut sum = @read.onset_reads(program).to_int64()
   for i, spec in specs {
     sum += spec.voices.to_int64() *
-      @read.follower_maximum(program, i).to_int64()
+      @read.most_follower_reads(program, i).to_int64()
   }
   sum
 }
@@ -445,8 +448,8 @@ priv struct NoteRow {
   /// Cached signal serial per schema slot, populated at onset when observing.
   mut serials : FixedArray[Int64]
   mut pool : Int32
-  /// The place that it plays into, if that is not the mix.
-  mut into : @moondsp.PlaceInput?
+  /// The effect that it plays into, if that is not the mix.
+  mut plays_into : @moondsp.EffectFeed?
   mut handle : @moondsp.VoiceHandle
   mut deadline : Int64
   /// The note does not end before this, as its hold goes on until then.
@@ -466,7 +469,7 @@ fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
     controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
     pool: 0,
-    into: None,
+    plays_into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
     deadline: 0L,
     earliest: 0L,
@@ -512,8 +515,7 @@ fn NoteRow::cache_serials(
   }
   for key in keys {
     if @read.follows(self.binding, key) {
-      let slot = schema.slot(key)
-      if slot >= 0 {
+      if schema.slot(key) is Some(slot) {
         self.serials[slot] = @read.signal_serial(self.binding, key)
       }
     }
@@ -542,19 +544,18 @@ fn FollowFeed::value(
   key : @control.Control,
 ) -> @control.ControlValue {
   let value = self.controls[key]
-  if !value.is_absent() && self.report is Some(report) {
-    let slot = self.controls.schema().slot(key)
-    if slot >= 0 {
-      let serial = self.row.serials[slot]
-      if serial > 0L {
-        report(
-          self.sample,
-          self.row.onset.epoch,
-          serial,
-          self.controls.time(),
-          value.unwrap_or(0.0),
-        )
-      }
+  if !value.is_absent() &&
+    self.report is Some(report) &&
+    self.controls.schema().slot(key) is Some(slot) {
+    let serial = self.row.serials[slot]
+    if serial > 0L {
+      report(
+        self.sample,
+        self.row.onset.epoch,
+        serial,
+        self.controls.time(),
+        value.unwrap_or(0.0),
+      )
     }
   }
   value

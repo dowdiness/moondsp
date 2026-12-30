@@ -654,9 +654,9 @@ test "a late start does not spend the material's time precision budget" {
   assert_true(
     clock.advance(((expected - 1L) / 128L * 128L).to_uint()) is Completed,
   )
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  assert_true(@read.next_entry(run))
-  let rows = @read.rows(run)
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  assert_true(@read.next_member(run))
+  let rows = @read.notes(run)
   assert_true(@read.is_onset(rows, 0))
   let span = @read.span()
   assert_true(@read.project_span(rows, 0, span) is Completed)

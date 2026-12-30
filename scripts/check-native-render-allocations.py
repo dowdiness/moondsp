@@ -155,7 +155,7 @@ METHODS = (
     "unit__float",
     "bipolar__float",
     "passes",
-    "aim",
+    "set__times",
     "reach",
     "limit",
     "release",
@@ -196,7 +196,7 @@ REQUIRED_BY_TYPE = (
             "set__attack", "set__decay", "set__sustain", "set__release",
         ),
     ),
-    ("3dsp", "3Ago", ("aim", "reach", "read", "write", "reset")),
+    ("3dsp", "3Ago", ("set__times", "reach", "read", "write", "reset")),
     ("3dsp", "12LoopLoudness", ("limit",)),
     ("3dsp", "5Decay", ("tick", "set__time")),
     (
@@ -234,8 +234,9 @@ NON_ALLOCATING = {
     # using only bit shifts and masks, including NextStep's payload tag.
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
-    # Counts bits, with __builtin_popcount where the C compiler has it.
+    # Count bits, with __builtin_popcount where the C compiler has it.
     "moonbit_popcnt32",
+    "moonbit_popcnt64",
     # C's square root, which `math.pow` uses for a decay's pace.
     "sqrt",
     "moonbit_panic",

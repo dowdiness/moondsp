@@ -25,7 +25,7 @@ priv struct WrittenNode {
   address : Address
   op : Instruction
   summary : MemberSummary
-  buses : BusPlan
+  routes : RoutePlan
   heard : Heard
   has_ramp : Bool
   /// Whether an effect stands in it.
@@ -413,7 +413,7 @@ fn ScoreWriter::emit(
   self.words[offset + 2] = start - offset - 4 - self.words[offset + 1]
   match op {
     Control(_, _, Provider(provider)) | Given(_, provider) =>
-      word(@build.encode_control_work(0, has_ramp=provider.has_ramp))
+      word(@build.provider_word(0, is_one_shot=provider.has_ramp))
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)
@@ -434,7 +434,11 @@ fn ScoreWriter::emit(
   }
   self.words[offset + 3] = self.used - start
   let summary = op.summary()
-  let buses = if summary.shape is Empty { NoBuses } else { op.bus_plan(offset) }
+  let routes = if summary.shape is Empty {
+    Plain
+  } else {
+    op.route_plan(offset)
+  }
   let has_ramp = match op {
     Signal(_, signal, _) => signal.shape is Ramp
     Fast(c, _) | Slow(c, _) | Rev(c) | Euclid(c, _) => c.has_ramp
@@ -442,14 +446,14 @@ fn ScoreWriter::emit(
     Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
     _ => false
   }
-  let has_effect = buses.has_effect()
+  let has_effect = routes.has_effect()
   {
     offset,
     content,
     address,
     op,
     summary,
-    buses,
+    routes,
     heard: op.heard(),
     has_ramp,
     has_effect,

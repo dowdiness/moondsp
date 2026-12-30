@@ -26,7 +26,7 @@ pub struct Rendering {
   extent : @plan.Extent
   cycles : @time.Span
   /// Of a range, what was played before it, to have what still sounds in it.
-  priv lead : Lead?
+  priv before : Before?
   /// Whether a sound, or a voice that may sound again, was left at the longest
   /// ring allowed.
   cut_ringing : Bool
@@ -42,7 +42,7 @@ pub struct Rendering {
 }
 
 ///|
-priv struct Lead {
+priv struct Before {
   frames : Int32
   /// Whether that is all of the score before the range.
   is_all : Bool
@@ -79,7 +79,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
   match self {
     PastTransport(cycle) => "cycle \{cycle} is past the end of the transport"
     PastSong(duration) => "the song has only \{cycles_text(duration)}"
-    EmptyRange => "the range is shorter than a sample"
+    EmptyRange => "no sample falls into the range"
     MissingSample(sample) => "missing sample '\{sample.sound.name()}'"
     UndecodableSample(sample, error) =>
       "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
@@ -179,7 +179,7 @@ priv struct Performance {
   log : OnsetLog?
   meter : Meter
   ring : Ring
-  lead : Lead?
+  before : Before?
   mut has_effects : Bool
 }
 
@@ -195,7 +195,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     None
   }
   let meter = Meter(spec)
-  let lead = if spec.is_range {
+  let before = if spec.is_range {
     Some(self.start_before(spec.from))
   } else {
     self.start_cue()
@@ -226,7 +226,7 @@ fn Job::start(self : Job, log~ : Bool) -> Performance raise RenderFailure {
     log,
     meter,
     ring,
-    lead,
+    before,
     has_effects: false,
   }
 }
@@ -243,10 +243,9 @@ fn Job::start_cue(self : Job, from~ : Int64 = 0L) -> Unit raise RenderFailure {
 ///|
 /// Play up to the frame `until`, from so early that all is heard after it that is heard
 /// there of the whole score.
-fn Job::start_before(self : Job, until : Int64) -> Lead raise RenderFailure {
-  let { player, cue, song, info, .. } = self.accepted
-  let starts = info.outline().map(part => self.spec.frame_of(part.span.start))
-  let { from, endless, } = cue.lead(song, until, starts=starts[:])
+fn Job::start_before(self : Job, until : Int64) -> Before raise RenderFailure {
+  let { player, cue, song, .. } = self.accepted
+  let { from, endless, } = cue.lead(song, until)
   self.start_cue(from~)
   let rejected = player.rejected_notes()
   for at = from; at < until; {
@@ -314,7 +313,7 @@ fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
     tail_frames: frames - ring.body,
     extent: spec.extent,
     cycles: spec.cycles,
-    lead: self.lead,
+    before: self.before,
     cut_ringing,
     stats: Stats::analyze(samples[:ring.body * 2], onsets=self.onsets.total()),
     whole: Sound(samples, self.log),

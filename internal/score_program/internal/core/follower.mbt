@@ -1,135 +1,87 @@
 ///|
-/// One reusable binding per voice or pending onset. The clock is copied,
-/// never borrowed from the current query or a reusable entry table.
-///
-/// Inline `UInt64` mask words avoid WasmGC 2-field `#valtype` struct boxing:
-/// - `keys_lo` bits `0 ..< 23`: built-in controls (`Control::encode()`)
-/// - `keys_lo` bits `23 ..< 64`: dense `FollowParam` slots `0 ..< 41`
-/// - `keys_hi` bits `0 ..< 64`: dense `FollowParam` slots `41 ..< 105`
+/// What a sounding note needs to read its controls again: its route, and where it is in
+/// time. A voice or a note that waits to start has one and uses it again. It copies the
+/// clock, and keeps nothing of the query.
 struct Follower {
-  mut image : FixedArray[Int32]
-  mut route : Int32
-  mut placement : Int32
+  mut image : ScoreImage
+  mut route : Route
+  mut row : PartRow?
   mut lap : Int64
-  mut entry : Int64
+  mut entry_tick : Int64
   mut ticks : Int64
-  mut keys_lo : UInt64
-  mut keys_hi : UInt64
   mut schema : Schema
-  mut work : Int32
-}
-
-///|
-let sound_control_mask : UInt64 = {
-  let mut mask = 0UL
-  for c in score_controls {
-    if c.is_about_sound() {
-      mask = mask | (1UL << c.encode())
-    }
-  }
-  mask
+  /// What changes for the note while it sounds.
+  followed : ControlSet
+  /// What could, while `choose_controls` runs.
+  candidates : ControlSet
+  mut read_cost : Int32
 }
 
 ///|
 pub fn follower() -> Follower {
   {
     image: no_image,
-    route: 0,
-    placement: 0,
+    route: no_route,
+    row: None,
     lap: 0L,
-    entry: 0L,
+    entry_tick: 0L,
     ticks: 1L,
-    keys_lo: 0UL,
-    keys_hi: 0UL,
     schema: builtin_schema,
-    work: 0,
+    followed: ControlSet(),
+    candidates: ControlSet(),
+    read_cost: 0,
   }
 }
 
 ///|
-pub fn retire(f : Follower) -> Unit {
-  f.image = no_image
-  f.clear_mask()
-  f.schema = builtin_schema
-  f.work = 0
+pub fn retire(follower : Follower) -> Unit {
+  follower.image = no_image
+  follower.follow_nothing()
 }
 
 ///|
-pub fn retains(f : Follower, p : Program) -> Bool {
-  physical_equal(f.image, p.image)
+fn Follower::follow_nothing(self : Follower) -> Unit {
+  self.followed.clear()
+  self.schema = builtin_schema
+  self.read_cost = 0
+}
+
+///|
+pub fn retains(follower : Follower, program : Program) -> Bool {
+  physical_equal(follower.image.0, program.image.0)
 }
 
 ///|
 pub fn transfer(source : Follower, target : Follower) -> Unit {
   target.image = source.image
   target.route = source.route
-  target.placement = source.placement
+  target.row = source.row
   target.lap = source.lap
-  target.entry = source.entry
+  target.entry_tick = source.entry_tick
   target.ticks = source.ticks
-  target.keys_lo = source.keys_lo
-  target.keys_hi = source.keys_hi
   target.schema = source.schema
-  target.work = source.work
+  target.followed.copy_from(source.followed)
+  target.read_cost = source.read_cost
   retire(source)
 }
 
 ///|
-fn has_mask_bit(lo : UInt64, hi : UInt64, bit : Int32) -> Bool {
-  if bit < 0 || bit >= FOLLOWER_MASK_BITS {
-    false
-  } else if bit < 64 {
-    (lo & (1UL << bit)) != 0UL
-  } else {
-    (hi & (1UL << (bit - 64))) != 0UL
-  }
+/// The most reads that one block costs.
+pub fn follower_reads(follower : Follower) -> Int32 {
+  follower.read_cost
 }
 
 ///|
-fn has_non_sound_bit(lo : UInt64, hi : UInt64) -> Bool {
-  (lo & sound_control_mask.lnot()) != 0UL || hi != 0UL
+pub fn follows(follower : Follower, control : @control.Control) -> Bool {
+  follower.schema.followed_slot(control) is Some(slot) &&
+  follower.followed.contains(slot)
 }
 
 ///|
-fn Follower::clear_mask(self : Follower) -> Unit {
-  self.keys_lo = 0UL
-  self.keys_hi = 0UL
-}
-
-///|
-fn Follower::has_any_follows(self : Follower) -> Bool {
-  (self.keys_lo | self.keys_hi) != 0UL
-}
-
-///|
-fn Follower::add_mask_bit(self : Follower, bit : Int32) -> Unit {
-  if bit < 64 {
-    self.keys_lo = self.keys_lo | (1UL << bit)
-  } else {
-    self.keys_hi = self.keys_hi | (1UL << (bit - 64))
-  }
-}
-
-///|
-fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
-  if bit < 64 {
-    self.keys_lo = self.keys_lo & (1UL << bit).lnot()
-  } else {
-    self.keys_hi = self.keys_hi & (1UL << (bit - 64))
-  }
-}
-
-///|
-pub fn follower_work(f : Follower) -> Int32 {
-  f.work
-}
-
-///|
-/// Whether any link on `clock_link` is an `.every` branch gate (tag 20), which
-/// can make even a scalar control vary across cycles.
-fn clock_has_branch_gate(image : FixedArray[Int32], clock_link : Int32) -> Bool {
-  for link = clock_link; link != 0; link = image[link] {
-    if image[image[link + 1].abs()] == 20 {
+/// Whether it goes through a branch of an `.every`, by which even a fixed value changes.
+fn ClockStep::has_branch(self : ClockStep, image : ScoreImage) -> Bool {
+  for step = self; step.exists(); step = step.outward(image) {
+    if step.node(image).operation(image) is Every {
       return true
     }
   }
@@ -137,194 +89,150 @@ fn clock_has_branch_gate(image : FixedArray[Int32], clock_link : Int32) -> Bool 
 }
 
 ///|
-/// Number of clock links traversed by `map_clock` for `clock_link`.
-fn clock_visit_cost(image : FixedArray[Int32], clock_link : Int32) -> Int32 {
-  let mut visits = 0
-  for link = clock_link; link != 0; link = image[link] {
-    visits += 1
+fn ClockStep::length(self : ClockStep, image : ScoreImage) -> Int32 {
+  let mut steps = 0
+  for step = self; step.exists(); step = step.outward(image) {
+    steps += 1
   }
-  visits
+  steps
 }
 
 ///|
-fn op_has_provider(image : FixedArray[Int32], op : Int32) -> Bool {
-  image[op] == TAG_CONTROL && control_has_provider(image[op + 1])
-}
-
-///|
-fn op_provider_cost(image : FixedArray[Int32], op : Int32) -> Int32 {
-  if op_has_provider(image, op) {
-    control_work_cost(image[control_work(op, image[op + 2])])
-  } else {
-    0
+/// The slot of a control that `controls` has on this step, if a note reads it there. What
+/// is about sound outside of an effect is about the whole that comes from it.
+fn RouteStep::slot_in(
+  self : RouteStep,
+  image : ScoreImage,
+  schema : Schema,
+  controls : ControlSet,
+  has_passed_effect~ : Bool,
+) -> Int32? {
+  guard self.control(image).key_for(image, schema.instrument) is Some(key) else {
+    return None
   }
+  guard !(has_passed_effect && @control.Control::is_encoded_about_sound(key)) else {
+    return None
+  }
+  guard schema.slot_of_encoded(key) is Some(slot) && controls.contains(slot) else {
+    return None
+  }
+  Some(slot)
 }
 
 ///|
-/// Compute the exact worst-case `WalkMode::Follow` visit count for the active
-/// follow mask currently stored in `self`.
-fn Follower::count_follow_visits(
+/// Choose from `controls` those that change on `route`, and count what reading them costs.
+/// Only what is outside of the last fixed value that replaces a control can change it.
+fn Follower::choose_controls(
   self : Follower,
-  image : FixedArray[Int32],
-  route : Int32,
-) -> Int32 {
-  let mut visits = 0
-  let mut passed_effect = false
-  let follows_non_sound = has_non_sound_bit(self.keys_lo, self.keys_hi)
-  for route_link = -route; route_link != 0; route_link = image[route_link] {
-    visits += 1
-    let control_op = image[route_link + 1]
-    if place_of(control_op) >= 0 {
-      if !follows_non_sound {
-        break
-      }
-      passed_effect = true
-      continue
-    }
-    let encoded_key = op_key_for_instrument(
-      image,
-      control_op,
-      self.schema.instrument,
-    )
-    if encoded_key < 0 ||
-      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
-      continue
-    }
-    let bit = self.schema.slot_of_encoded(encoded_key)
-    if !has_mask_bit(self.keys_lo, self.keys_hi, bit) {
-      continue
-    }
-    visits += clock_visit_cost(image, image[route_link + 2]) +
-      op_provider_cost(image, control_op)
-  }
-  visits
-}
-
-///|
-/// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
-/// (excluding keys shadowed by a static outer `Override`) and computes the exact
-/// worst-case `Follow` visit count (`O(R + K)`).
-fn plan_follows(
-  out : Follower,
-  image : FixedArray[Int32],
-  route : Int32,
-  keys : ReadOnlyArray[@control.Control],
+  image : ScoreImage,
+  route : Route,
+  controls : ReadOnlyArray[@control.Control],
   schema : Schema,
 ) -> Unit {
-  let mut candidate_lo = 0UL
-  let mut candidate_hi = 0UL
-  for i in 0..<keys.length() {
-    let key = keys[i]
-    if !key.follows() {
-      continue
-    }
-    let bit = schema.follow_bit(key)
-    guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
-      abort("follow key not in schema or exceeds 128-bit follower mask")
-    }
-    if bit < 64 {
-      candidate_lo = candidate_lo | (1UL << bit)
-    } else {
-      candidate_hi = candidate_hi | (1UL << (bit - 64))
-    }
-  }
-  out.clear_mask()
-  if (candidate_lo | candidate_hi) == 0UL {
-    out.schema = builtin_schema
-    out.work = 0
-    return
-  }
-  // Scan inside-out to find which candidate keys are dynamic on this route.
-  // A scalar inside `.every` still switches at the branch boundary; ordinary
-  // rate changes and mirrors alone cannot make a scalar vary.
-  let mut passed_effect = false
-  let candidate_has_non_sound = has_non_sound_bit(candidate_lo, candidate_hi)
-  for route_link = -route; route_link != 0; route_link = image[route_link] {
-    let control_op = image[route_link + 1]
-    if place_of(control_op) >= 0 {
-      if !candidate_has_non_sound {
-        break
+  let { followed, candidates, .. } = self
+  followed.clear()
+  candidates.clear()
+  for control in controls {
+    if control.follows() {
+      guard schema.followed_slot(control) is Some(slot) else {
+        abort("a control that is followed is not in the schema")
       }
-      passed_effect = true
-      continue
-    }
-    let encoded_key = op_key_for_instrument(
-      image,
-      control_op,
-      schema.instrument,
-    )
-    if encoded_key < 0 ||
-      (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
-      continue
-    }
-    let bit = schema.slot_of_encoded(encoded_key)
-    if !has_mask_bit(candidate_lo, candidate_hi, bit) {
-      continue
-    }
-    let is_dynamic = clock_has_branch_gate(image, image[route_link + 2]) ||
-      op_has_provider(image, control_op)
-    if is_dynamic {
-      out.add_mask_bit(bit)
-    } else if @control.Control::nesting_encoded(encoded_key) is Override {
-      out.remove_mask_bit(bit)
+      candidates.add(slot)
     }
   }
-  if !out.has_any_follows() {
-    out.schema = builtin_schema
-    out.work = 0
+  guard !candidates.is_empty() else {
+    self.follow_nothing()
     return
   }
-  out.schema = schema
-  out.work = out.count_follow_visits(image, route)
+  let mut has_passed_effect = false
+  for step = route.innermost(); step.exists(); step = step.outward(image) {
+    if step.effect(image) is Some(_) {
+      guard candidates.reaches_past_effects() else { break }
+      has_passed_effect = true
+      continue
+    }
+    guard step.slot_in(image, schema, candidates, has_passed_effect~)
+      is Some(slot) else {
+      continue
+    }
+    let control = step.control(image)
+    if control.has_provider(image) || step.clock(image).has_branch(image) {
+      followed.add(slot)
+    } else if schema.keys[slot].nesting() is Override {
+      followed.remove(slot)
+    }
+  }
+  if followed.is_empty() {
+    self.follow_nothing()
+  } else {
+    self.schema = schema
+    self.read_cost = self.count_reads(image, route)
+  }
 }
 
 ///|
-pub fn route_work(
-  w : FixedArray[Int32],
-  route : Int32,
-  keys : ReadOnlyArray[@control.Control],
+/// The most visits of a `ControlReader` that reading `followed` on `route` costs.
+fn Follower::count_reads(
+  self : Follower,
+  image : ScoreImage,
+  route : Route,
 ) -> Int32 {
-  let schema = Schema(keys)
-  let f = follower()
-  plan_follows(f, w, route, keys, schema)
-  f.work
+  let { schema, followed, .. } = self
+  let mut reads = 0
+  let mut has_passed_effect = false
+  for step = route.innermost(); step.exists(); step = step.outward(image) {
+    reads += 1
+    if step.effect(image) is Some(_) {
+      guard followed.reaches_past_effects() else { break }
+      has_passed_effect = true
+    } else if step.slot_in(image, schema, followed, has_passed_effect~)
+      is Some(_) {
+      reads += step.clock(image).length(image) +
+        step.control(image).provider_reads(image)
+    }
+  }
+  reads
 }
 
 ///|
-pub fn bind_follower(
-  f : Follower,
-  q : ScoreQuery,
+pub fn follower_read_cost(
+  image : ScoreImage,
+  route : Route,
+  controls : ReadOnlyArray[@control.Control],
+) -> Int32 {
+  let follower = follower()
+  follower.choose_controls(image, route, controls, Schema(controls))
+  follower.read_cost
+}
+
+///|
+/// Follow note `i` of `query` in those of `controls` that change while it sounds.
+pub fn follow_note(
+  follower : Follower,
+  query : ScoreQuery,
   i : Int32,
-  keys : ReadOnlyArray[@control.Control],
+  controls : ReadOnlyArray[@control.Control],
   schema~ : Schema = builtin_schema,
 ) -> Unit {
-  let route = q.rows[i].route
-  plan_follows(f, q.image, route, keys, schema)
-  if !f.has_any_follows() {
-    retire(f)
+  let { route, .. } = query.notes[i]
+  follower.choose_controls(query.image, route, controls, schema)
+  if follower.followed.is_empty() {
+    follower.image = no_image
     return
   }
-  f.image = q.image
-  f.route = route
-  f.placement = q.placement
-  f.lap = q.lap
-  f.entry = q.entry_tick
-  f.ticks = q.ticks
+  follower.image = query.image
+  follower.route = route
+  follower.row = query.row
+  follower.lap = query.lap
+  follower.entry_tick = query.entry_tick
+  follower.ticks = query.ticks
 }
 
 ///|
-pub fn follows(f : Follower, key : @control.Control) -> Bool {
-  if !f.has_any_follows() {
-    return false
-  }
-  has_mask_bit(f.keys_lo, f.keys_hi, f.schema.follow_bit(key))
-}
-
-///|
-fn Follower::locate(f : Follower, t : Position, tick : Int64) -> Unit {
-  t.from_tick(tick, f.ticks)
-  if f.placement != 0 {
-    subtract_origin(t, f.image, f.placement, f.lap)
-    apply_section_rate(t, f.image, f.placement, to=SectionTime)
+/// Set `time` to `tick` on the clock of the section that the note is in.
+fn Follower::locate(self : Follower, time : Position, tick : Int64) -> Unit {
+  time.from_tick(tick, self.ticks)
+  if self.row is Some(row) {
+    row.enter_clock(self.image, time, self.lap)
   }
 }

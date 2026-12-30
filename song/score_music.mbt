@@ -24,7 +24,11 @@ fn MusicGraph::scaled(
   scale : @pattern.TimeScale,
 ) -> Int32 {
   let rate = scale.factor
-  self.add(15, music_pair(rate.numerator) + music_pair(rate.denominator), [id])
+  self.add(
+    @build.TAG_FAST,
+    music_pair(rate.numerator) + music_pair(rate.denominator),
+    [id],
+  )
 }
 
 ///|
@@ -66,7 +70,7 @@ fn MusicGraph::operation(
       self.overlay(notes.map(n => self.tone(sound, n)))
     Slow(_, scale) => self.scaled(children[0], scale.inverse())
     Euclid(_, _) => {
-      let rest = self.add(0, [], [])
+      let rest = self.add(@build.TAG_SILENCE, [], [])
       let steps = Array::makei(words[node.offset + 2], i => {
         if words[start + i] == 1 {
           children[0]
@@ -74,7 +78,7 @@ fn MusicGraph::operation(
           rest
         }
       })
-      self.add(13, [], steps)
+      self.add(@build.TAG_SEQUENCE, [], steps)
     }
     Control(_, key, Fixed(value)) =>
       control(
@@ -84,7 +88,7 @@ fn MusicGraph::operation(
     Control(_, key, Provider(_)) => control(key, children[1])
     Degrade(_, p, _) =>
       self.add(
-        19,
+        @build.TAG_DEGRADE,
         [words[start]] + music_pair(p.value.reinterpret_as_int64()),
         children,
       )
@@ -106,7 +110,7 @@ fn MusicGraph::complete(
       continue
     }
     if node.summary.shape is Empty {
-      self.whole[node.offset] = self.add(0, [], [])
+      self.whole[node.offset] = self.add(@build.TAG_SILENCE, [], [])
       continue
     }
     let children = match node.op {

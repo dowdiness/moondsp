@@ -98,7 +98,7 @@ fn notes_within_counts(
 ) -> Int32 raise {
   let input = PlaybackInput::text(text)
   let met = met_notes(input.compile_program(), window)
-  let compiled = finish_score(input, window~).cost.events
+  let compiled = finish_score(input, window~).cost.notes
   assert_true(
     met.to_double() <= counted && met <= compiled,
     msg="\{met} notes, \{counted} and \{compiled} counted: \{text}",
@@ -136,7 +136,7 @@ test "an export counts short parts over the whole block" {
   )
   let met = met_notes(input.compile_program(), window)
   assert_eq(met, 33)
-  assert_true(met <= score.cost.events, msg="\{score.cost.events} counted")
+  assert_true(met <= score.cost.notes, msg="\{score.cost.notes} counted")
 }
 
 ///|

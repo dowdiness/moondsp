@@ -64,7 +64,7 @@ priv enum ResolvedTransform {
   Slice(Int32, NotationSyntax[Int32])
   Every(@time.CycleCount, ExprId)
   Jux(ExprId)
-  Place(PlaceCall[GivenValue])
+  Effect(EffectCall[GivenValue])
 }
 
 ///|
@@ -297,7 +297,7 @@ fn Parser::names_input(
   name : String,
 ) -> Bool {
   self.catalog.instrument(sound) is Some(entry) &&
-  entry.is_of_text &&
+  entry.origin is Text &&
   entry.control(name) is Some(_)
 }
 
@@ -357,7 +357,7 @@ fn Parser::validate_transpose(
             check(child, delta)
             check(branch, delta)
           }
-          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) | Place(_) =>
+          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) | Effect(_) =>
             check(child, delta)
         }
     }
@@ -459,9 +459,9 @@ fn Parser::resolve_transform(
           self.resolve_transform(span, dot, base, op)
         }),
       )
-    Place(call) => {
+    Effect(call) => {
       self.check_effect(child, call)
-      Place(self.read_values(call))
+      Effect(self.read_values(call))
     }
     Off(offset, chain) => {
       let branch = chain.fold(init=child, (base, op) => {
@@ -637,7 +637,7 @@ fn ResolvedMiniExprNode::each_child(
         | Degrade(_)
         | Control(_, _)
         | Slice(_, _)
-        | Place(_) => ()
+        | Effect(_) => ()
       }
     }
   }
@@ -681,8 +681,8 @@ fn PlayBody::each_root(
   match self {
     Pattern(root) => visit(root)
     Arrangement(song, _) =>
-      for occurrence in song.occurrences() {
-        for layer in occurrence.section.layers() {
+      for part in song.occurrences() {
+        for layer in part.section.layers() {
           visit(layer.content)
         }
       }

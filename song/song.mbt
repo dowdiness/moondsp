@@ -11,7 +11,7 @@ struct Song {
   part_count : Int32
   entry_period_exceeded : Bool
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
   origins : OriginTable
   said : Said
 }
@@ -69,7 +69,7 @@ fn ScoreWriter::finish_song(
     part_count,
     entry_period_exceeded: projected.entry_period_exceeded,
     member_origins: projected.member_origins,
-    places: projected.places,
+    effects: projected.effects,
     origins,
     said: self.said,
   }
@@ -290,10 +290,10 @@ pub fn from_source_timeline(
 /// Plain integer compilation metrics for compiler invariant tests.
 #internal(score_compilation)
 pub(all) struct CompileStats {
-  calls : Int32
-  passes : Int32
-  emitted : Int32
-  events : Int32
+  node_visits : Int32
+  note_visits : Int32
+  notes_made : Int32
+  notes : Int32
   reads : Int32
   depth : Int32
   comparison : Int32
@@ -378,19 +378,19 @@ fn Song::compile_detail(
   for i in 0..<self.used {
     buffer[i] = self.words[i]
   }
-  let witness = new_witness(buffer)
+  let analyzer = cost_analyzer(buffer)
   let audit : ScoreAudit = {
     catalog: self.catalog,
-    witness,
+    analyzer,
     at: self.at,
     used: self.used,
     parts: [],
     comparison: 0,
     origins: self.origins,
     member_origins: self.member_origins,
-    places: self.places,
+    effects: self.effects,
   }
-  if !ScoreImage(buffer).has_empty_arrangement() {
+  if audit.tables().part_count() > 0 {
     while !audit.measure(request.window, ticks, target) {
 
     }
@@ -409,16 +409,16 @@ pub fn Song::compile_measured(
 ) -> (@compiled.Output, SongInfo, Array[Spending], CompileStats) raise SongProblem {
   let compiled = self.compile_detail(request, export_until?)
   let stats : CompileStats = {
-    calls: compiled.cost.calls,
-    passes: compiled.cost.passes,
-    emitted: compiled.cost.emitted,
-    events: compiled.cost.events,
+    node_visits: compiled.cost.node_visits,
+    note_visits: compiled.cost.note_visits,
+    notes_made: compiled.cost.notes_made,
+    notes: compiled.cost.notes,
     reads: compiled.cost.reads,
     depth: compiled.cost.depth,
     comparison: compiled.comparison,
   }
   (
-    @compiled.pack(compiled.program, self.catalog, compiled.places),
+    @compiled.pack(compiled.program, self.catalog, compiled.effects),
     self.info,
     compiled.spendings,
     stats,

@@ -32,7 +32,7 @@ test "reservation equals exhaustive carry dispatch, including ties and dirty hea
       for cost in carry {
         pool.offer(cost)
       }
-      assert_eq(reserved_work(pool), dispatch(0).to_int64())
+      assert_eq(reserved_reads(pool), dispatch(0).to_int64())
       true
     },
     max_success=2000,

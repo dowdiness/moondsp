@@ -1,6 +1,6 @@
 ///|
-/// Immutable per-instrument dense control layout mapping the 23 built-in
-/// controls and one instrument's declared parameters into one flat slot space.
+/// Immutable per-instrument dense control layout mapping built-in controls
+/// and one instrument's declared parameters into one flat slot space.
 #valtype
 struct Schema {
   inner : @core.Schema
@@ -16,7 +16,7 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the 23 built-in controls.
+/// alongside the built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   { inner: @core.Schema(params), }
 }
@@ -28,20 +28,18 @@ pub fn Schema::length(self : Schema) -> Int32 {
 }
 
 ///|
-/// Resolve `key` to its dense slot index (`0 ..< self.length()`), or `-1` if
-/// absent from this schema.
+/// The place of `key` among the controls of this instrument, if it is one of them.
 #alias("_[_]")
-pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
+pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32? {
   self.inner.slot(key)
 }
 
 ///|
-/// A reusable snapshot of control values read from a score at one moment —
-/// for a note's onset, a sounding voice's continuous follows, or an effect
-/// place. Allocated once and reused on the audio thread with zero allocations.
+/// The values of controls at one moment, read from a score for a note that starts, for one
+/// that sounds, or for an effect. It is made once and then used again.
 ///
-/// Indexing with `controls[key]` enforces the active schema and follow mask
-/// automatically, so stale values left from an earlier voice can never be read.
+/// `controls[key]` is absent for what was not read this time, so a value that an earlier
+/// note left behind can never be taken for one of this note.
 #valtype
 struct Controls {
   inner : @core.Controls
@@ -65,7 +63,7 @@ pub fn Controls::schema(self : Controls) -> Schema {
 }
 
 ///|
-/// The material time `(c + num/den)` located by the most recent `read_follow`.
+/// The cycle on the clock of the section at which `read_follow` last read it.
 pub fn Controls::time(self : Controls) -> Double {
   self.inner.time()
 }
@@ -91,8 +89,7 @@ pub fn Controls::set(
 }
 
 ///|
-/// Iterate over all present `(control, value)` pairs in slot order, respecting
-/// the active schema and follow mask.
+/// All controls that are present, with their values, in the order of their slots.
 pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
   self.inner.iter2()
 }
@@ -103,51 +100,48 @@ pub impl Show for Controls with fn output(self, logger) {
 }
 
 ///|
-/// Populate `self` with all controls active for the onset at `index`, applying
-/// row defaults for absent `Pan`, `Begin`, and `End`.
+/// Read what is set for note `index`, which starts, on the instrument of `schema`. A
+/// `.jux` and a `.slice` say what the side and the piece are if the text does not.
 pub fn Controls::read_onset(
   self : Controls,
-  bus : BusReader,
+  reader : ControlReader,
   query : ScoreQuery,
   index : Int32,
   schema~ : Schema = builtin_schema,
 ) -> Unit {
-  self.inner.read_onset(bus, query, index, schema=schema.inner)
+  self.inner.read_onset(reader, query, index, schema=schema.inner)
 }
 
 ///|
-/// Clear only the `K` active follow slots (`O(K)` via `ctz`), locate `clock`
-/// once into `self.time()`, and walk `follower`'s route once (`O(R + K)`).
-/// Returns `true` if `follower` has any followed controls.
+/// Read what `follower` follows at `tick`. False if that is nothing. It costs only what
+/// is followed, not what the instrument has.
 pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
-  bus : BusReader,
+  reader : ControlReader,
   tick : Int64,
 ) -> Bool {
-  self.inner.read_follow(follower, bus, tick)
+  self.inner.read_follow(follower, reader, tick)
 }
 
 ///|
-/// Populate `self` with all sound controls active on `way` up to the next
-/// effect place.
-pub fn Controls::read_place(
+/// Read what is set about sound outside of `mark`, up to the next effect.
+pub fn Controls::read_effect(
   self : Controls,
-  reader : PlaceReader,
-  way : Int32,
+  reader : EffectReader,
+  mark : Int32,
 ) -> Unit {
-  self.inner.read_place(reader, way)
+  self.inner.read_effect(reader, mark)
 }
 
 ///|
-/// Bind `follower` to the onset at `index` in `query` for the subset of `keys`
-/// that vary dynamically along its route.
-pub fn bind_follower(
+/// Follow note `index` of `query` in those of `keys` that change while it sounds.
+pub fn follow_note(
   follower : Follower,
   query : ScoreQuery,
   index : Int32,
   keys : ReadOnlyArray[@control.Control],
   schema~ : Schema = builtin_schema,
 ) -> Unit {
-  @core.bind_follower(follower, query, index, keys, schema=schema.inner)
+  @core.follow_note(follower, query, index, keys, schema=schema.inner)
 }

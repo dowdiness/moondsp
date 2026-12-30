@@ -290,7 +290,7 @@ fn Sound::effect(
     )
   }
   let output = builder.body(self.body, inputs, 0)
-  let hums = !(builder.left(output) is Some(0.0))
+  let sounds_by_itself = !(builder.left(output) is Some(0.0))
   let (_, is_heard) = builder.heard(output)
   let inputs = builder.inputs.mapi((i, input) => {
     if is_heard[i] {
@@ -299,9 +299,11 @@ fn Sound::effect(
       None
     }
   })
-  @sound_bank.EffectPatch(hums~, usual=ReadOnlyArray::from_array(usual), patch => {
-    builder.wire(output, patch, inputs)
-  })
+  @sound_bank.EffectPatch(
+    sounds_by_itself~,
+    usual=ReadOnlyArray::from_array(usual),
+    patch => builder.wire(output, patch, inputs),
+  )
 }
 
 ///|
