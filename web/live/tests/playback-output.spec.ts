@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 import { Draft } from "../src/authoring";
@@ -9,9 +10,8 @@ const SCORES = {
   attack: 'note("64 ~ 64 ~").attack(0.001).hold(0.005).release(0.002).pan(0.25)',
   sustained: 'note("60 64 67 65").fast(3).pan(tri).room(0.6).delay(0.4).release(1)',
   fan: `bpm(1000);let a=note("60").pan(tri).release(2);stack(${Array(73).fill("a").join(",")})`,
-  written: `sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
-sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
-note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)`,
+  // scripts/compare-with-command-line.mjs shows that the command line plays it so too.
+  written: readFileSync(new URL("../../../examples/instruments/beep.mini", import.meta.url), "utf8"),
 };
 
 function textOf(whole: string): ScoreText {
