@@ -96,10 +96,9 @@ fn sampler_voice() -> @sound_bank.SamplerVoice {
 }
 
 ///|
-/// The oscillators are not band-limited, so the brighter waveforms sit behind a
-/// low-pass default. Triangle, the default sound, has 24 voices for a 5-note
-/// chord × 4 layers of jux/stereo, so fewer steals click; the others have 12, a
-/// 5-note chord under `.jux`.
+/// The brighter waveforms sit behind a low-pass default. Triangle, the default
+/// sound, has 24 voices for a 5-note chord × 4 layers of jux/stereo, so fewer
+/// steals click; the others have 12, a 5-note chord under `.jux`.
 let instrument_patches : ReadOnlyArray[
   (
     @palette.Sound,

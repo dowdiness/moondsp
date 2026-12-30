@@ -97,7 +97,8 @@
 |---|---|---|
 | `compiled_score.Place`, `Places` | `WrittenEffect`, `WrittenEffects` | The word of the glossary |
 | `mini.WrittenPlace`, `PlaceTable`, `PlaceCall` | `EffectUse`, `EffectTable`, `EffectCall` | |
-| `scheduler.PlaceSpec`, `PlaceSpecs` | `PlayableEffect`, `PlayableEffects` | A written effect with its patch, ready to be played. The score beside it is an `ExecutableScore` |
+| `scheduler.PlaceSpec`, `PlaceSpecs` | `PlayableEffect`, `PlayableEffects` | A written effect with its patch, ready to be played. The score beside it is a `PlayableScore` |
+| `scheduler.ExecutableScore`, its `prepare` | `PlayableScore`, `exchange` | A score that its scheduler can play. `exchange` returns an `Exchange` |
 | `scheduler.PlaceValue` | `ChangingInput` | An input whose value is not one number |
 | `scheduler.Place` | `Effect` | It sounds and has the past. `palette.Effect` is not used in this package |
 | `voice.PlaceInput` | `EffectFeed` | `palette.EffectInput` is something else |

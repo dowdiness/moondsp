@@ -17,6 +17,19 @@ little smaller. So one that was just over the limit for its compiled size can be
   longer -1.
 - `meter.MAX_MILLI_BPM` is the fastest tempo, in thousandths of a beat per minute.
 
+### A cleaner saw and square
+
+- The `saw` and `square` of sounds, of `PatchBuilder` and of the browser graphs play far fewer wrong tones
+  that belong to no pitch: 22 dB fewer at 1760 Hz. They are as loud as before, but every sound made
+  with them changes a little, `strings`, `brass`, `lead`, `acid`, `sawtooth` and the CLAP synth too. An edge
+  now passes through the middle, so a saw and a square start at 0. A wave that stands still, as
+  `saw(0, x)`, is the same function of `x`.
+- A saw or a square whose phase another wave bends has far fewer wrong tones too:
+  21 dB fewer for `saw(pitch, 0.3 * sine(pitch))` at 880 Hz.
+- **Breaking:** `dsp` has one oscillator. `Oscillator` rounds the edges of `Saw` and `Square`, and
+  `BandLimitedOscillator` and `BandLimitedWaveform` are gone, from `moondsp` too. Play a pulse with
+  `Oscillator::tick_pulse(step~, width~)`, one sample at a time and with no phase offset.
+
 ### Names that say what things are
 
 Sound and timing are as before
@@ -28,6 +41,7 @@ Sound and timing are as before
   `PatternScheduler::places_sound` is `effects_sound`, and `at` takes `effects~` instead of `places~`. In
   `song`, `PlacedEffect` is `EffectCall`. An effect that plays into the mix has `plays_into` `None` instead
   of `into` -1, and its `ways` are `marks`.
+- **Breaking:** in `scheduler`, `ExecutableScore` is `PlayableScore`, and its `prepare` is `exchange`.
 - **Breaking:** what was called `hums`, of `EffectPatch` and `PlayableEffect`, is `sounds_by_itself`.
 - **Breaking:** the `calls`, `passes`, `emitted` and `events` of a `CompileStats` are `node_visits`, `note_visits`,
   `notes_made` and `notes`.

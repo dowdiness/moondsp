@@ -57,7 +57,9 @@ test('invalid graphs return reasons without damaging a mounted graph', async ({ 
     const buffer = await context.startRendering();
     let residual = 0;
     for (let i = 0; i < buffer.length; i++) {
-      residual = Math.max(residual, Math.abs(buffer.getChannelData(0)[i] - ((i % 64) < 32 ? 0.125 : -0.125)));
+      // An edge of a square passes through 0.
+      const expected = i % 32 === 0 ? 0 : (i % 64 < 32 ? 0.125 : -0.125);
+      residual = Math.max(residual, Math.abs(buffer.getChannelData(0)[i] - expected));
     }
     await engine.close();
     return { errors, residual };
@@ -639,10 +641,10 @@ test.describe('named parameters', () => {
   });
 
   function expectSquareWave(samples, level) {
-    // A 375 Hz square at 48 kHz has 64 positive and 64 negative samples.
+    // A 375 Hz square at 48 kHz has an edge every 64 samples, which passes through 0.
     // Binary-fraction gains let us compare the actual PCM exactly.
     for (let i = 0; i < 128; i++) {
-      expect(samples[i], `PCM sample ${i}`).toBe(i < 64 ? level : -level);
+      expect(samples[i], `PCM sample ${i}`).toBe(i % 64 === 0 ? 0 : i < 64 ? level : -level);
     }
   }
 
@@ -996,11 +998,12 @@ test('builder graph applies named params and ordered gates atomically at render 
   expect(result.invalid).toBe('INVALID_CONTROL');
   expect(result.malformed).toEqual(Array(result.malformedCount * 2).fill('INVALID_CONTROL'));
   expect(result.hookCalls).toBe(0);
-  // Independent analytic expectation: 750 Hz at 48 kHz has 32 samples per half-period.
+  // Independent analytic expectation: 750 Hz at 48 kHz has 32 samples per half-period,
+  // and each edge passes through 0.
   // Ignore the first samples of each quantum where zero-time ADSR stages transition.
   for (let block = 0; block < 6; block++) {
     for (let i = 8; i < 128; i++) {
-      const expected = block === 0 || block === 4 ? 0 : (i % 64 < 32 ? 0.25 : -0.25);
+      const expected = block === 0 || block === 4 || i % 32 === 0 ? 0 : (i % 64 < 32 ? 0.25 : -0.25);
       expect(result.samples[block * 128 + i], `block ${block}, sample ${i}`).toBe(expected);
     }
   }

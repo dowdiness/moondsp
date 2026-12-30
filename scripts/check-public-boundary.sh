@@ -78,15 +78,6 @@ ALLOWLISTED_IDENTIFIERS: dict[str, set[str]] = {
     "song/pkg.generated.mbti": {
         "CompiledSize",
     },
-    # Scheduler runtime contract (transition allowlist).
-    "scheduler/pkg.generated.mbti": {
-        "ExecutableScore",
-        "ExecutableScore::capture_end",
-        "ExecutableScore::prepare",
-        "ExecutableScore::restart",
-        "ExecutableScore::tempo",
-        "ExecutableScore::with_tempo",
-    },
     # Transition allowlist for Phase 1 follow-up / Phase 2.
     "player/pkg.generated.mbti": {
         "AdmissionError",
@@ -130,10 +121,10 @@ def run_self_tests() -> None:
         ("player/pkg.generated.mbti", "pub fn prepare_song() -> Unit"),
         ("player/pkg.generated.mbti", "pub type SoundManager"),
         ("player/pkg.generated.mbti", "pub type NoteHelper"),
+        ("scheduler/pkg.generated.mbti", "pub fn PlayableScore::prepare(Self) -> Unit"),
         # Allowlisted identifier on the same line must NOT allow another banned name:
         ("player/pkg.generated.mbti", "pub fn prepare_song() -> AdmissionError"),
         ("player/pkg.generated.mbti", "pub fn prepare() -> AdmissionError"),
-        ("scheduler/pkg.generated.mbti", "pub fn ExecutableScore::prepare_extra(Self) -> Unit"),
         ("voice/pkg.generated.mbti", "pub fn VoicePool::prepare_other(Self) -> PreparedPatch"),
     ]
     for file_key, snippet in must_reject:
@@ -145,7 +136,6 @@ def run_self_tests() -> None:
 
     must_allow = [
         ("player/pkg.generated.mbti", "pub suberror AdmissionError {"),
-        ("scheduler/pkg.generated.mbti", "pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange"),
         ("voice/pkg.generated.mbti", "pub fn[K : Eq] VoicePool::prepare_patch(Self[K], @graph.Patch[K]) -> PreparedPatch[K]"),
         ("song/pkg.generated.mbti", "  CompiledSize"),
         ("mini/pkg.generated.mbti", "pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]"),

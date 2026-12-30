@@ -62,7 +62,7 @@ test "saw oscillator produces distinct output from sine" {
     waveform=@dsp.Waveform::Saw,
     step=@dsp.PhaseStep::from_hz(440.0, ctx.sample_rate),
   )
-  assert_true(buf_sine.get(0) != buf_saw.get(0))
+  assert_true(buf_sine.get(1) != buf_saw.get(1))
 }
 
 ///|

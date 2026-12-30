@@ -124,6 +124,14 @@ test "a Float step that is not finite is a zero step: the phase holds" {
 test "prop: a copy plays as its source, a reset oscillator as a new one, and an offset of 0 as none" {
   @qc.quick_check_fn((input : (UInt32, Array[Int32])) => {
     let source = at_phase(input.0)
+    // Its next edge depends on this offset, which the copy must keep.
+    ignore(
+      source.tick_waveform_offset(
+        waveform=Saw,
+        step=units_step(0),
+        phase_offset_turns=0.3,
+      ),
+    )
     let copy = @dsp.Oscillator()
     copy.copy_state_from(source)
     let offset = @dsp.Oscillator()
@@ -134,10 +142,12 @@ test "prop: a copy plays as its source, a reset oscillator as a new one, and an 
     let fresh = @dsp.Oscillator()
     input.1.all(units => {
       let step = units_step(units)
-      let played = source.tick_sine(step~)
-      played == copy.tick_sine(step~) &&
-      played == offset.tick_sine_offset(step~, phase_offset_turns=0.0) &&
-      reset.tick_sine(step~) == fresh.tick_sine(step~)
+      let played = source.tick_waveform(waveform=Saw, step~)
+      played == copy.tick_waveform(waveform=Saw, step~) &&
+      played ==
+      offset.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=0.0) &&
+      reset.tick_waveform(waveform=Saw, step~) ==
+      fresh.tick_waveform(waveform=Saw, step~)
     })
   })
 }

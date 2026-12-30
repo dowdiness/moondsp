@@ -32,7 +32,7 @@ pub fn words(Score, @song.SongInfo) -> FixedArray[Int32]
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @meter.Tempo, effects~ : @scheduler.PlayableEffects) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @meter.Tempo, effects~ : @scheduler.PlayableEffects) -> @scheduler.PlayableScore raise @scheduler.FitError
 
 // Type aliases
 

@@ -30,7 +30,7 @@ import {
 PKG
 probe() {
   cat > "$root/client/probe/probe.mbt" <<MBT
-pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.ExecutableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @song.Song, session : @session.Session) -> Unit raise {
+pub fn probe(player : @player.Player, cue : @player.Cue, play : @scheduler.PlayableScore, fast : @meter.Tempo, owner : @scheduler.PatternScheduler, input : @song.Song, session : @session.Session) -> Unit raise {
   ignore(player); ignore(cue); ignore(play); ignore(fast); ignore(session)
   let (score, _, _) = @compiler.compile(owner, input, sounds=[])
   ignore(score.at(fast, effects=@scheduler.no_effects))
@@ -43,7 +43,7 @@ MBT
     [[ $# == 2 ]] && grep -Eq "$2" "$root/result" || { cat "$root/result" >&2; exit 1; }
   fi
 }
-probe 'cue.start(); play.with_tempo(fast).prepare().start()'
+probe 'cue.start(); play.with_tempo(fast).exchange().start()'
 probe 'ignore(@compiler.compile(owner, input, x => x, sounds=[]))' 'requires 2 positional arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'

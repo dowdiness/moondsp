@@ -21,7 +21,7 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
-pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], effects~ : PlayableEffects) -> ExecutableScore raise FitError
+pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], effects~ : PlayableEffects) -> PlayableScore raise FitError
 
 pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError
 
@@ -35,7 +35,7 @@ pub fn max_query_window_for(sample_rate~ : @meter.SampleRate, frames~ : @meter.B
 
 pub let no_effects : PlayableEffects
 
-pub fn reader_count(ExecutableScore) -> Int32
+pub fn reader_count(PlayableScore) -> Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -102,18 +102,6 @@ pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise Replac
 pub fn Exchange::start(Self, from? : Int64) -> Unit
 pub fn Exchange::take(Self) -> Unit
 
-pub struct ExecutableScore {
-  // private fields
-}
-pub fn ExecutableScore::capture_end(Self, EndPosition) -> Bool
-pub fn ExecutableScore::effects(Self) -> PlayableEffects
-pub fn ExecutableScore::prepare(Self, between? : () -> Unit) -> Exchange
-pub fn ExecutableScore::restart(Self) -> Unit
-pub fn ExecutableScore::sounds(Self) -> ArrayView[PoolSpec]
-pub fn ExecutableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
-pub fn ExecutableScore::tempo(Self) -> @meter.Tempo
-pub fn ExecutableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
-
 type Onset
 pub fn Onset::atom(Self) -> Int64
 pub fn Onset::definition_count(Self) -> Int32
@@ -174,6 +162,18 @@ pub(all) struct PlayableEffects {
   written : ReadOnlyArray[PlayableEffect]
   sections : ReadOnlyArray[Int32]
 }
+
+pub struct PlayableScore {
+  // private fields
+}
+pub fn PlayableScore::capture_end(Self, EndPosition) -> Bool
+pub fn PlayableScore::effects(Self) -> PlayableEffects
+pub fn PlayableScore::exchange(Self, between? : () -> Unit) -> Exchange
+pub fn PlayableScore::restart(Self) -> Unit
+pub fn PlayableScore::sounds(Self) -> ArrayView[PoolSpec]
+pub fn PlayableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
+pub fn PlayableScore::tempo(Self) -> @meter.Tempo
+pub fn PlayableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
 
 pub(all) struct PoolSpec {
   name : String

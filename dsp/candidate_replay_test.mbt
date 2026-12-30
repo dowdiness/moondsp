@@ -170,17 +170,23 @@ test "candidate phasor and two-operator PM read offsets without accumulating the
   for n, input in x {
     let age = if n < TRIAL_RESET { n } else { n - TRIAL_RESET }
     let phase = trial_phase(age, 220.0, 0.125F * input)
-    ramp[n] = Float::from_double(phase.to_double() / 2147483648.0 - 1.0)
+    let folded = if phase < 0x80000000U { phase } else { 0U - phase }
+    ramp[n] = Float::from_double(folded.to_double() / 1073741824.0 - 1.0)
     let m = @trig.sine_of_q32(trial_phase(age, 660.0, input))
     pm[n] = @trig.sine_of_q32(trial_phase(age, 220.0, 0.1875F * m))
   }
   let depth = Level(0.125)
-  let saw = () => PhaseRead(Saw, 220.0)
-  replay_stage(DirectPhasor::{ depth, ramp: saw(), }, "direct phasor", x, ramp)
-  replay_stage(Chain(depth, saw()), "generic phasor", x, ramp)
-  replay_stage(Callbacks(Chain(depth, saw())), "wrapped phasor", x, ramp)
+  let triangle = () => PhaseRead(Triangle, 220.0)
   replay_stage(
-    Callbacks(depth).then(Callbacks(saw())),
+    DirectPhasor::{ depth, ramp: triangle(), },
+    "direct phasor",
+    x,
+    ramp,
+  )
+  replay_stage(Chain(depth, triangle()), "generic phasor", x, ramp)
+  replay_stage(Callbacks(Chain(depth, triangle())), "wrapped phasor", x, ramp)
+  replay_stage(
+    Callbacks(depth).then(Callbacks(triangle())),
     "function phasor",
     x,
     ramp,

@@ -384,22 +384,27 @@ test "prop: an accumulator and an offset read are Oscillator, at either step sig
     let step = @dsp.PhaseStep::from_float_turns(steps)
     let turn = Turn()
     let sine = @dsp.Oscillator()
-    let saw = @dsp.Oscillator()
+    let triangle = @dsp.Oscillator()
     for n in 0U..<300U {
       let offset = Float::from_int(mix(seed, n + 2U).reinterpret_as_int()) *
         0x1.0p-28F
       // One accumulator, two readers. Neither read may move it.
       let phase = turn.advance(units)
       let read = phase + turn_units(offset)
-      let ramp = Float::from_int((read ^ 0x80000000U).reinterpret_as_int()) *
-        0x1.0p-31F
+      let folded = if read < 0x80000000U { read } else { 0U - read }
+      let ramp = Float::from_int((folded - 0x40000000U).reinterpret_as_int()) *
+        0x1.0p-30F
       assert_eq(
         @trig.sine_of_q32(read),
         sine.tick_sine_offset(step~, phase_offset_turns=offset),
       )
       assert_eq(
         ramp,
-        saw.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=offset),
+        triangle.tick_waveform_offset(
+          waveform=Triangle,
+          step~,
+          phase_offset_turns=offset,
+        ),
       )
       assert_eq(turn.phase, (n + 1U) * units)
       assert_eq(turn.phase.to_double() * 0x1.0p-32, sine.phase())

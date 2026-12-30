@@ -391,7 +391,11 @@ test "public controls reject orphan targets atomically without changing defaults
   engine.process(output)
   // Validation changed neither the gate nor the compile-time gain of 0.1.
   for i in 8..<128 {
-    let expected = if i < 64 { 0.1 } else { -0.1 }
+    // An edge passes through 0.
+    let expected = match i {
+      64 => 0.0
+      _ => if i < 64 { 0.1 } else { -0.1 }
+    }
     assert_true((output.get(i) - Float::from_double(expected)).abs() < 0.000001)
   }
   engine.close()

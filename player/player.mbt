@@ -331,7 +331,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 #valtype
 priv struct Selection {
   score : Score
-  playback : @scheduler.ExecutableScore
+  playback : @scheduler.PlayableScore
   /// The score's waveforms, listed once because `Player::transport` checks them
   /// and must not allocate.
   samples : ArrayView[@palette.Sample]
@@ -396,10 +396,10 @@ fn Cue::check_start(self : Cue) -> Unit raise StartError {
 }
 
 ///|
-/// `None` if `between` selected another score, beside which this one was not prepared.
-fn Cue::prepare(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
+/// `None` if `between` changed what plays, which this exchange does not replace.
+fn Cue::exchange(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
   let session = self.player.session
-  let exchange = self.selection.playback.prepare(between~)
+  let exchange = self.selection.playback.exchange(between~)
   if physical_equal(self.player.session, session) {
     Some(exchange)
   } else {
@@ -428,7 +428,7 @@ fn Cue::start_from(
   between : () -> Unit,
 ) -> Unit raise StartError {
   self.check_start()
-  guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }
+  guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
   exchange.start(from~)
   self.player.reset_mix(self.score())
   self.select(Playing)
@@ -507,7 +507,7 @@ pub fn Cue::replace(
   between~ : () -> Unit = () => (),
 ) -> Unit raise ReplaceError {
   let player = self.player
-  guard self.prepare(between) is Some(exchange) else { raise PlaybackChanged }
+  guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
   let phase = match player.session {
     Empty => Phase::Ready
     Selected(phase~, ..) => phase
