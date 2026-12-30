@@ -122,8 +122,8 @@ test "Schema and separated 3-word Follower mask support 128 follow params and sp
   assert_true(f.work > 0)
   assert_true(follows(f, key_41))
   assert_true(follows(f, key_sparse))
-  assert_true(has_mask_bit(f.keys_bi, f.keys_lo, f.keys_hi, slot_41))
-  assert_true(has_mask_bit(f.keys_bi, f.keys_lo, f.keys_hi, slot_sparse))
+  assert_true(f.followed.contains(slot_41))
+  assert_true(f.followed.contains(slot_sparse))
   assert_false(follows(f, @control.Control::FollowParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::OnsetParam(0, instrument=2)))
   assert_false(follows(f, @control.Control::FollowParam(41, instrument=9)))
@@ -203,9 +203,9 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   assert_eq(f_sparse.work, f_dense.work)
   assert_eq(route_work(w_sparse, -44, sparse_local_slots), f_sparse.work)
   assert_eq(route_work(w_dense, -44, dense_keys), f_dense.work)
-  assert_eq(f_sparse.keys_bi, f_dense.keys_bi)
-  assert_eq(f_sparse.keys_lo, f_dense.keys_lo)
-  assert_eq(f_sparse.keys_hi, f_dense.keys_hi)
+  assert_eq(f_sparse.followed.builtins, f_dense.followed.builtins)
+  assert_eq(f_sparse.followed.params_lo, f_dense.followed.params_lo)
+  assert_eq(f_sparse.followed.params_hi, f_dense.followed.params_hi)
   for i in 0..<4 {
     assert_true(follows(f_sparse, sparse_local_slots[i]))
     assert_true(follows(f_dense, dense_keys[i]))
@@ -366,9 +366,8 @@ test "#803 phase 3: Controls::read_follow O(K) ctz clear isolates reused buffer 
   f.image = w
   f.route = 0
   f.schema = schema
-  f.keys_bi = 0UL
-  f.keys_lo = 1UL << (s0 - score_controls.length())
-  f.keys_hi = 0UL
+  f.followed.clear()
+  f.followed.add(s0)
   let bus = bus_reader()
   assert_true(frame.read_follow(f, bus, 0L))
   assert_true(frame[k0].is_absent())
@@ -399,7 +398,7 @@ test "Controls supports Double assignment, Schema indexing, iter2, Default, Show
 }
 
 ///|
-test "#829: static Override shadows only its own bit in keys_lo and keys_hi" {
+test "#829: static Override shadows only its own bit in params_lo and params_hi" {
   let params = ReadOnlyArray::from_array(
     Array::makei(128, i => @control.Control::FollowParam(i, instrument=7)),
   )
@@ -427,7 +426,7 @@ test "#829: static Override shadows only its own bit in keys_lo and keys_hi" {
   }
   let f = follower()
   plan_follows(f, w, -70, params, Schema(params))
-  assert_eq(f.keys_bi, 0UL)
-  assert_eq(f.keys_lo, 1UL << 63)
-  assert_eq(f.keys_hi, 1UL << 63)
+  assert_eq(f.followed.builtins, 0UL)
+  assert_eq(f.followed.params_lo, 1UL << 63)
+  assert_eq(f.followed.params_hi, 1UL << 63)
 }

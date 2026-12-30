@@ -5,19 +5,12 @@
 const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
-/// Inline 3-word mask capacities: 64 built-ins (`keys_bi`) + 128 `FollowParam`s (`keys_lo`, `keys_hi`).
-const BUILTIN_MASK_BITS : Int32 = 64
-
-///|
-const MAX_FOLLOW_SLOTS : Int32 = 128
-
-///|
-/// Immutable per-instrument dense control layout mapping the 23 built-in
-/// controls (`0 ..< 23`) and one instrument's declared parameters into one flat
-/// slot space `[0 ..< 23 + P]`:
-/// - `0 ..< 23`: built-in controls (`slot == code`)
-/// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
-/// - `23 + follow_count ..< slot_count`: `OnsetParam`s
+/// Immutable per-instrument dense control layout mapping built-in controls
+/// (`0 ..< B`) and one instrument's declared parameters into one flat slot
+/// space `[0 ..< B + P]`:
+/// - `0 ..< B`: built-in controls (`slot == code`)
+/// - `B ..< B + follow_count`: `FollowParam`s packed densely first
+/// - `B + follow_count ..< slot_count`: `OnsetParam`s
 struct Schema {
   instrument : Int32
   follow_count : Int32
@@ -57,10 +50,10 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the 23 built-in controls.
+/// alongside the built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
-  guard base <= BUILTIN_MASK_BITS else {
+  guard base <= MAX_BUILTIN_CONTROLS else {
     abort("built-in control count exceeds 64-bit built-in mask")
   }
   let mut instrument = -1
@@ -92,7 +85,7 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     }
   }
   let follow_count = follows.length()
-  guard follow_count <= MAX_FOLLOW_SLOTS else {
+  guard follow_count <= MAX_FOLLOW_PARAMS else {
     abort("follow param count exceeds 128-bit follow mask")
   }
   let param_count = follow_count + onsets.length()
@@ -215,7 +208,7 @@ pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
 }
 
 ///|
-fn Schema::follow_bit(self : Schema, key : @control.Control) -> Int32 {
+fn Schema::follow_slot(self : Schema, key : @control.Control) -> Int32 {
   if !key.follows() {
     return -1
   }
