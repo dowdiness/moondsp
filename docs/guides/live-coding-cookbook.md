@@ -253,6 +253,37 @@ drums + chords
 Compare dry and wet versions in
 [`shared-room-comparison.mini`](../../examples/shared-room-comparison.mini).
 
+## Write your own sound
+
+A sound stands above the score, which plays it by name. `pitch` is that of the
+note, and `open` is a method in the score:
+
+```mini
+sound beep(pitch, open = 2000) {
+  output 0.4 * saw(pitch).lpf(open) * decay(0.4);
+}
+
+note("a4 ~ e5 a5").s("beep").open("500 4000")
+```
+
+While it plays, change `saw` to `square`, or `decay(0.4)` to `decay(0.1)`. The
+next note has the change, and the beat goes on.
+
+A sound with an input `signal` stands after a phrase. All its notes go through it
+together, so this is one echo for the whole phrase:
+
+```mini
+sound echo(signal, time) {
+  output signal + 0.6 * self.ago(time).lpf(1500);
+}
+
+note("e5 ~ b5 g5 ~ ~ ~ ~").s("pluck").echo("0.3 0.15")
+```
+
+[`five.mini`](../../examples/instruments/five.mini) and
+[`echoes.mini`](../../examples/instruments/echoes.mini) have more to copy from, and
+[Sound notation](../sound-notation.md) has all of it.
+
 ## Build a song
 
 Replace the whole editor score with this arrangement; no mode switch is needed:

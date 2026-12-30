@@ -5,6 +5,9 @@ const REFERENCE = "docs/mini-notation.md"
 const COOKBOOK = "docs/guides/live-coding-cookbook.md"
 
 ///|
+const SOUNDS = "docs/sound-notation.md"
+
+///|
 /// What a table can list, by the word for it in the comment before the table. A
 /// signal's method follows `sine` and a song's follows `song`, since a pattern has
 /// methods of the same names.
@@ -172,9 +175,10 @@ async test "the tables of the reference are those of the vocabulary" (
 
 ///|
 async test "a player accepts every score that the documentation shows" {
-  for path in [REFERENCE, COOKBOOK] {
+  for page in [(REFERENCE, 20), (COOKBOOK, 20), (SOUNDS, 5)] {
+    let (path, least) = page
     let scores = shown_scores(path, @fs.read_text(path))
-    assert_true(scores.length() > 20, msg=path)
+    assert_true(scores.length() >= least, msg=path)
     for score in scores {
       let (at, text) = score
       let verdict = live(text)

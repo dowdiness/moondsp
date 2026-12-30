@@ -1,6 +1,6 @@
 # Sounds in the browser editor
 
-- **Status:** Steps 1 to 4 are built
+- **Status:** Built
 - **Date:** 2026-12-29
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
@@ -363,7 +363,8 @@ Each step is complete by itself. What is not there yet is refused with its reaso
 3. **The engine in a worker.** **Built.** The editor does the same as before. In this order: each graph worked out once; a change that lets the host render in between; a cue from numbers; the ring; the two workers; the editor, the preview of sounds and the
    programs that measure and replay playback, all at once; then the arena, its specification, its tests and its check in CI are removed, with `ScoreChannel`, `Stream`, the warm-up worker and the two processors that only measure. The old way stays until the new one plays everything. An ADR says why the engine is not in the callback. About 1,500 new lines, and 2,000 that go.
 4. **The editor reads sounds.** **Built.** The text of the sounds and the effects in the message, a `Draft` of the whole text, mistakes, names, colours, previews. **The first goal plays.** The long pasts are measured. About 900 lines, half of them tests.
-5. **The same text everywhere:** the comparison with the command line and the quick edits as tests that stay, and the documentation. About 300 lines.
+5. **The same text everywhere.** **Built.** `web/live/scripts/compare-with-command-line.mjs` compares the engine of the editor with the native command line in CI, sample by sample, also after changes while it plays. The quick edits and the mistakes have been tests since step 4.
+   Help, its examples, the cookbook and the README say how a sound is written. About 200 lines.
 
 Steps 1 and 2 are first because they need no browser, and the browser uses exactly what they build. What could make step 3 impossible was measured beforehand, but not all of it, as said above.
 

@@ -350,6 +350,7 @@ body:has(#cheat:modal) { overflow: hidden; }
 #cheat p { color: var(--ink-muted); max-width: 65ch; }
 #cheat > p:first-of-type { font-size: 13.5px; color: var(--ink); line-height: 1.6; }
 #cheat code { font: .92em var(--font-mono); color: var(--accent); overflow-wrap: anywhere; }
+#cheat pre { margin: 12px 0; padding: 11px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); white-space: pre-wrap; }
 summary { cursor: pointer; font-weight: 700; min-height: 40px; padding: 10px 0; }
 #cheat details { border-bottom: 1px solid var(--border); }
 #cheat details > summary { list-style: none; display: flex; align-items: center; gap: 10px; }

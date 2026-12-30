@@ -70,6 +70,7 @@ Sound and timing are as before
 - The live editor plays a text with sounds and effects of its own, and changes them while it
   plays (#805). A mistake in a sound is marked at its place. The editor completes the names of the text,
   gives sounds colours, and lists and previews them beside the built-in ones.
+- Help says how a sound is written, and has three examples with sounds of their own.
 - `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
   the whole text. An edit in a sound that is there touches no identity in the score.
 - The package `instrument/text` has that function for sounds, `heading`, and `read`, which is
