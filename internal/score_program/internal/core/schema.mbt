@@ -9,16 +9,12 @@ const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
-/// How many parameters that are followed one instrument can have beside them.
-let max_follow_slots : Int32 = CONTROL_SET_LIMIT - score_controls.length()
-
-///|
-/// Immutable per-instrument dense control layout mapping the 23 built-in
-/// controls (`0 ..< 23`) and one instrument's declared parameters into one flat
-/// slot space `[0 ..< 23 + P]`:
-/// - `0 ..< 23`: built-in controls (`slot == code`)
-/// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
-/// - `23 + follow_count ..< slot_count`: `OnsetParam`s
+/// Immutable per-instrument dense control layout mapping the built-in
+/// controls (`0 ..< B`) and one instrument's declared parameters into one flat
+/// slot space `[0 ..< B + P]`:
+/// - `0 ..< B`: built-in controls (`slot == code`)
+/// - `B ..< B + follow_count`: `FollowParam`s packed densely first
+/// - `B + follow_count ..< slot_count`: `OnsetParam`s
 struct Schema {
   instrument : Int32
   follow_count : Int32
@@ -58,7 +54,7 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the 23 built-in controls.
+/// alongside the built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
   let mut instrument = -1
@@ -90,7 +86,7 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     }
   }
   let follow_count = follows.length()
-  guard follow_count <= max_follow_slots else {
+  guard follow_count <= @control.MAX_FOLLOW_PARAMS else {
     abort("an instrument has more parameters to follow than a ControlSet holds")
   }
   let param_count = follow_count + onsets.length()

@@ -100,7 +100,7 @@ test "a follower costs what is counted for it, with fixed, moved and repeated co
 }
 
 ///|
-test "a follower can follow 103 parameters, with any ID" {
+test "a follower can follow 128 parameters, with any ID" {
   // Two parameters that move:
   //   - id=41 (previously aborted at id >= 41)
   //   - id=MAX_PARAM_INDICES - 1 (sparse high ID)
@@ -116,9 +116,9 @@ test "a follower can follow 103 parameters, with any ID" {
   ])
   let image = score.image()
 
-  // Build 103 follow params (0..101 + sparse high ID) + 10 onset params
+  // Build 128 follow params (0..126 + sparse high ID) + 10 onset params
   let all_params : Array[@control.Control] = []
-  for i in 0..<102 {
+  for i in 0..<127 {
     all_params.push(@control.Control::FollowParam(i, instrument=2))
   }
   all_params.push(key_sparse)
@@ -127,20 +127,18 @@ test "a follower can follow 103 parameters, with any ID" {
   }
   let ro_params = ReadOnlyArray::from_array(all_params)
   let schema = Schema(ro_params)
-  assert_eq(schema.follow_count, 103)
-  assert_eq(schema.length() - score_controls.length(), 113)
-  assert_eq(schema.length(), score_controls.length() + 113)
+  assert_eq(schema.follow_count, 128)
+  assert_eq(schema.length() - score_controls.length(), 138)
+  assert_eq(schema.length(), score_controls.length() + 138)
   assert_true(schema.direct.length() <= DIRECT_PARAM_SLOT_CAP)
 
-  // FollowParams packed in 25 ..< 128; OnsetParams in 128 ..< 138
   let slot_41 = schema.slot(key_41).unwrap()
   let slot_sparse = schema.slot(key_sparse).unwrap()
   assert_eq(slot_41, score_controls.length() + 41)
-  assert_eq(slot_sparse, score_controls.length() + 102)
-  assert_eq(slot_sparse, 127)
+  assert_eq(slot_sparse, score_controls.length() + 127)
   assert_eq(
     schema.slot(@control.Control::OnsetParam(0, instrument=2)),
-    Some(score_controls.length() + 103),
+    Some(score_controls.length() + 128),
   )
 
   let f = follower()
@@ -221,6 +219,7 @@ test "#803 phase 1: sparse raw IDs (40, 41, >DIRECT_PARAM_SLOT_CAP, MAX_PARAM_IN
   let f_dense = follow_all(dense_keys, dense_schema)
   assert_eq(f_sparse.read_cost, f_dense.read_cost)
   assert_eq(f_sparse.followed.low, f_dense.followed.low)
+  assert_eq(f_sparse.followed.middle, f_dense.followed.middle)
   assert_eq(f_sparse.followed.high, f_dense.followed.high)
   for i in 0..<4 {
     assert_true(follows(f_sparse, sparse_local_slots[i]))
@@ -347,31 +346,40 @@ test "Controls supports Double assignment, Schema indexing, iter2, Default, Show
 }
 
 ///|
-test "a fixed value over a pattern stops only its own control in either word of a set" {
-  // Inside out: pattern of `kept`, pattern of `covered`, fixed value of `covered`.
-  fn followed(kept : @control.Control, covered : @control.Control) -> Follower {
-    let params = ReadOnlyArray::from_array(
-      [
-        for i in 0..<60 => @control.Control::FollowParam(i, instrument=2)
-      ],
-    )
-    let score = TestScore()
-    let route = score.route([
-      score.moved(kept, reads=3),
-      score.moved(covered, reads=3),
-      score.fixed(covered, 0.0),
-    ])
-    let result = follower()
-    result.choose_controls(score.image(), route, params, Schema(params))
-    result
-  }
-
-  // Slots 24 and 25 are in the first word, 73 and 74 in the second.
-  for ids in [(1, 2), (50, 51), (1, 51), (50, 2)] {
-    let kept = @control.Control::FollowParam(ids.0, instrument=2)
-    let covered = @control.Control::FollowParam(ids.1, instrument=2)
-    let result = followed(kept, covered)
-    assert_true(follows(result, kept), msg="\{ids.0}, \{ids.1}: kept")
-    assert_false(follows(result, covered), msg="\{ids.0}, \{ids.1}: covered")
+test "a fixed value over a pattern stops only its own control in any word of a set" {
+  let params = ReadOnlyArray::from_array(
+    [
+      for i in 0..<@control.MAX_FOLLOW_PARAMS => {
+        @control.Control::FollowParam(i, instrument=2)
+      }
+    ],
+  )
+  let schema = Schema(params)
+  // The slots at both ends of each word, but for the controls that every instrument has.
+  let base = score_controls.length()
+  let last = params.length() - 1
+  let ids = [0, 63 - base, 64 - base, 127 - base, 128 - base, last]
+  for kept_id in ids {
+    for covered_id in ids {
+      if kept_id == covered_id {
+        continue
+      }
+      let kept = params[kept_id]
+      let covered = params[covered_id]
+      // Inside out: pattern of `kept`, pattern of `covered`, fixed value of `covered`.
+      let score = TestScore()
+      let route = score.route([
+        score.moved(kept, reads=3),
+        score.moved(covered, reads=3),
+        score.fixed(covered, 0.0),
+      ])
+      let result = follower()
+      result.choose_controls(score.image(), route, params, schema)
+      assert_true(follows(result, kept), msg="\{kept_id}, \{covered_id}: kept")
+      assert_false(
+        follows(result, covered),
+        msg="\{kept_id}, \{covered_id}: covered",
+      )
+    }
   }
 }
