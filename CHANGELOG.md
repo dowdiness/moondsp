@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** a shape that an input has by itself is refused if it is wrong in every use, as in
   `sound part(x, swell = decay(9999)) { ... }`, also if each call gives another one.
 
+### What to change in a score over a limit
+
+- What a refusal names in a sequence is chosen at the speed at which it plays. Under `.fast`, `.slow`, `.ply`, `.scramble`,
+  `.slice` and others, and in a sequence inside another, it was often a step that was light. It can still be one that is not
+  quite the heaviest ([how often](docs/performance/2026-12-31-the-heaviest-slot-at-its-speed.md), #800). What is refused is
+  the same.
+
 ### Divide, max and min in a sound
 
 - A sound can divide by a value that moves, and `max(a, b)` and `min(a, b)` are the larger and the smaller of two
