@@ -96,6 +96,26 @@ test "a shape in an effect starts again from 0 with each note" {
 }
 
 ///|
+test "a shape hears a drum, one side of a jux, and the cycles that every gives it" {
+  let struck = "s(\"bd bd\")"
+  let dry = levels_of(struck, 4.0)
+  let pumped = i => dry[i] * rise(i % 8000)
+  assert_levels(levels_of("\{struck}.pump()", 4.0), pumped)
+  // The first cycle is one of them.
+  assert_levels(levels_of("\{struck}.every(2, pump())", 4.0), i => {
+    if i < 16000 {
+      pumped(i)
+    } else {
+      dry[i]
+    }
+  })
+  // The left ear hears the plain side only.
+  let left = levels_of("\{struck}.jux(pump())", 4.0)
+  let plain = levels_of("\{struck}.jux(gain(0))", 4.0)
+  assert_levels(left, i => plain[i])
+}
+
+///|
 test "notes that start together start it once" {
   let dry = levels_of("note(\"c4\").s(\"one\")", 4.0)
   assert_levels(
@@ -168,7 +188,13 @@ test "a note is as long as it is written, also when it is silent and another has
 ///|
 test "a shape is let go in each cycle, and in a part that comes back" {
   let phrase = "note(\"c4 ~\").s(\"tick\").open()"
-  let each_cycle = i => if i % 16000 < 8000 { 1.0 } else { fall(i % 16000 - 8000) }
+  let each_cycle = i => {
+    if i % 16000 < 8000 {
+      1.0
+    } else {
+      fall(i % 16000 - 8000)
+    }
+  }
   assert_levels(levels_of(phrase, 7.0), each_cycle)
   assert_levels(
     levels_of(
@@ -195,27 +221,46 @@ test "a note keeps its length in beats when the tempo changes" {
 
 ///|
 test "a shape goes on to the end of its note when the text changes" {
-  // One that nobody touched, and one that is not there any more.
-  let (tick, open) = (
-    "note(\"~ c4 ~ ~\").s(\"tick\")", "note(\"c4 ~\").s(\"tick\").open()",
-  )
+  let other = "note(\"~ c4 ~ ~ ~ ~ ~ ~\").s(\"tick\").gain(0)"
+  let open = "note(\"c4 ~\").s(\"tick\").open()"
+  let song = phrase => {
+    "song(section(\"a\", 1, stack(\{phrase}, \{other})), part(\"p\", \"a\"))"
+  }
   for
-    after in [
-      "stack(\{open}, \{tick}.gain(0))",
-      "stack(note(\"~\"), \{tick}.gain(0))",
+    each in [
+      // One that nobody touched, and one that is not there any more.
+      (
+        "stack(\{open}, \{other})",
+        "stack(\{open}, \{other}.gain(0))",
+        8000,
+        120,
+      ),
+      ("stack(\{open}, \{other})", "stack(note(\"~\"), \{other})", 8000, 120),
+      // At half the speed from 2560 on.
+      (
+        "stack(\{open}, \{other})",
+        "bpm(60); stack(note(\"~\"), \{other})",
+        2560 + 2 * (8000 - 2560),
+        120,
+      ),
+      // Its note is longer than the score, and its voice plays another one.
+      (
+        song("note(\"c4\").slow(2).s(\"tick\").open()"),
+        song("note(\"~\")"),
+        32000,
+        270,
+      ),
     ] {
-    let performance = Performance(
-      "stack(\{open}, \{tick})",
-      sounds=sounds_with_shapes,
-    )
+    let (before, after, end, blocks) = each
+    let performance = Performance(before, sounds=sounds_with_shapes)
     performance.cue().start()
     performance.until(20)
     performance.write(after)
     performance.cue().replace()
-    performance.until(120)
+    performance.until(blocks)
     // The left ear and 0.7 of the right one.
     assert_levels(levels(performance.samples.map(y => y / 1.7)), i => {
-      fall(i - 8000)
+      fall(i - end)
     })
   }
 }
