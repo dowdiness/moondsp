@@ -258,10 +258,9 @@ pub fn tail(
           1.0,
           1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ.to_double()),
         )
-      Clip(input~, ..)
-      | Output(input~)
-      | Pan(input~, ..)
-      | StereoMixDown(input~) => heard[input]
+      Output(input~) => heard[input]
+      Clip(input~, ..) | Pan(input~, ..) | StereoMixDown(input~) =>
+        heard[input].then(1.0, 0.0)
     }
     let mut signal = signal
     // This is outside of a loop that is closed, and hears it.

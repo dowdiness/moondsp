@@ -16,8 +16,8 @@ nobody can say how loud `x / y` gets when `y` comes to 0.
 
 1. **`a / b` is refused unless the text says that `b` stays 0.001 or more away from 0, on one side.** The message gives the way
    out, `max(x, 0.01)`. What an author chooses there is also how much louder the division can make something.
-2. **The engine holds a divisor at the same 0.001.** No text gets there, but a patch built in MoonBit can. So the bound holds for
-   every patch.
+2. **The engine holds a divisor at the same 0.001.** A patch built in MoonBit can get there, and a text whose numbers are so large that
+   `Float` rounds the rest away, as `100000000 + sine(1) - 99999998`. So nothing gets more than 1000 times as loud in any patch.
 3. **`max(a, b)` and `min(a, b)` stand alone**, as `sine(pitch)` does. Their two values are equals, and `x.max(1)` reads as "at most 1".
 4. **The three are exact at each sample**, as `+` and `*` are. A word that bends a wave for its sound is averaged between
    samples, and a calculation is not.

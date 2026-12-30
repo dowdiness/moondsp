@@ -13,7 +13,7 @@ pub(all) enum Calculation {
 
 ///|
 /// The nearest to 0 that a signal is divided by, so nothing gets more than 1000 times as
-/// loud. What `Float` rounds away is far less.
+/// loud.
 pub const LEAST_DIVISOR : Double = 0.001
 
 ///|

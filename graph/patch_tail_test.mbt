@@ -413,3 +413,13 @@ test "a loop rings as long as its limits and divisors say" {
     loop_((p, past) => past.gain(0.001) / past.max(p.constant(0.5))) is None,
   )
 }
+
+///|
+test "nothing is known of a number that a clip or a mixdown changes" {
+  // 1 - 2, for ever.
+  assert_eq(tail_of(p => p.constant(2.0).clip(1.0) + p.constant(-2.0)), None)
+  assert_eq(
+    tail_of(p => p.constant(2.0).pan(0.5).mixdown() + p.constant(-2.0)),
+    None,
+  )
+}

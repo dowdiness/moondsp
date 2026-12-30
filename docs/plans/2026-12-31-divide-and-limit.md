@@ -50,8 +50,8 @@ The limit of 0.25 says that nothing gets more than 4 times as loud. It also hold
 - An input of a note can be anything, so it needs a limit: `x / max(amount, 0.1)`. After a phrase the brackets say
   what it can be.
 - The rule is the one that times already have: `.ago(time)` is refused after a phrase where nothing says how long the time gets.
-- So a division makes nothing more than 1000 times as loud. The engine holds a divisor at that same 0.001, on its side of 0. No text
-  gets there, but a patch built in MoonBit can, and then the bound holds for it too.
+- So a division makes nothing more than 1000 times as loud. The engine holds a divisor at that same 0.001, on its side of 0. A patch built in
+  MoonBit can get there, and a text with numbers so large that `Float` rounds the rest away. The bound holds for them too.
 - A written number can still be any but 0.
 
 The trial let everything through. It took 0.000001 for what was nearer to 0, and cut results at 1000000000. A text then

@@ -255,3 +255,12 @@ test "what multiplies a loop counts as far as its limits let it go" {
   assert_false(can_grow(calculated_loop(1.1, nodes)))
   assert_true(can_grow(calculated_loop(1.12, nodes)))
 }
+
+///|
+test "a clip that a host sets still makes nothing louder" {
+  // The past times 0.9 * noise, clipped.
+  let nodes = [DspNode::mul(2, 6), DspNode::clip(7, 0.5), gain_of(1, 0.9)]
+  assert_false(can_grow(calculated_loop(1.0, nodes)))
+  assert_false(can_grow(calculated_loop(1.0, nodes), set=6))
+  assert_true(can_grow(calculated_loop(1.2, nodes), set=6))
+}

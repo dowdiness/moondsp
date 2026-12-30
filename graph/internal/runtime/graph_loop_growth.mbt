@@ -146,7 +146,9 @@ fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
       envelope.map_or(range, node => range * ranges[node])
     }
     Clip(input~, threshold~) => {
-      let threshold = self.range_of_param(index, Threshold, threshold)
+      let threshold = self
+        .range_of_param(index, Threshold, threshold)
+        .max(@dsp.Range::only(0.0))
       ranges[input].max(threshold * @dsp.Range::only(-1.0)).min(threshold)
     }
     Waveshape(input~, curve~, amount~) => {
