@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gives sounds colours, and lists and previews them beside the built-in ones.
 - `@mini.Draft` takes `heading?`, which reads what stands above the score. The draft is then
   the whole text. An edit in a sound that is there touches no identity in the score.
-- The package `instrument/draft` has that function for sounds, `heading`, and `read`, which is
+- The package `instrument/text` has that function for sounds, `heading`, and `read`, which is
   `@instrument.read` beside the samples of a catalog, with a `SourceProblem` for a mistake.
 - A text that is too long for a `Draft` for a moment keeps the identities in it.
-- The command line marks a sound with the name of a project's sample at its place in the text.
+- No sample can have the name of a sound of the text, also if that is an effect or a part of others.
+  The command line marks such a sound at its place in the text. It reads the samples of the project
+  first, so a mistake in their list is told before one in a sound.
 - `Player::sounds` has what the player was made with, and `Player::catalog_with` what a score can
   name with more sounds.
 - `@instrument.read` says so when a sound stands below something else than sounds.

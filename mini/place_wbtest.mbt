@@ -6,7 +6,7 @@ let with_effects : @sound.Catalog = {
       name: input.0,
       is_needed: input.1,
     })
-    catalog.add_effect(@sound.Effect(name, inputs~, refusal=None))
+    try! catalog.add_effect(@sound.Effect(name, inputs~, refusal=None))
   }
   add(@sound.Catalog::standard(), "echo", [("time", true)])
   |> add("crunch", [("amount", true)])

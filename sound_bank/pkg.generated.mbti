@@ -11,9 +11,9 @@ import {
 }
 
 // Values
-pub fn add_effect(Sounds, @sound.Effect, (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds
+pub fn add_effect(Sounds, @sound.Effect, (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds raise @sound.SoundNameError
 
-pub fn add_part(Sounds, String, input~ : String) -> Sounds
+pub fn add_part(Sounds, String, input~ : String) -> Sounds raise @sound.SoundNameError
 
 pub fn add_text_instrument(Sounds, String, VoicePatch, root? : @pitch.RootPitch) -> Sounds raise SoundsError
 

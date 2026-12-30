@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/instrument/draft"
+package "dowdiness/moondsp/instrument/text"
 
 import {
   "dowdiness/moondsp/instrument",
@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn heading(() -> @sound_bank.Sounds) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem
+pub fn heading(@sound_bank.Sounds) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem
 
 pub fn read(String, @sound_bank.Sounds, @sound.Catalog) -> @instrument.Document raise @mini.SourceProblem
 

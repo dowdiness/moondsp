@@ -4,7 +4,7 @@
 let bank : Lazy[@sound_bank.Sounds] = Lazy(() => @sounds.standard())
 
 ///|
-/// Read what a score can name below the text `sounds`, on a page with these samples.
+/// Read what a score can name below the text `sounds`, beside the samples of `samples`.
 /// `on_read` gets it, unless the sounds cannot be read: then the draft of the whole text
 /// has the reason and its place.
 #export_name("catalog_below")
@@ -13,8 +13,10 @@ pub fn catalog_below(
   samples : @sound.Catalog,
   on_read : (@sound.Catalog) -> Unit,
 ) -> Unit {
-  guard sounds != "" else { on_read(samples) }
-  let { sounds, .. } = @draft.read(sounds, bank.force(), samples) catch {
+  guard sounds != "" else {
+    on_read(@sound.Catalog::standard().with_samples_of(samples))
+  }
+  let { sounds, .. } = @text.read(sounds, bank.force(), samples) catch {
     _ => return
   }
   on_read(sounds.catalog())

@@ -105,7 +105,7 @@ pub fn check(
 ) -> Verdict raise CheckError {
   let bank = @sounds.standard()
   let samples = add_samples(bank.catalog(), samples)
-  let { score, sounds, .. } = @draft.read(text, bank, samples) catch {
+  let { score, sounds, .. } = @text.read(text, bank, samples) catch {
     problem => return Refused(Refusal::unready(text, problem))
   }
   admit(score, sounds)

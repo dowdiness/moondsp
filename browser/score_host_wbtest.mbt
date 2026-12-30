@@ -83,7 +83,7 @@ fn sounds_for_test(text : String) -> String raise {
     score_text_push(unit.to_int())
   }
   assert_eq(score_sounds(), Accepted)
-  @draft.read(text, test_sounds, test_sounds.catalog()).score
+  @text.read(text, test_sounds, test_sounds.catalog()).score
 }
 
 ///|
@@ -111,7 +111,7 @@ test "a text with sounds plays, and a change that lets the music go on is that c
     }
   }
   let cue = (text : String) => {
-    let { sounds, score, .. } = @draft.read(
+    let { sounds, score, .. } = @text.read(
       text,
       test_sounds,
       test_sounds.catalog(),

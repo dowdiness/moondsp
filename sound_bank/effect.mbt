@@ -81,7 +81,7 @@ pub fn add_effect(
   sounds : Sounds,
   effect : @sound.Effect,
   build : (ReadOnlyArray[@sound.EffectValue], Int32) -> EffectPatch raise EffectMistake,
-) -> Sounds {
+) -> Sounds raise @sound.SoundNameError {
   {
     ..sounds,
     catalog: sounds.catalog.add_effect(effect),

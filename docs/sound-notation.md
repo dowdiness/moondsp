@@ -294,11 +294,10 @@ let audio = @render.audio(input, sounds~)
 ```
 
 A text that is edited is one `Draft`. Its places and edits are those of the whole text.
-`@draft` is the package `instrument/draft`:
+`@text` is the package `instrument/text`:
 
 ```moonbit nocheck
-let bank = @sounds.standard()
-let draft = @mini.Draft(text, heading=@draft.heading(() => bank))
+let draft = @mini.Draft(text, heading=@text.heading(@sounds.standard()))
 ```
 
 `read` replaces the sounds with spaces, so a mistake in the score is reported where

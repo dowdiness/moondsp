@@ -91,6 +91,26 @@ test "a text that is too long is refused with its length, and not read" {
 }
 
 ///|
+test "a draft that begins with a mistake above its score goes on in the same epoch" {
+  let draft = draft_with_heading("zing? --\ns(\"zing\")")
+  assert_true(draft.prepare_playback() is Err(_))
+  edit_draft(draft, 4, 5, "")
+  guard draft.prepare_playback() is Ok(input) &&
+    @json.parse(input.encode_wire())
+    is {
+      "draft": {
+        "version": [first, ..],
+        "sourceMap": { "epoch": epoch, .. },
+        ..
+      },
+      ..
+    } else {
+    fail("no score")
+  }
+  assert_eq(epoch, first)
+}
+
+///|
 test "panic a score that is not as long as the text has other places" {
   ignore(
     @mini.Draft("s(\"bd\")", heading=(text, catalog) => {

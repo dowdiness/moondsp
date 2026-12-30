@@ -231,9 +231,8 @@ function namesOf(catalog: CatalogHandle, previous?: Names): Names {
 
 /** What a score can name: the built-in sounds, the samples that were added, and what is written above it. */
 export class ScoreNames {
-  private samples = factory_catalog();
   private sounds = "";
-  private names = namesOf(this.samples);
+  private names = namesOf(factory_catalog());
 
   /**
    * `sounds` is the text above the score. The names stay as they were if it has a sound
@@ -242,7 +241,7 @@ export class ScoreNames {
   write(sounds: string) {
     if (sounds === this.sounds) return;
     this.sounds = sounds;
-    catalog_below(sounds, this.samples, catalog => { this.names = namesOf(catalog, this.names); });
+    catalog_below(sounds, this.catalog, catalog => { this.names = namesOf(catalog, this.names); });
   }
   get catalog(): CatalogHandle { return this.names.catalog; }
   /** The same object until a name is new, is gone or takes other values. */
@@ -252,8 +251,7 @@ export class ScoreNames {
   }
   /** Refuses the names of the samples that are there, and of the sounds above the score. */
   declare<T extends { name: string; root: string }>(entries: readonly T[]) {
-    const { catalog, additions } = declare(this.names.catalog, entries);
-    this.samples = declare(this.samples, entries).catalog;
+    const { catalog, additions } = declare(this.catalog, entries);
     this.names = namesOf(catalog, this.names);
     return additions;
   }

@@ -32,11 +32,15 @@ pub fn read(
       sound.effect(values, at) catch {
         Mistake(at, why) => raise @sound_bank.EffectMistake(at, why)
       }
-    })
+    }) catch {
+      error => raise Mistake(sound.at, "\{error}")
+    }
   }
   for part in parts {
-    let (name, input) = part
-    sounds = @sound_bank.add_part(sounds, name, input~)
+    let (name, at, input) = part
+    sounds = @sound_bank.add_part(sounds, name, input~) catch {
+      error => raise Mistake(at, "\{error}")
+    }
   }
   for each in written {
     let { name, at, root, patch, } = each
@@ -80,7 +84,7 @@ priv struct Written {
   /// What a note can play.
   written : Array[Playable]
   /// What neither a note nor a phrase can use, with the input that a note does not give.
-  parts : Array[(String, String)]
+  parts : Array[(String, Int32, String)]
   /// What can follow a phrase.
   effects : Array[(@sound.Effect, Sound)]
   score_at : Int32
@@ -116,7 +120,7 @@ fn playable(text : String) -> Written raise Mistake {
         if sound.as_effect() is Some(effect) {
           effects.push((effect, sound))
         } else {
-          parts.push((name, input))
+          parts.push((name, at, input))
         }
     }
   }

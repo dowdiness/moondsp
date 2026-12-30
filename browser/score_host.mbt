@@ -86,7 +86,7 @@ pub fn score_sounds() -> ScoreAnswer {
     return refuse(Rejected, "Player is not initialized")
   }
   let text = score_input.text.to_string()
-  let { sounds, .. } = @draft.read(text, player.sounds(), player.catalog()) catch {
+  let { sounds, .. } = @text.read(text, player.sounds(), player.catalog()) catch {
     problem => return refuse(Rejected, problem.message())
   }
   state.sounds = sounds

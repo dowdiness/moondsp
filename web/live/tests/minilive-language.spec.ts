@@ -329,8 +329,11 @@ test("a sample cannot take the name of a sound of the text, and no other name is
   names.write(SOUNDS_ABOVE);
   const before = names.vocabulary();
   expect(() => names.declare([{ name: "rain", root: "C4" }, { name: "beep", root: "C4" }])).toThrow("duplicate sound name 'beep'");
+  // No note can play an effect, and it has a name all the same.
+  expect(() => names.declare([{ name: "echo", root: "C4" }])).toThrow("duplicate sound name 'echo'");
   expect(names.vocabulary()).toBe(before);
   names.write("");
+  expect(names.vocabulary()).toEqual(new ScoreNames().vocabulary());
   const [beep] = names.declare([{ name: "beep", root: "C4" }]);
   names.write(SOUNDS_ABOVE.replaceAll("beep", "boop"));
   // A sound that was written meanwhile has the name too. The text has the mistake, and until

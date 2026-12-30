@@ -17,33 +17,32 @@ type ReadHeading = (String, @sound.Catalog) -> Heading raise SourceProblem
 ///|
 /// The heading of a text that is edited.
 priv struct LiveHeading {
-  read : ReadHeading
+  reader : ReadHeading
   /// What it is read with.
   given : @sound.Catalog
-  /// As it was in the last text in which it had no mistake.
-  last : Heading
+  /// What stood above the score in the last text in which that had no mistake.
+  above : String
 }
 
 ///|
 fn LiveHeading::LiveHeading(
   given : @sound.Catalog,
-  read : ReadHeading,
+  reader : ReadHeading,
 ) -> LiveHeading {
-  { read, given, last: { above: "", score: "", catalog: given, }, }
+  { reader, given, above: "", }
 }
 
 ///|
 /// A text that is too long is not read.
-fn LiveHeading::advance(
+fn LiveHeading::read(
   self : LiveHeading,
   input : String,
-) -> LiveHeading raise SourceProblem {
+) -> Heading raise SourceProblem {
   check_length(input)
-  let last = (self.read)(input, self.given)
-  guard last.score.length() == input.length() else {
-    abort(
-      "the score has \{last.score.length()} characters, and the text \{input.length()}",
-    )
+  let heading = (self.reader)(input, self.given)
+  let length = heading.score.length()
+  guard length == input.length() else {
+    abort("the score has \{length} characters, and the text \{input.length()}")
   }
-  { ..self, last, }
+  heading
 }

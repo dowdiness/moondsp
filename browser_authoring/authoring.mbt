@@ -12,11 +12,7 @@ pub fn create_draft(
   on_created : (@mini.Draft) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit {
-  let draft = @mini.Draft(
-    text,
-    catalog~,
-    heading=@draft.heading(() => bank.force()),
-  ) catch {
+  let draft = @mini.Draft(text, catalog~, heading=@text.heading(bank.force())) catch {
     error => {
       on_error("\{Repr(error)}")
       return

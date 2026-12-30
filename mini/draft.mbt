@@ -550,13 +550,8 @@ pub fn PlaybackInput::text(
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
   let epoch = next_text_epoch()
-  let nothing = SourceMap::empty(epoch)
-  // `compile` refuses a text that is too long.
-  let sources = if input.length() > MAX_SOURCE_LENGTH {
-    nothing
-  } else {
-    nothing.recognized(recognize_mini_source(input, catalog~))
-  }
+  let facts = recognize_mini_source(input, catalog~)
+  let sources = SourceMap::empty(epoch).recognized(facts)
   PlaybackInput(input, DraftVersion(epoch, 0L), sources, catalog)
 }
 
@@ -566,7 +561,14 @@ pub fn PlaybackInput::text(
 pub fn PlaybackInput::compile_program(
   self : PlaybackInput,
 ) -> @score.ScoreProgram raise SourceProblem {
-  parse_source(self.input, origins=self.sources, catalog=self.catalog).compile_program()
+  self.parse().compile_program()
+}
+
+///|
+fn PlaybackInput::parse(
+  self : PlaybackInput,
+) -> ParsedSource raise SourceProblem {
+  parse_source(self.input, origins=self.sources, catalog=self.catalog)
 }
 
 ///|
@@ -640,7 +642,15 @@ priv enum DraftAnalysis {
 ///|
 priv enum DraftParse {
   Unparsable(DraftDiagnostic)
-  Parsed(ParsedSource)
+  Parsed(DraftScore)
+}
+
+///|
+/// The score of a text without a mistake.
+priv struct DraftScore {
+  /// What it is played from.
+  input : PlaybackInput
+  source : ParsedSource
 }
 
 ///|
@@ -649,18 +659,29 @@ priv enum DraftVerdict {
   /// The text does not parse.
   Unparsable(DraftDiagnostic)
   /// It parses, but the player cannot afford it.
-  TooCostly(ParsedSource, DraftDiagnostic)
+  TooCostly(DraftScore, DraftDiagnostic)
   /// It parses and the player can afford what it spends.
-  Affordable(ParsedSource, Array[Spending])
+  Affordable(DraftScore, Array[Spending])
+}
+
+///|
+/// The score, if it can be played as far as that is known.
+fn DraftAnalysis::score(
+  self : DraftAnalysis,
+) -> Result[DraftScore, DraftDiagnostic] {
+  match self {
+    Unchecked(Parsed(score)) | Checked(_, Affordable(score, _)) => Ok(score)
+    Unchecked(Unparsable(diagnostic))
+    | Checked(_, Unparsable(diagnostic))
+    | Checked(_, TooCostly(_, diagnostic)) => Err(diagnostic)
+  }
 }
 
 ///|
 fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
-  match self {
-    Unchecked(Unparsable(diagnostic))
-    | Checked(_, Unparsable(diagnostic))
-    | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
-    Unchecked(Parsed(_)) | Checked(_, Affordable(_, _)) => None
+  match self.score() {
+    Ok(_) => None
+    Err(diagnostic) => Some(diagnostic)
   }
 }
 
@@ -678,8 +699,8 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source, _)) =>
-      Parsed(source)
+    Checked(_, TooCostly(score, _)) | Checked(_, Affordable(score, _)) =>
+      Parsed(score)
   }
 }
 
@@ -697,16 +718,11 @@ fn SourceRecognition::mode_after(
 }
 
 ///|
-fn draft_parse(
-  score : String,
-  at : DraftVersion,
-  sources : SourceMap,
-  catalog : @sound.Catalog,
-) -> DraftParse {
-  try parse_source(score, origins=sources, catalog~) catch {
-    problem => Unparsable(DraftDiagnostic(at, problem))
+fn draft_parse(input : PlaybackInput) -> DraftParse {
+  try input.parse() catch {
+    problem => Unparsable(DraftDiagnostic(input.at, problem))
   } noraise {
-    source => Parsed(source)
+    source => Parsed({ input, source, })
   }
 }
 
@@ -735,11 +751,11 @@ fn draft_verdict(
 ) -> DraftVerdict {
   match parse {
     Unparsable(diagnostic) => Unparsable(diagnostic)
-    Parsed(source) =>
-      try source.admit(window) catch {
-        problem => TooCostly(source, DraftDiagnostic(at, problem))
+    Parsed(score) =>
+      try score.source.admit(window) catch {
+        problem => TooCostly(score, DraftDiagnostic(at, problem))
       } noraise {
-        spendings => Affordable(source, spendings)
+        spendings => Affordable(score, spendings)
       }
   }
 }
@@ -786,14 +802,13 @@ fn Draft::read(
   sources : SourceMap,
   query_window : @pattern.QueryWindow?,
 ) -> Draft raise DraftEditError {
-  let (heading, mode, sources, parse) = try heading.advance(input) catch {
+  let (heading, mode, sources, parse) = try heading.read(input) catch {
     problem => {
       let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
       (heading, mode, sources, parse)
     }
   } noraise {
-    heading => {
-      let { score, catalog, .. } = heading.last
+    { above, score, catalog, } => {
       let facts = recognize_mini_source(score, catalog~)
       let next = facts.mode_after(mode)
       let known = match mode {
@@ -801,7 +816,8 @@ fn Draft::read(
         _ => sources
       }
       let sources = known.recognized(facts)
-      (heading, Some(next), sources, draft_parse(score, at, sources, catalog))
+      let parse = draft_parse(PlaybackInput(score, at, sources, catalog))
+      ({ ..heading, above, }, Some(next), sources, parse)
     }
   }
   let analysis = draft_analysis(parse, at, query_window)
@@ -829,7 +845,7 @@ pub fn Draft::state(self : Draft) -> DraftState {
 /// the text does not parse.
 pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
   match self.analysis.parse() {
-    Parsed(source) => source.info.warnings.copy()
+    Parsed({ source, .. }) => source.info.warnings.copy()
     Unparsable(_) => []
   }
 }
@@ -854,7 +870,7 @@ pub fn Draft::check_playback_within(
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable(source, spendings) =>
+    Affordable({ source, .. }, spendings) =>
       Ok({
         info: source.info,
         spendings: [
@@ -971,7 +987,7 @@ pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
 ///|
 /// What stands above the score. While that has a mistake, what it was before.
 pub fn Draft::above(self : Draft) -> String {
-  self.heading.last.above
+  self.heading.above
 }
 
 ///|
@@ -1005,7 +1021,7 @@ pub fn Draft::reset(
       Draft::starting_with(
         input,
         self.analysis.query_window(),
-        LiveHeading(self.heading.given, self.heading.read),
+        LiveHeading(self.heading.given, self.heading.reader),
       ),
     ),
   ) catch {
@@ -1017,13 +1033,7 @@ pub fn Draft::reset(
 pub fn Draft::prepare_playback(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {
-  match self.analysis.diagnostic() {
-    Some(diagnostic) => Err(diagnostic)
-    None => {
-      let { score, catalog, .. } = self.heading.last
-      Ok(PlaybackInput(score, self.at, self.sources, catalog))
-    }
-  }
+  self.analysis.score().map(score => score.input)
 }
 
 ///|

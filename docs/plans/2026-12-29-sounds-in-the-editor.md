@@ -253,7 +253,7 @@ as `IncompatibleCatalog`, as now.
 
 - `Draft` keeps the whole text. It gets a function that reads what stands above the score and gives it the score and
   what that can name, so Mini knows nothing about sounds. The score has spaces in their place, and all positions stay.
-  The package `instrument/draft` has the function. The command line and the player of the page read a text through it too, so all say the same.
+  The package `instrument/text` has the function. The command line and the player of the page read a text through it too, so all say the same.
   A wrapper around `Draft` was planned instead. It would have needed edits, versions and diagnostics of its own, twice the same thing.
 - The sounds are read at every edit. For a text of 1,300 characters that is 0.5 to 2 of the 6 ms that an edit takes, not in the thread of the page. To remember them
   would be a second state for little.

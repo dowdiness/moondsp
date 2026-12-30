@@ -3,7 +3,7 @@ fn bench_origin_draft_expr(
   text : String,
 ) -> (@score.PatternExpr, @score.SourceAnchors?) {
   let draft = try! Draft(text)
-  guard draft.analysis is Unchecked(Parsed(source)) else {
+  guard draft.analysis is Unchecked(Parsed({ source, .. })) else {
     abort("benchmark source does not parse")
   }
   match source.body() {

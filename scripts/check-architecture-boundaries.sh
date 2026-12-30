@@ -194,9 +194,9 @@ check_manifest \
   "instrument/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|score/sound|sound_bank))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|player|render|score/sound|sound_bank|sounds))$'
-# Such texts as drafts of Mini, for each host that reads them.
+# Reads such a text for Mini. All hosts share it.
 check_manifest \
-  "instrument/draft/moon.pkg" \
+  "instrument/text/moon.pkg" \
   '^dowdiness/moondsp/(instrument|mini|score/sound|sound_bank)$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|score/sound|sound_bank|sounds))$'
 check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|mini|score/sound|sounds))$'
@@ -206,8 +206,8 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(mini|pattern|player|scheduler|score(/sound)?|song|sound_bank|sounds|time|transport))$'
 check_manifest \
   "browser/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/draft|internal/sample_bank|mini|player|score/sound|sound_bank|sounds))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/draft|internal/sample_bank|mini|player|render|score/sound|sound_bank|sounds|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|internal/sample_bank|mini|player|score/sound|sound_bank|sounds))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|internal/sample_bank|mini|player|render|score/sound|sound_bank|sounds|time))$'
 check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
@@ -243,7 +243,7 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_(assets|bank)|take)|mini|pitch|player|render|score/sound|sounds|time|transport))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_(assets|bank)|mini|pitch|player|render|score/sound|sounds|time|transport))$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(internal/cuts|mini|pattern|render|time|transport))$'
-check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/draft|internal/sample_(assets|bank)|mini|player|scheduler|score/sound|sound_bank|sounds|time|transport))$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|internal/sample_(assets|bank)|mini|player|scheduler|score/sound|sound_bank|sounds|time|transport))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,

@@ -4,13 +4,8 @@
 let bank : @sound_bank.Sounds = @sounds.standard()
 
 ///|
-fn sounds() -> @sound_bank.Sounds {
-  bank
-}
-
-///|
-let heading : (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem = @draft.heading(
-  sounds,
+let heading : (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem = @text.heading(
+  bank,
 )
 
 ///|
@@ -254,6 +249,32 @@ test "the score is read with the sounds as they are now" {
     let found = mistake_at(change(draft, old, new))
     assert_true(found.has_prefix(wrong), msg="\{new}: \{found}")
     assert_eq(found == "", wrong == "")
+  }
+}
+
+///|
+test "a sample has no name of any sound of the text, whatever plays that" {
+  let root = @moondsp.RootPitch(60.0)
+  for
+    sound in [
+      "sound wob(pitch) { output sine(pitch) * decay(0.3); }", "sound wob(pitch, depth) { output depth * sine(pitch); }",
+      "sound wob(signal) { output 0.5 * signal; }",
+    ] {
+    let recorded = @sound.Catalog::standard().add_sample("wob", root~)
+    let draft = @mini.Draft(sound + " s(\"bd\")", catalog=recorded, heading~)
+    guard draft.state().diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
+      fail(sound)
+    }
+    assert_eq((at, why), (6, "duplicate sound name 'wob'"))
+    let written = heading(sound, @sound.Catalog::standard()).catalog
+    let is_refused = try {
+      ignore(written.add_sample("wob", root~))
+      false
+    } catch {
+      DuplicateName("wob") => true
+      _ => false
+    }
+    assert_true(is_refused, msg=sound)
   }
 }
 

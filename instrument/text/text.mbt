@@ -15,10 +15,10 @@ pub fn read(
 /// Reads the sounds above a score for `@mini.Draft`. The catalog of that draft says which
 /// samples there are.
 pub fn heading(
-  sounds : () -> @sound_bank.Sounds,
+  sounds : @sound_bank.Sounds,
 ) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem {
   (text, samples) => {
-    let { sounds, above, score, } = read(text, sounds(), samples)
+    let { sounds, above, score, } = read(text, sounds, samples)
     { above, score, catalog: sounds.catalog(), }
   }
 }
