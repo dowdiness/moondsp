@@ -209,7 +209,7 @@ fn WrittenScore::check_projection_size(
   match self.body {
     Loop(root, at) => check_projection_node(root, 0, at, remaining)
     Arrangement(arrangement) =>
-      for part in arrangement.occurrences {
+      for part in arrangement.parts {
         let section = arrangement.sections[part.section_index]
         check_projection_node(section.root, 1, section.at, remaining)
       }
@@ -413,7 +413,7 @@ fn ScoreWriter::write_material(
   )
   self.words[cursor] = self.used
   // Write each anchor's address once and sort loop members by key,
-  // preserving appearance order within equal-key blocks for occurrence matching.
+  // preserving appearance order within equal-key blocks for matching.
   for (first, anchor) in anchors {
     let address = self.write_address(anchor, at)
     for i in first..<(first + anchor.summary.shape.count()) {

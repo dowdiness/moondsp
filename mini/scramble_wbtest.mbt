@@ -1,7 +1,7 @@
 ///|
 test "compiled score and pattern evaluation agree on timing, onsets, sounds, and gain buses with scramble" {
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let cases = [
     "note(\"C4 E4 G4 A4\").scramble(4)", "note(\"C4 E4 G4 A4\").scramble(4, 0.5)",
     "note(\"C4 E4 G4 A4\").scramble(4, 0.5, 2)", "note(\"C4 E4 G4 A4\").scramble(4).loopCycle(4)",
@@ -51,7 +51,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
           msg="sound \{text} @ c=\{c}",
         )
         let exp_gain = ev.value.controls.get(Gain)
-        let act_gain = test_read_control(q, i, bus, Gain).get()
+        let act_gain = test_read_control(q, i, reader, Gain).get()
         match (exp_gain, act_gain) {
           (Some(e), Some(a)) =>
             assert_true((e - a).abs() < 1.0e-9, msg="gain \{text} @ c=\{c}")

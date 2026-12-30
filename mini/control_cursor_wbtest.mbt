@@ -4,12 +4,12 @@
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
-  bus : @build.ControlReader,
+  reader : @build.ControlReader,
   key : @control.Control,
 ) -> @control.ControlValue {
   let schema = @read.Schema([key])
   let controls = @read.Controls(slots=schema.length())
-  controls.read_onset(bus, q, index, schema~)
+  controls.read_onset(reader, q, index, schema~)
   controls[key]
 }
 

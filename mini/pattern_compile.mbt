@@ -99,9 +99,9 @@ fn binding_node_id(
   counters : Map[String, Int32],
   binding : String,
 ) -> @identity.PatternNodeId raise SourceProblem {
-  let occurrence = counters.get(binding).unwrap_or(0)
-  counters[binding] = occurrence + 1
-  let raw = "s:binding:\{@identity.encode_name(binding)}:\{occurrence}"
+  let nth = counters.get(binding).unwrap_or(0)
+  counters[binding] = nth + 1
+  let raw = "s:binding:\{@identity.encode_name(binding)}:\{nth}"
   @identity.PatternNodeId::from_string(raw) catch {
     _ => raise Internal("invalid binding node id for \{binding}")
   }
@@ -614,8 +614,8 @@ fn prepare_song(
   let visits = Ref(0)
   let visited_sections : Array[@song.Section[@score.PatternExpr]] = []
   let outline : Array[PartOutline] = []
-  for occurrence in expr_song.occurrences() {
-    let section = occurrence.section
+  for part in expr_song.occurrences() {
+    let section = part.section
     if !visited_sections.iter().any(s => same_section_body(s, section)) {
       visited_sections.push(section)
       for layer in section.layers() {
@@ -625,10 +625,10 @@ fn prepare_song(
       }
     }
     outline.push({
-      id: occurrence.id,
-      name: occurrence.id.0,
+      id: part.id,
+      name: part.id.0,
       section: section.id().0,
-      span: occurrence.span,
+      span: part.span,
     })
   }
   {

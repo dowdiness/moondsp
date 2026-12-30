@@ -33,7 +33,7 @@ fn CompiledPlayback::collect(
     Sample => 0
   }
   let layout = self.pools[row.pool].layout
-  row.controls.read_onset(self.bus, q, i, schema=layout.schema)
+  row.controls.read_onset(self.control_reader, q, i, schema=layout.schema)
   row.controls[Note] = onset.pitch
   if onset.sound.kind is Sample {
     row.controls[SampleNumber] = slot.to_double()
@@ -232,7 +232,13 @@ fn PatternScheduler::push_pool_follows(
       @read.retire(row.binding)
       continue
     }
-    ignore(feed.controls.read_follow(row.binding, c.bus, self.clock.tick()))
+    ignore(
+      feed.controls.read_follow(
+        row.binding,
+        c.control_reader,
+        self.clock.tick(),
+      ),
+    )
     feed.row = row
     if observing && row.observing && row.onset.epoch > 0L {
       feed.sample = sample

@@ -36,8 +36,8 @@ fn follow_effects(
   )
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, program)
-  let bus = @read.control_reader()
-  let reader = @read.effect_reader(bus)
+  let control_reader = @read.control_reader()
+  let reader = @read.effect_reader(control_reader)
   let effect_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
@@ -48,7 +48,7 @@ fn follow_effects(
   let lines = []
   let mut most = 0
   for moment in moments {
-    let before = @build.control_visits(bus)
+    let before = @build.control_visits(control_reader)
     let (n, d) = moment
     let said = []
     @read.read_at(
@@ -78,7 +78,7 @@ fn follow_effects(
       }
     }
     lines.push("\{n}/\{d}: \{said.join(", ")}")
-    most = most.max(@build.control_visits(bus) - before)
+    most = most.max(@build.control_visits(control_reader) - before)
   }
   let reads = spendings
     .iter()

@@ -79,8 +79,8 @@ pub fn parse_song(
   let nodes = graph.nodes
   let sources = Mini(MiniSources(catalog, None, p, graph, body, parsed.outline))
   let checked : Set[@score.PatternExpr] = Set([])
-  for occurrence in parsed.song.occurrences() {
-    for layer in occurrence.section.layers() {
+  for part in parsed.song.occurrences() {
+    for layer in part.section.layers() {
       let expr = nodes[layer.content.0]
       if !checked.contains(expr) {
         check_expr_compilable(expr, sources)
@@ -179,7 +179,7 @@ fn Parser::parse_song_body(
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
       let part = @song.SongPart::at(
-        id=occurrence_id(identity),
+        id=part_id(identity),
         start=gap.start,
         section~,
       ) catch {
@@ -193,13 +193,13 @@ fn Parser::parse_song_body(
   let outline = song
     .occurrences()
     .iter()
-    .map(occurrence => {
-      let identity = occurrence.id.0
+    .map(part => {
+      let identity = part.id.0
       guard taken.get(identity) is Some(name) &&
         sections_of.get(identity) is Some(section) else {
         abort("every part of a Mini song is named")
       }
-      for layer in occurrence.section.layers() {
+      for layer in part.section.layers() {
         let root = layer.content.0
         if !used.contains(root) {
           let expr = self.expressions[root]
@@ -207,7 +207,7 @@ fn Parser::parse_song_body(
           used[root] = ()
         }
       }
-      { id: occurrence.id, name, section, span: occurrence.span, }
+      { id: part.id, name, section, span: part.span, }
     })
     .collect()
   { song, outline, repeat_at: self.read_repeat(), }
@@ -308,7 +308,7 @@ fn Parser::parse_song_section(
   self.expect_comma()
   let length_cycles = self.read_song_rational("section length")
   self.expect_comma()
-  // A section plays only within its occurrences, which `arrangement` bounds,
+  // A section plays only within its parts, which `arrangement` bounds,
   // so it is not overlaid with the other sections.
   let syntax = self.resolve(self.parse_syntax_expr())
   self.skip_whitespace()
@@ -457,7 +457,7 @@ fn Parser::read_song_int(
 
 ///|
 /// `identity`, already in the identity alphabet and checked non-empty.
-fn occurrence_id(identity : String) -> @identity.OccurrenceId {
+fn part_id(identity : String) -> @identity.OccurrenceId {
   @identity.OccurrenceId::from_string(identity) catch {
     _ => abort("encoded part names are valid identities")
   }
@@ -525,7 +525,7 @@ fn[C] SongPartSpec::to_part(
     self.section_name,
     at=self.section_at,
   )
-  let id = occurrence_id(self.identity())
+  let id = part_id(self.identity())
   match self.start {
     Some((start, at)) =>
       @song.SongPart::at(id~, start~, section~) catch {
@@ -553,7 +553,7 @@ fn[C] song_of(
 }
 
 ///|
-/// `section` lasting `length` cycles, as a fill occurrence plays it.
+/// `section` lasting `length` cycles, as a fill plays it.
 fn[C] resized_section(
   section : @song.Section[C],
   length : @time.Rational,

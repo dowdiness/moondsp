@@ -442,7 +442,7 @@ test "Layer 3: deterministic SplitMix64 AST fuzzer enforces cost soundness" {
 ///|
 test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth, and reads" {
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let controls = @read.Controls()
   let cases = [
     "silence()", "note(\"60\")", "note(\"[60,64,67]\")", "note(\"60 64 ~\")", "note(\"60@1 64@3\")",
@@ -465,7 +465,7 @@ test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth,
       let mut note_visits = 0
       let mut notes_made = 0
       let mut deepest = 0
-      let visits_before = @build.control_visits(bus)
+      let visits_before = @build.control_visits(reader)
       for idx in 0..<members {
         query_window(q, score, 0, idx, lo, hi)
         node_visits += @build.node_visits(q)
@@ -473,10 +473,10 @@ test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth,
         notes_made += @build.notes_made(q)
         deepest = deepest.max(@build.deepest_visit(q))
         for i in 0..<@build.note_count(q) {
-          controls.read_onset(bus, q, i)
+          controls.read_onset(reader, q, i)
         }
       }
-      let reads = @build.control_visits(bus) - visits_before
+      let reads = @build.control_visits(reader) - visits_before
       assert_true(
         node_visits <= score.cost.node_visits,
         msg="\{text}: node_visits \{node_visits} > \{score.cost.node_visits}",

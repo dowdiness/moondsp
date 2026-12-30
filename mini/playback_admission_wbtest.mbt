@@ -505,7 +505,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   fn part(i : Int32, section : String) -> PartOutline {
     let name = "p\{i}"
     {
-      id: occurrence_id(name),
+      id: part_id(name),
       name,
       section,
       span: @time.Span(

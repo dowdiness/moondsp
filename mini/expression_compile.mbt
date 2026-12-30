@@ -681,8 +681,8 @@ fn PlayBody::each_root(
   match self {
     Pattern(root) => visit(root)
     Arrangement(song, _) =>
-      for occurrence in song.occurrences() {
-        for layer in occurrence.section.layers() {
+      for part in song.occurrences() {
+        for layer in part.section.layers() {
           visit(layer.content)
         }
       }

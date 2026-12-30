@@ -173,7 +173,7 @@ fn check_window(
   hi : @time.Rational,
 ) -> Unit raise {
   let w = score.words
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let binding = @read.follower()
   let member_count = @read.member_count(
     @build.part_content(score.program, part),
@@ -218,7 +218,7 @@ fn check_window(
         )
       }
       let onset_controls = @read.Controls()
-      onset_controls.read_onset(bus, q, i)
+      onset_controls.read_onset(reader, q, i)
       let controls : Array[Double?] = [
         for key in score_controls => onset_controls[key].get()
       ]
@@ -280,7 +280,7 @@ fn check_window(
     events <= score.cost.notes &&
     emitted <= score.cost.notes_made,
   )
-  assert_true(@build.control_visits(bus) <= score.cost.reads)
+  assert_true(@build.control_visits(reader) <= score.cost.reads)
 }
 
 ///|

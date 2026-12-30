@@ -64,7 +64,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
 ///|
 test "compiled score and pattern evaluation agree on timing, onsets, and control signals with loopCycle" {
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let cases = [
     "note(\"C4 D4 E4 F4\").slow(4).gain(saw.slow(4)).loopCycle(1, 2)", "note(\"C4 D4 E4 F4\").slow(4).loopCycle(1, 2).gain(saw.slow(4))",
     "note(\"C4\").slow(2).loopCycle(0)", "note(\"C4\").slow(2).loopCycle(1)",
@@ -115,7 +115,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
           msg="\{text} @ \{c} sound",
         )
         let exp_gain = expected[i].value.controls.get(Gain)
-        let act_gain = test_read_control(q, i, bus, Gain).get()
+        let act_gain = test_read_control(q, i, reader, Gain).get()
         match (exp_gain, act_gain) {
           (Some(e), Some(a)) =>
             assert_true((e - a).abs() < 1.0e-9, msg="\{text} @ \{c} gain")

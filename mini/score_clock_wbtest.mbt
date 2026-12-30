@@ -39,7 +39,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
 test "a split at a late onset dispatches it only on the right at all five rates" {
   let input = PlaybackInput::text("note(\"60\").gain(saw).fast(9.999997)")
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   for hz in [44100, 48000, 96000, 192000, 384000] {
     let grid = 240000L * hz.to_int64()
     let window = @pattern.QueryWindow::from_span(
@@ -68,7 +68,7 @@ test "a split at a late onset dispatches it only on the right at all five rates"
     let den = grid * 1000000L
     let expected = @time.Rational(den - 9999997L, den)
     assert_eq(
-      test_read_control(q, 0, bus, Gain).get(),
+      test_read_control(q, 0, reader, Gain).get(),
       Some(expected.numerator.to_double() / expected.denominator.to_double()),
     )
     query_window(q, score, 0, 0, cut, hi)
@@ -78,7 +78,7 @@ test "a split at a late onset dispatches it only on the right at all five rates"
       cut.numerator,
     )
     assert_eq(@build.components(@build.note_starts(@build.note(q, 0))).1, 0L)
-    assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.0))
+    assert_eq(test_read_control(q, 0, reader, Gain).get(), Some(0.0))
   }
 }
 
@@ -307,7 +307,7 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
   )
   let score = finish_score(input)
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let grid = score.ticks
   @feat.small_check_error(
     (mult : LateCycleMultiple) => {
@@ -323,15 +323,24 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
       let hi = @time.Rational(tick + 1L, grid)
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@read.note_count(q), 2)
-      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_left))
-      assert_eq(test_read_control(q, 1, bus, Gain).get(), Some(expected_right))
+      assert_eq(
+        test_read_control(q, 0, reader, Gain).get(),
+        Some(expected_left),
+      )
+      assert_eq(
+        test_read_control(q, 1, reader, Gain).get(),
+        Some(expected_right),
+      )
       query_window(q, score, 0, 0, lo, cut)
       assert_eq(@read.note_count(q), 1)
       assert_false(@read.is_onset(q, 0))
       query_window(q, score, 0, 0, cut, hi)
       assert_eq(@read.note_count(q), 1)
       assert_true(@read.is_onset(q, 0))
-      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_right))
+      assert_eq(
+        test_read_control(q, 0, reader, Gain).get(),
+        Some(expected_right),
+      )
     },
     max_size=10,
   )

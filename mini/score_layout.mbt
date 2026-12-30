@@ -53,7 +53,7 @@ priv struct WrittenSection {
 }
 
 ///|
-priv struct WrittenOccurrence {
+priv struct WrittenPart {
   id : String
   section_index : Int32
   start : @time.Rational
@@ -65,7 +65,7 @@ priv struct WrittenArrangement {
   duration : @time.Rational
   repeat : Bool
   sections : Array[WrittenSection]
-  occurrences : Array[WrittenOccurrence]
+  parts : Array[WrittenPart]
 }
 
 ///|
@@ -90,7 +90,7 @@ fn[C] collect_written_arrangement(
 ) -> WrittenArrangement raise SourceProblem {
   let seen : Array[@song.Section[C]] = []
   let sections : Array[WrittenSection] = []
-  let occurrences : Array[WrittenOccurrence] = []
+  let parts : Array[WrittenPart] = []
   for part in song.occurrences() {
     let section = part.section
     let section_index = match
@@ -104,14 +104,14 @@ fn[C] collect_written_arrangement(
         idx
       }
     }
-    occurrences.push({
+    parts.push({
       id: part.id.0,
       section_index,
       start: part.start(),
       ends_at: part.end(),
     })
   }
-  { duration: song.duration(), repeat, sections, occurrences, }
+  { duration: song.duration(), repeat, sections, parts, }
 }
 
 ///|
@@ -129,7 +129,7 @@ fn ScoreWriter::write_arrangement(
   )
   let labels : Array[(Int32, Int32)] = []
   let part_origins : Array[ReadOnlyArray[MemberOrigin]] = []
-  for part in arrangement.occurrences {
+  for part in arrangement.parts {
     let (section_pos, origins) = match section_entries[part.section_index] {
       Some(entry) => entry
       None => {
@@ -155,17 +155,17 @@ fn ScoreWriter::write_arrangement(
   let table = self.used
   self.rational(arrangement.duration, at)
   let count = self.reserve(1, at)
-  self.words[count] = arrangement.occurrences.length()
-  // The scheduler compares by occurrence ID, but dispatches in source order.
-  let order = Array::makei(arrangement.occurrences.length(), i => i)
+  self.words[count] = arrangement.parts.length()
+  // The scheduler compares by the ID of a part, but dispatches in source order.
+  let order = Array::makei(arrangement.parts.length(), i => i)
   order.sort_by((a, b) => {
-    arrangement.occurrences[a].id.compare(arrangement.occurrences[b].id)
+    arrangement.parts[a].id.compare(arrangement.parts[b].id)
   })
   let index = self.reserve(order.length(), at)
   for i, row in order {
     self.words[index + i] = row
   }
-  for i, part in arrangement.occurrences {
+  for i, part in arrangement.parts {
     let row = self.reserve(2, at)
     self.words[row] = labels[i].0
     self.words[row + 1] = labels[i].1
@@ -330,7 +330,7 @@ fn ScoreWriter::project(
         music: None,
         member_origins,
         effects: effects.finish(
-          arrangement.occurrences.map(part => part.section_index),
+          arrangement.parts.map(part => part.section_index),
         ),
       }
     }

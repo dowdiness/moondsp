@@ -15,7 +15,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
   }
   let compiled = build()
   let q = @build.query_buffer()
-  let bus = @build.control_reader()
+  let reader = @build.control_reader()
   let lo = @build.position(119L, 120L)
   let end = @time.Rational(119L, 120L) + compiled.window.span
   let hi = @build.position(end.numerator, end.denominator)
@@ -31,7 +31,7 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
     let mut sum = 0.0
     for i in 0..<@build.note_count(q) {
       let e = @build.note(q, i)
-      let gain = test_read_control(q, i, bus, Gain)
+      let gain = test_read_control(q, i, reader, Gain)
       sum += gain.unwrap_or(1.0) +
         @build.note_source_start(e) +
         (@build.note_tone(e) +
@@ -44,6 +44,6 @@ test "bench/score_writer/compiled window" (b : @bench.T) {
     b.keep(@build.node_visits(q))
     b.keep(@build.note_visits(q))
     b.keep(@build.notes_made(q))
-    b.keep(@build.control_visits(bus))
+    b.keep(@build.control_visits(reader))
   })
 }

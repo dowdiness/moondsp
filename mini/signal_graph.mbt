@@ -71,7 +71,7 @@ pub fn SignalCurve::highs(
 
 ///|
 /// Where the curve has a value: the whole window for a pattern, and each
-/// section occurrence that plays it for a song.
+/// part that plays it for a song.
 pub fn SignalCurve::spans(self : SignalCurve) -> ArrayView[@time.Span] {
   self.spans[:]
 }
@@ -152,8 +152,8 @@ pub fn Draft::signal_graphs(
     }
     Arrangement(song, _) => {
       try {
-        for occurrence in song.occurrences() {
-          for layer in occurrence.section.layers() {
+        for part in song.occurrences() {
+          for layer in part.section.layers() {
             check_expr_compilable(layer.content, source.info.sources, anchors?)
           }
         }
@@ -175,13 +175,13 @@ pub fn Draft::signal_graphs(
       }
       let window = song.duration()
       signals.filter_map(signal => {
-        // Curve i follows the i-th trace in every occurrence, placed as
-        // playback places that occurrence's events.
+        // Curve i follows the i-th trace in every part, placed as
+        // playback places that part's events.
         let curves : Array[Array[(@time.Span, @pattern.ControlTrace)]] = []
-        for occurrence in song.occurrences() {
-          let section = occurrence.section
+        for part in song.occurrences() {
+          let section = part.section
           let placement = @pattern.Placement(
-            origin=occurrence.start(),
+            origin=part.start(),
             rate=section.rate(),
           )
           let mut index = 0
@@ -194,7 +194,7 @@ pub fn Draft::signal_graphs(
               if index == curves.length() {
                 curves.push([])
               }
-              curves[index].push((occurrence.span, trace.placed(placement)))
+              curves[index].push((part.span, trace.placed(placement)))
               index += 1
             }
           }
