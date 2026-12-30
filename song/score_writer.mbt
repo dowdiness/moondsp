@@ -353,14 +353,7 @@ fn ScoreWriter::emit(
       word(n.count)
       (@build.TAG_EVERY, seed)
     }
-    Jux(base, changed) => {
-      let seed = branch("jux", [base, changed], "")
-      // The routes of effects say which side they are on.
-      if base.has_effect || changed.has_effect {
-        word(@build.JUX_ON_ROUTES)
-      }
-      (@build.TAG_JUX, seed)
-    }
+    Jux(base, changed) => (@build.TAG_JUX, branch("jux", [base, changed], ""))
     Instruments(base, provider) =>
       (@build.TAG_INSTRUMENTS, branch("instruments", [base, provider], ""))
     Slice(base, provider, count) => {
@@ -406,6 +399,10 @@ fn ScoreWriter::emit(
     Note(_, atom, _) | Chord(_, _, atom, _) =>
       self.write_int64(atom.map(id => id.serial).unwrap_or(0L), at)
     Signal(_, _, Some(atom)) => self.write_int64(atom.serial, at)
+    // Not among the values, which say what the notes are: with an effect in it or without,
+    // they are the same.
+    Jux(base, changed) if base.has_effect || changed.has_effect =>
+      word(@build.JUX_ON_ROUTES)
     Frame(child, frame) => {
       self.write_int64(frame.serial, at)
       // Source positions wrap on the entire literal, before member selection.
