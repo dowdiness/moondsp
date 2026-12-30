@@ -1,0 +1,163 @@
+# Names in the score program
+
+- **Status:** Proposed
+- **Date:** 2026-12-30
+- **Scope:** `internal/score_program`, `internal/clock_grid`, and the code in `mini`,
+  `internal/compiled_score`, `scheduler`, `voice`, `palette` and `sound_bank` that uses the
+  same words. Sound, timing and the numbers of a compiled score do not change.
+
+## Rules
+
+1. **One thing has one name**, in every package. `CONTEXT.md` comes first where it has a word.
+2. **A name says what the thing means for the music**, not where it is stored.
+3. **A question has the name of a question.** `step.is_effect()`, not `place_of(op) >= 0`.
+4. **"None" is `None`.** `Int32?` and `Node?` as results allocate nothing on wasm-gc and native
+   (checked in the generated code with moon 0.1.20261218). An `Int64` inside does allocate, so
+   ticks keep their named constants.
+5. **A type carries the numbers, so its methods can have short names.** `node.step_count(image)`, not
+   `image[node + 1]`.
+
+## 1. The compiled score as numbers
+
+| Now | New | Why |
+|---|---|---|
+| `image`, `words`, `w`, `a`, `b : FixedArray[Int32]` | `image : ScoreImage` | One thing with five names. The type exists in `mini/score_compile.mbt` and moves to `core` |
+| `node`, `op`, `p`, `root : Int32` | `node : Node` (`struct Node(Int32)`) | An operation of the score |
+| `TAG_*`, and `15`, `17`, `20`, `26` written out | `enum Operation`, `node.operation(image)` | The compiler then names every `match` that forgets one |
+| `image[node + 1]` | `node.child_count(image)` | |
+| `image[node + 4 + i]` | `node.child(image, i)` | |
+| `image[node + 2]` of a Euclid | `node.step_count(image)` | Also for `Sequence` and `Weighted` |
+| `image[ends + count - 1]`, `w[p + 3 + 2 * n]` | `node.total_weight(image)` | The same word, computed in two ways |
+| `image[ends + i - 1]`, `image[ends + i]` | `node.step_start(image, i)`, `node.step_end(image, i)` | |
+| `image[14]`, `image[15]`, `image[16]` | `image.kind()`, `image.body()`, `image.source_epoch()` | |
+| `image[0]`, `image[1]` | `image.tempo()`, `image.highest_tempo()` | |
+| `Program.prefix` | `Program.playable_words` | The words after them are only compared |
+| `Program.looped` | `program.is_pattern()` | A song can repeat too |
+| `score_i64(w, at)` | `image.long(at)` | |
+| `OVERLAY` (12) | `STACK_RANK` | Beside `TAG_STACK`, also 12 |
+
+## 2. Time
+
+| Now | New | Why |
+|---|---|---|
+| `Position.c` | `Position.cycle` | |
+| `Position::cycle(before)`, `phase(before)` | `cycle_at(side)`, `phase_at(side)` | |
+| `before : Bool` | `side : BoundarySide` (`Before`, `After`) | At a boundary, which side of it is meant |
+| `x.mixed(t.c, t.num, t.den)` (at least 41 calls) | `x.copy_from(t)` | That is what it does |
+| `x.mixed(cycle, num, den)` | `x.set_cycle(cycle, num, den)` | |
+| `x.set(num, den)` | `x.set_fraction(num, den)` | |
+| `from_cycle … to_den`, `span_lo_*`, `span_hi_*` | `from`, `until` | Two positions, prepared for each depth. Only if it measures well, see below |
+| `is_point`, `point` | `is_moment` | `PlaceReader` calls it a moment already |
+| `retime`, `reflect_time` | `change_rate`, `mirror` | |
+| `lap`, `repetition()` | `lap`, `lap_at()` | |
+| `BUS_MAX`, `clock_grid.MAX_TIME`, `MAX` in `position.mbt` | `MAX_TIME` | One number, defined three times |
+| `SCORE_GROWTH` | `FINEST_GRID` | The limit of how finely a score divides a cycle |
+
+## 3. What a query finds
+
+| Now | New | Why |
+|---|---|---|
+| `ScoreRow`, `rows`, `row` | `FoundNote`, `notes`, `note` | A slice or a voice is looked up through the same type, so its comment stays |
+| `ScoreRow.start`, `finish` | `starts`, `ends` | Of the whole note |
+| `ScoreRow.lo`, `hi` | `seen_from`, `seen_until` | The part of it that the query covers |
+| `ScoreRow.atom` | `written_as` | The node of the note |
+| `ScoreRow.voice` | `played_by` | The node that gives it another sound, or none |
+| `ScoreRow.refs`, `count` | `references`, `reference_count` | |
+| `ScoreQuery.used` | `note_count` | |
+| `ScoreQuery.calls`, `passes`, `emitted`, `deepest` | `node_visits`, `note_visits`, `notes_made`, `deepest_visit` | Work that the cost is compared with |
+| `ScoreQuery::visit` | `find_notes`, and one function for each operation | 497 lines today |
+| `query_scaled`, `query_reversed`, `query_scrambled` | `find_at_rate`, `find_mirrored`, `find_scrambled` | |
+| `choice` | `layer` | Which layer of a stack is asked for |
+| `begin_window`, `next_entry`, `query_entry` | `begin_block`, `next_member`, `find_member_notes` | |
+
+## 4. Controls and routes
+
+| Now | New | Why |
+|---|---|---|
+| `route`, `link`, `route_link` | `route : Route`, `step : RouteStep` | What applies to a note, from the inside out |
+| `image[link]`, `[link + 1]`, `[link + 2]` | `step.outward()`, `step.control()`, `step.clock()` | |
+| `-route` | `route.innermost()` | The sign is how it is stored |
+| `clock_link`, `map_clock` | `clock : RouteClock`, `enter_clock` | `transport.Clock` is something else |
+| `op_key_for_instrument(…) < 0` | `control.key_for(instrument) is None` | |
+| `walk_route`, `WalkMode` | `read_route`, `RouteReading` | |
+| `resolve_walk_slot` | `slot_to_write` | |
+| `BusReader`, `bus` | `ControlReader`, `reader` | A bus carries sound everywhere else |
+| `BusReader::provider` | `value_of` | |
+| `eval_control_op` | `read_control` | |
+| `once`, `speed`, `span` | `is_one_shot`, `age_rate_num`, `age_rate_den` | |
+| `keys_lo`, `keys_hi`, `mask_lo`, `mask_hi`, `candidate_lo`, `candidate_hi`, `active_lo`, `active_hi` | `ControlSet`, made once, with `contains`, `add`, `remove`, `clear` | The two words are handled by hand in six places. In one of them the second was wrong (`0e66713b`) |
+| `plan_follows`, `bind_follower` | `Follower::choose_controls`, `Follower::follow_note` | |
+| `Follower.work`, `route_work` | `read_cost` | |
+| `BusPlan`: `Mapped`, `Gated`, `Placed` | `RoutePlan`: `Retimed`, `Alternating`, `ThroughEffect` | |
+
+## 5. Effects after a phrase
+
+`CONTEXT.md` says **written effect**. The code says "place".
+
+| Now | New | Why |
+|---|---|---|
+| `compiled_score.Place`, `Places` | `WrittenEffect`, `WrittenEffects` | The word of the glossary |
+| `mini.WrittenPlace`, `PlaceTable`, `PlaceCall` | `EffectUse`, `EffectTable`, `EffectCall` | |
+| `scheduler.PlaceSpec`, `PlaceSpecs`, `PlaceValue` | `EffectSpec`, `EffectSpecs`, `EffectInputSpec` | |
+| `scheduler.Place` | `RunningEffect` | It has the past of the sound |
+| `voice.PlaceInput` | `EffectFeed` | `palette.EffectInput` is something else |
+| `PlaceReader`, `place_value`, `place_work` | `EffectReader`, `setting`, `read_cost` | |
+| `way`, `ways`, `find_way`, `way_sets` | `mark`, `marks`, `sounding_mark`, `sets_any` | Its comments say "mark" already |
+| `into : Int32`, −1 for the mix | `plays_into : Int32?` | |
+| `place_of(op) >= 0`, `encode_place` | `step.is_effect()`, `effect_mark(number)` | |
+| `hums` | `sounds_by_itself` | |
+| `is_called`, `is_told`, `look` | `was_fed`, `has_settings`, `update_sleep` | |
+| `level`, `notice` | `fade_position`, `samples_left` | Both count samples |
+| `Ago::aim`, `aims` | `set_times`, `sets_times` | |
+
+## 6. Songs
+
+| Now | New | Why |
+|---|---|---|
+| `occurrence`, `placement`, `i` | `part : Int32` for its number, `PartRow` for where it is written | Mini writes `part_id`; `song.SongPart` has the word |
+| `section` | `section` | What a part plays. Several parts can play one |
+| `OccurrenceRow`, `occurrence_count` | `PartRow`, `part_count` | |
+| `Material`, `Cursor` | `PartContent`, `PartCursor` | |
+
+## 7. The cost
+
+| Now | New | Why |
+|---|---|---|
+| `CostWitness` | `CostAnalyzer` | Its own comment calls it so |
+| `query_node`, `provider` | `cost_of_notes`, `cost_of_control` | |
+| `follower_maxima`, `follower_maximum` | `most_follower_reads` | |
+| `ClockPath` | `TimeBounds` | How fine and how large times can get below a node |
+| `ClockPath.growth`, `offset` | `finest_division`, `farthest_cycle` | |
+| `contained` | `is_within_a_cycle` | |
+| `13 + pool`, `prefix + 10` | `program.follower_reads(pool)`, `program.onset_reads()` | |
+
+## 8. Elsewhere
+
+| Now | New |
+|---|---|
+| `is_of_text : Bool`, `add_instrument_inner` | `origin : SoundOrigin` (`Text`, `Host`), one function |
+| `draft_span_key`, `draft_map_untouched`, `draft_apply_edits` and 6 more in `mini/draft.mbt` | Methods, or the name without the prefix |
+| `max_i32(a, b)` | `a.max(b)` |
+| 85 functions of `core` such as `retire(f)`, `row_start(r)`, `is_song(p)` | Methods: `f.retire()`, `note.starts()`, `program.is_song()` |
+
+## What stays
+
+- `iter2`: MoonBit's `for key, value in …` asks for this name.
+- `gcd`, `num`, `den`, `i`, and `lo`, `hi`, `mid` inside a binary search: known words in a few lines.
+- `ply`, `iter`, `euclid`, `jux`, `degrade`: words of Mini.
+- `ScoreCost`, `Amount`, `share`, `Cue`, `Selection`: they say what they are.
+- Names on the wire, in JSON, in Mini and in the language of sounds.
+
+## To measure before it is built
+
+The bench and the allocation check for native code run before and after.
+
+- `Node` and `Operation` cost up to 6 % in a small trial, within its spread.
+- Two prepared positions for each depth in place of six numbers cost 1.7 times as much there
+  on wasm-gc, where nothing else was done. If they are slower in `find_notes` too, the six numbers stay,
+  named `from_cycle … until_den`.
+
+## Breaking
+
+These public names change: `Catalog::add_instrument(is_of_text?)`, `EffectPatch::hums`,
+`Ago::aim`, `PlaceSpec`, `PlaceSpecs`, `PlaceValue`, `no_places`, `PlaceInput`. No old names are kept.
