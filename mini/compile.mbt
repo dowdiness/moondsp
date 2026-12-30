@@ -100,12 +100,12 @@ fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
   let section_names = ReadOnlyArray::from_array(
     self.outline.map(part => part.section),
   )
-  Text(definitions~, section_names~, branches~, cost_steps=(
-    budget,
-    usage,
-    width,
-    active,
-  ) => self.cost_steps(budget, usage, width, active))
+  Text(
+    definitions~,
+    section_names~,
+    branches~,
+    step_roots=self.sources.step_roots(),
+  )
 }
 
 ///|

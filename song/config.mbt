@@ -325,8 +325,37 @@ pub(all) struct DefinitionLabel {
 }
 
 ///|
+/// Source label for a node in a cost-step chain extracted from Mini text.
+#internal(mini_lowering)
+#valtype
+pub(all) struct CostStepLabel {
+  position : StepPosition
+  code : String
+}
+
+///|
+/// Continuation from a cost-step node toward its child or stack branches.
+#internal(mini_lowering)
+pub(all) enum StepNext {
+  End
+  Chain(CostStepNode)
+  Branches(ReadOnlyArray[CostStepNode])
+}
+
+///|
+/// Pure, text-free DAG node for explaining how a score's cost adds up across
+/// method calls and stack branches, without retaining source text or ASTs.
+#internal(mini_lowering)
+pub(all) struct CostStepNode {
+  expr : @score.PatternExpr
+  label : CostStepLabel?
+  next : StepNext
+}
+
+///|
 /// Source attribution table carried by a `Song` so budget diagnostics can name
-/// definitions, sections, and stack branches without `song/` depending on `mini/`.
+/// definitions, sections, stack branches, and cost steps without `song/`
+/// depending on `mini/` or retaining source text and ASTs.
 #internal(mini_lowering)
 pub(all) enum OriginTable {
   Programmatic(section_names~ : ReadOnlyArray[String])
@@ -334,9 +363,7 @@ pub(all) enum OriginTable {
     definitions~ : Map[Int64, DefinitionLabel],
     section_names~ : ReadOnlyArray[String],
     branches~ : Map[BranchKey, BranchLabel],
-    cost_steps~ : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[
-      CostStep,
-    ],
+    step_roots~ : Map[String?, CostStepNode],
   )
 }
 

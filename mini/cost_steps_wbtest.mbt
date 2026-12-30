@@ -87,7 +87,10 @@ test "calls are placed after parentheses and comments" {
 test "a call that sets several things is one step" {
   let draft = Draft("s(\"bd\").lpf(800, 1).hpf(100, 1)")
   let { info, .. } = draft.check_playback_within(block_window()).unwrap()
-  let steps = info.sources.cost_steps(QueryWork, 1.0, @score.QueryCosts())
+  let steps = info.sources
+    .step_root(None)
+    .unwrap()
+    .steps(QueryWork, 1.0, @score.QueryCosts())
   assert_eq(steps.map(step => step.code), [
     "s(\"bd\")", ".lpf(800, 1)", ".hpf(100, 1)",
   ])

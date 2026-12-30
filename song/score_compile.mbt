@@ -704,8 +704,15 @@ fn ScoreAudit::blame(
     error => abort("cannot measure a score again: \{error}")
   }
   let steps = match self.origins {
-    Text(cost_steps~, ..) =>
-      cost_steps(budget, usage, width.to_double(), peak.active[:])
+    Text(step_roots~, section_names~, ..) =>
+      arrangement_cost_steps(
+        step_roots,
+        section_names,
+        budget,
+        usage,
+        width.to_double(),
+        peak.active[:],
+      )
     Programmatic(..) => []
   }
   { heaviest, steps, window: cycles, }

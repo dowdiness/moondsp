@@ -37,9 +37,7 @@ fn check_expr_compilable(
     culprit_source=(culprit, section) => {
       sources.culprit_source(culprit, section?)
     },
-    cost_steps=(budget, width, costs, section) => {
-      sources.cost_steps(budget, width, costs, section?)
-    },
+    step_root?=sources.step_root(None),
   ) catch {
     err => raise SourceProblem::from_song(err)
   }
@@ -90,9 +88,6 @@ fn ParsedSource::check_query_limits(
   let culprit_source = (culprit, section) => {
     self.info.sources.culprit_source(culprit, section?)
   }
-  let cost_steps = (budget, width, costs, section) => {
-    self.info.sources.cost_steps(budget, width, costs, section?)
-  }
   match self.body {
     Pattern(expr) =>
       @song.check_pattern_limits(
@@ -100,7 +95,7 @@ fn ParsedSource::check_query_limits(
         span,
         anchors?,
         culprit_source~,
-        cost_steps~,
+        step_root?=self.info.sources.step_root(None),
       ) catch {
         err => raise SourceProblem::from_song(err)
       }
@@ -112,10 +107,7 @@ fn ParsedSource::check_query_limits(
         span,
         anchors?,
         culprit_source~,
-        section_steps=cost_steps,
-        arrangement_steps=(budget, usage, width, active) => {
-          self.info.cost_steps(budget, usage, width, active, anchors?)
-        },
+        step_roots=self.info.sources.step_roots(),
       ) catch {
         err => raise SourceProblem::from_song(err)
       }

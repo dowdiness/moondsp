@@ -70,8 +70,7 @@ pub impl Compare for BudgetUsage with fn compare(self, other) {
 }
 
 ///|
-#internal(mini_lowering)
-pub fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
+fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
   if value.is_nan() || value.is_inf() {
     Overflow
   } else {

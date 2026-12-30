@@ -37,13 +37,13 @@ pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
 
 pub const STEP_FACTOR : Double = 1.5
 
-pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep]) -> Unit raise SongProblem
+pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, step_root? : CostStepNode) -> Unit raise SongProblem
 
 pub fn check_part_limit(Int32) -> Spending raise SongProblem
 
-pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, cost_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep]) -> Array[Spending] raise SongProblem
+pub fn check_pattern_limits(@score.PatternExpr, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, step_root? : CostStepNode) -> Array[Spending] raise SongProblem
 
-pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, section_steps? : (PlaybackBudget, Double, @score.QueryCosts, String?) -> Array[CostStep], arrangement_steps? : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[CostStep]) -> Array[Spending] raise SongProblem
+pub fn check_timeline_limits(@timeline.Timeline[@score.PatternExpr], ReadOnlyArray[String], repeating~ : Bool, @time.Rational, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, step_roots? : Map[String?, CostStepNode]) -> Array[Spending] raise SongProblem
 
 pub fn format_bound_number(Double) -> String
 
@@ -61,13 +61,7 @@ pub fn magnitude_limit_error(used? : Double, source? : BudgetSource) -> SongProb
 
 pub fn nearest_limits(Array[Spending]) -> Array[Spending]
 
-pub fn query_metric_for_budget(PlaybackBudget) -> @score.QueryCostMetric?
-
 pub fn refuse_over(Array[Spending]) -> Unit raise SongProblem
-
-pub fn repeated_cost(Double, Double) -> Double
-
-pub fn section_copies(ReadOnlyArray[String], ArrayView[Int32]) -> Map[String, Double]
 
 pub fn telling_steps(Array[CostStep], BudgetUsage) -> Array[CostStep]
 
@@ -119,7 +113,6 @@ pub(all) enum BudgetUsage {
   Measured(Double)
   Overflow
 }
-pub fn BudgetUsage::from_double(Double) -> Self
 pub fn BudgetUsage::shown(Self) -> Self
 pub impl Add for BudgetUsage
 pub impl Compare for BudgetUsage
@@ -162,6 +155,18 @@ pub(all) struct CostStep {
 }
 pub fn CostStep::factor(Self, Self) -> Double
 
+pub(all) struct CostStepLabel {
+  position : StepPosition
+  code : String
+}
+
+pub(all) struct CostStepNode {
+  expr : @score.PatternExpr
+  label : CostStepLabel?
+  next : StepNext
+}
+pub fn CostStepNode::steps(Self, PlaybackBudget, Double, @score.QueryCosts) -> Array[CostStep]
+
 pub(all) struct DefinitionLabel {
   name : String
   line : Int32?
@@ -198,7 +203,7 @@ pub fn MasterConfig::is_transparent(Self) -> Bool
 
 pub(all) enum OriginTable {
   Programmatic(section_names~ : ReadOnlyArray[String])
-  Text(definitions~ : Map[Int64, DefinitionLabel], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel], cost_steps~ : (PlaybackBudget, BudgetUsage, Double, ArrayView[Int32]) -> Array[CostStep])
+  Text(definitions~ : Map[Int64, DefinitionLabel], section_names~ : ReadOnlyArray[String], branches~ : Map[BranchKey, BranchLabel], step_roots~ : Map[String?, CostStepNode])
 }
 
 pub(all) struct PlacedEffect {
@@ -306,6 +311,12 @@ pub fn Spending::ratio(Self) -> Double
 pub(all) enum StackSides {
   Apart
   Joined
+}
+
+pub(all) enum StepNext {
+  End
+  Chain(CostStepNode)
+  Branches(ReadOnlyArray[CostStepNode])
 }
 
 #derive(Eq, @debug.Debug)
