@@ -143,6 +143,13 @@ fn Spaces::missing(
 }
 
 ///|
+/// The seconds that these remember, of both ears.
+fn spaces_past(room~ : Bool, delay~ : Bool) -> Double {
+  (if room { @moondsp.StereoReverb::past() } else { 0.0 }) +
+  (if delay { @moondsp.StereoDelay::past() } else { 0.0 })
+}
+
+///|
 fn Spaces::none() -> Spaces {
   { room: None, delay: None, }
 }

@@ -114,7 +114,7 @@ pub fn check_past(
     Ok(past)
   } else {
     Err(
-      "with '\{name}', the times ago of the text add up to more than \{@graph.MAX_PAST} seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, and a .delay before it is 4 seconds",
+      "with '\{name}', the times ago of the text add up to more than \{@graph.MAX_PAST} seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room",
     )
   }
 }

@@ -472,6 +472,43 @@ test "an effect goes on when a room is written before it, and hears that" {
 }
 
 ///|
+test "the tempo and the delay of a new text reach the delay before an effect" {
+  let score = (settings, methods) => {
+    "\{settings}; note(\"c4 ~ ~ ~\").s(\"drop\").slow(8)\{methods}"
+  }
+  let changing = (first : String, second : (String, String)) => {
+    heard_writing(
+      [
+        (0, score("bpm(120); delay(1, 1, 0.8, 0)", first)),
+        (40, score(second.0, second.1)),
+      ],
+      400,
+    )
+  }
+  let same = (a : Array[Float], b : Array[Float]) => {
+    assert_true(a[60 * 128:].iter().any(y => y.to_double().abs() > 0.001))
+    let most = farthest(a, b)
+    assert_true(most < 0.00002, msg="\{most}")
+  }
+  // One that goes on, beside the delay that all share.
+  for
+    settings in [
+      "bpm(90); delay(1, 1, 0.8, 0)", "bpm(120); delay(0.5, 0.7, 0.4, 0)",
+    ] {
+    same(
+      changing(".delay(1).more()", (settings, ".delay(1).more()")),
+      changing(".gain(2).delay(1)", (settings, ".gain(2).delay(1)")),
+    )
+  }
+  // One that rings out, as nothing plays into it any more, hears of the tempo too.
+  let settings = "bpm(90); delay(1, 1, 0.8, 0)"
+  same(
+    changing(".delay(1).more()", (settings, "")),
+    changing(".gain(2).delay(1)", (settings, "")),
+  )
+}
+
+///|
 test "a change of effects that is refused leaves them as they were" {
   let song = (x, cycles) => {
     "song(section(\"a\", \{cycles}, \{x}), part(\"1\", \"a\"))"

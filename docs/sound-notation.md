@@ -320,7 +320,8 @@ be left out from the end, and has that value while a pattern rests.
 - **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps
   fades to its new place in 10 ms. `.duck` after an effect turns the whole down, also a `bd` in it.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends
-  by itself, as one with `noise()`, stops with its section.
+  by itself, as one with `noise()`, stops with its section, or later, when nothing plays into it
+  any more: a note, an echo, or a `.room` or `.delay` before it that still rings.
 
 A sound with the name of a method, such as `gain`, comes before the method. Only the
 methods about time, `.every`, `.jux`, `.off`, `.superimpose`, `.s` and `.param` keep their names: a

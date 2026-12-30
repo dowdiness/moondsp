@@ -21,8 +21,7 @@ pub(all) struct PlayableEffect {
 /// The seconds that it remembers, of both ears, with what is before it.
 pub fn PlayableEffect::past(self : PlayableEffect) -> Double {
   2.0 * self.patch.past() +
-  (if self.hears_room { @moondsp.StereoReverb::past() } else { 0.0 }) +
-  (if self.delay is Some(_) { @moondsp.StereoDelay::past() } else { 0.0 })
+  spaces_past(room=self.hears_room, delay=self.delay is Some(_))
 }
 
 ///|
@@ -257,6 +256,15 @@ fn Effect::reset(self : Effect) -> Unit {
   self.has_settings = false
   self.is_held = true
   self.was_held = false
+}
+
+///|
+/// The seconds that it remembers, with a room and a delay that it heard before a change of
+/// the text and hears no more.
+fn Effect::past(self : Effect) -> Double {
+  let { room, delay, } = self.spaces
+  2.0 * self.playable.patch.past() +
+  spaces_past(room=room is Some(_), delay=delay is Some(_))
 }
 
 ///|
@@ -814,7 +822,7 @@ fn EffectChange::commit(self : EffectChange) -> Unit {
   for score in ringing {
     for effect in score.effects {
       count += 1
-      past += effect.playable.past()
+      past += effect.past()
       if count > RINGING_LIMIT || past > @graph.MAX_PAST {
         effect.is_leaving = true
       }

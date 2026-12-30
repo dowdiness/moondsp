@@ -92,7 +92,7 @@ test "a mistake about the past is told at its place" {
       #|'ago' is a word of the notation; choose another name | ago = 1) { o
       #|'self' is a word of the notation; choose another name | self = 1; ou
       #|'self' is what a sound gives; it has none here | self.ago(1))
-      #|with 'it', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, and a .delay before it is 4 seconds | it(pitch) { 
+      #|with 'it', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | it(pitch) { 
     ),
   )
 }

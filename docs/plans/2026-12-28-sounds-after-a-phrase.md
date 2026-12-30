@@ -320,7 +320,7 @@ A line cannot grow on the audio thread, so its length is decided with the text.
 
 | Limit | Reason |
 |---|---|
-| 64 places in a text, counted after names are written out | every place can run all the time: 64 are about 0.5 ms of a block of 2.67 ms at the cost aimed for, and names can double each other |
+| 64 places in a text, counted after names are written out | every place can run all the time: 64 are about 0.5 ms of a block of 2.67 ms at the cost aimed for, or 1.7 ms if each hears a room and a delay before it, and names can double each other |
 | 348 seconds for all lines of a text, which are 64 MB | a browser tab. A time after a phrase counts twice, for two ears, and one in a note 12 times, for its voices: 0.3 s after a phrase takes 0.12 MB, 2 s in a note 4.6 MB |
 
 There is no other limit on a time after a phrase. A delay before an effect counts 4 seconds and a room 0.6.

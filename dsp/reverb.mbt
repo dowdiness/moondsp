@@ -188,7 +188,8 @@ pub fn StereoReverb::StereoReverb(
   guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
   let rate = sample_rate.hz
   let stereo_spread_i64 = reverb_scaled_delay_i64(REVERB_STEREO_SPREAD, rate)
-  let max_delay_i64 = reverb_scaled_delay_i64(1617, rate) + stereo_spread_i64
+  let longest = comb_tunings[comb_tunings.length() - 1]
+  let max_delay_i64 = reverb_scaled_delay_i64(longest, rate) + stereo_spread_i64
   guard max_delay_i64 <= REVERB_MAX_DELAY_SAMPLES else {
     raise InvalidSampleRate(rate)
   }

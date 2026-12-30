@@ -143,3 +143,16 @@ test "a change of the tempo reaches the delay before an effect" {
   let most = farthest(own, heard_faster(".gain(2).delay(1)"))
   assert_true(most < 0.00002, msg="\{most}")
 }
+
+///|
+test "a room before an effect sleeps when nothing is left in it" {
+  let (player, cue) = player_of(
+    "bpm(240); song(section(\"a\", 1, note(\"60\").s(\"drop\").room(1).more()), part(\"1\", \"a\"))",
+  )
+  cue.start()
+  ignore(play(player, 2.0))
+  assert_true(player.effects_sound())
+  // It falls by 60 dB in 2.4 s.
+  ignore(play(player, 4.0))
+  assert_false(player.effects_sound())
+}
