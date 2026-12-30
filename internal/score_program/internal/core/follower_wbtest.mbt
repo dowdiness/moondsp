@@ -397,3 +397,47 @@ test "Controls supports Double assignment, Schema indexing, iter2, Default, Show
   let product = @control.ControlValue(0.5) * @control.ControlValue(0.4)
   assert_eq(product.get(), Some(0.2))
 }
+
+///|
+test "a fixed value over a pattern stops only its own control in either mask word" {
+  // Inside out: pattern of `kept`, pattern of `covered`, fixed value of `covered`.
+  fn followed(kept : @control.Control, covered : @control.Control) -> Follower {
+    let params = ReadOnlyArray::from_array(
+      [
+        for i in 0..<60 => @control.Control::FollowParam(i, instrument=2)
+      ],
+    )
+    let w = FixedArray::make(48, 0)
+    w[1] = TAG_SIGNAL
+    for i, key in [kept, covered] {
+      let op = 4 + i * 10
+      w[op] = TAG_CONTROL
+      w[op + 1] = 2
+      w[op + 2] = 1
+      w[op + CONTROL_PROVIDER] = 1
+      w[op + CONTROL_KEYS] = key.encode()
+      w[op + CONTROL_KEYS + 1] = 3
+    }
+    w[24] = TAG_CONTROL
+    w[25] = 1
+    w[26] = 3
+    w[24 + CONTROL_FIXED_KEYS] = covered.encode()
+    w[34] = 38
+    w[35] = 4
+    w[38] = 42
+    w[39] = 14
+    w[43] = 24
+    let result = follower()
+    plan_follows(result, w, -34, params, Schema(params))
+    result
+  }
+
+  // Slots 24 and 25 are in the first word, 73 and 74 in the second.
+  for ids in [(1, 2), (50, 51), (1, 51), (50, 2)] {
+    let kept = @control.Control::FollowParam(ids.0, instrument=2)
+    let covered = @control.Control::FollowParam(ids.1, instrument=2)
+    let result = followed(kept, covered)
+    assert_true(follows(result, kept), msg="\{ids.0}, \{ids.1}: kept")
+    assert_false(follows(result, covered), msg="\{ids.0}, \{ids.1}: covered")
+  }
+}

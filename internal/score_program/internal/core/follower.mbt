@@ -115,7 +115,7 @@ fn Follower::remove_mask_bit(self : Follower, bit : Int32) -> Unit {
   if bit < 64 {
     self.keys_lo = self.keys_lo & (1UL << bit).lnot()
   } else {
-    self.keys_hi = self.keys_hi & (1UL << (bit - 64))
+    self.keys_hi = self.keys_hi & (1UL << (bit - 64)).lnot()
   }
 }
 
