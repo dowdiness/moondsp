@@ -28,7 +28,8 @@ another echo. No single measure caught every change, so this takes the best one 
 2. **Both are played side by side, a block at a time.** Where a part starts and ends at the
    same frames in both, the sounds are subtracted, layer by layer. Nothing is stored for it. A
    part that has moved starts at another fraction of a frame, so there only levels, brightness
-   and notes are compared, and the text says so.
+   and notes are compared, and the text says so. Parts are the same by their name. What one
+   version has alone is told with its level and layers.
 3. **What differs is measured apart from the level.** It is the energy left in the new sound
    without what the old one gives at the level that fits best. So a change that levels do not
    show is not lost, and a change of gain is not told twice.
@@ -47,6 +48,10 @@ another echo. No single measure caught every change, so this takes the best one 
    show`, through a pipe or a temporary file, where no samples are.
 8. **`--cycles` compares the same cycles of both.** It is refused when they hold other parts,
    or other cycles of a part.
+
+9. **"The same" is only said of what was compared.** The whole is the same when no part moved,
+   came or went, and what differs is 100 dB lower, with what rings after the end. A layer is the
+   same when that is so wherever it is heard, also between its parts.
 
 ## Consequences
 

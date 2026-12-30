@@ -1,0 +1,104 @@
+///|
+test "a part under another name is not said to be the same" {
+  let song = part => {
+    "song(section(\"a\", 2, s(\"bd*4\").gain(0.4)), section(\"b\", 2, s(\"bd*4\").gain(0.2)), \{part})"
+  }
+  let lines = change(song("part(\"q\", \"b\")"), song("part(\"p\", \"a\")"))
+  assert_true(lines[0].has_prefix("New part q (b) at 0..2, -"))
+  assert_true(lines[1].has_prefix("Gone is part p (a) at 0..2, -"))
+  assert_true(lines[2].has_prefix("The whole song: 6.0 dB quieter ("))
+  assert_eq(lines[3:], [
+    "Only in parts that one version has, so not compared: (rest).",
+  ])
+}
+
+///|
+test "a part that starts later is told" {
+  let song = at => {
+    "song(section(\"a\", 1, s(\"bd\")), section(\"b\", 1, s(\"sd\")), part(\"p\", \"a\"), part(\"q\", \"b\", \{at}))"
+  }
+  assert_eq(change(song("7/2"), song("1"))[0], "Now 5/2 cycles later: q.")
+}
+
+///|
+test "what rings after the end is compared" {
+  let held = release => {
+    "$: note(\"c3\").s(\"organ\").gate(1).release(\{release})"
+  }
+  let lines = change(held("2"), held("1"))
+  assert_true(lines[0].contains("; rings for 2.0 s after its end, was 1.0 s; "))
+  assert_true(
+    lines[1].has_suffix(
+      "its own sound is as before, but rings on in another way.",
+    ),
+  )
+  assert_eq(lines.length(), 2)
+  // The delay is after the layers, and sounds here only after the end.
+  let echo = damping => {
+    "delay(0.5, 0.75, 0.6, \{damping}); $: note(\"~ ~ ~ [~ e3]\").s(\"pluck\").delay(0.5)"
+  }
+  let lines = change(echo("0.9"), echo("0.1"))
+  assert_true(lines[0].contains("what differs is "))
+  assert_true(lines[2].has_prefix("No layer sounds different by itself."))
+}
+
+///|
+test "only a shorter pass, or another order of the text, changes no sound" {
+  let twice = "$: note(\"c4 e4\").s(\"pluck\").room(0.5)\n"
+  // The other notes come in the fourth cycle.
+  let longer = "$: note(\"c4 e4\").s(\"pluck\").room(0.5).every(4, rev())\n"
+  assert_true(
+    change("\{kick}\{twice}", "\{kick}\{twice}\{longer}")
+    .iter()
+    .any(line => line.has_prefix("Gone: ")),
+  )
+  let pad = "$: note(\"c3 e3\").s(\"pad\").room(0.4)\n"
+  assert_eq(
+    change("\{pad}\{twice}\{kick}", "\{kick}\{pad}\{twice}")[0],
+    "The whole pattern sounds the same, sample for sample.",
+  )
+  // Both end with the same ring, though the old version plays on alone.
+  let four = "$: note(\"c4 e4 c4 g4\").slow(2).s(\"pluck\").room(0.5)\n"
+  let two = "$: note(\"c4 e4\").s(\"pluck\").room(0.5)\n"
+  assert_eq(
+    change(two, four)[2],
+    "The whole pattern sounds the same, sample for sample, in these cycles.",
+  )
+}
+
+///|
+test "a line that only names a renamed let is the same line" {
+  let score = name => {
+    "let \{name} = note(\"c4\"); let low = \{name}.slow(2); let same = \{name}; stack(\{name}, low, same)"
+  }
+  assert_eq(pairs(score("seed"), score("motif")), ["0<0", "1<1", "2<2", "3<3"])
+}
+
+///|
+test "what is not edited is told from a noticeable change on" {
+  // A sound is in no layer, so no layer is edited.
+  let text = (gain, cutoff, wave) => {
+    "sound reed(pitch) { output \{gain} * \{wave}(pitch).lpf(\{cutoff}); }\n$: note(\"c4 e4\").s(\"reed\")\n"
+  }
+  let old = text("0.3", "900", "saw")
+  let told = (gain, cutoff, wave) => {
+    change(text(gain, cutoff, wave), old).last().unwrap()
+  }
+  let kept = "Not edited and nearly as before, within 0.5 dB: "
+  assert_true(told("0.31", "900", "saw").has_prefix(kept))
+  assert_true(told("0.33", "900", "saw").contains("0.8 dB louder"))
+  assert_true(told("0.3", "905", "saw").has_prefix(kept))
+  assert_true(told("0.3", "1400", "saw").contains("): brighter, "))
+  assert_true(told("0.3", "900", "square").contains("what differs is "))
+  // Nor is a let where a section uses it in another way.
+  let song = room => {
+    "let mel = note(\"c4 e4\"); song(section(\"a\", 1, mel.room(\{room})), part(\"p\", \"a\"))"
+  }
+  assert_eq(
+    change(song("0.36"), song("0.3")).last(),
+    Some("mel (line 1): room 0.36, was 0.30."),
+  )
+  assert_true(
+    change(song("0.33"), song("0.3")).last().unwrap().has_prefix("\{kept}mel"),
+  )
+}

@@ -35,6 +35,39 @@ fn Stretch::is_aligned(self : Stretch) -> Bool {
 }
 
 ///|
+/// Whether nothing moved: both have the same parts at the same time and end together. So
+/// what rings after them can be compared too.
+fn Comparison::is_parallel(self : Comparison) -> Bool {
+  let { new, old, stretches, .. } = self
+  new.is_pattern() == old.is_pattern() &&
+  new.spec.window.onsets_until == old.spec.window.onsets_until &&
+  stretches.length() == new.spec.parts.length().max(1) &&
+  stretches.length() == old.spec.parts.length().max(1) &&
+  stretches.iter().all(stretch => stretch.is_aligned())
+}
+
+///|
+/// The frames where the sounds can be subtracted: of each stretch, and then of what rings
+/// when the score is over.
+fn Comparison::windows(self : Comparison) -> Array[(Int32, Int32)?] {
+  let { onsets_until, frames, } = self.new.spec.window
+  [
+    ..self.stretches.map(stretch => {
+      if stretch.is_aligned() {
+        Some(stretch.new_frames)
+      } else {
+        None
+      }
+    }),
+    if self.is_parallel() {
+      Some((onsets_until, frames))
+    } else {
+      None
+    },
+  ]
+}
+
+///|
 /// Prepare to say what changed from `old` to this score.
 pub fn Job::compare(
   self : Job,
@@ -54,8 +87,8 @@ pub fn Job::compare(
   let job = if self.spec.range is None &&
     self.is_pattern() &&
     job.is_pattern() &&
-    job.spec.cycles() != self.spec.cycles() {
-    Job(old, range=self.spec.cycles()) catch {
+    old_extent.cycles() != self.spec.extent.cycles() {
+    Job::planned(old, extent=self.spec.extent) catch {
       error => raise Old(error)
     }
   } else {
@@ -179,10 +212,10 @@ fn Overlap::add(self : Overlap, new : Double, old : Double) -> Overlap {
 }
 
 ///|
-/// Whether they are the same. A layer's voices can be added up in another order, which
-/// is off by less than a sample of any file can hold.
+/// Whether they are the same, as far as a 16-bit file can tell: what differs is 100 dB below
+/// them. Voices that are added up in another order are off by less.
 fn Overlap::is_same(self : Overlap) -> Bool {
-  self.difference <= self.new.max(self.old) * 1.0e-12
+  self.difference <= self.new.max(self.old) * 1.0e-10
 }
 
 ///|
@@ -207,7 +240,7 @@ struct Compared {
   old_layers : Array[Layer]
   new_notes : FixedArray[Array[PlayedNote]]
   old_notes : FixedArray[Array[PlayedNote]]
-  /// By pair and stretch, where the stretch is aligned.
+  /// By pair and window.
   overlaps : FixedArray[FixedArray[Overlap]]
 }
 
@@ -218,8 +251,9 @@ pub fn Comparison::play(
   self : Comparison,
   log~ : Bool = false,
 ) -> (Rendering, Compared) raise RenderFailure {
+  let windows = self.windows()
   let overlaps = FixedArray::makei(self.pairs.length(), _ => {
-    FixedArray::make(self.stretches.length(), no_overlap)
+    FixedArray::make(windows.length(), no_overlap)
   })
   let new = self.new.start(log~, notes=true)
   defer self.new.stop()
@@ -228,14 +262,29 @@ pub fn Comparison::play(
   }
   defer self.old.stop()
   let next_old = () => old.next_block() catch { error => raise Old(error) }
+  let is_parallel = self.is_parallel()
   for new_plays = true, old_plays = true; new_plays || old_plays; {
-    let from = new.take.written()
-    let is_together = new_plays && old_plays && from == old.take.written()
+    let (new_from, old_from) = (new.take.written(), old.take.written())
     let new_plays = new_plays && new.next_block()
     let old_plays = old_plays && next_old()
-    if is_together {
-      let frames = (new.take.written() - from).min(old.take.written() - from)
-      self.overlap(overlaps, new.meter, old.meter, from, frames)
+    let new_frames = new.take.written() - new_from
+    let old_frames = old.take.written() - old_from
+    // One may ring for longer. The other is silent then.
+    if new_frames == 0 {
+      new.meter.begin_block()
+    }
+    if old_frames == 0 {
+      old.meter.begin_block()
+    }
+    if is_parallel || new_from == old_from {
+      self.overlap(
+        windows,
+        overlaps,
+        new.meter,
+        old.meter,
+        new_from.max(old_from),
+        new_frames.max(old_frames),
+      )
     }
     continue new_plays, old_plays
   }
@@ -260,23 +309,24 @@ pub fn Comparison::play(
 /// Compare each layer in the block of `frames` that both have just played.
 fn Comparison::overlap(
   self : Comparison,
+  windows : Array[(Int32, Int32)?],
   overlaps : FixedArray[FixedArray[Overlap]],
   new : Meter,
   old : Meter,
   from : Int32,
   frames : Int32,
 ) -> Unit {
-  for s, stretch in self.stretches {
-    guard stretch.is_aligned() else { continue }
-    let start = (stretch.new_frames.0 - from).max(0)
-    let end = (stretch.new_frames.1 - from).min(frames)
+  for w, window in windows {
+    guard window is Some((start, end)) else { continue }
+    let start = (start - from).max(0)
+    let end = (end - from).min(frames)
     guard start < end else { continue }
     for p, pair in self.pairs {
       guard pair is Both(new=i, old=j, ..) else { continue }
       let a = new.layers[i]
       let b = old.layers[j]
       guard a.sounding || b.sounding else { continue }
-      overlaps[p][s] = for k in start..<end; sum = overlaps[p][s] {
+      overlaps[p][w] = for k in start..<end; sum = overlaps[p][w] {
         continue sum.add(a.left[k], b.left[k]).add(a.right[k], b.right[k])
       } nobreak {
         sum

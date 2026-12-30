@@ -273,8 +273,12 @@ test "sounds are only subtracted where nothing moved" {
     "bpm(137); let pad = note(\"c3 e3\").s(\"pad\"); let hat = s(\"hh*4\"); song(section(\"a\", 1, pad), section(\"b\", 1, stack(pad, hat.gain(\{gain}))), part(\"p\", \"a\"), \{middle} part(\"q\", \"b\"))"
   }
   let lines = change(song("part(\"new\", \"a\"),", "0.5"), song("", "0.25"))
-  assert_eq(lines[0], "New part new (a) at 1..2.")
-  assert_false(lines[1].contains("what differs"))
+  assert_true(
+    lines[0].has_prefix("New part new (a) at 1..2, -") &&
+    lines[0].has_suffix(" dB with pad."),
+  )
+  assert_eq(lines[1], "Now 1 cycle later: q.")
+  assert_false(lines[2].contains("what differs"))
   assert_true(lines.contains("The same, sample for sample: p."))
   assert_true(
     lines
@@ -284,12 +288,13 @@ test "sounds are only subtracted where nothing moved" {
   assert_eq(
     lines.last(),
     Some(
-      "Not edited and as before by every measure here, at another time: pad (line 1).",
+      "Not edited and as before by every measure here, in parts that moved: pad (line 1).",
     ),
   )
   // The other way round, and with another length.
   let lines = change(song("", "0.5"), song("part(\"new\", \"a\"),", "0.5"))
-  assert_eq(lines[0], "Part new (a) is gone, was at 1..2.")
+  assert_true(lines[0].has_prefix("Gone is part new (a) at 1..2, -"))
+  assert_eq(lines[1], "Now 1 cycle earlier: q.")
 }
 
 ///|
@@ -307,10 +312,7 @@ test "parts are told apart by their name" {
     old,
   )
   assert_eq(lines[:4], [
-    "p lasts 2 cycles, was 1.",
-    "r plays b, was a.",
-    "The parts are in another order: q, p, r.",
-    lines[3],
+    "p lasts 2 cycles, was 1.", "r plays b, was a.", "Now 1 cycle earlier: q.", "Now 1 cycle later: p, r.",
   ])
   assert_true(
     lines.iter().any(l => l.has_prefix("hat (line 1): no longer in r")),

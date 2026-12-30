@@ -15,18 +15,30 @@ const ALIKE : Double = 0.5
 /// Which layer was which, in the order of the new version, and then those that are
 /// gone.
 ///
-/// A name says what a `let` is. Of the others, the same code is the same layer
-/// wherever it is now. The rest keep their order, and are paired so that the codes
-/// of the pairs have the most in common.
+/// A name says what a `let` is. A `let` without its name is paired as the other layers
+/// are: the same code is the same layer wherever it is now, and the rest keep their
+/// order, and are paired so that the codes of the pairs have the most in common. All
+/// `let`s come first, since a new name of one is not an edit where it is used.
 fn pair_layers(
   new : ArrayView[@mini.ScoreLayer],
   old : ArrayView[@mini.ScoreLayer],
 ) -> Array[LayerPair] {
   let old_of : Array[Int32?] = Array::make(new.length(), None)
   let is_gone = Array::make(old.length(), true)
+  // What the old version called each `let` that has another name now.
+  let renamed : Map[String, String] = Map([])
+  let code = (layer : @mini.ScoreLayer) => layer.code(rename=name => name)
+  let old_code = (layer : @mini.ScoreLayer) => {
+    layer.code(rename=name => renamed.get(name).unwrap_or(name))
+  }
   fn pair(i : Int32, j : Int32) -> Unit {
     old_of[i] = Some(j)
     is_gone[j] = false
+    if new[i].definition() is Some(name) &&
+      old[j].definition() is Some(before) &&
+      name != before {
+      renamed[before] = name
+    }
   }
 
   fn pair_same(same : (@mini.ScoreLayer, @mini.ScoreLayer) -> Bool) -> Unit {
@@ -41,36 +53,38 @@ fn pair_layers(
     }
   }
 
-  let code = (layer : @mini.ScoreLayer) => layer.code(rename=name => name)
+  fn pair_by_code(is_considered : (@mini.ScoreLayer) -> Bool) -> Unit {
+    let has_code = (layer : @mini.ScoreLayer) => {
+      layer.at() is Some(_) && is_considered(layer)
+    }
+    pair_same((a, b) => has_code(a) && has_code(b) && code(a) == old_code(b))
+    let left = [
+      for i, layer in new if old_of[i] is None && has_code(layer) => {
+        (i, code(layer))
+      }
+    ]
+    let missing = [
+      for j, layer in old if is_gone[j] && has_code(layer) => {
+        (j, old_code(layer))
+      }
+    ]
+    for each in most_alike(left.map(l => l.1), missing.map(m => m.1)) {
+      pair(left[each.0].0, missing[each.1].0)
+    }
+  }
+
   pair_same((a, b) => {
     match (a.definition(), b.definition()) {
       (Some(a), Some(b)) => a == b
       _ => a.at() is None && b.at() is None
     }
   })
-  pair_same((a, b) => {
-    a.at() is Some(_) && b.at() is Some(_) && code(a) == code(b)
-  })
-  let left = [ for i, layer in new if old_of[i] is None => (i, code(layer)) ]
-  let missing = [ for j, layer in old if is_gone[j] => (j, code(layer)) ]
-  for each in most_alike(left.map(l => l.1), missing.map(m => m.1)) {
-    pair(left[each.0].0, missing[each.1].0)
-  }
-  let now : Map[String, String] = Map([])
-  for i, j in old_of {
-    if j is Some(j) &&
-      new[i].definition() is Some(name) &&
-      old[j].definition() is Some(before) {
-      now[before] = name
-    }
-  }
+  pair_by_code(layer => layer.definition() is Some(_))
+  pair_by_code(_ => true)
   [
     ..old_of.mapi((i, j) => {
       match j {
-        Some(j) => {
-          let before = old[j].code(rename=name => now.get(name).unwrap_or(name))
-          Both(new=i, old=j, edited=code(new[i]) != before)
-        }
+        Some(j) => Both(new=i, old=j, edited=code(new[i]) != old_code(old[j]))
         None => New(i)
       }
     }),

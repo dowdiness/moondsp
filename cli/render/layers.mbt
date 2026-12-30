@@ -197,12 +197,12 @@ fn Meter::voice(
       // A pattern is played as one part.
       layer.heard[onset.part_index().unwrap_or(0)] = true
     }
-    guard !self.is_ringing() else { continue }
     for i in 0..<slice.frames {
       layer.left[offset + i] += slice.left(i).to_double() * LOOP_GAIN
       layer.right[offset + i] += slice.right(i).to_double() * LOOP_GAIN
     }
     layer.sounding = true
+    guard !self.is_ringing() else { continue }
     layer.energy += energy
     layer.room += room
     layer.delay += delay

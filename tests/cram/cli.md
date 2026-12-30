@@ -611,16 +611,17 @@ it is, and what the change did to the sound follows it.
 $ sed 's/part("p5/part("p4b", "seed"), &/; s/^let mbira = .*/let mbira = note("[B4 F#5] E5 [C#5 B4] E5").s("mbira_b4 mbira_fs5").gain(0.45).pan(-0.3).room(0.25);/; s/chop.gain(0.12)/chop.gain(0.24)/' examples/kalimba-garden.mini > "$TMPDIR/new.mini"; moondsp "$TMPDIR/new.mini" > "$TMPDIR/alone"; moondsp "$TMPDIR/new.mini" --compare examples/kalimba-garden.mini > "$TMPDIR/both"; head -n "$(wc -l < "$TMPDIR/alone")" "$TMPDIR/both" | cmp - "$TMPDIR/alone"; sed -n '/^Compared with/,$p' "$TMPDIR/both"
 Compared with the old version:
 
-New part p4b (seed) at 28..32.
+New part p4b (seed) at 28..32, -41.8 dB with kal, low.
+Now 4 cycles later: p5, p6.
 The whole song: 0.3 dB quieter (-37.6 dB, was -37.3); peak -15.1 dB.
 0.2 dB quieter in p2; 0.1 dB quieter in p3, p5.
 The same, sample for sample: p1.
 
-mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E5 instead of F#5 at 3/4; pan -0.3, was from -0.5 to 0.5; darker, 4168 Hz, was 4414 Hz.
+mbira (line 4, edited): 0.2 dB louder in every part; 4 dB below the mix there; E5 instead of F#5 at 3/4; pan -0.3, was from -0.5 to 0.5.
 chop (line 9): 6.0 dB louder in p5; 29 dB below the mix there.
 
 As before, sample for sample: low (line 5), rewind (line 10).
-Not edited and as before by every measure here, at another time: kal (line 3), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
+Not edited and as before by every measure here, in parts that moved: kal (line 3), keys (line 6), bassline (line 7), sparkle (line 8), beat (line 11).
 
 Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
 ```
@@ -635,7 +636,7 @@ Compared with the old version:
 All played: 2.4 dB louder (-32.8 dB, was -35.2); peak -23.4 dB, was -24.4; apart from the level, what differs is 8 dB below it.
 2.4 dB louder in p.
 
-(rest): 2.4 dB louder in p; as loud as the mix there.
+(rest): 2.4 dB louder in p; as loud as the mix there; apart from the level, what differs is 8 dB below it.
 
 Layers are compared before effects, room, delay and master, and places of notes are fractions of a cycle.
 What differs is the new sound without the old one, at the level where they are most alike.

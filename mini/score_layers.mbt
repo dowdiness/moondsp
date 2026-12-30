@@ -391,7 +391,7 @@ fn MiniSources::body(
   definition : LiveDefinition,
 ) -> MiniSpan {
   let end = definition.visible_after - 1
-  let equals = self.text[definition.span.end:end].find("=").unwrap_or(-1)
+  guard! self.text[definition.span.end:end].find("=") is Some(equals)
   { start: definition.span.end + equals + 1, end, }
 }
 

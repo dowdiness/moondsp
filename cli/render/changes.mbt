@@ -4,6 +4,11 @@
 const NOTICEABLE_DB : Double = 0.5
 
 ///|
+/// The same for a layer that was moved. Its brightness is measured in windows that then fall
+/// elsewhere in its notes.
+const NOTICEABLE_BRIGHTNESS_MOVED : Double = 0.1
+
+///|
 /// How far below a layer another difference is hardly heard, which level and
 /// brightness do not show.
 const SLIGHT_DB : Double = -20.0
@@ -14,6 +19,10 @@ const NOTICEABLE_BRIGHTNESS : Double = 0.05
 ///|
 /// Of the share that a layer sends to the room or the delay.
 const NOTICEABLE_SEND : Double = 0.05
+
+///|
+/// Half a second.
+const NOTICEABLE_RING : Int32 = RATE / 2
 
 ///|
 /// How a level changed, in the tenths of a dB that the report shows.
@@ -72,7 +81,7 @@ fn level_facts(
     }
   }
   let told = changes.filter(change => change.1.is_at_least(least))
-  told.sort_by((a, b) => size(b.1).compare(size(a.1)))
+  told.mut_view().stable_sort_by((a, b) => size(b.1).compare(size(a.1)))
   let parts : Map[String, Array[String]] = Map([])
   for change in told {
     parts
@@ -107,13 +116,13 @@ fn distance_text(energy : Double, other : Double) -> String {
 
 ///|
 /// What a sound has that the old one, at the level that fits best, has not.
-/// `None` when that is nothing.
+/// `None` when that is nothing, also where it is silent.
 fn rest_in_db(overlaps : Iter[Overlap]) -> Double? {
   let (rest, energy, is_same) = overlaps.fold(init=(0.0, 0.0, true), (
     sum,
     overlap,
   ) => (sum.0 + overlap.rest(), sum.1 + overlap.new, sum.2 && overlap.is_same()))
-  guard !is_same && energy > 0.0 && rest > energy * 1.0e-10 else { return None }
+  guard !is_same && rest > energy * 1.0e-10 else { return None }
   Some(10.0 * @math.log10(rest / energy))
 }
 
@@ -133,8 +142,12 @@ fn rest_text(db : Double) -> String {
 /// What there is to say of a layer that both versions have.
 priv struct LayerReport {
   facts : Array[String]
-  /// Whether it can be known that its sound is the same.
+  /// Whether some part that both have uses it in either.
+  is_compared : Bool
+  /// Whether it can be known that its sound and its sends are the same.
   is_same : Bool
+  /// Or at least in the parts that use it, before it rings on.
+  is_same_in_parts : Bool
   is_aligned : Bool
 }
 
@@ -256,30 +269,37 @@ fn Compared::report_on(
     }
   }
   facts.append(notes)
-  if (a.brightness, b.brightness) is (Some(now), Some(before)) &&
-    (now / before - 1.0).abs() >= NOTICEABLE_BRIGHTNESS {
-    facts.push(brightness_change(now, before))
-  }
+  let is_aligned = shared.iter().all(s => stretches[s].is_aligned())
+  facts.append(brightness_facts(a.brightness, b.brightness, is_aligned~))
+  let mut sends_as_much = true
   for send in [("room", a.room, b.room), ("delay", a.delay, b.delay)] {
     if (send.1, send.2) is (Some(now), Some(before)) {
-      let least = if edited { 0.005 } else { NOTICEABLE_SEND }
-      if (now - before).abs() >= least {
+      let change = (now - before).abs()
+      sends_as_much = sends_as_much && change < 0.005
+      if change >= (if edited { 0.005 } else { NOTICEABLE_SEND }) {
         facts.push("\{send.0} \{fixed(now, 2)}, was \{fixed(before, 2)}")
       }
     }
   }
-  let is_aligned = shared.iter().all(s => stretches[s].is_aligned())
   let overlaps = self.overlaps[pair]
-  let is_same = is_aligned && shared.iter().all(s => overlaps[s].is_same())
-  // The notes and a changed level of what was not edited say why it is different.
+  let is_compared = !shared.is_empty() ||
+    !joins.is_empty() ||
+    !leaves.is_empty()
+  // Also where it only rings, in parts that do not use it and after the end.
+  let is_same = is_compared &&
+    is_aligned &&
+    sends_as_much &&
+    overlaps.iter().all(overlap => overlap.is_same())
+  let is_same_in_parts = is_aligned &&
+    shared.iter().all(s => overlaps[s].is_same())
+  // Other notes say why the sound is another.
   if is_aligned &&
     notes.is_empty() &&
-    (edited || louder.is_empty()) &&
     rest_in_db(shared.iter().map(s => overlaps[s])) is Some(db) &&
     db >= (if edited { -60.0 } else { SLIGHT_DB }) {
     facts.push(rest_text(db))
   }
-  { facts, is_same, is_aligned, }
+  { facts, is_compared, is_same, is_same_in_parts, is_aligned, }
 }
 
 ///|
@@ -288,9 +308,20 @@ fn Level::energy(self : Level) -> Double {
 }
 
 ///|
-fn brightness_change(now : Double, before : Double) -> String {
+fn brightness_facts(
+  new : Double?,
+  old : Double?,
+  is_aligned~ : Bool,
+) -> Array[String] {
+  guard (new, old) is (Some(now), Some(before)) else { return [] }
+  let least = if is_aligned {
+    NOTICEABLE_BRIGHTNESS
+  } else {
+    NOTICEABLE_BRIGHTNESS_MOVED
+  }
+  guard (now / before - 1.0).abs() >= least else { return [] }
   let how = if now > before { "brighter" } else { "darker" }
-  "\{how}, \{brightness_text(Some(now))}, was \{brightness_text(Some(before))}"
+  ["\{how}, \{brightness_text(new)}, was \{brightness_text(old)}"]
 }
 
 ///|
@@ -375,6 +406,23 @@ fn Rendering::lone_layer(
 }
 
 ///|
+/// A part that only one version has.
+fn Rendering::lone_part(
+  self : Rendering,
+  run : @plan.PartRun,
+  index : Int32,
+  layers : Array[Layer],
+) -> String {
+  let { level, .. } = self.sections[index].stats
+  let names = [
+    for layer in layers if layer.sections[index] is Some(_) => layer.name
+  ]
+  let with_ = if names.is_empty() { "" } else { " with \{some_of(names)}" }
+  let unit = if level.is_audible() { " dB" } else { "" }
+  "\{part_text(run.part.name, run.part.id)} (\{run.part.section}) at \{run.cycles.start}..\{run.cycles.end}, \{level.text(level.rms)}\{unit}\{with_}"
+}
+
+///|
 /// The tempo, the repeat and the parts, which decide what can be compared.
 fn Compared::frame_lines(self : Compared) -> Array[String] {
   let { comparison: { new, old, old_tempo, old_extent, stretches, .. }, .. } = self
@@ -404,18 +452,17 @@ fn Compared::frame_lines(self : Compared) -> Array[String] {
       let kept_old = stretches.map(s => s.old_index)
       for i, run in new.spec.parts {
         if !kept_new.contains(i) {
-          lines.push(
-            "New part \{part_text(run.part.name, run.part.id)} (\{run.part.section}) at \{run.cycles.start}..\{run.cycles.end}.",
-          )
+          lines.push("New part \{self.new.lone_part(run, i, self.new_layers)}.")
         }
       }
       for j, run in old.spec.parts {
         if !kept_old.contains(j) {
           lines.push(
-            "Part \{part_text(run.part.name, run.part.id)} (\{run.part.section}) is gone, was at \{run.cycles.start}..\{run.cycles.end}.",
+            "Gone is part \{self.old.lone_part(run, j, self.old_layers)}.",
           )
         }
       }
+      let moves : Map[String, Array[String]] = Map([])
       for stretch in stretches {
         guard (stretch.new, stretch.old) is (Some(now), Some(before)) else {
           continue
@@ -432,11 +479,18 @@ fn Compared::frame_lines(self : Compared) -> Array[String] {
             "\{name} lasts \{cycles_text(length(now))}, was \{length(before)}.",
           )
         }
+        let (a, b) = (now.cycles.start, before.cycles.start)
+        if a != b {
+          let how_far = if a > b {
+            "\{cycles_text(a - b)} later"
+          } else {
+            "\{cycles_text(b - a)} earlier"
+          }
+          moves.get_or_init(how_far, () => []).push(name)
+        }
       }
-      if kept_old.iter().zip(kept_old[1:].iter()).any(pair => pair.0 > pair.1) {
-        lines.push(
-          "The parts are in another order: \{some_of(stretches.filter_map(Stretch::name))}.",
-        )
+      for how_far, names in moves {
+        lines.push("Now \{how_far}: \{some_of(names)}.")
       }
     }
     (is_pattern, _) => {
@@ -465,6 +519,16 @@ fn Compared::is_old_cut(self : Compared) -> Bool {
 }
 
 ///|
+/// What to add to "the same" when the old version has more.
+fn Compared::cut_text(self : Compared) -> String {
+  if self.is_old_cut() {
+    ", in these cycles"
+  } else {
+    ""
+  }
+}
+
+///|
 fn Extent::repeat_text(self : Extent) -> String {
   match self {
     OnePass(pass~, ..) | LongPass(pass~, ..) =>
@@ -474,20 +538,24 @@ fn Extent::repeat_text(self : Extent) -> String {
 }
 
 ///|
-/// What the two mixes have in common in each stretch, where it is aligned.
+/// What the two mixes have in common in each window. One may ring for longer.
 fn Compared::mix_overlaps(self : Compared) -> Array[Overlap?] {
-  self.comparison.stretches.map(stretch => {
-    guard stretch.is_aligned() else { return None }
-    let (start, end) = stretch.new_frames
-    let new = self.new.whole.samples[start * 2:end * 2]
-    let old = self.old.whole.samples[start * 2:end * 2]
-    Some(
-      for i, sample in new; sum = no_overlap {
-        continue sum.add(sample.to_double(), old[i].to_double())
+  let new = self.new.whole.samples
+  let old = self.old.whole.samples
+  self.comparison
+  .windows()
+  .map(window => {
+    window.map(window => {
+      let end = (window.1 * 2).min(new.length().max(old.length()))
+      for i in (window.0 * 2)..<end; sum = no_overlap {
+        continue sum.add(
+            new.get(i).map_or(0.0, x => x.to_double()),
+            old.get(i).map_or(0.0, x => x.to_double()),
+          )
       } nobreak {
         sum
-      },
-    )
+      }
+    })
   })
 }
 
@@ -507,7 +575,9 @@ fn Compared::mix_lines(
   let whole = new.whole_name()
   let whole = if whole == "all played" { whole } else { "the \{whole}" }
   if is_all_same {
-    return ["\{sentence(whole)} sounds the same, sample for sample."]
+    return [
+      "\{sentence(whole)} sounds the same, sample for sample\{self.cut_text()}.",
+    ]
   }
   let (a, b) = (new.stats, old.stats)
   let facts = []
@@ -532,12 +602,17 @@ fn Compared::mix_lines(
   if a.level.is_audible() && b.level.is_audible() {
     facts.push("peak \{levels(text(a, a.level.peak), text(b, b.level.peak))}")
   }
-  if (a.brightness, b.brightness) is (Some(now), Some(before)) &&
-    (now / before - 1.0).abs() >= NOTICEABLE_BRIGHTNESS {
-    facts.push(brightness_change(now, before))
+  let is_parallel = self.comparison.is_parallel()
+  facts.append(
+    brightness_facts(a.brightness, b.brightness, is_aligned=is_parallel),
+  )
+  if self.comparison.new.spec.range is None &&
+    (new.tail_frames - old.tail_frames).abs() >= NOTICEABLE_RING {
+    facts.push(
+      "rings for \{seconds_text(new.tail_frames)} after its end, was \{seconds_text(old.tail_frames)}",
+    )
   }
-  if overlaps.iter().all(overlap => overlap is Some(_)) &&
-    rest_in_db(overlaps.iter().filter_map(o => o)) is Some(db) {
+  if is_parallel && rest_in_db(overlaps.iter().filter_map(o => o)) is Some(db) {
     facts.push(rest_text(db))
   }
   let lines = ["\{sentence(whole)}: \{facts.join("; ")}."]
@@ -558,7 +633,7 @@ fn Compared::mix_lines(
   let same = overlaps
     .iter()
     .zip(stretches.iter())
-    .filter(each => each.0 is Some({ difference: 0.0, .. }))
+    .filter(each => each.0 is Some(overlap) && overlap.is_same())
     .filter_map(each => each.1.name())
     .collect()
   if !same.is_empty() {
@@ -572,10 +647,9 @@ fn Compared::mix_lines(
 pub fn Compared::to_lines(self : Compared) -> Array[String] {
   let { comparison: { pairs, .. }, new_layers, old_layers, .. } = self
   let overlaps = self.mix_overlaps()
-  let is_all_same = overlaps
-    .iter()
-    .all(overlap => overlap is Some({ difference: 0.0, .. })) &&
-    self.new.whole.frames() == self.old.whole.frames()
+  let is_parallel = self.comparison.is_parallel()
+  let is_all_same = is_parallel &&
+    overlaps.iter().all(overlap => overlap is Some(o) && o.is_same())
   let changes = pairs.map(pair => {
     match pair {
       Both(new~, old~, ..) => Some(self.note_changes(new, old))
@@ -592,7 +666,8 @@ pub fn Compared::to_lines(self : Compared) -> Array[String] {
   let same = []
   let similar = []
   let moved = []
-  let mut are_layers_same = true
+  let elsewhere = []
+  let mut are_layers_same = is_parallel
   for p, pair in pairs {
     match pair {
       New(i) => {
@@ -629,13 +704,18 @@ pub fn Compared::to_lines(self : Compared) -> Array[String] {
         } else if is_edited {
           let what = if a.level is None && b.level is None {
             "not played here"
+          } else if !report.is_compared {
+            "only in parts that one version has, so not compared"
           } else if report.is_same {
             "its own sound is as before, sample for sample"
+          } else if report.is_same_in_parts {
+            "its own sound is as before, but rings on in another way"
           } else {
             "its own sound is as before, by every measure here"
           }
-          let cut = if self.is_old_cut() { ", in these cycles" } else { "" }
-          told.push("\{title}: \{what}\{cut}.")
+          told.push("\{title}: \{what}\{self.cut_text()}.")
+        } else if !report.is_compared {
+          elsewhere.push(title)
         } else if report.is_same {
           same.push(title)
         } else if report.is_aligned {
@@ -667,7 +747,12 @@ pub fn Compared::to_lines(self : Compared) -> Array[String] {
   }
   if !moved.is_empty() {
     others.push(
-      "Not edited and as before by every measure here, at another time: \{some_of(moved)}.",
+      "Not edited and as before by every measure here, in parts that moved: \{some_of(moved)}.",
+    )
+  }
+  if !elsewhere.is_empty() {
+    others.push(
+      "Only in parts that one version has, so not compared: \{some_of(elsewhere)}.",
     )
   }
   if are_layers_same && !is_all_same {

@@ -125,11 +125,21 @@ pub fn Job::Job(
   accepted : @check.AcceptedScore,
   range? : @time.Span,
 ) -> Job raise RenderFailure {
+  Job::planned(accepted, range?)
+}
+
+///|
+/// With an `extent`, a pattern plays for as long as another.
+fn Job::planned(
+  accepted : @check.AcceptedScore,
+  range? : @time.Span,
+  extent? : Extent,
+) -> Job raise RenderFailure {
   let score = accepted.cue.score()
   let rate = @meter.SampleRate(RATE.to_double()) catch {
     _ => abort("invalid offline sample rate: \{RATE} Hz")
   }
-  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?) catch {
+  let spec = @plan.RenderSpec(accepted.info, score.tempo, rate, range?, extent?) catch {
     error => raise OutOfBounds(error)
   }
   { accepted, spec, }

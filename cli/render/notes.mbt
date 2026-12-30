@@ -201,7 +201,9 @@ fn NoteChanges::to_facts(self : NoteChanges) -> Array[String] {
     } else {
       "\{replaced} of its \{notes_text(new)}"
     }
-    facts.push("\{which} \{plain(semitones.abs())} semitones \{direction}")
+    let size = plain(semitones.abs())
+    let unit = if size == "1" { "semitone" } else { "semitones" }
+    facts.push("\{which} \{size} \{unit} \{direction}")
   } else {
     let by_pitch = self.has_tune()
     let kinds : Map[String, Array[Double]] = Map([])
@@ -227,7 +229,9 @@ fn NoteChanges::to_facts(self : NoteChanges) -> Array[String] {
       kinds.get_or_init(text, () => []).push(change.1)
     }
     let kinds = kinds.to_array()
-    kinds.sort_by((a, b) => b.1.length().compare(a.1.length()))
+    kinds
+    .mut_view()
+    .stable_sort_by((a, b) => b.1.length().compare(a.1.length()))
     for kind in kinds[:TOLD_CHANGES.min(kinds.length())] {
       let (text, places) = kind
       let place = if places.length() == self.changes.length() {
