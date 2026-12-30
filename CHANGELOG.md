@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `InvalidBitDepth`. Use a `Waveshaper` with `Crush` and a `SampleHold`, whose wrong tones are 13 to 20 dB
   quieter. Each comes half a sample later, and `Crush` does not stop at full scale.
 
+### Fixed in the browser editor
+
+- Pitch controls stay open when the cursor leaves their phrase right after they are opened. They were closed when it came
+  back (#854).
+
 ### One layout of a score
 
 Sound and timing are as before ([the design](docs/plans/2026-12-30-one-layout-of-a-score.md)). A compiled score is a
