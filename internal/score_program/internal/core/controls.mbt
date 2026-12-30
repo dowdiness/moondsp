@@ -43,7 +43,7 @@ pub fn Controls::schema(self : Controls) -> Schema {
 /// The material time `(c + num/den)` located by the most recent `read_follow`.
 pub fn Controls::time(self : Controls) -> Double {
   let t = self.located
-  t.c.to_double() + t.num.to_double() / t.den.to_double()
+  t.cycle.to_double() + t.num.to_double() / t.den.to_double()
 }
 
 ///|
@@ -179,7 +179,7 @@ pub fn Controls::read_onset(
     query.image,
     -route,
     Onset,
-    lo.c,
+    lo.cycle,
     lo.num,
     lo.den,
     query.entry_tick,
@@ -238,7 +238,7 @@ pub fn Controls::read_follow(
     follower.image,
     -follower.route,
     Follow,
-    t.c,
+    t.cycle,
     t.num,
     t.den,
     follower.entry,
@@ -271,7 +271,7 @@ pub fn Controls::read_place(
     program.image,
     program.image[way],
     Place,
-    time.c,
+    time.cycle,
     time.num,
     time.den,
     reader.entry_tick,

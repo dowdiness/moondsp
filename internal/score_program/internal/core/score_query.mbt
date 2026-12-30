@@ -130,11 +130,11 @@ fn ScoreQuery::move_row(self : ScoreQuery, from : Int32, to : Int32) -> Unit {
 fn reflect_pair(first : Position, second : Position, anchor~ : Int64) -> Unit {
   reflect_time(first, anchor~)
   reflect_time(second, anchor~)
-  let saved_cycle = first.c
+  let saved_cycle = first.cycle
   let saved_num = first.num
   let saved_den = first.den
-  first.mixed(second.c, second.num, second.den)
-  second.mixed(saved_cycle, saved_num, saved_den)
+  first.set_cycle(second.cycle, second.num, second.den)
+  second.set_cycle(saved_cycle, saved_num, saved_den)
 }
 
 ///|
@@ -156,12 +156,12 @@ fn ScoreQuery::query_reversed(
   depth : Int32,
 ) -> Unit {
   let scratch = self.time
-  scratch.mixed(from_cycle, from_num, from_den)
+  scratch.set_cycle(from_cycle, from_num, from_den)
   reflect_time(scratch, anchor~)
-  let reflected_hi_cycle = scratch.c
+  let reflected_hi_cycle = scratch.cycle
   let reflected_hi_num = scratch.num
   let reflected_hi_den = scratch.den
-  scratch.mixed(to_cycle, to_num, to_den)
+  scratch.set_cycle(to_cycle, to_num, to_den)
   reflect_time(scratch, anchor~)
   let base = self.used
   let is_point = from_cycle == to_cycle &&
@@ -170,7 +170,7 @@ fn ScoreQuery::query_reversed(
   self.visit(
     image,
     child,
-    scratch.c,
+    scratch.cycle,
     scratch.num,
     scratch.den,
     reflected_hi_cycle,
@@ -211,12 +211,12 @@ fn ScoreQuery::query_scaled(
   depth : Int32,
 ) -> Unit {
   let scratch = self.time
-  scratch.mixed(from_cycle, from_num, from_den)
+  scratch.set_cycle(from_cycle, from_num, from_den)
   retime(scratch, rate_num~, rate_den~, offset~, anchor~)
-  let scaled_lo_cycle = scratch.c
+  let scaled_lo_cycle = scratch.cycle
   let scaled_lo_num = scratch.num
   let scaled_lo_den = scratch.den
-  scratch.mixed(to_cycle, to_num, to_den)
+  scratch.set_cycle(to_cycle, to_num, to_den)
   retime(scratch, rate_num~, rate_den~, offset~, anchor~)
   let base = self.used
   self.visit(
@@ -225,7 +225,7 @@ fn ScoreQuery::query_scaled(
     scaled_lo_cycle,
     scaled_lo_num,
     scaled_lo_den,
-    scratch.c,
+    scratch.cycle,
     scratch.num,
     scratch.den,
     before,
@@ -305,12 +305,12 @@ fn ScoreQuery::query_scrambled(
   let seed = image[node + 6]
   let threshold = score_i64(image, node + 7).reinterpret_as_uint64()
   let scratch = self.time
-  scratch.mixed(span_lo_cycle, span_lo_num, span_lo_den)
+  scratch.set_cycle(span_lo_cycle, span_lo_num, span_lo_den)
   let first_slot = uniform_slot_index(scratch, slots, before)
   let final_slot = if is_point {
     first_slot
   } else {
-    scratch.mixed(span_hi_cycle, span_hi_num, span_hi_den)
+    scratch.set_cycle(span_hi_cycle, span_hi_num, span_hi_den)
     uniform_slot_index(scratch, slots, true)
   }
   for i in first_slot..<=final_slot {
@@ -412,8 +412,8 @@ fn ScoreQuery::visit(
     | TAG_LOOP_CYCLE
     | TAG_SCRAMBLE => {
       let scratch = self.time
-      scratch.mixed(from_cycle, from_num, from_den)
-      let initial = scratch.cycle(before)
+      scratch.set_cycle(from_cycle, from_num, from_den)
+      let initial = scratch.cycle_at(before)
       let mut cycle = initial
       let has_slots = tag == TAG_SEQUENCE ||
         tag == TAG_WEIGHTED ||
@@ -434,8 +434,8 @@ fn ScoreQuery::visit(
       } else {
         0
       }
-      scratch.mixed(to_cycle, to_num, to_den)
-      let last = if is_point { initial } else { scratch.cycle(true) }
+      scratch.set_cycle(to_cycle, to_num, to_den)
+      let last = if is_point { initial } else { scratch.cycle_at(true) }
       while cycle <= last {
         let span_lo_cycle = if cycle == initial { from_cycle } else { cycle }
         let span_lo_num = if cycle == initial { from_num } else { 0L }
@@ -444,7 +444,7 @@ fn ScoreQuery::visit(
         let span_hi_num = if cycle == last { to_num } else { 0L }
         let span_hi_den = if cycle == last { to_den } else { 1L }
         if has_slots {
-          scratch.mixed(span_hi_cycle, span_hi_num, span_hi_den)
+          scratch.set_cycle(span_hi_cycle, span_hi_num, span_hi_den)
           let final_slot = if is_point {
             first_slot
           } else {
@@ -623,10 +623,10 @@ fn ScoreQuery::visit(
             let row = self.rows[self.used]
             self.used += 1
             self.emitted += 1
-            row.start.set(cycle, 1L)
-            row.finish.set(cycle + 1L, 1L)
-            row.lo.mixed(span_lo_cycle, span_lo_num, span_lo_den)
-            row.hi.mixed(span_hi_cycle, span_hi_num, span_hi_den)
+            row.start.set_fraction(cycle, 1L)
+            row.finish.set_fraction(cycle + 1L, 1L)
+            row.lo.set_cycle(span_lo_cycle, span_lo_num, span_lo_den)
+            row.hi.set_cycle(span_hi_cycle, span_hi_num, span_hi_den)
             row.atom = node
             row.tone = if choice == 0 { i } else { image[choice] }
             row.voice = 0
@@ -680,12 +680,12 @@ fn ScoreQuery::visit(
       let shift_num = score_i64(image, node + 5)
       let shift_den = score_i64(image, node + 7)
       let scratch = self.time
-      scratch.mixed(from_cycle, from_num, from_den)
+      scratch.set_cycle(from_cycle, from_num, from_den)
       subtract(scratch, shift_num, shift_den)
-      let lo_cycle = scratch.c
+      let lo_cycle = scratch.cycle
       let lo_num = scratch.num
       let lo_den = scratch.den
-      scratch.mixed(to_cycle, to_num, to_den)
+      scratch.set_cycle(to_cycle, to_num, to_den)
       subtract(scratch, shift_num, shift_den)
       let base = self.used
       self.visit(
@@ -694,7 +694,7 @@ fn ScoreQuery::visit(
         lo_cycle,
         lo_num,
         lo_den,
-        scratch.c,
+        scratch.cycle,
         scratch.num,
         scratch.den,
         before,
@@ -770,10 +770,10 @@ fn ScoreQuery::visit(
         self.visit(
           image,
           child,
-          step.start.c,
+          step.start.cycle,
           step.start.num,
           step.start.den,
-          step.start.c,
+          step.start.cycle,
           step.start.num,
           step.start.den,
           false,
@@ -784,10 +784,10 @@ fn ScoreQuery::visit(
         for j in at..<self.used {
           self.passes += 1
           let row = self.rows[j]
-          row.start.mixed(step.start.c, step.start.num, step.start.den)
-          row.finish.mixed(step.finish.c, step.finish.num, step.finish.den)
-          row.lo.mixed(step.lo.c, step.lo.num, step.lo.den)
-          row.hi.mixed(step.hi.c, step.hi.num, step.hi.den)
+          row.start.set_cycle(step.start.cycle, step.start.num, step.start.den)
+          row.finish.set_cycle(step.finish.cycle, step.finish.num, step.finish.den)
+          row.lo.set_cycle(step.lo.cycle, step.lo.num, step.lo.den)
+          row.hi.set_cycle(step.hi.cycle, step.hi.num, step.hi.den)
           row.slice = step.atom
         }
       }
@@ -846,10 +846,10 @@ fn ScoreQuery::visit(
             self.visit(
               image,
               image[node + 5],
-              row.start.c,
+              row.start.cycle,
               row.start.num,
               row.start.den,
-              row.start.c,
+              row.start.cycle,
               row.start.num,
               row.start.den,
               false,
@@ -898,10 +898,10 @@ pub fn query_entry(
   query.visit(
     image,
     image[root],
-    lo.c,
+    lo.cycle,
     lo.num,
     lo.den,
-    hi.c,
+    hi.cycle,
     hi.num,
     hi.den,
     false,

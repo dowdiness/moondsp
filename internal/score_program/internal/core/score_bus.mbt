@@ -25,7 +25,7 @@ pub fn bus_reader() -> BusReader {
 // Loop: both endpoints are ticks, or one is a whole onset and one a tick.
 // Song: the position is already section-local, with zero entry offset.
 fn since(age : Position, t : Position, tick : Int64, ticks : Int64) -> Unit {
-  age.mixed(t.c, t.num, t.den)
+  age.set_cycle(t.cycle, t.num, t.den)
   if tick != 0L {
     subtract(age, tick, ticks)
   }
@@ -37,13 +37,13 @@ fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
   let a = self.age
   let speed = self.speed * n
   let span = self.span * d
-  if a.c < 0L || (a.c == 0L && a.num == 0L) {
+  if a.cycle < 0L || (a.cycle == 0L && a.num == 0L) {
     return 0.0
   }
-  if a.c >= span {
+  if a.cycle >= span {
     return 1.0
   }
-  let rest = span - a.c * speed
+  let rest = span - a.cycle * speed
   if rest <= 0L ||
     (rest < speed && compare_slot(a.num, speed, a.den, rest) >= 0) {
     return 1.0
@@ -51,7 +51,7 @@ fn BusReader::progress(self : BusReader, n : Int64, d : Int64) -> Double {
   // The exact comparisons above leave a value strictly inside the ramp.
   // Convert the ratio once, without rounding the elapsed cycles first.
   let grid = a.den.to_double()
-  let elapsed = a.c.to_double() * grid + a.num.to_double()
+  let elapsed = a.cycle.to_double() * grid + a.num.to_double()
   (elapsed * speed.to_double() / (grid * span.to_double())).min(1.0)
 }
 
@@ -83,13 +83,13 @@ fn BusReader::map_clock(
       true
     }
     17 => {
-      let c = t.cycle(self.before)
+      let c = t.cycle_at(self.before)
       reflect_time(t, anchor=c)
       self.before = !self.before
       true
     }
     26 => {
-      let c = t.cycle(self.before)
+      let c = t.cycle_at(self.before)
       let n = w[op + 5].to_int64()
       retime(t, rate_num=n, rate_den=n, offset=rotation(c, n), anchor=c)
       true
@@ -104,7 +104,7 @@ fn BusReader::map_clock(
       true
     }
     TAG_LOOP_CYCLE => {
-      let c = t.cycle(self.before)
+      let c = t.cycle_at(self.before)
       let start = w[op + 5].to_int64()
       let cycles = w[op + 6].to_int64()
       retime(
@@ -117,7 +117,7 @@ fn BusReader::map_clock(
       true
     }
     TAG_SCRAMBLE => {
-      let c = t.cycle(self.before)
+      let c = t.cycle_at(self.before)
       let slots = w[op + 5]
       let slot = uniform_slot_index(t, slots, self.before).to_int64()
       let seed = w[op + 6]
@@ -133,7 +133,7 @@ fn BusReader::map_clock(
       retime(t, rate_num=n, rate_den=n, offset~, anchor=c)
       true
     }
-    20 => (t.cycle(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
+    20 => (t.cycle_at(self.before) % w[op + 6].to_int64() == 0L) == (step > 0)
     _ => abort("not a bus clock")
   }
 }
@@ -206,14 +206,14 @@ fn BusReader::provider(
         return @control.ControlValue(@control.interpolate(low, high, value))
       }
       12 => {
-        let c = t.c
+        let c = t.cycle
         let num = t.num
         let den = t.den
         let before = self.before
         let speed = self.speed
         let span = self.span
         for i = w[p + 1] - 1; i >= 0; i = i - 1 {
-          t.mixed(c, num, den)
+          t.set_cycle(c, num, den)
           self.before = before
           self.speed = speed
           self.span = span
@@ -246,7 +246,7 @@ fn BusReader::provider(
         continue w[p + 4]
       }
       17 => {
-        let c = t.cycle(self.before)
+        let c = t.cycle_at(self.before)
         reflect_time(t, anchor=c)
         self.before = !self.before
         continue w[p + 4]
@@ -347,7 +347,7 @@ fn eval_control_op(
   let has_provider = control_has_provider(w[op + 1])
   let once = has_provider &&
     control_work_has_ramp(w[control_work(op, w[op + 2])])
-  reader.time.mixed(c, num, den)
+  reader.time.set_cycle(c, num, den)
   if once {
     since(reader.age, reader.time, entry_tick, ticks)
     reader.speed = 1L

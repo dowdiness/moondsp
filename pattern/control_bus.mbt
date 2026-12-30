@@ -142,10 +142,10 @@ fn BusSignal::eval_at(
 
 ///|
 fn cycle_at(t : @clock_grid.Position, before : Bool) -> Int64 raise QueryError {
-  if before && t.c == -9223372036854775808L && t.numerator() == 0L {
+  if before && t.cycle == -9223372036854775808L && t.numerator() == 0L {
     raise TimeOverflow
   }
-  t.cycle(before)
+  t.cycle_at(before)
 }
 
 ///|

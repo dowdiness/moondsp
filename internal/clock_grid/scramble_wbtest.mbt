@@ -46,10 +46,10 @@ test "scramble_offset maps 53-bit extremes cleanly and gates on threshold" {
 ///|
 test "uniform_slot_index respects half-open and before boundaries" {
   let pos = Position()
-  pos.mixed(0L, 1L, 4L)
+  pos.set_cycle(0L, 1L, 4L)
   assert_eq(uniform_slot_index(pos, 4, false), 1)
   assert_eq(uniform_slot_index(pos, 4, true), 0)
-  pos.mixed(0L, 0L, 1L)
+  pos.set_cycle(0L, 0L, 1L)
   assert_eq(uniform_slot_index(pos, 4, false), 0)
   assert_eq(uniform_slot_index(pos, 4, true), 3)
 }

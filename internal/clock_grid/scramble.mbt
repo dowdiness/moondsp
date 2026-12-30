@@ -24,7 +24,7 @@ pub fn uniform_slot_index(
   before : Bool,
 ) -> Int32 {
   let total = slots.to_int64()
-  let phase = position.phase(before)
+  let phase = position.phase_at(before)
   let mut lo = 0
   let mut hi = slots - 1
   while lo < hi {

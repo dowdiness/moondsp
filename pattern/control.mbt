@@ -103,7 +103,7 @@ pub struct SignalTime {
 
 ///|
 fn signal_time(t : @clock_grid.Position, before : Bool) -> SignalTime {
-  { cycle: t.c, phase: @time.Rational(t.num, t.den), before, }
+  { cycle: t.cycle, phase: @time.Rational(t.num, t.den), before, }
 }
 
 ///|

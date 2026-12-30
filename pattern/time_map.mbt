@@ -60,7 +60,7 @@ fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
 ///|
 fn position(t : @time.Rational) -> @clock_grid.Position {
   let result = @clock_grid.Position()
-  result.set(t.numerator, t.denominator)
+  result.set_fraction(t.numerator, t.denominator)
   result
 }
 
@@ -87,7 +87,7 @@ fn TimeMap::slot_at(
   match self {
     Slots(bounds) => {
       let total = bounds[bounds.length() - 1]
-      let phase = t.phase(before)
+      let phase = t.phase_at(before)
       let mut lo = 0
       let mut hi = bounds.length() - 2
       while lo < hi {
@@ -312,7 +312,7 @@ fn slot_boundary(
 ) -> @time.Rational raise QueryError {
   let t = @clock_grid.Position()
   let g = @clock_grid.gcd(start, total)
-  t.mixed(cycle, start / g, total / g)
+  t.set_cycle(cycle, start / g, total / g)
   as_rational(t)
 }
 

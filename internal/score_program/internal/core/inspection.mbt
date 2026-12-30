@@ -41,14 +41,14 @@ pub fn age(b : BusReader) -> Position {
 ///|
 pub fn position(n : Int64, d : Int64) -> Position {
   let t = Position()
-  t.set(n, d)
+  t.set_fraction(n, d)
   t
 }
 
 ///|
 pub fn mixed(c : Int64, n : Int64, d : Int64) -> Position {
   let t = Position()
-  t.mixed(c, n, d)
+  t.set_cycle(c, n, d)
   t
 }
 
@@ -59,7 +59,7 @@ pub fn onset_numerator(t : Position) -> Int64 {
 
 ///|
 pub fn components(t : Position) -> (Int64, Int64, Int64) {
-  (t.c, t.num, t.den)
+  (t.cycle, t.num, t.den)
 }
 
 ///|

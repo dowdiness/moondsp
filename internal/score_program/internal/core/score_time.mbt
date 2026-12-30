@@ -69,7 +69,7 @@ fn slot_index(
   }
   let ends = node + 4 + image[node + 1]
   let total = (if weighted { image[ends + count - 1] } else { count }).to_int64()
-  let phase = position.phase(before)
+  let phase = position.phase_at(before)
   let mut lo = 0
   let mut hi = count - 1
   while lo < hi {
@@ -103,7 +103,7 @@ fn enter_slot(
   let total = (if weighted { image[ends + count - 1] } else { count }).to_int64()
   let start = (if weighted && lo > 0 { image[ends + lo - 1] } else { lo }).to_int64()
   let width = if weighted { image[ends + lo].to_int64() - start } else { 1L }
-  let cycle = position.cycle(before)
+  let cycle = position.cycle_at(before)
   retime(position, rate_num=total, rate_den=width, offset=-start, anchor=cycle)
   lo
 }

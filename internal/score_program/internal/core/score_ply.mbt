@@ -8,8 +8,8 @@ fn compare_boundary(
   den : Int64,
 ) -> Int32 {
   let c = cycle + num / den
-  if position.c != c {
-    position.c.compare(c)
+  if position.cycle != c {
+    position.cycle.compare(c)
   } else {
     compare_slot(position.num, den, position.den, num % den)
   }
@@ -24,7 +24,7 @@ fn set_boundary(
 ) -> Unit {
   let phase = num % den
   let g = gcd(phase, den)
-  position.mixed(cycle + num / den, phase / g, den / g)
+  position.set_cycle(cycle + num / den, phase / g, den / g)
 }
 
 ///|
@@ -68,9 +68,9 @@ fn Copies::split(self : Copies, row : ScoreRow, n : Int32) -> Unit {
   let g = gcd(a.den, b.den)
   let grid = a.den / g * b.den
   let start = a.num * (b.den / g)
-  self.cycle = a.c
+  self.cycle = a.cycle
   self.first = start * n.to_int64()
-  self.step = (b.c - a.c) * grid + b.num * (a.den / g) - start
+  self.step = (b.cycle - a.cycle) * grid + b.num * (a.den / g) - start
   self.den = grid * n.to_int64()
 }
 
@@ -166,8 +166,8 @@ fn ScoreQuery::ply(
       } else {
         row.finish
       }
-      row.lo.mixed(begin.c, begin.num, begin.den)
-      row.hi.mixed(finish.c, finish.num, finish.den)
+      row.lo.set_cycle(begin.cycle, begin.num, begin.den)
+      row.hi.set_cycle(finish.cycle, finish.num, finish.den)
     }
   }
   self.emitted += base + kept - self.used

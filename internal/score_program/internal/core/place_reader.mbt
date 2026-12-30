@@ -90,11 +90,11 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
         ) else {
         continue
       }
-      time.mixed(moment.c, moment.num, moment.den)
+      time.set_cycle(moment.cycle, moment.num, moment.den)
       subtract_origin(time, w, placement, 0L)
       apply_section_rate(time, w, placement, to=SectionTime)
     } else {
-      time.mixed(moment.c, moment.num, moment.den)
+      time.set_cycle(moment.cycle, moment.num, moment.den)
     }
     reader.entry_tick = 0L
     reader.ticks = program.ticks
@@ -110,7 +110,7 @@ pub fn next_part(reader : PlaceReader) -> Int32 {
 pub fn find_way(reader : PlaceReader, ways : ReadOnlyArray[Int32]) -> Int32 {
   let { program, bus, time, .. } = reader
   for way in ways {
-    bus.time.mixed(time.c, time.num, time.den)
+    bus.time.set_cycle(time.cycle, time.num, time.den)
     bus.before = false
     if bus.map_clock(program.image, program.image[way + 2], false) {
       return way
@@ -132,7 +132,7 @@ pub fn place_value(
     program.image,
     op,
     program.image[way + 2],
-    time.c,
+    time.cycle,
     time.num,
     time.den,
     reader.entry_tick,

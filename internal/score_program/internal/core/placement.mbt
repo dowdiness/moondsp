@@ -137,15 +137,15 @@ fn Cursor::place(self : Cursor, m : Material) -> Bool {
     return false
   }
   if at_or_after(b, stop, ed) {
-    b.set(stop, ed)
+    b.set_fraction(stop, ed)
   }
   subtract(b, start, sd)
-  if b.c < 0L || (b.c == 0L && b.num == 0L) {
+  if b.cycle < 0L || (b.cycle == 0L && b.num == 0L) {
     return false
   }
   subtract(a, start, sd)
-  if a.c < 0L {
-    a.mixed(0L, 0L, 1L)
+  if a.cycle < 0L {
+    a.set_cycle(0L, 0L, 1L)
   }
   apply_section_rate(a, w, p, to=SectionTime)
   apply_section_rate(b, w, p, to=SectionTime)
@@ -178,8 +178,8 @@ fn apply_section_rate(
 
 ///|
 fn at_or_after(position : Position, n : Int64, d : Int64) -> Bool {
-  if position.c != n / d {
-    return position.c > n / d
+  if position.cycle != n / d {
+    return position.cycle > n / d
   }
   let g = gcd(position.den, d)
   position.num * (d / g) >= n % d * (position.den / g)
@@ -215,7 +215,7 @@ pub fn next_entry(run : Performance) -> Bool {
         q.occurrence = if m.placement == 0 { -1 } else { c.occurrence }
         q.lap = c.lap
         let origin = q.negative_origin
-        origin.mixed(0L, 0L, 1L)
+        origin.set_cycle(0L, 0L, 1L)
         subtract_origin(origin, m.image, m.placement, c.lap)
         c.index += 1
         return true
@@ -234,5 +234,5 @@ pub fn next_entry(run : Performance) -> Bool {
 ///|
 pub fn is_onset(q : ScoreQuery, i : Int32) -> Bool {
   let r = q.rows[i]
-  r.start.c == r.lo.c && r.start.num == r.lo.num && r.start.den == r.lo.den
+  r.start.cycle == r.lo.cycle && r.start.num == r.lo.num && r.start.den == r.lo.den
 }
