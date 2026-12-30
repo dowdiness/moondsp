@@ -50,6 +50,7 @@ pub(all) enum DspNode[I] {
   Mix(left~ : I, right~ : I)
   Clip(input~ : I, threshold~ : Double)
   Waveshape(input~ : I, curve~ : @dsp.Curve, amount~ : I)
+  SampleHold(input~ : I, rate~ : I)
   Output(input~ : I)
   Pan(input~ : I, position~ : Double)
   StereoMixDown(input~ : I)
@@ -76,6 +77,7 @@ pub fn[I] DspNode::oscillator(I, @dsp.Waveform, phase? : I, pitch_mod? : I) -> S
 pub fn[I] DspNode::output(I) -> Self[I]
 pub fn[I] DspNode::pan(I, Double) -> Self[I]
 pub fn[I] DspNode::param(Double) -> Self[I]
+pub fn[I] DspNode::sample_hold(I, I) -> Self[I]
 pub fn[I] DspNode::sample_player(number~ : Double, pitch~ : Double, speed~ : Double, begin? : Double, end? : Double, loop_samples? : Double, pitch_mod? : I) -> Self[I]
 pub fn[I] DspNode::shape(attack~ : Double, hold~ : Double, decay~ : Double, sustain~ : Double, release~ : Double, ends_with_note~ : Bool) -> Self[I]
 pub fn[I] DspNode::stereo_mixdown(I) -> Self[I]

@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Crush and rate](2026-12-30-crush-and-rate.md) | Wrong tones and cost of steps in level and in time (#841). |
 | [Warm and fold](2026-12-30-warm-and-fold.md) | Wrong tones, treble, tuning in loops and cost of the two curves that bend a wave (#841). |
 | [A cleaner saw and square](2026-12-30-a-cleaner-saw-and-square.md) | Wrong tones, loudness and cost of an oscillator that rounds its edges (#841). |
 | [Types and one function for each operation in the score program](2026-12-30-names-in-the-score-program.md) | Cost of playing, following and compiling a score before and after the score program got types and natural names. |

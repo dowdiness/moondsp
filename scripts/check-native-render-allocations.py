@@ -52,6 +52,7 @@ TYPES = (
     ("3dsp", "3Ago", ("3Ago3Ago", "3Ago11Ago_2einner", "3Ago18is__valid__longest")),
     ("3dsp", "12LoopLoudness", ("12LoopLoudness12LoopLoudness",)),
     ("3dsp", "10Waveshaper", ("10Waveshaper10Waveshaper",)),
+    ("3dsp", "10SampleHold", ("10SampleHold10SampleHold",)),
     # The envelope since #458 stage C1; its setters run during render when a
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
@@ -193,6 +194,7 @@ REQUIRED_BY_TYPE = (
     ),
     ("3dsp", "3Ago", ("set__times", "reach", "read", "write", "reset")),
     ("3dsp", "10Waveshaper", ("tick",)),
+    ("3dsp", "10SampleHold", ("tick",)),
     ("3dsp", "12LoopLoudness", ("limit",)),
     ("3dsp", "5Decay", ("tick", "set__time")),
     (

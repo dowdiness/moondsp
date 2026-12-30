@@ -40,8 +40,10 @@ fn ready(name : String) -> Ready? {
     "lpf" => Some(filter(LowPass))
     "hpf" => Some(filter(HighPass))
     "bpf" => Some(filter(BandPass))
-    "warm" => Some(waveshaper(Warm))
-    "fold" => Some(waveshaper(Fold))
+    "warm" => Some(waveshaper(Warm, "amount"))
+    "fold" => Some(waveshaper(Fold, "amount"))
+    "crush" => Some(waveshaper(Crush, "bits"))
+    "rate" => Some(sample_hold())
     _ => None
   }
 }
@@ -91,11 +93,7 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
         @control.MAX_RESONANCE,
         "from \{@control.MIN_RESONANCE} to \{@control.MAX_RESONANCE}",
       )
-      let left : Float? = if builder.left(signal) is Some(0.0) {
-        Some(0.0)
-      } else {
-        None
-      }
+      let left = builder.left_at_0(signal)
       builder.push([signal, args[1].value], left~, settings=[q], (wires, inputs) => {
         inputs[0].filter(mode~, cutoff_hz=inputs[1], q=wires.set(q))
       })
@@ -104,22 +102,18 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
 }
 
 ///|
-/// With a written amount of 0 or less there is no part at all: the sound stays what it was,
-/// to the last bit.
-fn waveshaper(curve : @dsp.Curve) -> Ready {
+/// With a written amount that bends nothing there is no part at all: the sound stays what it
+/// was, to the last bit.
+fn waveshaper(curve : @dsp.Curve, amount : String) -> Ready {
   {
-    inputs: [need(SIGNAL), need("amount")],
+    inputs: [need(SIGNAL), need(amount)],
     part: (builder, args) => {
       let signal = args[0].value
       let amount = args[1].value
-      if amount is Fixed(number) && number <= 0.0 {
+      if amount is Fixed(number) && curve.bends_nothing(number) {
         return signal
       }
-      let left : Float? = if builder.left(signal) is Some(0.0) {
-        Some(0.0)
-      } else {
-        None
-      }
+      let left = builder.left_at_0(signal)
       let range = builder
         .range(signal)
         .map(range => {
@@ -136,8 +130,25 @@ fn waveshaper(curve : @dsp.Curve) -> Ready {
         match curve {
           Warm => inputs[0].warm(inputs[1])
           Fold => inputs[0].fold(inputs[1])
+          Crush => inputs[0].crush(inputs[1])
         }
       })
+    },
+  }
+}
+
+///|
+fn sample_hold() -> Ready {
+  {
+    inputs: [need(SIGNAL), need("hertz")],
+    part: (builder, args) => {
+      let signal = args[0].value
+      builder.push(
+        [signal, args[1].value],
+        left=builder.left_at_0(signal),
+        range?=builder.range(signal),
+        (_, inputs) => inputs[0].rate(inputs[1]),
+      )
     },
   }
 }
