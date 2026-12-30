@@ -161,6 +161,7 @@ Shared authoring identity:
 | [`scheduler/`](../scheduler/README.mbt.md) | Audio block quantization on the transport clock, note lifecycle tracking, and voice-scope reconciliation | `PatternScheduler`, `PatternVoiceScope`, `SongVoiceScope` |
 | [`player/`](../player/README.mbt.md) | Compiles scores for a specific clock and voice layout. Drives playback, tempo, gain and effects and renders into owned buffers (ADR-0029, ADR-0047). Each instrument uses a `VoicePatch` with pitch, gate and control bindings (ADR-0035). | `Player`, `Score`, `Cue`, `Sounds`, `SetupError`, `CompileError`, `AdmissionError`, `StartError`, `ReplaceError`, `PlayError`, `FaultReason`, `PlayState`, `ScoreKind`, `VoicePatch`, `NoteVoice`, `SamplerVoice` |
 | [`instrument/`](sound-notation.md) | Reads the sounds written above a score into the patches of a `Sounds` bank (ADR-0053, ADR-0056). | `read`, `Document` |
+| [`instrument/draft/`](../instrument/draft/) | Reads such a text for Mini, beside the samples of a project: at once, or while it is edited in a `Draft` | `read`, `heading` |
 
 ### Platform Adapters & Native Scaffolding
 

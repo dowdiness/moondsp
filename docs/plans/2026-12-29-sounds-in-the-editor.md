@@ -251,13 +251,14 @@ as `IncompatibleCatalog`, as now.
 
 ## The editor
 
-- `Draft` keeps the whole text. It gets a function that reads what stands above the score and says where the score starts and
-  what it can name, so Mini knows nothing about sounds. The score is read with spaces in their place, and all positions stay.
+- `Draft` keeps the whole text. It gets a function that reads what stands above the score and gives it the score and
+  what that can name, so Mini knows nothing about sounds. The score has spaces in their place, and all positions stay.
+  The package `instrument/draft` has the function. The command line and the player of the page read a text through it too, so all say the same.
   A wrapper around `Draft` was planned instead. It would have needed edits, versions and diagnostics of its own, twice the same thing.
 - The sounds are read at every edit. For a text of 1,300 characters that is 0.5 to 2 of the 6 ms that an edit takes, not in the thread of the page. To remember them
   would be a second state for little.
 - While a sound has a mistake, nobody knows where the score begins. So it is not read, and all that is known of it moves with the edits. When the mistake is gone, everything in it is what it was, and
-  the notes that play can be found in the text all the time.
+  the notes that play can be found in the text all the time. A text that is too long is not read either, and it is the same with it.
 - The first letters of a new sound, up to its bracket, are no sound yet. Right above the score they are a mistake in the score, as any other word there. Its notes are still found, but
   not those that it names with `let`: what is wrong could have changed the name ([ADR-0018](../decisions/0018-playback-visualization-origin-truth.md)).
 - Whoever writes a new sound above others begins with one letter, which is no sound. Braces tell that a sound stands below it: no score has any. So that is a mistake above the score, and the names of the others stay.
@@ -265,6 +266,7 @@ as `IncompatibleCatalog`, as now.
 - An edit in the sounds does not touch the identities in the score, and one in the score does not touch the sounds.
 - When the sounds change, the catalog is made anew from the samples that the user added and the sounds. The samples keep their numbers,
   because samples and instruments are counted separately. A sound with the name of such a sample is a mistake in the sound, as on the command line.
+  The page refuses to add a sample with the name of a sound of the text.
 - The page gets the last text above the score that had no mistake, and reads it for the names. It changes the completion, the phrase controls and the list of sounds only if a name or a value of one is new,
   not at each letter in a sound.
 - Names of sounds, inputs and effects are completed from the catalog. In a sound nothing is completed yet.

@@ -293,8 +293,13 @@ let input = @mini.PlaybackInput::text(score, catalog=sounds.catalog())
 let audio = @render.audio(input, sounds~)
 ```
 
-For a text that is edited, `@mini.Draft(text, heading=...)` takes a function that reads what
-stands above the score, and then places and edits are those of the whole text.
+A text that is edited is one `Draft`. Its places and edits are those of the whole text.
+`@draft` is the package `instrument/draft`:
+
+```moonbit nocheck
+let bank = @sounds.standard()
+let draft = @mini.Draft(text, heading=@draft.heading(() => bank))
+```
 
 `read` replaces the sounds with spaces, so a mistake in the score is reported where
 it is in the text. Why it is built this way is in

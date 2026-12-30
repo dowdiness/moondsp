@@ -1,0 +1,22 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/instrument/draft"
+
+import {
+  "dowdiness/moondsp/instrument",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/score/sound",
+  "dowdiness/moondsp/sound_bank",
+}
+
+// Values
+pub fn heading(() -> @sound_bank.Sounds) -> (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem
+
+pub fn read(String, @sound_bank.Sounds, @sound.Catalog) -> @instrument.Document raise @mini.SourceProblem
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

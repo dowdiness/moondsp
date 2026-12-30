@@ -100,6 +100,12 @@ test("a sound of the score plays beside a recorded sample, and they cannot share
   await page.locator("#local-name").fill("breath");
   await page.locator("#local-load").click();
   await expect(page.locator("#local-list")).toContainText("Loaded");
+  await page.locator("#local-file").setInputFiles(tone(660));
+  await page.locator("#local-name").fill("hum");
+  await page.locator("#local-load").click();
+  await expect(page.locator("#local-status")).toContainText("duplicate sound name 'hum'");
+  await expect(page.locator("#local-list")).not.toContainText("hum");
+  await expect(log(page)).not.toHaveClass(/error/);
   await page.locator("#sounds-toggle").click();
   await replaceCode(page, `${HUM}\nnote("a4 ~").s("hum") + note("~ a4").s("breath")`);
   await expectFrequency(page, 660);

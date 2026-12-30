@@ -4,16 +4,14 @@
 let bank : @sound_bank.Sounds = @sounds.standard()
 
 ///|
-fn heading(
-  text : String,
-  samples : @sound.Catalog,
-) -> @mini.Heading raise @mini.SourceProblem {
-  let sounds = @sound_bank.with_samples_of(bank, samples)
-  let { sounds, score_at, .. } = @instrument.read(text, sounds) catch {
-    Mistake(at, why) => raise Mistake(at, why)
-  }
-  { score_at, catalog: sounds.catalog(), }
+fn sounds() -> @sound_bank.Sounds {
+  bank
 }
+
+///|
+let heading : (String, @sound.Catalog) -> @mini.Heading raise @mini.SourceProblem = @draft.heading(
+  sounds,
+)
 
 ///|
 let beep : String =
@@ -230,7 +228,7 @@ test "all sounds stand above the score, and braces say what is one" {
     score in [
       "s(\"{\")", "s(\"bd\") // {", "/* { */ s(\"bd\")", "/* {", "s(\"{",
     ] {
-    assert_eq(@instrument.read(score, bank).score_at, 0)
+    assert_eq(heading(score, @sound.Catalog::standard()).above, "")
   }
 }
 

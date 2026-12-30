@@ -9,11 +9,11 @@ pub(all) suberror Mistake {
 pub struct Document {
   /// The given sounds and those of the text.
   sounds : @sound_bank.Sounds
+  /// The text of its sounds.
+  above : String
   /// The score, for `sounds.catalog()`. It has spaces where the sounds were
   /// written, so a position in it is the same in the text.
   score : String
-  /// Where it starts.
-  score_at : Int32
 }
 
 ///|
@@ -44,18 +44,13 @@ pub fn read(
       error => raise Mistake(at, "\{error}")
     }
   }
+  let above = text[:score_at].to_owned()
   let blank = String::from_array(
     [
-      for unit in text[:score_at].code_units() => {
-        if unit == '\n' {
-          '\n'
-        } else {
-          ' '
-        }
-      }
+      for unit in above.code_units() => if unit == '\n' { '\n' } else { ' ' }
     ],
   )
-  { sounds, score: blank + text[score_at:].to_owned(), score_at, }
+  { sounds, above, score: blank + text[score_at:].to_owned(), }
 }
 
 ///|

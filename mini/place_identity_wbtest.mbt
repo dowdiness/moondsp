@@ -163,12 +163,16 @@ test "effects are the same while something is begun above the score" {
   let score = "let b = s(\"bd\").echo(0.3); b.gain(0.5)"
   let above = "one--"
   let heading : ReadHeading = (text, catalog) => {
-    score_at: if text.has_prefix("one") {
+    let end = if text.has_prefix("one") {
       text.find("--").unwrap() + 2
     } else {
       0
-    },
-    catalog,
+    }
+    {
+      above: text[:end].to_owned(),
+      score: " ".repeat(end) + text[end:].to_owned(),
+      catalog,
+    }
   }
   for text in [score, above + score] {
     let draft = Draft(text, catalog=with_effects, heading~)

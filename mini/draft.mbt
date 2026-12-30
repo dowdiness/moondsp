@@ -549,8 +549,15 @@ pub fn PlaybackInput::text(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
-  let (at, _, sources) = fresh_sources(input, next_text_epoch(), catalog)
-  PlaybackInput(input, at, sources, catalog)
+  let epoch = next_text_epoch()
+  let nothing = SourceMap::empty(epoch)
+  // `compile` refuses a text that is too long.
+  let sources = if input.length() > MAX_SOURCE_LENGTH {
+    nothing
+  } else {
+    nothing.recognized(recognize_mini_source(input, catalog~))
+  }
+  PlaybackInput(input, DraftVersion(epoch, 0L), sources, catalog)
 }
 
 ///|
@@ -677,31 +684,15 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
 }
 
 ///|
-fn draft_recognize(
-  input : String,
-  catalog : @sound.Catalog,
-) -> SourceRecognition? {
-  if input.length() > MAX_SOURCE_LENGTH {
-    None
-  } else {
-    Some(recognize_mini_source(input, catalog~))
-  }
-}
-
-///|
-fn draft_tracking(
-  facts : SourceRecognition?,
+/// The mode of a text that has `facts`. While they do not say it, a song stays one.
+fn SourceRecognition::mode_after(
+  self : SourceRecognition,
   previous : MiniSourceMode?,
-) -> MiniSourceMode? {
-  match facts {
-    None => None
-    Some({ mode: Some(mode), .. }) => Some(mode)
-    Some({ mode: None, .. }) =>
-      if previous == Some(Song) {
-        Some(Song)
-      } else {
-        Some(Pattern)
-      }
+) -> MiniSourceMode {
+  match (self.mode, previous) {
+    (Some(mode), _) => mode
+    (None, Some(Song)) => Song
+    (None, _) => Pattern
   }
 }
 
@@ -712,7 +703,6 @@ fn draft_parse(
   sources : SourceMap,
   catalog : @sound.Catalog,
 ) -> DraftParse {
-  // Text too long to track is too long to parse, which refuses it.
   try parse_source(score, origins=sources, catalog~) catch {
     problem => Unparsable(DraftDiagnostic(at, problem))
   } noraise {
@@ -761,51 +751,72 @@ fn draft_verdict(
 pub fn Draft::Draft(
   input : String,
   catalog~ : @sound.Catalog = @sound.Catalog::standard(),
-  heading~ : ReadHeading = (_, catalog) => { score_at: 0, catalog, },
+  heading~ : ReadHeading = (score, catalog) => { above: "", score, catalog, },
 ) -> Draft raise DraftEditError {
   Draft::starting_with(input, None, LiveHeading(catalog, heading))
 }
 
 ///|
-/// A new version, tracking mode and source map in `epoch` for `input`.
-fn fresh_sources(
-  input : String,
-  epoch : @identity.SourceEpoch,
-  catalog : @sound.Catalog,
-) -> (DraftVersion, MiniSourceMode?, SourceMap) raise DraftEditError {
-  let facts = draft_recognize(input, catalog)
-  let mode = draft_tracking(facts, Some(Pattern))
-  let empty = SourceMap::empty(epoch)
-  let sources = match facts {
-    Some(facts) => empty.recognized(facts)
-    None => empty
-  }
-  (DraftVersion(epoch, 0L), mode, sources)
-}
-
-///|
+/// `input` without a history.
 fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
-  unread : LiveHeading,
+  heading : LiveHeading,
 ) -> Draft raise DraftEditError {
   let epoch = next_draft_epoch()
-  let (heading, at, mode, sources, parse) = try unread.advance(input) catch {
+  Draft::read(
+    input,
+    heading,
+    DraftVersion(epoch, 0L),
+    None,
+    SourceMap::empty(epoch),
+    query_window,
+  )
+}
+
+///|
+/// `input` after a text with `mode` and `sources`, which are already moved to their
+/// places in it. While something is wrong above the score, nobody knows where that
+/// begins. It is not read, and all that is known of it stays.
+fn Draft::read(
+  input : String,
+  heading : LiveHeading,
+  at : DraftVersion,
+  mode : MiniSourceMode?,
+  sources : SourceMap,
+  query_window : @pattern.QueryWindow?,
+) -> Draft raise DraftEditError {
+  let (heading, mode, sources, parse) = try heading.advance(input) catch {
     problem => {
-      let at = DraftVersion(epoch, 0L)
       let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
-      (unread, at, None, SourceMap::empty(epoch), parse)
+      (heading, mode, sources, parse)
     }
   } noraise {
     heading => {
-      let score = heading.score_in(input)
-      let (at, mode, sources) = fresh_sources(score, epoch, heading.catalog)
-      let parse = draft_parse(score, at, sources, heading.catalog)
-      (heading, at, mode, sources, parse)
+      let { score, catalog, .. } = heading.last
+      let facts = recognize_mini_source(score, catalog~)
+      let next = facts.mode_after(mode)
+      let known = match mode {
+        Some(mode) if mode != next => SourceMap::empty(next_draft_epoch())
+        _ => sources
+      }
+      let sources = known.recognized(facts)
+      (heading, Some(next), sources, draft_parse(score, at, sources, catalog))
     }
   }
   let analysis = draft_analysis(parse, at, query_window)
   { input, heading, at, mode, sources, analysis, }
+}
+
+///|
+fn Draft::become(self : Draft, next : Draft) -> DraftState {
+  self.input = next.input
+  self.heading = next.heading
+  self.at = next.at
+  self.mode = next.mode
+  self.sources = next.sources
+  self.analysis = next.analysis
+  self.state()
 }
 
 ///|
@@ -910,8 +921,6 @@ fn draft_apply_edits(text : String, edits : Array[TextEdit]) -> String {
 }
 
 ///|
-/// While something is wrong above the score, nobody knows where that begins. It is not
-/// read, and all that is known of it moves with the edits.
 fn Draft::advance(
   self : Draft,
   input : String,
@@ -919,41 +928,17 @@ fn Draft::advance(
   given : @sound.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let unread = { ..self.heading, given, }
-  let moved = self.sources.moved(edits)
-  let (heading, mode, sources, parse) = try unread.advance(input) catch {
-    problem => {
-      let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
-      (unread, self.mode, moved, parse)
-    }
-  } noraise {
-    heading => {
-      let score = heading.score_in(input)
-      let facts = draft_recognize(score, heading.catalog)
-      let mode = draft_tracking(facts, self.mode)
-      let baseline = if mode == self.mode {
-        moved
-      } else {
-        SourceMap::empty(next_draft_epoch())
-      }
-      let sources = match facts {
-        Some(facts) => baseline.recognized(facts)
-        None => baseline
-      }
-      let parse = draft_parse(score, at, sources, heading.catalog)
-      (heading, mode, sources, parse)
-    }
-  }
-  let analysis = draft_analysis(parse, at, self.analysis.query_window())
-  // Commit only after all validation and checked identity allocation succeeded.
-  self.input = input
-  self.heading = heading
-  self.at = at
-  self.mode = mode
-  self.sources = sources
-  self.analysis = analysis
-  self.state()
+  // It changes only after all validation and checked identity allocation succeeded.
+  self.become(
+    Draft::read(
+      input,
+      { ..self.heading, given, },
+      DraftVersion(self.at.epoch, self.at.revision + 1L),
+      self.mode,
+      self.sources.moved(edits),
+      self.analysis.query_window(),
+    ),
+  )
 }
 
 ///|
@@ -986,7 +971,7 @@ pub fn Draft::catalog(self : Draft) -> @sound.Catalog {
 ///|
 /// What stands above the score. While that has a mistake, what it was before.
 pub fn Draft::above(self : Draft) -> String {
-  self.heading.text
+  self.heading.last.above
 }
 
 ///|
@@ -1015,24 +1000,16 @@ pub fn Draft::reset(
   self : Draft,
   input : String,
 ) -> Result[DraftState, DraftEditError] {
-  try
-    Draft::starting_with(
-      input,
-      self.analysis.query_window(),
-      LiveHeading(self.heading.given, self.heading.read),
-    )
-  catch {
+  Ok(
+    self.become(
+      Draft::starting_with(
+        input,
+        self.analysis.query_window(),
+        LiveHeading(self.heading.given, self.heading.read),
+      ),
+    ),
+  ) catch {
     error => Err(error)
-  } noraise {
-    fresh => {
-      self.input = fresh.input
-      self.heading = fresh.heading
-      self.at = fresh.at
-      self.mode = fresh.mode
-      self.sources = fresh.sources
-      self.analysis = fresh.analysis
-      Ok(self.state())
-    }
   }
 }
 
@@ -1043,8 +1020,8 @@ pub fn Draft::prepare_playback(
   match self.analysis.diagnostic() {
     Some(diagnostic) => Err(diagnostic)
     None => {
-      let score = self.heading.score_in(self.input)
-      Ok(PlaybackInput(score, self.at, self.sources, self.heading.catalog))
+      let { score, catalog, .. } = self.heading.last
+      Ok(PlaybackInput(score, self.at, self.sources, catalog))
     }
   }
 }

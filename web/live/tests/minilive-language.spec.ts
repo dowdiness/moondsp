@@ -321,9 +321,25 @@ test("names are the same object until one of them changes", () => {
   names.write(SOUNDS_ABOVE.replaceAll("open", "cut"));
   expect(names.vocabulary()).not.toBe(before);
   expect(names.methodsAfter('s("beep")').map(call => call.name)).toContain("cut");
-  // The text cannot have both, and says so.
-  names.declare([{ name: "beep", root: "C4" }]);
-  expect(names.vocabulary().sounds.filter(sound => sound.name === "beep").map(sound => sound.source)).toEqual(["local"]);
+});
+
+test("a sample cannot take the name of a sound of the text, and no other name is lost", () => {
+  const sourceOf = (names: ScoreNames, name: string) => names.vocabulary().sounds.find(sound => sound.name === name)?.source;
+  const names = new ScoreNames();
+  names.write(SOUNDS_ABOVE);
+  const before = names.vocabulary();
+  expect(() => names.declare([{ name: "rain", root: "C4" }, { name: "beep", root: "C4" }])).toThrow("duplicate sound name 'beep'");
+  expect(names.vocabulary()).toBe(before);
+  names.write("");
+  const [beep] = names.declare([{ name: "beep", root: "C4" }]);
+  names.write(SOUNDS_ABOVE.replaceAll("beep", "boop"));
+  // A sound that was written meanwhile has the name too. The text has the mistake, and until
+  // it is gone the names stay as they were.
+  names.write(SOUNDS_ABOVE);
+  expect([sourceOf(names, "beep"), sourceOf(names, "boop")]).toEqual(["local", "written"]);
+  const [rain] = names.declare([{ name: "rain", root: "C4" }]);
+  expect(rain.slot).toBe(beep.slot + 1);
+  expect(["beep", "boop", "rain"].map(name => sourceOf(names, name))).toEqual(["local", "written", "local"]);
 });
 
 test("a sound is read without errors, and nothing in it is taken for a part of the score", () => {

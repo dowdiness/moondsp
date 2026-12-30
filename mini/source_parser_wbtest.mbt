@@ -233,11 +233,7 @@ fn parse_play_source(
   input : String,
   query_window? : @pattern.QueryWindow,
 ) -> Result[ParsedSource, SourceProblem] {
-  let (_, _, sources) = fresh_sources(
-    input,
-    next_text_epoch(),
-    @sound.Catalog::standard(),
-  ) catch {
+  let { sources, .. } = PlaybackInput::text(input) catch {
     _ => abort("draft identities exhausted")
   }
   try {

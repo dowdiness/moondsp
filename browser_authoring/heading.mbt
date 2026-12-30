@@ -4,28 +4,18 @@
 let bank : Lazy[@sound_bank.Sounds] = Lazy(() => @sounds.standard())
 
 ///|
-/// Read the sounds that are written above a score, for a page with these samples.
-fn read_heading(
-  text : String,
-  samples : @sound.Catalog,
-) -> @mini.Heading raise @mini.SourceProblem {
-  let sounds = @sound_bank.with_samples_of(bank.force(), samples)
-  let { sounds, score_at, .. } = @instrument.read(text, sounds) catch {
-    Mistake(at, message) => raise Mistake(at, message)
-  }
-  { score_at, catalog: sounds.catalog(), }
-}
-
-///|
-/// What a score can name below `sounds`, on a page with these samples. Sounds that
-/// cannot be read, as one with the name of a sample that is new, add nothing.
+/// Read what a score can name below the text `sounds`, on a page with these samples.
+/// `on_read` gets it, unless the sounds cannot be read: then the draft of the whole text
+/// has the reason and its place.
 #export_name("catalog_below")
 pub fn catalog_below(
   sounds : String,
   samples : @sound.Catalog,
-) -> @sound.Catalog {
-  guard sounds != "" else { return samples }
-  read_heading(sounds, samples).catalog catch {
-    _ => samples
+  on_read : (@sound.Catalog) -> Unit,
+) -> Unit {
+  guard sounds != "" else { on_read(samples) }
+  let { sounds, .. } = @draft.read(sounds, bank.force(), samples) catch {
+    _ => return
   }
+  on_read(sounds.catalog())
 }

@@ -63,7 +63,7 @@ pub(all) enum Verdict {
 /// Nothing can be said of the score.
 #derive(Eq, @debug.Debug)
 pub(all) suberror CheckError {
-  /// A project's sample does not fit the others or the sounds of the score.
+  /// A project's sample does not fit the others.
   UnusableSample(String)
   UnreadableSource(@mini.DraftEditError)
 }
@@ -103,18 +103,18 @@ pub fn check(
   text : String,
   samples~ : ArrayView[@sample_assets.Entry] = [],
 ) -> Verdict raise CheckError {
-  let { score, sounds, .. } = @instrument.read(text, @sounds.standard()) catch {
-    Mistake(at, message) =>
-      return Refused(Refusal::unready(text, Mistake(at, message)))
+  let bank = @sounds.standard()
+  let samples = add_samples(bank.catalog(), samples)
+  let { score, sounds, .. } = @draft.read(text, bank, samples) catch {
+    problem => return Refused(Refusal::unready(text, problem))
   }
-  admit(score, sounds, add_samples(sounds.catalog(), samples))
+  admit(score, sounds)
 }
 
 ///|
 fn player_with(
   store : @moondsp.SampleStore,
   sounds : @sound_bank.Sounds,
-  catalog : @sound.Catalog,
 ) -> @player.Player {
   try {
     let context = @moondsp.DspContext(
@@ -122,7 +122,7 @@ fn player_with(
       block_size=BLOCK,
       samples=store,
     )
-    @player.Player(context, sounds, catalog~)
+    @player.Player(context, sounds)
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
@@ -132,8 +132,8 @@ fn player_with(
 fn admit(
   text : String,
   sounds : @sound_bank.Sounds,
-  catalog : @sound.Catalog,
 ) -> Verdict raise CheckError {
+  let catalog = sounds.catalog()
   let draft = @mini.Draft(text, catalog~) catch {
     error => raise UnreadableSource(error)
   }
@@ -142,7 +142,7 @@ fn admit(
     max_frames=FrameCount(@sample_bank.MAX_FRAMES),
     capacity=ScalarCount(@sample_bank.STORE_SCALARS),
   )
-  let player = player_with(store, sounds, catalog)
+  let player = player_with(store, sounds)
   let { info, spendings, } = match
     draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable

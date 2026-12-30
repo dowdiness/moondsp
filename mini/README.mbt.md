@@ -182,8 +182,9 @@ current content range, and `locate_origin(epoch, atom_serial, path)` validates
 the complete scalar reference/binding/definition path from onset transport.
 Neither lookup infers continuity from spelling, pitch, or nearby text.
 
-Tracking is limited to 8192 UTF-16 code units; larger text remains editable but
-cannot prepare playback. Crossing the limit, confirmed source-mode changes, and
+A text over 8192 UTF-16 code units remains editable but is not read and cannot
+prepare playback. As with a mistake above the score, what is known of it moves
+with the edits. Confirmed source-mode changes and
 explicit `reset` establish fresh source epochs. Unknown syntax alone does not
 select a new mode. Current indices and the internal last-valid document are
 bounded; no per-spelling allocation history is retained. Checked serials and

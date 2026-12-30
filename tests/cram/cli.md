@@ -741,8 +741,8 @@ error: samples.json: duplicate sound name 'breath'
 ```mooncram
 $ echo "{\"samples\":[$(sample breath)]}" > samples.json; echo 'sound breath() { output decay(1); } s("breath")' | moondsp - 2>&1
 samples: samples.json
-error: samples.json: duplicate sound name 'breath'
-[1]
+-:1:7: duplicate sound name 'breath'
+[2]
 ```
 
 ```mooncram

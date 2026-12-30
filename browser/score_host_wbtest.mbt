@@ -83,7 +83,7 @@ fn sounds_for_test(text : String) -> String raise {
     score_text_push(unit.to_int())
   }
   assert_eq(score_sounds(), Accepted)
-  @instrument.read(text, test_sounds).score
+  @draft.read(text, test_sounds, test_sounds.catalog()).score
 }
 
 ///|
@@ -111,7 +111,11 @@ test "a text with sounds plays, and a change that lets the music go on is that c
     }
   }
   let cue = (text : String) => {
-    let { sounds, score, .. } = @instrument.read(text, test_sounds)
+    let { sounds, score, .. } = @draft.read(
+      text,
+      test_sounds,
+      test_sounds.catalog(),
+    )
     player.compile(score, sounds~)
   }
   fresh_store_for_test()
@@ -160,6 +164,22 @@ test "sounds with a mistake are refused, and those from before stay" {
   assert_eq(score_sounds(), Rejected)
   assert_true(playback_host.last_error.contains("pich"))
   assert_eq(compile_for_test("s(\"it\")"), Accepted)
+}
+
+///|
+test "a sound with the name of a sample of the page is refused" {
+  fresh_store_for_test()
+  assert_true(player_init_for_test())
+  sample_push_char('a'.to_int())
+  assert_true(sample_layout_stage(0, 69))
+  assert_true(sample_layout_commit(1))
+  score_text_clear()
+  for unit in "sound a() { output decay(1); }" {
+    score_text_push(unit.to_int())
+  }
+  assert_eq(score_sounds(), Rejected)
+  assert_true(playback_host.last_error.contains("duplicate sound name 'a'"))
+  fresh_store_for_test()
 }
 
 ///|

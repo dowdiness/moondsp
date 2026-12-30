@@ -7,7 +7,7 @@ fn heading_with(
   (text, given) => {
     read_texts.push(text)
     guard text.find("--\n") is Some(end) else {
-      { score_at: 0, catalog: given, }
+      { above: "", score: text, catalog: given, }
     }
     if text.find("?") is Some(at) && at < end {
       raise Mistake(at, "what?")
@@ -18,7 +18,8 @@ fn heading_with(
         _ => raise Mistake(0, "no name: \{name}")
       }
     }
-    { score_at: end + 3, catalog, }
+    let above = text[:end + 3].to_owned()
+    { above, score: " ".repeat(end + 3) + text[end + 3:].to_owned(), catalog, }
   }
 }
 
@@ -87,4 +88,15 @@ test "a text that is too long is refused with its length, and not read" {
   }
   assert_eq(read_texts.length(), 1)
   assert_eq(draft.above(), above)
+}
+
+///|
+test "panic a score that is not as long as the text has other places" {
+  ignore(
+    @mini.Draft("s(\"bd\")", heading=(text, catalog) => {
+      above: "",
+      score: text + " ",
+      catalog,
+    }),
+  )
 }

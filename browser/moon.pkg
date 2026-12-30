@@ -3,7 +3,7 @@ import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/engine/lifecycle",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/instrument",
+  "dowdiness/moondsp/instrument/draft",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/player",

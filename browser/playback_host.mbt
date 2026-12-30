@@ -27,9 +27,7 @@ priv enum HostState {
     samples~ : @moondsp.SampleStore,
     rate~ : @moondsp.SampleRate,
     player~ : @player.Player,
-    /// What the player was made with.
-    bank~ : @sound_bank.Sounds,
-    /// The same with the sounds that were written above the score.
+    /// The player's, with those that were written above the score.
     mut sounds~ : @sound_bank.Sounds,
     /// The score that was taken last.
     mut cue~ : @player.Cue?,
@@ -132,7 +130,6 @@ fn player_init_with_sounds(
     samples~,
     rate~,
     player~,
-    bank=sounds,
     sounds~,
     layout~,
     cue=None,

@@ -224,8 +224,7 @@ export type PlaybackInput = Readonly<{
 
 type Names = Readonly<{ catalog: CatalogHandle; wire: string; vocabulary: Vocabulary }>;
 
-function readNames(sounds: string, samples: CatalogHandle, previous?: Names): Names {
-  const catalog = catalog_below(sounds, samples);
+function namesOf(catalog: CatalogHandle, previous?: Names): Names {
   const wire = vocabularyWire(catalog);
   return { catalog, wire, vocabulary: wire === previous?.wire ? previous.vocabulary : decodeVocabulary(wire) };
 }
@@ -234,13 +233,16 @@ function readNames(sounds: string, samples: CatalogHandle, previous?: Names): Na
 export class ScoreNames {
   private samples = factory_catalog();
   private sounds = "";
-  private names = readNames(this.sounds, this.samples);
+  private names = namesOf(this.samples);
 
-  /** `sounds` is the text above the score. */
+  /**
+   * `sounds` is the text above the score. The names stay as they were if it has a sound
+   * with the name of a sample that was added meanwhile, which is a mistake in the text.
+   */
   write(sounds: string) {
     if (sounds === this.sounds) return;
     this.sounds = sounds;
-    this.names = readNames(sounds, this.samples, this.names);
+    catalog_below(sounds, this.samples, catalog => { this.names = namesOf(catalog, this.names); });
   }
   get catalog(): CatalogHandle { return this.names.catalog; }
   /** The same object until a name is new, is gone or takes other values. */
@@ -248,10 +250,11 @@ export class ScoreNames {
   methodsAfter(receiver: string): readonly Call[] {
     return list(JSON.parse(methodsAfterWire(this.catalog, receiver)), decodeCall);
   }
+  /** Refuses the names of the samples that are there, and of the sounds above the score. */
   declare<T extends { name: string; root: string }>(entries: readonly T[]) {
-    const { catalog, additions } = declare(this.samples, entries);
-    this.samples = catalog;
-    this.names = readNames(this.sounds, catalog, this.names);
+    const { catalog, additions } = declare(this.names.catalog, entries);
+    this.samples = declare(this.samples, entries).catalog;
+    this.names = namesOf(catalog, this.names);
     return additions;
   }
 }

@@ -82,12 +82,12 @@ fn internal_problem(message : String) -> ScoreAnswer {
 /// from now on can name them, and not those from before.
 #export_name("score_sounds")
 pub fn score_sounds() -> ScoreAnswer {
-  guard playback_host.state is (Playing(bank~, ..) as state) else {
+  guard playback_host.state is (Playing(player~, ..) as state) else {
     return refuse(Rejected, "Player is not initialized")
   }
   let text = score_input.text.to_string()
-  let { sounds, .. } = @instrument.read(text, bank) catch {
-    Mistake(_, message) => return refuse(Rejected, message)
+  let { sounds, .. } = @draft.read(text, player.sounds(), player.catalog()) catch {
+    problem => return refuse(Rejected, problem.message())
   }
   state.sounds = sounds
   clear_playback_error()
@@ -102,7 +102,9 @@ pub fn score_compile() -> ScoreAnswer {
     return refuse(Rejected, "Player is not initialized")
   }
   let wire = score_input.text.to_string()
-  let catalog = sounds.catalog().with_samples_of(player.catalog())
+  let catalog = player.catalog_with(sounds) catch {
+    error => return refuse(Rejected, "\{error}")
+  }
   let input = match @mini.PlaybackInput::decode_wire(wire, catalog~) {
     Ok(input) => input
     Err(message) => return internal_problem(message)

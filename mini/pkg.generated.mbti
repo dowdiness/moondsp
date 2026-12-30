@@ -222,7 +222,8 @@ type EditTransaction
 pub fn EditTransaction::EditTransaction(base~ : DraftVersion, edits~ : Array[TextEdit]) -> Self
 
 pub(all) struct Heading {
-  score_at : Int32
+  above : String
+  score : String
   catalog : @sound.Catalog
 }
 

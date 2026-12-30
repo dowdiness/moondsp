@@ -1,8 +1,10 @@
 ///|
-/// What a host has read above a score.
+/// A text that is read up to its score.
 pub(all) struct Heading {
-  /// Where the score starts.
-  score_at : Int32
+  /// What stands above the score.
+  above : String
+  /// The score. It is as long as the text, so that every position is the same in both.
+  score : String
   /// What the score can name.
   catalog : @sound.Catalog
 }
@@ -18,9 +20,8 @@ priv struct LiveHeading {
   read : ReadHeading
   /// What it is read with.
   given : @sound.Catalog
-  /// Its text and the names that a score has below it, when it had no mistake.
-  text : String
-  catalog : @sound.Catalog
+  /// As it was in the last text in which it had no mistake.
+  last : Heading
 }
 
 ///|
@@ -28,25 +29,21 @@ fn LiveHeading::LiveHeading(
   given : @sound.Catalog,
   read : ReadHeading,
 ) -> LiveHeading {
-  { read, given, text: "", catalog: given, }
+  { read, given, last: { above: "", score: "", catalog: given, }, }
 }
 
 ///|
+/// A text that is too long is not read.
 fn LiveHeading::advance(
   self : LiveHeading,
   input : String,
 ) -> LiveHeading raise SourceProblem {
-  // Nobody reads a text that is too long. As a score, it is refused.
-  guard input.length() <= MAX_SOURCE_LENGTH else { return self }
-  let { read, given, .. } = self
-  let { score_at, catalog, } = read(input, given)
-  { read, given, catalog, text: input[:score_at].to_owned(), }
-}
-
-///|
-/// The text as the score sees it: every place is the same, and nothing is above it.
-fn LiveHeading::score_in(self : LiveHeading, input : String) -> String {
-  guard input.length() <= MAX_SOURCE_LENGTH else { return input }
-  let score_at = self.text.length()
-  " ".repeat(score_at) + input[score_at:].to_owned()
+  check_length(input)
+  let last = (self.read)(input, self.given)
+  guard last.score.length() == input.length() else {
+    abort(
+      "the score has \{last.score.length()} characters, and the text \{input.length()}",
+    )
+  }
+  { ..self, last, }
 }
