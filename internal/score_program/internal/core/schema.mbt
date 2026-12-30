@@ -5,36 +5,19 @@
 const DIRECT_PARAM_SLOT_CAP : Int32 = 1024
 
 ///|
-/// Bit width of the inline built-in control mask (`builtin_keys : UInt64`).
+/// Inline 3-word mask capacities: 64 built-ins (`keys_bi`) + 128 `FollowParam`s (`keys_lo`, `keys_hi`).
 const BUILTIN_MASK_BITS : Int32 = 64
 
 ///|
-/// Starting bit index of user `FollowParam` slots in the separated 3-word
-/// follower mask (`0 ..< 64`: built-in controls; `64 ..< 192`: `FollowParam`s).
-const FOLLOW_BIT_BASE : Int32 = BUILTIN_MASK_BITS
-
-///|
-/// Maximum continuously-followed instrument parameters representable in the
-/// dedicated 2-word (`follow_lo`, `follow_hi`) `FollowParam` mask, independent
-/// of the built-in control count.
 const MAX_FOLLOW_SLOTS : Int32 = 128
 
 ///|
-/// Total addressable bit width of the 3-word (`builtin_keys`, `follow_lo`,
-/// `follow_hi`) follower mask.
-const FOLLOWER_MASK_BITS : Int32 = FOLLOW_BIT_BASE + MAX_FOLLOW_SLOTS
-
-///|
-/// Immutable per-instrument dense control layout mapping the built-in controls
-/// (`0 ..< B`, where `B = score_controls.length()`) and one instrument's
-/// declared parameters into one flat slot space `[0 ..< B + P]`:
-/// - `0 ..< B`: built-in controls (`slot == code`)
-/// - `B ..< B + follow_count`: `FollowParam`s packed densely first
-/// - `B + follow_count ..< slot_count`: `OnsetParam`s
-///
-/// The follower bitmask separates built-in controls (`0 ..< 64`) from user
-/// `FollowParam`s (`64 ..< 192`) via `Schema::bit_of_slot`, keeping `Controls`
-/// value arrays densely packed with zero unused holes.
+/// Immutable per-instrument dense control layout mapping the 23 built-in
+/// controls (`0 ..< 23`) and one instrument's declared parameters into one flat
+/// slot space `[0 ..< 23 + P]`:
+/// - `0 ..< 23`: built-in controls (`slot == code`)
+/// - `23 ..< 23 + follow_count`: `FollowParam`s packed densely first
+/// - `23 + follow_count ..< slot_count`: `OnsetParam`s
 struct Schema {
   instrument : Int32
   follow_count : Int32
@@ -74,7 +57,7 @@ pub impl Default for Schema with fn default() -> Schema {
 
 ///|
 /// Build a dense control layout for one instrument's declared parameters
-/// alongside the built-in controls.
+/// alongside the 23 built-in controls.
 pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
   let base = score_controls.length()
   guard base <= BUILTIN_MASK_BITS else {
@@ -232,28 +215,16 @@ pub fn Schema::slot(self : Schema, key : @control.Control) -> Int32 {
 }
 
 ///|
-/// Map a dense schema slot (`0 ..< self.length()`) to its word-aligned
-/// follower mask bit (`0 ..< 64` for built-in controls, `64 ..< 192` for
-/// `FollowParam`s), or `-1` for non-followed (`OnsetParam`) or invalid slots.
-fn Schema::bit_of_slot(self : Schema, slot : Int32) -> Int32 {
-  let base = score_controls.length()
-  if slot < 0 {
-    -1
-  } else if slot < base {
-    slot
-  } else if slot < base + self.follow_count {
-    FOLLOW_BIT_BASE + (slot - base)
-  } else {
-    -1
-  }
-}
-
-///|
 fn Schema::follow_bit(self : Schema, key : @control.Control) -> Int32 {
   if !key.follows() {
     return -1
   }
-  self.bit_of_slot(self.slot(key))
+  let slot = self.slot(key)
+  if slot >= 0 && slot < score_controls.length() + self.follow_count {
+    slot
+  } else {
+    -1
+  }
 }
 
 ///|

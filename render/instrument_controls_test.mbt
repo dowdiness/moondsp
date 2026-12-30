@@ -958,8 +958,7 @@ test "#829: 128 follow controls never alias and 129th fails before audio process
   let sounds = @presets.standard().add_instrument("bank128", bank128)
   let catalog = sounds.catalog()
 
-  // Exercise boundary slots: 0, old 40/41 cliff, follow_lo/follow_hi word
-  // boundary 63/64, prior cap 102/103, and new max 127.
+  // Exercise boundary slots: 0, 40/41 cliff, 63/64 word boundary, 102/103, and max 127.
   // Each slot has a strictly larger weight, so distinct peaks prove zero aliasing.
   let probe_indices = [0, 40, 41, 63, 64, 102, 103, 127]
   let mut prev_peak : Float = 0.0

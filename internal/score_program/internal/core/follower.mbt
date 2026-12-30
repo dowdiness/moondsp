@@ -2,11 +2,9 @@
 /// One reusable binding per voice or pending onset. The clock is copied,
 /// never borrowed from the current query or a reusable entry table.
 ///
-/// Inline `UInt64` mask words avoid WasmGC `#valtype` struct boxing and keep
-/// built-in control capacity independent of user `FollowParam` capacity:
-/// - `builtin_keys` bits `0 ..< 64`: built-in controls (`Control::encode()`)
-/// - `follow_lo` bits `0 ..< 64`: dense `FollowParam` indices `0 ..< 64` (mask bits `64 ..< 128`)
-/// - `follow_hi` bits `0 ..< 64`: dense `FollowParam` indices `64 ..< 128` (mask bits `128 ..< 192`)
+/// Inline `UInt64` mask words avoid WasmGC `#valtype` struct boxing:
+/// - `keys_bi` bits `0 ..< 64`: built-in controls (`Control::encode()`)
+/// - `keys_lo` / `keys_hi`: 128 dense `FollowParam` slots (`0 ..< 64`, `64 ..< 128`)
 struct Follower {
   mut image : FixedArray[Int32]
   mut route : Int32
@@ -14,9 +12,9 @@ struct Follower {
   mut lap : Int64
   mut entry : Int64
   mut ticks : Int64
-  mut builtin_keys : UInt64
-  mut follow_lo : UInt64
-  mut follow_hi : UInt64
+  mut keys_bi : UInt64
+  mut keys_lo : UInt64
+  mut keys_hi : UInt64
   mut schema : Schema
   mut work : Int32
 }
@@ -41,9 +39,9 @@ pub fn follower() -> Follower {
     lap: 0L,
     entry: 0L,
     ticks: 1L,
-    builtin_keys: 0UL,
-    follow_lo: 0UL,
-    follow_hi: 0UL,
+    keys_bi: 0UL,
+    keys_lo: 0UL,
+    keys_hi: 0UL,
     schema: builtin_schema,
     work: 0,
   }
@@ -70,52 +68,64 @@ pub fn transfer(source : Follower, target : Follower) -> Unit {
   target.lap = source.lap
   target.entry = source.entry
   target.ticks = source.ticks
-  target.builtin_keys = source.builtin_keys
-  target.follow_lo = source.follow_lo
-  target.follow_hi = source.follow_hi
+  target.keys_bi = source.keys_bi
+  target.keys_lo = source.keys_lo
+  target.keys_hi = source.keys_hi
   target.schema = source.schema
   target.work = source.work
   retire(source)
 }
 
 ///|
-fn has_mask_bit(
-  builtin_keys : UInt64,
-  follow_lo : UInt64,
-  follow_hi : UInt64,
-  bit : Int32,
-) -> Bool {
-  if bit < 0 || bit >= FOLLOWER_MASK_BITS {
+fn has_mask_bit(bi : UInt64, lo : UInt64, hi : UInt64, slot : Int32) -> Bool {
+  let base = score_controls.length()
+  if slot < 0 || slot >= base + MAX_FOLLOW_SLOTS {
     false
-  } else if bit < 64 {
-    (builtin_keys & (1UL << bit)) != 0UL
-  } else if bit < 128 {
-    (follow_lo & (1UL << (bit - 64))) != 0UL
+  } else if slot < base {
+    (bi & (1UL << slot)) != 0UL
   } else {
-    (follow_hi & (1UL << (bit - 128))) != 0UL
+    let f = slot - base
+    ((if f < 64 { lo } else { hi }) & (1UL << (f & 63))) != 0UL
   }
 }
 
 ///|
-fn has_non_sound_bit(
-  builtin_keys : UInt64,
-  follow_lo : UInt64,
-  follow_hi : UInt64,
-) -> Bool {
-  (builtin_keys & sound_control_mask.lnot()) != 0UL ||
-  (follow_lo | follow_hi) != 0UL
+fn has_non_sound_bit(bi : UInt64, lo : UInt64, hi : UInt64) -> Bool {
+  (bi & sound_control_mask.lnot()) != 0UL || (lo | hi) != 0UL
 }
 
 ///|
 fn Follower::clear_mask(self : Follower) -> Unit {
-  self.builtin_keys = 0UL
-  self.follow_lo = 0UL
-  self.follow_hi = 0UL
+  self.keys_bi = 0UL
+  self.keys_lo = 0UL
+  self.keys_hi = 0UL
 }
 
 ///|
 fn Follower::has_any_follows(self : Follower) -> Bool {
-  (self.builtin_keys | self.follow_lo | self.follow_hi) != 0UL
+  (self.keys_bi | self.keys_lo | self.keys_hi) != 0UL
+}
+
+///|
+fn with_bit(word : UInt64, bit : Int32, on : Bool) -> UInt64 {
+  let flag = 1UL << (bit & 63)
+  if on {
+    word | flag
+  } else {
+    word & flag.lnot()
+  }
+}
+
+///|
+fn Follower::set_mask_bit(self : Follower, slot : Int32, on : Bool) -> Unit {
+  let base = score_controls.length()
+  if slot < base {
+    self.keys_bi = with_bit(self.keys_bi, slot, on)
+  } else if slot - base < 64 {
+    self.keys_lo = with_bit(self.keys_lo, slot - base, on)
+  } else {
+    self.keys_hi = with_bit(self.keys_hi, slot - base, on)
+  }
 }
 
 ///|
@@ -170,9 +180,9 @@ fn Follower::count_follow_visits(
   let mut visits = 0
   let mut passed_effect = false
   let follows_non_sound = has_non_sound_bit(
-    self.builtin_keys,
-    self.follow_lo,
-    self.follow_hi,
+    self.keys_bi,
+    self.keys_lo,
+    self.keys_hi,
   )
   for route_link = -route; route_link != 0; route_link = image[route_link] {
     visits += 1
@@ -193,8 +203,8 @@ fn Follower::count_follow_visits(
       (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
       continue
     }
-    let bit = self.schema.bit_of_slot(self.schema.slot_of_encoded(encoded_key))
-    if !has_mask_bit(self.builtin_keys, self.follow_lo, self.follow_hi, bit) {
+    let bit = self.schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(self.keys_bi, self.keys_lo, self.keys_hi, bit) {
       continue
     }
     visits += clock_visit_cost(image, image[route_link + 2]) +
@@ -205,8 +215,7 @@ fn Follower::count_follow_visits(
 
 ///|
 /// Single-pass follow planner: identifies all dynamic keys in `keys` on `route`
-/// (excluding keys shadowed by a static outer `Override`) in local `UInt64`
-/// registers, stores the immutable result into `out`, and computes the exact
+/// (excluding keys shadowed by a static outer `Override`) and computes the exact
 /// worst-case `Follow` visit count (`O(R + K)`).
 fn plan_follows(
   out : Follower,
@@ -215,42 +224,27 @@ fn plan_follows(
   keys : ReadOnlyArray[@control.Control],
   schema : Schema,
 ) -> Unit {
-  let mut candidate_builtin = 0UL
-  let mut candidate_follow_lo = 0UL
-  let mut candidate_follow_hi = 0UL
-  for i in 0..<keys.length() {
-    let key = keys[i]
+  let limit = score_controls.length() + MAX_FOLLOW_SLOTS
+  out.clear_mask()
+  for key in keys {
     if !key.follows() {
       continue
     }
-    let bit = schema.follow_bit(key)
-    guard bit >= 0 && bit < FOLLOWER_MASK_BITS else {
+    let slot = schema.follow_bit(key)
+    guard slot >= 0 && slot < limit else {
       abort("follow key not in schema or exceeds follower mask")
     }
-    if bit < 64 {
-      candidate_builtin = candidate_builtin | (1UL << bit)
-    } else if bit < 128 {
-      candidate_follow_lo = candidate_follow_lo | (1UL << (bit - 64))
-    } else {
-      candidate_follow_hi = candidate_follow_hi | (1UL << (bit - 128))
-    }
+    out.set_mask_bit(slot, true)
   }
-  if (candidate_builtin | candidate_follow_lo | candidate_follow_hi) == 0UL {
-    out.clear_mask()
+  let (cand_bi, cand_lo, cand_hi) = (out.keys_bi, out.keys_lo, out.keys_hi)
+  out.clear_mask()
+  if (cand_bi | cand_lo | cand_hi) == 0UL {
     out.schema = builtin_schema
     out.work = 0
     return
   }
-  // Scan inside-out to find which candidate keys are dynamic on this route.
-  // A scalar inside `.every` still switches at the branch boundary; ordinary
-  // rate changes and mirrors alone cannot make a scalar vary.
-  let mut active_builtin = 0UL
-  let mut active_follow_lo = 0UL
-  let mut active_follow_hi = 0UL
   let mut passed_effect = false
-  let candidate_has_non_sound = has_non_sound_bit(
-    candidate_builtin, candidate_follow_lo, candidate_follow_hi,
-  )
+  let candidate_has_non_sound = has_non_sound_bit(cand_bi, cand_lo, cand_hi)
   for route_link = -route; route_link != 0; route_link = image[route_link] {
     let control_op = image[route_link + 1]
     if place_of(control_op) >= 0 {
@@ -269,41 +263,23 @@ fn plan_follows(
       (passed_effect && @control.Control::is_encoded_about_sound(encoded_key)) {
       continue
     }
-    let bit = schema.bit_of_slot(schema.slot_of_encoded(encoded_key))
-    if !has_mask_bit(
-        candidate_builtin, candidate_follow_lo, candidate_follow_hi, bit,
-      ) {
+    let bit = schema.slot_of_encoded(encoded_key)
+    if !has_mask_bit(cand_bi, cand_lo, cand_hi, bit) {
       continue
     }
     let is_dynamic = clock_has_branch_gate(image, image[route_link + 2]) ||
       op_has_provider(image, control_op)
     if is_dynamic {
-      if bit < 64 {
-        active_builtin = active_builtin | (1UL << bit)
-      } else if bit < 128 {
-        active_follow_lo = active_follow_lo | (1UL << (bit - 64))
-      } else {
-        active_follow_hi = active_follow_hi | (1UL << (bit - 128))
-      }
+      out.set_mask_bit(bit, true)
     } else if @control.Control::nesting_encoded(encoded_key) is Override {
-      if bit < 64 {
-        active_builtin = active_builtin & (1UL << bit).lnot()
-      } else if bit < 128 {
-        active_follow_lo = active_follow_lo & (1UL << (bit - 64)).lnot()
-      } else {
-        active_follow_hi = active_follow_hi & (1UL << (bit - 128)).lnot()
-      }
+      out.set_mask_bit(bit, false)
     }
   }
-  if (active_builtin | active_follow_lo | active_follow_hi) == 0UL {
-    out.clear_mask()
+  if !out.has_any_follows() {
     out.schema = builtin_schema
     out.work = 0
     return
   }
-  out.builtin_keys = active_builtin
-  out.follow_lo = active_follow_lo
-  out.follow_hi = active_follow_hi
   out.schema = schema
   out.work = out.count_follow_visits(image, route)
 }
@@ -347,12 +323,7 @@ pub fn follows(f : Follower, key : @control.Control) -> Bool {
   if !f.has_any_follows() {
     return false
   }
-  has_mask_bit(
-    f.builtin_keys,
-    f.follow_lo,
-    f.follow_hi,
-    f.schema.follow_bit(key),
-  )
+  has_mask_bit(f.keys_bi, f.keys_lo, f.keys_hi, f.schema.follow_bit(key))
 }
 
 ///|

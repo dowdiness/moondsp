@@ -11,9 +11,8 @@ pub(all) enum ControlOwnership {
 }
 
 ///|
-/// Maximum number of continuously-followed per-voice controls per instrument
-/// (bounded by the dedicated 128-bit 2-word `FollowParam` mask, independent
-/// of the built-in control count).
+/// Maximum continuously-followed per-voice controls per instrument
+/// (dedicated 128-bit `FollowParam` mask, independent of built-in controls).
 const MAX_FOLLOW_CONTROLS : Int32 = 128
 
 ///|
