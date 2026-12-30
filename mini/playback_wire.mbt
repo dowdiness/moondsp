@@ -26,14 +26,9 @@ fn wire_integer(
 }
 
 ///|
-fn draft_version_json(version : DraftVersion) -> Json {
-  [Json(version.epoch.serial.to_double()), Json(version.revision.to_double())]
-}
-
-///|
 /// Canonical transport value for correlating a draft submission with its receipt.
 pub impl ToJson for DraftVersion with fn to_json(self) {
-  draft_version_json(self)
+  [Json(self.epoch.serial.to_double()), Json(self.revision.to_double())]
 }
 
 ///|
@@ -110,7 +105,7 @@ fn SourceMap::wire_json(self : SourceMap) -> Json {
 /// Encode frozen text and witnesses together; never serialize closures or history.
 pub fn PlaybackInput::encode_wire(self : PlaybackInput) -> String {
   let draft : Json = {
-    "version": draft_version_json(self.at),
+    "version": self.at.to_json(),
     "sourceMap": self.sources.wire_json(),
   }
   let wire : Json = { "schema": 2, "text": Json(self.input), "draft": draft }
@@ -139,8 +134,8 @@ fn wire_span(
   let start = wire_integer(start, 0L, input.length().to_int64()).to_int()
   let end_ = wire_integer(end_, 0L, input.length().to_int64()).to_int()
   guard start < end_ &&
-    draft_utf16_boundary(input, start) &&
-    draft_utf16_boundary(input, end_) else {
+    is_character_boundary(input, start) &&
+    is_character_boundary(input, end_) else {
     raise InvalidWire("invalid source range")
   }
   { start, end: end_, }

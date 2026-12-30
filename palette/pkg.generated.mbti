@@ -64,7 +64,7 @@ pub impl Show for SoundNameError
 #derive(Eq, @debug.Debug)
 type Catalog
 pub fn Catalog::add_effect(Self, Effect) -> Self raise SoundNameError
-pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, is_of_text? : Bool) -> Self raise SoundNameError
+pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, origin? : SoundOrigin) -> Self raise SoundNameError
 pub fn Catalog::add_part(Self, String, input~ : String) -> Self raise SoundNameError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
@@ -161,7 +161,7 @@ pub struct Instrument {
   description : String?
   controls : ReadOnlyArray[ControlSpec]
   shaping : Shaping
-  is_of_text : Bool
+  origin : SoundOrigin
 }
 pub fn Instrument::control(Self, StringView) -> ControlSpec?
 
@@ -223,6 +223,12 @@ pub fn Sound::code(Self) -> Int32
 pub fn Sound::is_built_in(Self) -> Bool
 pub fn Sound::name(Self) -> String
 pub fn Sound::triggers_duck(Self) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SoundOrigin {
+  Text
+  Host
+}
 
 // Type aliases
 

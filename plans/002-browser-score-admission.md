@@ -129,7 +129,7 @@ sorted member index. Follow raw stack, every and jux choices until the route
 applies to the entire subtree. Each provider links to its enclosing providers
 and the event time maps at its merge. The same reference in the same context
 shares a route. The [route tests](../mini/score_routes_wbtest.mbt) compare the
-[bus reader](../internal/score_program/internal/core/score_bus.mbt) with live document readers.
+[control reader](../internal/score_program/internal/core/control_reader.mbt) with live document readers.
 Both readers reflect position while keeping age forward under I.
 
 One reader reuses two [mixed time registers](../internal/score_program/internal/core/score_time.mbt) per playback
@@ -812,7 +812,7 @@ it is not a live browser fallback.
   all occurrences or allocate a wrapper to adopt it. A descriptor identifies
   storage, not a generation. No reference from a retired use may escape into
   the next one, including comparison rows and query scratch.
-- Let the [Cursor](../internal/score_program/internal/core/placement.mbt) hold
+- Let the [PartCursor](../internal/score_program/internal/core/part_cursor.mbt) hold
   placement and clock registers for the current occurrence. Load its root and
   bounds only when it intersects the window. Reuse them across its members.
   Keep this borrow inside evaluation. A [Follower](../internal/score_program/internal/core/follower.mbt)

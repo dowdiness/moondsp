@@ -3,7 +3,7 @@
 
 ///|
 /// One written effect with the values in its brackets, as written or as read.
-priv struct PlaceCall[V] {
+priv struct EffectCall[V] {
   name : String
   /// Its number among the effects of the catalog.
   effect : Int32
@@ -58,7 +58,7 @@ fn Parser::read_effect(
   self : Parser,
   name : String,
   method_start : Int32,
-) -> PlaceCall[WrittenValue]? raise SourceProblem {
+) -> EffectCall[WrittenValue]? raise SourceProblem {
   guard self.catalog.effect(name) is Some((number, effect)) else { return None }
   if (parse_vocab(name) : Method?) is Some(called) && called.is_of_the_line() {
     raise Mistake(
@@ -119,8 +119,8 @@ fn Parser::read_effect(
 /// The values of an effect, with the notation in them read.
 fn Parser::read_values(
   self : Parser,
-  call : PlaceCall[WrittenValue],
-) -> PlaceCall[GivenValue] raise SourceProblem {
+  call : EffectCall[WrittenValue],
+) -> EffectCall[GivenValue] raise SourceProblem {
   let { inputs, .. } = self.catalog.effects()[call.effect]
   let values = []
   for i, written in call.values {
@@ -192,7 +192,7 @@ priv struct Contents {
 
 ///|
 fn Parser::contents(self : Parser, node : ResolvedMiniExprNode) -> Contents {
-  let mut has_effect = node is Apply(_, Place(_))
+  let mut has_effect = node is Apply(_, Effect(_))
   let mut has_send = node
     is Apply(_, Control(Common(ReverbSend | DelaySend), _))
   node.each_child(child => {
@@ -207,7 +207,7 @@ fn Parser::contents(self : Parser, node : ResolvedMiniExprNode) -> Contents {
 fn Parser::check_effect(
   self : Parser,
   child : ExprId,
-  call : PlaceCall[WrittenValue],
+  call : EffectCall[WrittenValue],
 ) -> Unit raise SourceProblem {
   let { name, span: { start: at, .. }, .. } = call
   let { sounds, contents, .. } = self.expressions[child.0]
@@ -235,7 +235,7 @@ fn Parser::sounds_apart(self : Parser, base : ExprId, changed : ExprId) -> Bool 
   fn differs(id : ExprId) -> Bool {
     guard id != base && seen.insert_and_check(id) else { return false }
     match self.expressions[id.0].node {
-      Apply(_, Place(_) | Jux(_)) => true
+      Apply(_, Effect(_) | Jux(_)) => true
       Apply(_, Control(Common(key), _)) if key.is_about_sound() => true
       Apply(child, Every(_, branch)) => differs(child) || differs(branch)
       Apply(child, _) | Instruments(child, _) => differs(child)

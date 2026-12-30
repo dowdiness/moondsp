@@ -53,13 +53,13 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
         .through(TimeMap::scaled(big_scale.inverse()))
         .through(TimeMap::scaled(big_scale.inverse()))
         .through(TimeMap::scaled(extra_scale.inverse()))
-      let result = Ok(provider.eval(@time.Rational(1L, 2L), false)) catch {
+      let result = Ok(provider.eval(@time.Rational(1L, 2L), After)) catch {
         e => Err(e)
       }
       assert_true(result is Err(TimeOverflow))
       let identity_sig = BusSignal::Continuous(t => t.to_double(), None)
       let scaled = identity_sig.through(TimeMap::scaled(big_scale.inverse()))
-      assert_eq(scaled.eval(@time.Rational(s1, 1L), false).get(), Some(1.0))
+      assert_eq(scaled.eval(@time.Rational(s1, 1L), After).get(), Some(1.0))
       true
     },
     count=30,

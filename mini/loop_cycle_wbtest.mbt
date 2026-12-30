@@ -21,7 +21,7 @@ test "outside a song, loopCycle(0, 1024) is accepted and loopCycle(0, 1025) is r
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  assert_eq(@build.row_count(q), 2)
+  assert_eq(@build.note_count(q), 2)
 
   let bad_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 1025)")
   let bad_result = Ok(finish_score(bad_input)) catch { e => Err(e) }
@@ -45,7 +45,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
       @time.Rational::from_int(0),
       @time.Rational::from_int(2),
     )
-    assert_eq(@build.row_count(q), 2, msg=text)
+    assert_eq(@build.note_count(q), 2, msg=text)
   }
 
   let rejected_cases = [
@@ -64,7 +64,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
 ///|
 test "compiled score and pattern evaluation agree on timing, onsets, and control signals with loopCycle" {
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   let cases = [
     "note(\"C4 D4 E4 F4\").slow(4).gain(saw.slow(4)).loopCycle(1, 2)", "note(\"C4 D4 E4 F4\").slow(4).loopCycle(1, 2).gain(saw.slow(4))",
     "note(\"C4\").slow(2).loopCycle(0)", "note(\"C4\").slow(2).loopCycle(1)",
@@ -79,33 +79,33 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
       let hi = @time.Rational::from_int(c + 1)
       let expected = vm.events(prog, during=@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
-      assert_eq(@build.row_count(q), expected.length(), msg="\{text} @ \{c}")
+      assert_eq(@build.note_count(q), expected.length(), msg="\{text} @ \{c}")
       for i in 0..<expected.length() {
-        let row = @build.row(q, i)
-        let row_is_onset = @build.components(@build.row_start(row)) ==
-          @build.components(@build.row_lo(row))
+        let row = @build.note(q, i)
+        let row_is_onset = @build.components(@build.note_starts(row)) ==
+          @build.components(@build.note_seen_from(row))
         assert_eq(
           row_is_onset,
           wb_is_onset(expected[i]),
           msg="\{text} @ \{c} onset",
         )
         assert_eq(
-          rational_of_pos(@build.row_lo(row)),
+          rational_of_pos(@build.note_seen_from(row)),
           expected[i].part.start,
           msg="\{text} @ \{c} part.start",
         )
         assert_eq(
-          rational_of_pos(@build.row_hi(row)),
+          rational_of_pos(@build.note_seen_until(row)),
           expected[i].part.end,
           msg="\{text} @ \{c} part.end",
         )
         assert_eq(
-          rational_of_pos(@build.row_start(row)),
+          rational_of_pos(@build.note_starts(row)),
           expected[i].whole.start,
           msg="\{text} @ \{c} whole.start",
         )
         assert_eq(
-          rational_of_pos(@build.row_finish(row)),
+          rational_of_pos(@build.note_ends(row)),
           expected[i].whole.end,
           msg="\{text} @ \{c} whole.end",
         )
@@ -115,7 +115,7 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
           msg="\{text} @ \{c} sound",
         )
         let exp_gain = expected[i].value.controls.get(Gain)
-        let act_gain = test_read_control(q, i, bus, Gain).get()
+        let act_gain = test_read_control(q, i, reader, Gain).get()
         match (exp_gain, act_gain) {
           (Some(e), Some(a)) =>
             assert_true((e - a).abs() < 1.0e-9, msg="\{text} @ \{c} gain")
@@ -148,10 +148,10 @@ test "compiled song counts loopCycle from section start rather than song cycle 0
     @time.Rational::from_int(0),
     @time.Rational::from_int(3),
   )
-  assert_eq(@build.row_count(q), 3)
+  assert_eq(@build.note_count(q), 3)
   let pitches = [
-    for i in 0..<@build.row_count(q) => {
-      row_note(@build.row(q, i), score.words).pitch
+    for i in 0..<@build.note_count(q) => {
+      row_note(@build.note(q, i), score.words).pitch
     }
   ]
   assert_eq(pitches, [69.0, 71.0, 69.0])

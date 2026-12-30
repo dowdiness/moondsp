@@ -15,7 +15,7 @@ test "a serial never leaves a half-written word pair" {
 }
 
 ///|
-test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, and saturation" {
+test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and saturation" {
   let w = @time.Rational::from_int(1)
   fn span(i : Int32) -> @time.Span {
     @time.Span(@time.Rational::from_int(i), @time.Rational::from_int(i + 1))
@@ -42,7 +42,7 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   assert_eq(peak.events.value, 150.0)
   assert_eq(peak.work.value, 1000.0)
 
-  // 128 sequential repeating occurrences touch at most two adjacent parts.
+  // 128 sequential repeating parts touch at most two adjacent parts.
   let many_spans = Array::makei(128, span)
   let many_names = ReadOnlyArray::from_array(Array::make(128, "s"))
   let many_peak = exact_arrangement_peak(

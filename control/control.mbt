@@ -7,6 +7,12 @@ pub using @value {type ControlValue}
 pub const MAX_PARAM_INDICES : Int32 = 1 << 20
 
 ///|
+/// Maximum number of continuously-followed per-voice parameters
+/// (`LocalParam::Follow`) supported per instrument, decoupled from the
+/// built-in control count.
+pub const MAX_FOLLOW_PARAMS : Int32 = 128
+
+///|
 /// An instrument's own declared parameter before it belongs to any sound bank.
 /// Readonly enum: callers can pattern-match on `Onset` / `Follow`, while
 /// construction goes through the range-checked constructors `LocalParam::onset`

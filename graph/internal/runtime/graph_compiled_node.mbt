@@ -110,7 +110,7 @@ priv enum CompiledNode {
     input~ : Int32,
     time~ : Int32,
     loops~ : Bool,
-    aims~ : Bool,
+    sets_times~ : Bool,
     ago~ : @dsp.Ago,
   )
   Gain(input~ : Int32, mut amount~ : Float)
@@ -160,7 +160,7 @@ fn compile_node(
         input=lanes[0],
         time=lanes[1],
         loops~,
-        aims=!(loops && runs),
+        sets_times=!(loops && runs),
         ago=@dsp.Ago(
           longest_s=longest,
           turns=match loops {

@@ -5,7 +5,7 @@ fn check_match(before : String, after : String, same : Bool) -> Unit raise {
   let a = finish_score(PlaybackInput::text(before))
   let b = finish_score(PlaybackInput::text(after))
   let result = @build.compare_scores(a.program, b.program)
-  assert_eq(@read.compatible(result), same)
+  assert_eq(@read.is_compatible(result), same)
   if a.words[14] == 0 && b.words[14] == 0 {
     let old_count = a.words[a.words[15] + 1]
     let new_count = b.words[b.words[15] + 1]
@@ -173,13 +173,13 @@ test "following a declared control costs the same for the last of many instrumen
       sound.code(),
     )
     let schema = @read.Schema([key])
-    @read.bind_follower(follower, rows, 0, [key], schema~)
-    let bus = @build.bus_reader()
+    @read.follow_note(follower, rows, 0, [key], schema~)
+    let reader = @build.control_reader()
     let followed = @read.Controls()
-    assert_true(followed.read_follow(follower, bus, clock.tick()))
+    assert_true(followed.read_follow(follower, reader, clock.tick()))
     assert_eq(followed[key].get(), Some(0.0))
-    assert_eq(@build.visits(bus), 2)
-    assert_eq(@read.follower_work(follower), 2)
+    assert_eq(@build.control_visits(reader), 2)
+    assert_eq(@read.follower_reads(follower), 2)
   }
 }
 
@@ -242,7 +242,7 @@ test "reordering at the query limit preserves each duplicate's predecessor" {
   let a = finish_score(PlaybackInput::text(source))
   let b = finish_score(PlaybackInput::text("note(\"64,\{voices}\")"))
   let result = @build.compare_scores(a.program, b.program)
-  assert_eq(a.cost.events, MAX_EVENTS_PER_QUERY)
+  assert_eq(a.cost.notes, MAX_EVENTS_PER_QUERY)
   let active = FixedArray::makei(count, i => i.to_int64() + 1L)
   let rows = FixedArray::make(count, -1L)
   assert_eq(

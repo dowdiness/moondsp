@@ -18,9 +18,9 @@ pub fn compile(@scheduler.PatternScheduler, @song.Song, sounds~ : ReadOnlyArray[
 
 pub fn compile_for_export(@scheduler.PatternScheduler, @song.Song, @pattern.QueryWindow, @time.Rational, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo) raise @song.SongProblem
 
-pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @palette.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo)
+pub fn effects(Score) -> @compiled_score.WrittenEffects
 
-pub fn places(Score) -> @compiled_score.Places
+pub fn from_words(@scheduler.PatternScheduler, FixedArray[Int32], catalog~ : @palette.Catalog, sounds~ : ReadOnlyArray[@scheduler.PoolSpec]) -> (Score, @song.SongInfo)
 
 pub fn replacement(@scheduler.Exchange) -> @scheduler.Replacement raise @scheduler.ReplaceError
 
@@ -32,7 +32,7 @@ pub fn words(Score, @song.SongInfo) -> FixedArray[Int32]
 
 // Types and methods
 type Score
-pub fn Score::at(Self, @meter.Tempo, places~ : @scheduler.PlaceSpecs) -> @scheduler.ExecutableScore raise @scheduler.FitError
+pub fn Score::at(Self, @meter.Tempo, effects~ : @scheduler.PlayableEffects) -> @scheduler.ExecutableScore raise @scheduler.FitError
 
 // Type aliases
 

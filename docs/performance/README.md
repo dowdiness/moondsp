@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Types and one function for each operation in the score program](2026-12-30-names-in-the-score-program.md) | Cost of playing, following and compiling a score before and after the score program got types and natural names. |
 | [The engine in a worker](2026-12-29-the-engine-in-a-worker.md) | Four trials of where the browser engine runs, long pasts, and the cost of a change where every sound is new (#805). |
 | [The past of a sound](2026-12-28-the-past-of-a-sound.md) | Cost of an echo inside a sound and after a phrase, and why loops run in pieces (#651). |
 | [Sounds written as Mini is](2026-12-27-sounds-written-as-mini.md) | Block time, start-up time and Wasm size after the new sound notation (#651). |

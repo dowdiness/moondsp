@@ -1,7 +1,7 @@
 ///|
 /// What a score says to its effects at each moment, without any sound, the most reads
 /// that a moment took, and how many were counted for them when the score was admitted.
-fn follow_places(
+fn follow_effects(
   text : String,
   moments : Array[(Int64, Int64)],
 ) -> (String, Int32, Double) raise {
@@ -36,9 +36,9 @@ fn follow_places(
   )
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, program)
-  let bus = @read.bus_reader()
-  let reader = @read.place_reader(bus)
-  let place_said = @read.Controls()
+  let control_reader = @read.control_reader()
+  let reader = @read.effect_reader(control_reader)
+  let effect_said = @read.Controls()
   let number = (value : @control.ControlValue) => {
     match value.get() {
       Some(value) => "\{(value * 1000.0).round() / 1000.0}"
@@ -48,7 +48,7 @@ fn follow_places(
   let lines = []
   let mut most = 0
   for moment in moments {
-    let before = @build.visits(bus)
+    let before = @build.control_visits(control_reader)
     let (n, d) = moment
     let said = []
     @read.read_at(
@@ -57,31 +57,28 @@ fn follow_places(
       program,
       clock.tick() + clock.ticks_per_cycle() * n / d,
     )
-    while true {
-      let part = @read.next_part(reader)
-      guard part >= 0 else { break }
-      for i, place in written {
-        guard place.section == sections[part] else { continue }
-        let way = @read.find_way(reader, place.ways)
-        guard way != 0 else {
+    while @read.next_part(reader) is Some(part) {
+      for i, effect in written {
+        guard effect.section == sections[part] else { continue }
+        guard @read.sounding_mark(reader, effect.marks) is Some(mark) else {
           said.push("\{i} -")
           continue
         }
         let words = []
-        for op in place.readers {
+        for op in effect.readers {
           if op != 0 {
-            words.push(number(@read.place_value(reader, way, op)))
+            words.push(number(@read.effect_setting(reader, mark, op)))
           }
         }
-        place_said.read_place(reader, way)
-        for key, value in place_said {
+        effect_said.read_effect(reader, mark)
+        for key, value in effect_said {
           words.push("\{key.name()} \{number(@control.ControlValue(value))}")
         }
         said.push("\{i} \{words.join(" ")}".trim_end().to_owned())
       }
     }
     lines.push("\{n}/\{d}: \{said.join(", ")}")
-    most = most.max(@build.visits(bus) - before)
+    most = most.max(@build.control_visits(control_reader) - before)
   }
   let reads = spendings
     .iter()
@@ -98,8 +95,8 @@ fn follow_places(
 }
 
 ///|
-fn read_places(text : String, moments : Array[(Int64, Int64)]) -> String raise {
-  let (said, _, _) = follow_places(text, moments)
+fn read_effects(text : String, moments : Array[(Int64, Int64)]) -> String raise {
+  let (said, _, _) = follow_effects(text, moments)
   said
 }
 
@@ -118,7 +115,7 @@ test "effects never read more than was counted for them" {
     "\{x}.echo(0.3).echo(\"0.1 0.2\").fast(2).rev().iter(4).late(1/8)",
     "song(section(\"a\", 1, \{x}.echo(\"0.3 0.1\").fadeIn(1)), section(\"b\", 1, \{x}.echo(sine).fadeOut(1)), part(\"1\", \"a\"), part(\"2\", \"b\")).repeat()",
   ].map(text => {
-    let (_, most, counted) = follow_places(text, moments)
+    let (_, most, counted) = follow_effects(text, moments)
     guard most.to_double() <= counted else {
       fail("\{text}: \{most} of \{counted}")
     }
@@ -135,7 +132,7 @@ test "effects never read more than was counted for them" {
 ///|
 test "an effect reads its values and what is about the whole, up to the next effect" {
   inspect(
-    read_places(
+    read_effects(
       "note(\"60\").gain(0.9).echo(\"0.3 0.1\").gain(\"1 0.2\").decay(0.1).gain(0.5).dull().pan(\"-1 1\").fast(2)",
       [(0L, 1L), (1L, 4L), (1L, 2L), (7L, 8L)],
     ),
@@ -151,7 +148,7 @@ test "an effect reads its values and what is about the whole, up to the next eff
 ///|
 test "the branch that plays counts, the original before its copy, and nobody is no value" {
   let moments = [(0L, 1L), (1L, 1L), (3L, 2L)]
-  let read = text => read_places(text, moments)
+  let read = text => read_effects(text, moments)
   inspect(
     [
       "note(\"60\").echo(0.3).every(2, gain(0.2))", "note(\"60\").echo(\"0.3 0.1\").every(2, fast(2))",
@@ -206,7 +203,7 @@ test "the branch that plays counts, the original before its copy, and nobody is 
 test "sections speak to their own effects, on their own clock, in every repeat" {
   // The song is 3 cycles long, and `b` begins at 2.
   inspect(
-    read_places(
+    read_effects(
       "song(section(\"a\", 2, note(\"60\").echo(\"0.3 0.1\").fadeIn(2)), section(\"b\", 1, note(\"62\").echo(saw)), part(\"1\", \"a\"), part(\"2\", \"b\")).repeat()",
       [(0L, 1L), (1L, 4L), (1L, 1L), (5L, 2L), (13L, 4L), (4L, 1L)],
     ),
@@ -221,7 +218,7 @@ test "sections speak to their own effects, on their own clock, in every repeat" 
   )
   // Nobody speaks after the end.
   inspect(
-    read_places(
+    read_effects(
       "song(section(\"a\", 1, note(\"60\").echo(0.3).gain(0.5)), part(\"1\", \"a\"))",
       [(0L, 1L), (99L, 100L), (1L, 1L)],
     ),

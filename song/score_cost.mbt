@@ -1,7 +1,7 @@
 ///|
-/// Includes temporary structure and voice rows. No query needs more live rows
-/// than the number of atoms it emits, even when a filter discards everything.
-const SCORE_ROWS : Int32 = @build.SCORE_ROWS
+/// Of those that are only looked up too. No query has more notes at one time than it makes,
+/// even when it leaves all of them out.
+const NOTE_LIMIT : Int32 = @build.NOTE_LIMIT
 
 ///|
 const SCORE_WORDS : Int32 = 16384
@@ -20,14 +20,9 @@ using @build {
   type Amount,
   type Cost,
   type ScoreCost,
-  type ClockPath,
-  type CostWitness,
+  type TimeBounds,
+  type CostAnalyzer,
   empty_cost,
-}
-
-///|
-fn score_fraction(w : FixedArray[Int32], p : Int32) -> @time.Rational {
-  @time.Rational(score_i64(w, p), score_i64(w, p + 2))
 }
 
 ///|
@@ -59,54 +54,37 @@ fn cost_problem(
 ///|
 fn common_grid(a : Int64, b : Int64) -> Int64 raise SongProblem {
   @build.common_grid(a, b) catch {
-    e => raise cost_problem(e)
+    error => raise cost_problem(error)
   }
 }
 
 ///|
-/// Only one occurrence, and one lap if the song repeats, participate in
-/// converting a tick to local time. Independent parts never share a grid.
 fn placement_grid(
   start_den : Int64,
   end_den : Int64,
-  repeat_den : Int64,
-  section? : String,
+  lap_den : Int64,
+  section~ : String,
 ) -> Int64 raise SongProblem {
-  @build.placement_grid(start_den, end_den, repeat_den) catch {
-    e => raise cost_problem(e, section?)
+  @build.placement_grid(start_den, end_den, lap_den) catch {
+    error => raise cost_problem(error, section~)
   }
 }
 
 ///|
-fn clock_path_scaled(
-  path : ClockPath,
-  n : Int64,
-  d : Int64,
-) -> ClockPath raise SongProblem {
-  path.scaled(num=n, den=d) catch {
-    e => raise cost_problem(e)
-  }
+fn cost_analyzer(words : FixedArray[Int32]) -> CostAnalyzer {
+  CostAnalyzer(words, budget=CONSTRUCTION_LIMIT)
 }
 
 ///|
-fn new_witness(words : FixedArray[Int32]) -> CostWitness {
-  @build.CostWitness(
-    words,
-    depth_limit=PLAYBACK_DEPTH_LIMIT,
-    construction_limit=CONSTRUCTION_LIMIT,
-  )
-}
-
-///|
-fn query_cost(
-  witness : CostWitness,
+fn cost_of_pattern(
+  analyzer : CostAnalyzer,
   at : Int32,
   root~ : Int32,
-  choice~ : Int32 = 0,
+  layers? : @build.LayerPath,
   width~ : @time.Rational,
-  clock~ : ClockPath,
+  time~ : TimeBounds,
 ) -> ScoreCost[Amount] raise SongProblem {
-  witness.query(root~, choice~, width~, clock~) catch {
-    e => raise cost_problem(e, at~)
+  analyzer.cost_of_pattern(root~, layers?, width~, time~) catch {
+    error => raise cost_problem(error, at~)
   }
 }

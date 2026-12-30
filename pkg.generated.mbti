@@ -77,6 +77,8 @@ pub using @dsp {type DspValueError}
 
 pub using @dsp {type DuckEnvelope}
 
+pub using @voice {type EffectFeed}
+
 pub using @dsp {type EnvStage}
 
 pub using @dsp {type FeedbackAmount}
@@ -152,8 +154,6 @@ pub using @graph {type PatchSwapError}
 pub using @dsp {type PcmLayout}
 
 pub using @dsp {type PhaseStep}
-
-pub using @voice {type PlaceInput}
 
 pub using @dsp {type PulseWidth}
 

@@ -1,12 +1,15 @@
 ///|
+/// What plays a program: which one, the notes that it asked for last, and since when each
+/// member of a pattern plays.
 struct Performance {
   grid : @meter.TickGrid
   frames : @meter.BlockFrames
-  scratch : Cursor
+  cursor : PartCursor
   query : ScoreQuery
   mut program : Program?
-  mut active : FixedArray[Int64]
-  mut inactive : FixedArray[Int64]
+  mut entry_ticks : FixedArray[Int64]
+  /// For those of the next program, while they are made from the current ones.
+  mut next_entry_ticks : FixedArray[Int64]
 }
 
 ///|
@@ -17,19 +20,19 @@ pub fn performance(
   {
     grid,
     frames,
-    scratch: cursor(),
+    cursor: PartCursor(),
     query: query_buffer(),
     program: None,
-    active: FixedArray::make(MEMBER_LIMIT, 0L),
-    inactive: FixedArray::make(MEMBER_LIMIT, 0L),
+    entry_ticks: FixedArray::make(MEMBER_LIMIT, 0L),
+    next_entry_ticks: FixedArray::make(MEMBER_LIMIT, 0L),
   }
 }
 
 ///|
 pub fn detach(run : Performance) -> Unit {
-  run.scratch.last = -1L
-  run.scratch.view.image = no_image
-  clear_query(run.query)
+  run.cursor.last_lap = -1L
+  run.cursor.content.image = no_image
+  run.query.clear()
   run.program = None
 }
 
@@ -40,8 +43,8 @@ pub fn current(run : Performance) -> Program? {
 
 ///|
 pub fn entry_tick(run : Performance, index : Int32) -> Int64 {
-  if run.program is Some(p) && p.image[14] == 0 {
-    run.active[index]
+  if run.program is Some(program) && program.is_pattern {
+    run.entry_ticks[index]
   } else {
     0L
   }
@@ -49,13 +52,13 @@ pub fn entry_tick(run : Performance, index : Int32) -> Int64 {
 
 ///|
 pub fn restart(run : Performance, candidate : Program) -> Unit {
-  guard score_i64(candidate.image, candidate.prefix) ==
-    run.grid.ticks_per_cycle() else {
+  guard candidate.ticks == run.grid.ticks_per_cycle() else {
     abort("score compiled for another sample rate")
   }
-  if candidate.image[14] == 0 {
-    for i in 0..<candidate.image[candidate.table + 1] {
-      run.active[i] = 0L
+  if candidate.is_pattern {
+    let { image, .. } = candidate
+    for i in 0..<PatternTable(image.body()).member_count(image) {
+      run.entry_ticks[i] = 0L
     }
   }
   install(run, candidate)
@@ -75,21 +78,22 @@ pub fn replace(
   result : ScoreMatch,
   now_tick : Int64,
 ) -> Bool {
-  guard run.program is Some(p) && physical_equal(p, result.base) else {
+  guard run.program is Some(program) && physical_equal(program, result.base) else {
     return false
   }
-  guard run.grid.ticks_per_cycle() ==
-    score_i64(result.candidate.image, result.candidate.prefix) else {
+  guard run.grid.ticks_per_cycle() == result.candidate.ticks else {
     return false
   }
   match result.comparison {
     DifferentArrangement => return false
     SameSong => ()
-    LoopPredecessors(rows) => {
-      ignore(inherit_ticks(rows, run.active, run.inactive, now_tick))
-      let previous = run.active
-      run.active = run.inactive
-      run.inactive = previous
+    LoopPredecessors(predecessors) => {
+      let { entry_ticks, next_entry_ticks, .. } = run
+      ignore(
+        inherit_ticks(predecessors, entry_ticks, next_entry_ticks, now_tick),
+      )
+      run.entry_ticks = next_entry_ticks
+      run.next_entry_ticks = entry_ticks
     }
   }
   install(run, result.candidate)
@@ -97,6 +101,6 @@ pub fn replace(
 }
 
 ///|
-pub fn rows(run : Performance) -> ScoreQuery {
+pub fn notes(run : Performance) -> ScoreQuery {
   run.query
 }

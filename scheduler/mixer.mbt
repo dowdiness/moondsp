@@ -1,7 +1,7 @@
 ///|
 /// Dry mix, sends and ducking are independent of how onsets are produced.
 priv struct Mixer {
-  places : Places
+  effects : Effects
   scratch_output : @moondsp.StereoBuffer
   scratch_reverb_send : @moondsp.StereoBuffer
   scratch_delay_send : @moondsp.StereoBuffer
@@ -15,7 +15,7 @@ priv struct Mixer {
 ///|
 fn Mixer::Mixer(ctx : @moondsp.DspContext) -> Mixer {
   {
-    places: Places(ctx),
+    effects: Effects(ctx),
     scratch_output: ctx.make_stereo_buffer(),
     scratch_reverb_send: ctx.make_stereo_buffer(),
     scratch_delay_send: ctx.make_stereo_buffer(),
@@ -67,7 +67,7 @@ fn sanitize_stereo(buf : @moondsp.MutStereoView, count : Int32) -> Int32 {
 }
 
 ///|
-/// Render the voice pools that may sound for `count` samples, and the places that they
+/// Render the voice pools that may sound for `count` samples, and the effects that they
 /// play into, and accumulate into `output` (starting at `offset`) and any active send
 /// buses.
 fn Mixer::render_pools_slice(
@@ -136,7 +136,7 @@ fn Mixer::render_pools_slice(
       )
     }
   }
-  self.last_sanitized_count += self.places.render(
+  self.last_sanitized_count += self.effects.render(
     offset, count, output, reverb_send, delay_send, active_duck_envelope,
   )
 }
@@ -172,7 +172,7 @@ fn Mixer::silence(self : Mixer, pools : FixedArray[Pool]) -> Unit {
   for pool in pools {
     pool.voices.silence_all()
   }
-  self.places.reset()
+  self.effects.reset()
   self.duck_envelope.reset()
 }
 

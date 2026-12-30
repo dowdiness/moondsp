@@ -71,10 +71,10 @@ priv enum BusSignal {
 fn BusSignal::eval(
   self : BusSignal,
   time : @time.Rational,
-  before : Bool,
+  side : @clock_grid.BoundarySide,
 ) -> @control.ControlValue raise QueryError {
   let t = position(time)
-  self.eval_at(t, before, t, before)
+  self.eval_at(t, side, t, side)
 }
 
 ///|
@@ -83,18 +83,18 @@ fn BusSignal::eval(
 fn BusSignal::eval_at(
   self : BusSignal,
   t : @clock_grid.Position,
-  before : Bool,
+  side : @clock_grid.BoundarySide,
   age : @clock_grid.Position,
-  age_before : Bool,
+  age_side : @clock_grid.BoundarySide,
 ) -> @control.ControlValue raise QueryError {
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue(value)
-    Continuous(f, _) => @control.ControlValue(f(signal_time(t, before)))
-    Once(f, _) => @control.ControlValue(f(signal_time(age, age_before)))
+    Continuous(f, _) => @control.ControlValue(f(signal_time(t, side)))
+    Once(f, _) => @control.ControlValue(f(signal_time(age, age_side)))
     Mapped(map, children) => {
-      let cycle = if map is Affine(_) { 0L } else { cycle_at(t, before) }
-      let slot = map.slot_at(t, before)
+      let cycle = if map is Affine(_) { 0L } else { cycle_at(t, side) }
+      let slot = map.slot_at(t, side)
       let segment = map.segment_at(cycle, slot)
       let child = t.copy()
       segment.convert_position(child, to=Local)
@@ -108,25 +108,25 @@ fn BusSignal::eval_at(
       children[map.child_index(slot)].eval_at(
         child,
         if segment is Reflected(..) {
-          !before
+          side.flipped()
         } else {
-          before
+          side
         },
         elapsed,
-        age_before,
+        age_side,
       )
     }
     Every(n, plain, transformed) => {
-      let child = if cycle_at(t, before) % n.count.to_int64() == 0L {
+      let child = if cycle_at(t, side) % n.count.to_int64() == 0L {
         transformed
       } else {
         plain
       }
-      child.eval_at(t, before, age, age_before)
+      child.eval_at(t, side, age, age_side)
     }
     Stack(children) => {
       for i = children.length() - 1; i >= 0; i = i - 1 {
-        let value = children[i].eval_at(t, before, age, age_before)
+        let value = children[i].eval_at(t, side, age, age_side)
         if !value.is_absent() {
           return value
         }
@@ -135,17 +135,20 @@ fn BusSignal::eval_at(
     }
     Product(inner, outer) =>
       inner
-      .eval_at(t, before, age, age_before)
-      .times(outer.eval_at(t, before, age, age_before))
+      .eval_at(t, side, age, age_side)
+      .times(outer.eval_at(t, side, age, age_side))
   }
 }
 
 ///|
-fn cycle_at(t : @clock_grid.Position, before : Bool) -> Int64 raise QueryError {
-  if before && t.c == -9223372036854775808L && t.numerator() == 0L {
+fn cycle_at(
+  t : @clock_grid.Position,
+  side : @clock_grid.BoundarySide,
+) -> Int64 raise QueryError {
+  if side is Before && t.cycle == -9223372036854775808L && t.numerator() == 0L {
     raise TimeOverflow
   }
-  t.cycle(before)
+  t.cycle_at(side)
 }
 
 ///|
@@ -193,7 +196,7 @@ pub fn ControlTrace::value_at(
   self : ControlTrace,
   time : @time.Rational,
 ) -> @control.ControlValue raise QueryError {
-  self.signal.eval(time, false)
+  self.signal.eval(time, After)
 }
 
 ///|
@@ -202,7 +205,7 @@ pub fn ControlTrace::value_before(
   self : ControlTrace,
   time : @time.Rational,
 ) -> @control.ControlValue raise QueryError {
-  self.signal.eval(time, true)
+  self.signal.eval(time, Before)
 }
 
 ///|
@@ -535,7 +538,7 @@ pub fn ControlSignal::value_at(
   self : ControlSignal,
   time : @time.Rational,
 ) -> @control.ControlValue raise QueryError {
-  self.signal.eval(time, false)
+  self.signal.eval(time, After)
 }
 
 ///|

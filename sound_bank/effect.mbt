@@ -6,11 +6,10 @@ pub(all) suberror EffectMistake {
 }
 
 ///|
-/// What an effect does to all that stands before it, with the values of one place in a
-/// score.
+/// What an effect does to all that stands before it, with the values of one written effect.
 #internal(sound_bank)
 struct EffectPatch {
-  hums : Bool
+  sounds_by_itself : Bool
   usual : ReadOnlyArray[Double]
   build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
     @moondsp.PatchControl,
@@ -20,22 +19,22 @@ struct EffectPatch {
 ///|
 /// `build` reads the notes from `PatchBuilder::input`, and each value in the brackets
 /// that is not one number from `effect_input`. `usual` is what those are where the score
-/// leaves them out. An effect that sounds without notes `hums`.
+/// leaves them out.
 #internal(sound_bank)
 pub fn EffectPatch::EffectPatch(
-  hums~ : Bool,
+  sounds_by_itself~ : Bool,
   usual~ : ReadOnlyArray[Double],
   build : (@moondsp.PatchBuilder[@moondsp.PatchControl]) -> @moondsp.Signal[
     @moondsp.PatchControl,
   ],
 ) -> EffectPatch {
-  { hums, usual, build, }
+  { sounds_by_itself, usual, build, }
 }
 
 ///|
 #internal(sound_bank)
-pub fn EffectPatch::hums(self : EffectPatch) -> Bool {
-  self.hums
+pub fn EffectPatch::sounds_by_itself(self : EffectPatch) -> Bool {
+  self.sounds_by_itself
 }
 
 ///|

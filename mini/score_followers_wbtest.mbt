@@ -20,13 +20,13 @@ test "whole-score follower maxima respect patch keys, route forks and selector r
     } else {
       0
     }
-    assert_eq(@read.follower_maximum(p, i), expected, msg="pool \{i}")
+    assert_eq(@read.most_follower_reads(p, i), expected, msg="pool \{i}")
   }
   let other = finish_score(
       PlaybackInput::text("note(\"60\").s(\"bass\").gain(saw)"),
       keys~,
     ).program
   for i in 0..<pool_count {
-    assert_eq(@read.follower_maximum(other, i), 0)
+    assert_eq(@read.most_follower_reads(other, i), 0)
   }
 }

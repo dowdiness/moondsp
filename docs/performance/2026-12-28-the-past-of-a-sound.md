@@ -33,7 +33,7 @@ the blocks is compared, in three runs on native and two on wasm-gc.
 A block lasts 2,667 µs, so 64 echoes, the most that a score can have, take about a fifth of
 it. The design aimed for at most 8 µs. Nearly all is the loop itself, twice, so a faster one needs a faster
 filter or both ears in one graph. A score without effects renders the same samples as before.
-`instrument/place_benchmark_test.mbt` has the same scores.
+`instrument/effect_benchmark_test.mbt` has the same scores.
 
 ## Values that change
 

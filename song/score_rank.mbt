@@ -2,7 +2,7 @@
 /// Only an untransformed overlay concatenates its operands. Its height is
 /// one above its tallest logical operand, regardless of physical grouping.
 priv struct MusicNode {
-  tag : Int32
+  operation : Int32
   values : Array[Int32]
   children : Array[Int32]
   height : Int32
@@ -17,15 +17,12 @@ priv struct MusicGraph {
 }
 
 ///|
-using @build {compare_member_keys, compare_music, member_choices, score_i64}
-
-///|
-const OVERLAY : Int32 = @build.OVERLAY
+using @build {compare_member_keys, compare_music}
 
 ///|
 fn MusicGraph::add(
   self : MusicGraph,
-  tag : Int32,
+  operation : Int32,
   values : Array[Int32],
   children : Array[Int32],
 ) -> Int32 {
@@ -33,7 +30,7 @@ fn MusicGraph::add(
   let mut arity = 0
   for child in children {
     let node = self.nodes[child]
-    if tag == OVERLAY && node.tag == OVERLAY {
+    if operation == @build.TAG_STACK && node.operation == @build.TAG_STACK {
       height = height.max(node.height)
       arity = add_visits(arity, node.arity)
     } else {
@@ -42,17 +39,17 @@ fn MusicGraph::add(
     }
   }
   let id = self.nodes.length()
-  self.nodes.push({ tag, values, children, height, arity, })
+  self.nodes.push({ operation, values, children, height, arity, })
   id
 }
 
 ///|
 fn MusicGraph::overlay(self : MusicGraph, children : Array[Int32]) -> Int32 {
-  let live = children.filter(i => self.nodes[i].tag != 0)
+  let live = children.filter(i => self.nodes[i].operation != @build.TAG_SILENCE)
   match live {
-    [] => self.add(0, [], [])
+    [] => self.add(@build.TAG_SILENCE, [], [])
     [one] => one
-    _ => self.add(OVERLAY, [], live)
+    _ => self.add(@build.TAG_STACK, [], live)
   }
 }
 
@@ -72,7 +69,7 @@ fn MusicGraph::ordered_groups(
   let mut remaining = CONSTRUCTION_LIMIT
   for i = nodes.length() - 1; i >= 0; i = i - 1 {
     let node = nodes[i]
-    if node.tag == OVERLAY {
+    if node.operation == @build.TAG_STACK {
       if needed[i] {
         guard node.arity <= remaining else {
           raise OverLimit(Exhausted(Construction, at))
@@ -80,7 +77,7 @@ fn MusicGraph::ordered_groups(
         remaining -= node.arity
       }
       for child in node.children {
-        if nodes[child].tag != OVERLAY {
+        if nodes[child].operation != @build.TAG_STACK {
           needed[child] = true
         }
       }
@@ -107,12 +104,16 @@ fn MusicGraph::ordered_groups(
         raise OverLimit(Exhausted(Construction, at))
       }
       key_words -= size
-      let key = [height, node.tag, node.values.length()]
+      let key = [height, node.operation, node.values.length()]
       key.append(node.values)
       key.push(node.arity)
       let pending = [id]
       while pending.pop() is Some(i) {
-        if i == id || (node.tag == OVERLAY && nodes[i].tag == OVERLAY) {
+        if i == id ||
+          (
+            node.operation == @build.TAG_STACK &&
+            nodes[i].operation == @build.TAG_STACK
+          ) {
           let edges = nodes[i].children
           for j = edges.length() - 1; j >= 0; j = j - 1 {
             pending.push(edges[j])
@@ -150,14 +151,14 @@ fn MusicGraph::write_index(
   // are dense local group numbers, including references to opaque operations.
   let ropes = FixedArray::make(nodes.length(), 0)
   for i, node in nodes {
-    if node.tag != OVERLAY {
+    if node.operation != @build.TAG_STACK {
       continue
     }
     let pos = writer.reserve(1 + node.children.length(), at)
     ropes[i] = -1 - pos
     writer.words[pos] = node.children.length()
     for j, child in node.children {
-      writer.words[pos + 1 + j] = if nodes[child].tag == OVERLAY {
+      writer.words[pos + 1 + j] = if nodes[child].operation == @build.TAG_STACK {
         ropes[child]
       } else {
         ranks[child]
@@ -169,7 +170,7 @@ fn MusicGraph::write_index(
   for i, id in groups {
     let node = nodes[id]
     let size = node.values.length()
-    let edges = if node.tag == OVERLAY {
+    let edges = if node.operation == @build.TAG_STACK {
       [ropes[id]]
     } else {
       node.children.map(c => ranks[c])
@@ -177,7 +178,7 @@ fn MusicGraph::write_index(
     let row = writer.reserve(4 + size + edges.length(), at)
     writer.words[table + 1 + i] = row
     writer.words[row] = node.height
-    writer.words[row + 1] = node.tag
+    writer.words[row + 1] = node.operation
     writer.words[row + 2] = size
     for j, value in node.values {
       writer.words[row + 3 + j] = value

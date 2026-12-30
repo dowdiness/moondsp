@@ -152,8 +152,8 @@ fn TrackedScore::to_source_map(self : TrackedScore) -> @song.SourceMap {
   for expr, span in graph.ref_spans {
     ref_edges[expr] = origins.references[span.start]
   }
-  let effects : Map[@score.PatternExpr, @song.PlacedEffect] = Map([])
-  for expr, call in graph.places {
+  let effects : Map[@score.PatternExpr, @song.EffectCall] = Map([])
+  for expr, call in graph.effects {
     let atom = origins.atoms[call.span.start]
     effects[expr] = {
       atom,

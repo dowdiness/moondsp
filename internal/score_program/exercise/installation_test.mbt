@@ -71,23 +71,23 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   let p = finish_score(input)
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, p)
-  let q = @read.rows(run)
-  let b = @read.bus_reader()
+  let q = @read.notes(run)
+  let b = @read.control_reader()
   let carry = @read.follower()
   let voice = @read.follower()
   assert_true(clock.advance(191999U) is Completed)
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  assert_true(@read.next_entry(run))
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  assert_true(@read.next_member(run))
   assert_false(@read.is_onset(q, 0))
-  assert_true(@read.next_entry(run))
+  assert_true(@read.next_member(run))
   assert_true(@read.is_onset(q, 0))
   let controls = @read.Controls()
   controls.read_onset(b, q, 0)
   assert_eq(controls[Gain].get(), Some(0.0))
-  @read.bind_follower(carry, q, 0, [Gain, Pan])
+  @read.follow_note(carry, q, 0, [Gain, Pan])
   assert_true(@read.retains(carry, p))
   assert_false(@read.follows(carry, Pan))
-  assert_false(@read.next_entry(run))
+  assert_false(@read.next_member(run))
   @read.transfer(carry, voice)
   assert_false(@read.retains(carry, p))
   assert_true(@read.retains(voice, p))
@@ -104,10 +104,10 @@ test "carry transfers the original lap to a releasing voice and static reuse dro
   let v = followed[Gain].get().unwrap()
   assert_true((v - 143999.0 / 384000.0).abs() < 1.0e-15)
   assert_true(clock.advance(24000U) is Completed)
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  while @read.next_entry(run) {
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  while @read.next_member(run) {
     if @read.is_onset(q, 0) {
-      @read.bind_follower(voice, q, 0, [Gain])
+      @read.follow_note(voice, q, 0, [Gain])
     }
   }
   assert_false(@read.retains(voice, p))
@@ -136,14 +136,14 @@ test "packed whole starts agree with an independent sample lattice across arbitr
       let count = 1 + x.1.to_int() % 48000
       let run = @core.performance(clock.grid(), @meter.BlockFrames(count))
       @core.restart(run, p)
-      let q = @read.rows(run)
+      let q = @read.notes(run)
       assert_true(clock.advance(x.0) is Completed)
       assert_true(
-        @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+        @read.begin_block(run, clock.tick(), clock.tempo()) is Completed,
       )
       let mut actual = 0
-      while @read.next_entry(run) {
-        for i in 0..<@read.row_count(q) {
+      while @read.next_member(run) {
+        for i in 0..<@read.note_count(q) {
           if @read.is_onset(q, i) {
             let lap = (first + 5999L) / 6000L + actual.to_int64()
             assert_true(@read.project_span(q, i, span) is Completed)
@@ -174,20 +174,20 @@ test "128 separate voice generations, one carry batch and current leave one writ
   )
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, programs[0])
-  let q = @read.rows(run)
+  let q = @read.notes(run)
   for i in 0..<=128 {
     if i != 0 {
       @read.transfer(carry[0], voices[i - 1])
       @read.retire(carry[1])
     }
     assert_true(
-      @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+      @read.begin_block(run, clock.tick(), clock.tempo()) is Completed,
     )
-    assert_true(@read.next_entry(run))
+    assert_true(@read.next_member(run))
     for f in carry {
-      @read.bind_follower(f, q, 0, [Gain])
+      @read.follow_note(f, q, 0, [Gain])
     }
-    assert_false(@read.next_entry(run))
+    assert_false(@read.next_member(run))
     assert_true(clock.advance(96000U) is Completed)
     assert_true(
       @core.replace(
@@ -211,7 +211,7 @@ test "128 separate voice generations, one carry batch and current leave one writ
   for f in carry {
     @read.reserve_follower(pool, f)
   }
-  assert_eq(@read.reserved_work(pool), 256L)
+  assert_eq(@read.reserved_reads(pool), 256L)
 }
 
 ///|
@@ -226,24 +226,24 @@ test "only patch reads retain a route, with one cost per key even when bindings 
   )
   let run = @core.performance(clock.grid(), @meter.BlockFrames(128))
   @core.restart(run, score)
-  let q = @read.rows(run)
+  let q = @read.notes(run)
   let f = @read.follower()
-  let b = @read.bus_reader()
+  let b = @read.control_reader()
   let followed = @read.Controls()
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  assert_true(@read.next_entry(run))
-  @read.bind_follower(f, q, 0, [Pan, Gate])
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  assert_true(@read.next_member(run))
+  @read.follow_note(f, q, 0, [Pan, Gate])
   assert_false(@read.retains(f, score))
-  @read.bind_follower(f, q, 0, [Gain, Gain, Pan])
-  assert_eq(@read.follower_work(f), 9)
+  @read.follow_note(f, q, 0, [Gain, Gain, Pan])
+  assert_eq(@read.follower_reads(f), 9)
   for i in 0..<5 {
-    let before = @build.visits(b)
+    let before = @build.control_visits(b)
     assert_true(followed.read_follow(f, b, clock.tick()))
     assert_true(
       (followed[Gain].get().unwrap() - (5 - i).to_double() / 10.0).abs() <
       1.0e-15,
     )
-    assert_true(@build.visits(b) - before <= @read.follower_work(f))
+    assert_true(@build.control_visits(b) - before <= @read.follower_reads(f))
     assert_true(clock.advance(19200U) is Completed)
   }
 }
@@ -260,21 +260,21 @@ test "installation invalidates unfinished windows; refusal preserves them" {
   )
   let b = finish_score(@mini.PlaybackInput::text("note(\"67\")"))
   @core.restart(run, a)
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  assert_true(@read.next_entry(run))
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  assert_true(@read.next_member(run))
   assert_false(@core.replace(run, @build.compare_scores(b, a), clock.tick()))
-  assert_true(@read.next_entry(run))
+  assert_true(@read.next_member(run))
   assert_true(@core.replace(run, @build.compare_scores(a, b), clock.tick()))
-  assert_eq(@read.row_count(@read.rows(run)), 0)
-  assert_false(@read.next_entry(run))
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
+  assert_eq(@read.note_count(@read.notes(run)), 0)
+  assert_false(@read.next_member(run))
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
   @core.restart(run, a)
-  assert_false(@read.next_entry(run))
-  assert_true(@read.begin_window(run, clock.tick(), clock.tempo()) is Completed)
-  assert_true(@read.next_entry(run))
+  assert_false(@read.next_member(run))
+  assert_true(@read.begin_block(run, clock.tick(), clock.tempo()) is Completed)
+  assert_true(@read.next_member(run))
   @core.detach(run)
-  assert_eq(@read.row_count(@read.rows(run)), 0)
-  assert_false(@read.next_entry(run))
+  assert_eq(@read.note_count(@read.notes(run)), 0)
+  assert_false(@read.next_member(run))
 }
 
 ///|
@@ -296,7 +296,7 @@ test "short reads can narrow but never widen the admitted performance window" {
       let effective = if requested < admitted { requested } else { admitted }
       let expected = (effective - 1) / 64 + 1
       assert_true(
-        @read.begin_window(
+        @read.begin_block(
           run,
           clock.tick(),
           clock.tempo(),
@@ -305,9 +305,9 @@ test "short reads can narrow but never widen the admitted performance window" {
         is Completed,
       )
       let mut count = 0
-      while @read.next_entry(run) {
-        let rows = @read.rows(run)
-        for i in 0..<@read.row_count(rows) {
+      while @read.next_member(run) {
+        let rows = @read.notes(run)
+        for i in 0..<@read.note_count(rows) {
           if @read.is_onset(rows, i) {
             count += 1
           }

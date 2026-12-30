@@ -113,7 +113,7 @@ fn undeclared(
     description: Some(description),
     controls: [],
     shaping,
-    is_of_text: false,
+    origin: Host,
   }
 }
 

@@ -105,7 +105,7 @@ fn sound_names(catalog : @palette.Catalog) -> Array[String] {
     ..group(
       "Written above it",
       [
-        for each in instruments if each.is_of_text => each.sound.name()
+        for each in instruments if each.origin is Text => each.sound.name()
       ],
     ),
     ..group(
@@ -117,7 +117,7 @@ fn sound_names(catalog : @palette.Catalog) -> Array[String] {
     ..group(
       "Drums and instruments",
       [
-        for each in instruments if !each.is_of_text => each.sound.name()
+        for each in instruments if each.origin is Host => each.sound.name()
       ],
     ),
     ..group(

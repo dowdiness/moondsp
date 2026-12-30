@@ -1,7 +1,7 @@
 ///|
 fn query_control_at(
   q : @build.ScoreQuery,
-  reader : @build.BusReader,
+  reader : @build.ControlReader,
   score : CompiledScore,
   key : @control.Control,
   num : Int64,
@@ -10,9 +10,9 @@ fn query_control_at(
   row_index~ : Int32 = 0,
 ) -> @control.ControlValue {
   let pos = @build.position(num, den)
-  @fixture.query_entry(
+  @fixture.find_member_notes(
     q,
-    @build.material(score.program, 0),
+    @build.part_content(score.program, 0),
     0,
     pos,
     pos,
@@ -24,7 +24,7 @@ fn query_control_at(
 ///|
 test "packed control samples agree with ScoreVM across slots, mirrors and signed cycles" {
   let q = @build.query_buffer()
-  let reader = @build.bus_reader()
+  let reader = @build.control_reader()
   let eps = @time.Rational(1L, 1000000L)
   let vm = @score.ScoreVM()
   for
@@ -72,7 +72,7 @@ test "weighted comparisons retain bits beyond Double and signed cross-products" 
     max_success=500,
   )
   let q = @build.query_buffer()
-  let reader = @build.bus_reader()
+  let reader = @build.control_reader()
   let score = finish_score(PlaybackInput::text("note(\"60\").gain(\"0 1\")"))
   for delta in [-1L, 0L, 1L] {
     let value = query_control_at(
@@ -94,7 +94,7 @@ test "a large absolute cycle does not round saw up to the next cycle" {
   let score = finish_score(PlaybackInput::text("note(\"60\").gain(saw)"))
   let value = query_control_at(
     q,
-    @build.bus_reader(),
+    @build.control_reader(),
     score,
     Gain,
     100000000L * 720000000L - 1L,
@@ -106,7 +106,6 @@ test "a large absolute cycle does not round saw up to the next cycle" {
 
 ///|
 test "opaque material cannot hide an over-deep control clock" {
-  let q = @build.query_buffer()
   for depth in [63, 64, 65] {
     let defs = Array::makei(depth - 1, i => "let a\{i+1}=a\{i}.rev();").join("")
     let text = "let a0=note(\"60\").gain(saw);\{defs}a\{depth-1}.jux(rev())"
@@ -114,20 +113,42 @@ test "opaque material cannot hide an over-deep control clock" {
     if depth > 64 {
       assert_true(result is Err(OverLimit(Nesting(64))))
     } else {
-      let w = result.unwrap().words
-      let program = @build.seal(w, 0)
-      let pos = @build.position(1L, 4L)
-      @fixture.query_entry(q, @build.material(program, 0), 0, pos, pos, 1L)
-      let value = test_read_control(q, 1, @build.bus_reader(), Gain)
-      assert_eq(value.get(), Some(if depth == 64 { 0.25 } else { 0.75 }))
+      assert_true(result is Ok(_))
     }
   }
 }
 
 ///|
+test "a control is read through as many mirrors as a score can have" {
+  let q = @build.query_buffer()
+  // Names go deeper than one text can nest.
+  let mirrored = count => {
+    let names = Array::makei(count, i => "let a\{i + 1}=a\{i}.rev();").join("")
+    PlaybackInput::text("let a0=note(\"60\").gain(saw);\{names}a\{count}")
+  }
+  for expected in [(19, 61, 0.75), (20, PLAYBACK_DEPTH_LIMIT, 0.25)] {
+    let (count, depth, gain) = expected
+    let score = finish_score(mirrored(count))
+    assert_eq(score.cost.depth, depth)
+    let value = query_control_at(
+      q,
+      @build.control_reader(),
+      score,
+      Gain,
+      1L,
+      4L,
+      0L,
+    )
+    assert_eq(value.get(), Some(gain))
+  }
+  let deeper = Ok(finish_score(mirrored(21))) catch { error => Err(error) }
+  assert_true(deeper is Err(OverLimit(Nesting(64))))
+}
+
+///|
 test "signal shape and executable agree at late saw and sub-ulp square boundaries" {
   let q = @build.query_buffer()
-  let reader = @build.bus_reader()
+  let reader = @build.control_reader()
   for
     (shape, signal_shape, t, expected) in [
       (

@@ -2,7 +2,7 @@
 struct Score {
   bound : @model.BoundScore[@scheduler.PatternScheduler]
   sounds : ReadOnlyArray[@scheduler.PoolSpec]
-  places : @compiled.Places
+  effects : @compiled.WrittenEffects
 }
 
 ///|
@@ -42,11 +42,11 @@ fn bind_compiled(
     request(owner, window, sounds),
     export_until?,
   )
-  let (program, catalog, places) = @compiled.unpack(out)
+  let (program, catalog, effects) = @compiled.unpack(out)
   let score : Score = {
     bound: @model.bind(target, program, catalog),
     sounds,
-    places,
+    effects,
   }
   (score, settings, spendings)
 }
@@ -82,18 +82,23 @@ pub fn compile_for_export(
 pub fn Score::at(
   self : Score,
   tempo : @meter.Tempo,
-  places~ : @scheduler.PlaceSpecs,
+  effects~ : @scheduler.PlayableEffects,
 ) -> @scheduler.ExecutableScore raise @scheduler.FitError {
-  guard places.written.length() == self.places.written.length() else {
+  guard effects.written.length() == self.effects.written.length() else {
     abort("not the effects of this score")
   }
-  @scheduler.at(@port.Candidate(self.bound), tempo, sounds=self.sounds, places~)
+  @scheduler.at(
+    @port.Candidate(self.bound),
+    tempo,
+    sounds=self.sounds,
+    effects~,
+  )
 }
 
 ///|
 /// The effects that stand after its phrases, to be made for `Score::at` in this order.
-pub fn places(s : Score) -> @compiled.Places {
-  s.places
+pub fn effects(s : Score) -> @compiled.WrittenEffects {
+  s.effects
 }
 
 ///|
@@ -118,8 +123,8 @@ pub fn replacement(
 /// The score as numbers, for `from_words` with an owner in another instance that has the
 /// same sounds.
 pub fn words(score : Score, info : @song.SongInfo) -> FixedArray[Int32] {
-  let { bound: { program, catalog, }, places, .. } = score
-  @compiled.pack(program, catalog, places).words(
+  let { bound: { program, catalog, }, effects, .. } = score
+  @compiled.pack(program, catalog, effects).words(
     samples=ReadOnlyArray::from_iter(
       info.samples.iter().map(sample => sample.sound.slot),
     ),
@@ -135,11 +140,11 @@ pub fn from_words(
   sounds~ : ReadOnlyArray[@scheduler.PoolSpec],
 ) -> (Score, @song.SongInfo) {
   let (out, slots) = @compiled.Output::from_words(words, catalog)
-  let (program, catalog, places) = @compiled.unpack(out)
+  let (program, catalog, effects) = @compiled.unpack(out)
   let info = @song.SongInfo::from_output(
     out,
     ReadOnlyArray::from_iter(slots.iter().map(slot => catalog.samples()[slot])),
   )
   let target = @scheduler.destination(@port.key, owner).0
-  ({ bound: @model.bind(target, program, catalog), sounds, places, }, info)
+  ({ bound: @model.bind(target, program, catalog), sounds, effects, }, info)
 }

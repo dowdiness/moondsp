@@ -749,8 +749,8 @@ priv struct VoiceSlot[K] {
   mut state : VoiceState
   mut generation : Int32
   mut allocation_order : Int32
-  /// The place that it plays into, if that is not the mix.
-  mut into : PlaceInput?
+  /// The effect that it plays into, if that is not the mix.
+  mut plays_into : EffectFeed?
 }
 
 ///|
@@ -763,7 +763,7 @@ fn[K] VoiceSlot::VoiceSlot(index : Int32, voicing : Voicing[K]) -> VoiceSlot[K] 
     state: VoiceState::Idle,
     generation: 0,
     allocation_order: 0,
-    into: None,
+    plays_into: None,
   }
 }
 
@@ -1874,7 +1874,7 @@ fn mix_voice_into_bus(
 ///|
 /// Render active voices into `output`, optionally accumulating post-pan
 /// stereo `reverb_send` and `delay_send` buses in the same pass and applying
-/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to a place are
+/// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to an effect are
 /// added to that, and to nothing else.
 pub fn[K] VoicePool::process(
   self : VoicePool[K],
@@ -1923,9 +1923,9 @@ pub fn[K] VoicePool::process(
     let left_gain = gain * gains.left
     let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    let (bus, is_in_mix) = match slot.into {
+    let (bus, is_in_mix) = match slot.plays_into {
       None => (output, true)
-      Some(place) => (place.feed(), false)
+      Some(effect) => (effect.feed(), false)
     }
     mix_voice_into_bus(
       input, sample_count, bus, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
@@ -2123,7 +2123,7 @@ fn[K] VoiceSlot::begin(self : VoiceSlot[K]) -> Unit {
   let voicing = self.prepared
   self.playing = voicing
   self.addressed = voicing.graph
-  self.into = None
+  self.plays_into = None
   voicing.count = 0
   voicing.lasts.fill(ControlValue::absent())
 }
