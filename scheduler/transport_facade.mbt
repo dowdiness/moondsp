@@ -171,7 +171,7 @@ pub struct ExecutableScore {
   priv tempo : @meter.Tempo
   priv stop : Int64
   priv sounds : ArrayView[PoolSpec]
-  priv places : PlaceSpecs
+  priv effects : PlayableEffects
 }
 
 ///|
@@ -233,7 +233,7 @@ pub fn at(
   input : @port.Candidate[PatternScheduler],
   tempo : @meter.Tempo,
   sounds~ : ReadOnlyArray[PoolSpec],
-  places~ : PlaceSpecs,
+  effects~ : PlayableEffects,
 ) -> ExecutableScore raise FitError {
   let candidate = input.0
   let owner = @session.owner(candidate)
@@ -244,7 +244,7 @@ pub fn at(
   if first_block_reads(program, sounds) > @read.READ_LIMIT.to_int64() {
     raise FitError::EvaluationLimit
   }
-  { source: candidate, tempo, stop, sounds: sounds[:], places, }
+  { source: candidate, tempo, stop, sounds: sounds[:], effects, }
 }
 
 ///|
@@ -299,7 +299,7 @@ fn ExecutableScore::install(
 /// nothing.
 pub fn ExecutableScore::restart(self : ExecutableScore) -> Unit {
   let owner = @session.owner(self.source)
-  guard owner.mix.places.playing.program is Some(program) &&
+  guard owner.mix.effects.playing.program is Some(program) &&
     physical_equal(program, @session.program(self.source)) else {
     abort("the scheduler has the sounds of another score")
   }

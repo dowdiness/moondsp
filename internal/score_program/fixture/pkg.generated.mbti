@@ -8,9 +8,9 @@ import {
 }
 
 // Values
-pub fn performance(@meter.TickGrid, @meter.BlockFrames) -> @core.Performance
+pub fn find_member_notes(@core.ScoreQuery, @core.PartContent, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
 
-pub fn query_entry(@core.ScoreQuery, @core.Material, Int32, @clock_grid.Position, @clock_grid.Position, Int64) -> Unit
+pub fn performance(@meter.TickGrid, @meter.BlockFrames) -> @core.Performance
 
 pub fn restart(@core.Performance, @core.Program) -> Unit
 

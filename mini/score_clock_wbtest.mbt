@@ -20,13 +20,13 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
   let onset = @time.Rational(102483000000L, 9999997L)
   assert_true(lo < onset && onset < hi)
   query_window(q, score, 0, 0, lo, hi)
-  assert_eq(@build.row_count(q), 2)
+  assert_eq(@build.note_count(q), 2)
   assert_eq(
-    @build.onset_numerator(@build.row_start(@build.row(q, 1))),
+    @build.onset_numerator(@build.note_starts(@build.note(q, 1))),
     onset.numerator,
   )
   assert_eq(
-    @build.components(@build.row_start(@build.row(q, 1))).2,
+    @build.components(@build.note_starts(@build.note(q, 1))).2,
     onset.denominator,
   )
   assert_eq(
@@ -39,7 +39,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
 test "a split at a late onset dispatches it only on the right at all five rates" {
   let input = PlaybackInput::text("note(\"60\").gain(saw).fast(9.999997)")
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   for hz in [44100, 48000, 96000, 192000, 384000] {
     let grid = 240000L * hz.to_int64()
     let window = @pattern.QueryWindow::from_span(
@@ -52,33 +52,33 @@ test "a split at a late onset dispatches it only on the right at all five rates"
     let cut = @time.Rational(100000000L, 1L)
     let hi = @time.Rational(tick + 1L, grid)
     query_window(q, score, 0, 0, lo, hi)
-    assert_eq(@build.row_count(q), 2)
+    assert_eq(@build.note_count(q), 2)
     assert_eq(
-      @build.components(@build.row_start(@build.row(q, 1))).0,
+      @build.components(@build.note_starts(@build.note(q, 1))).0,
       cut.numerator,
     )
-    assert_eq(@build.components(@build.row_start(@build.row(q, 1))).1, 0L)
+    assert_eq(@build.components(@build.note_starts(@build.note(q, 1))).1, 0L)
     query_window(q, score, 0, 0, lo, cut)
-    assert_eq(@build.row_count(q), 1)
+    assert_eq(@build.note_count(q), 1)
     assert_eq(
-      @build.components(@build.row_finish(@build.row(q, 0))).0,
+      @build.components(@build.note_ends(@build.note(q, 0))).0,
       cut.numerator,
     )
-    assert_eq(@build.components(@build.row_finish(@build.row(q, 0))).1, 0L)
+    assert_eq(@build.components(@build.note_ends(@build.note(q, 0))).1, 0L)
     let den = grid * 1000000L
     let expected = @time.Rational(den - 9999997L, den)
     assert_eq(
-      test_read_control(q, 0, bus, Gain).get(),
+      test_read_control(q, 0, reader, Gain).get(),
       Some(expected.numerator.to_double() / expected.denominator.to_double()),
     )
     query_window(q, score, 0, 0, cut, hi)
-    assert_eq(@build.row_count(q), 1)
+    assert_eq(@build.note_count(q), 1)
     assert_eq(
-      @build.components(@build.row_start(@build.row(q, 0))).0,
+      @build.components(@build.note_starts(@build.note(q, 0))).0,
       cut.numerator,
     )
-    assert_eq(@build.components(@build.row_start(@build.row(q, 0))).1, 0L)
-    assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(0.0))
+    assert_eq(@build.components(@build.note_starts(@build.note(q, 0))).1, 0L)
+    assert_eq(test_read_control(q, 0, reader, Gain).get(), Some(0.0))
   }
 }
 
@@ -89,18 +89,31 @@ test "subdivision closes at the growth limit on the final tick of a distant cycl
     let grid = hz.to_int64() * 240000L
     let window = @pattern.QueryWindow::from_span(@time.Rational(1L, grid)).unwrap()
     let c = 100000000L
-    let lo = @build.mixed(c - 1L, grid - 1L, grid)
-    let hi = @build.mixed(c, 0L, 1L)
+    let lo = @build.position_in_cycle(c - 1L, grid - 1L, grid)
+    let hi = @build.position_in_cycle(c, 0L, 1L)
     for
       text in [
         "note(\"60\").fast(156250).ply(64)", "note(\"60\").iter(997).ply(7)",
       ] {
       let s = finish_score(PlaybackInput::text(text), hz~, window~)
-      @fixture.query_entry(q, @build.material(s.program, 0), 0, lo, hi, 0L)
-      assert_eq(@build.row_count(q), 1)
-      let row = @build.row(q, 0)
-      assert_eq(@build.components(@build.row_lo(row)), @build.components(lo))
-      assert_eq(@build.components(@build.row_hi(row)), @build.components(hi))
+      @fixture.find_member_notes(
+        q,
+        @build.part_content(s.program, 0),
+        0,
+        lo,
+        hi,
+        0L,
+      )
+      assert_eq(@build.note_count(q), 1)
+      let row = @build.note(q, 0)
+      assert_eq(
+        @build.components(@build.note_seen_from(row)),
+        @build.components(lo),
+      )
+      assert_eq(
+        @build.components(@build.note_seen_until(row)),
+        @build.components(hi),
+      )
     }
     let input = PlaybackInput::text("note(\"60\").fast(156251).ply(64)")
     let result = Ok(finish_score(input, hz~, window~)) catch { e => Err(e) }
@@ -129,14 +142,24 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
   let score = finish_score(input, hz=384000)
   let q = @build.query_buffer()
   let grid = 92160000000L
-  let lo = @build.mixed(100000000L, grid - 1L, grid)
-  let hi = @build.mixed(100000001L, 0L, 1L)
-  @fixture.query_entry(q, @build.material(score.program, 0), 0, lo, hi, grid)
-  assert_eq(@build.row_count(q), 1)
-  let row = @build.row(q, 0)
-  assert_eq(@build.components(@build.row_lo(row)), @build.components(lo))
+  let lo = @build.position_in_cycle(100000000L, grid - 1L, grid)
+  let hi = @build.position_in_cycle(100000001L, 0L, 1L)
+  @fixture.find_member_notes(
+    q,
+    @build.part_content(score.program, 0),
+    0,
+    lo,
+    hi,
+    grid,
+  )
+  assert_eq(@build.note_count(q), 1)
+  let row = @build.note(q, 0)
   assert_eq(
-    test_read_control(q, 0, @build.bus_reader(), Gain).get(),
+    @build.components(@build.note_seen_from(row)),
+    @build.components(lo),
+  )
+  assert_eq(
+    test_read_control(q, 0, @build.control_reader(), Gain).get(),
     Some(1.0 / 30720000000.0),
   )
 }
@@ -144,12 +167,12 @@ test "mixed endpoints survive a mirror, a rate and a continuous read without fla
 ///|
 test "grid proof uses cancellation and rejects the first unsafe phase sum" {
   for delta in [-1L, 0L, 1L] {
-    let path = @build.ClockPath(@build.BUS_MAX / 3L + delta)
+    let path = @build.TimeBounds(@clock_grid.MAX_TIME / 3L + delta)
     let result = Ok(path.scaled(num=1L, den=2L)) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta <= 0L)
   }
-  let path = @build.ClockPath(@build.BUS_MAX / 5L * 4L)
-  assert_eq(path.scaled(num=4L, den=1L).grid(), path.grid() / 4L)
+  let path = @build.TimeBounds(@clock_grid.MAX_TIME / 5L * 4L)
+  assert_eq(path.scaled(num=4L, den=1L).grid, path.grid / 4L)
 }
 
 ///|
@@ -160,10 +183,10 @@ test "a short chain can exceed row work without exceeding calls or live storage"
     let result = Ok(finish_score(input)) catch { e => Err(e) }
     if n <= 12 {
       let score = result.unwrap()
-      assert_eq(score.cost.passes, 250 * (n + 2))
+      assert_eq(score.cost.note_visits, 250 * (n + 2))
       let q = @build.query_buffer()
       query_window(q, score, 0, 0, @time.Rational(0L, 1L), score.window.span)
-      assert_eq(@build.passes(q), 249 * (n + 2))
+      assert_eq(@build.note_visits(q), 249 * (n + 2))
     } else {
       assert_true(result is Err(OverLimit(Budget({ budget: QueryPasses, .. }))))
     }
@@ -198,7 +221,7 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   )
   let reg_run = @fixture.performance(reg_clock.grid(), frames)
   @fixture.restart(reg_run, score.program)
-  let reg_q = @read.rows(reg_run)
+  let reg_q = @read.notes(reg_run)
   let reg_span = @read.span()
   reg_clock.start()
   assert_true(reg_clock.advance(7685900U * 128U) is Completed)
@@ -206,11 +229,11 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
   let mut next = 10248L
   while reg_clock.tick() <= onset_tick(10259L) {
     assert_true(
-      @read.begin_window(reg_run, reg_clock.tick(), reg_clock.tempo())
+      @read.begin_block(reg_run, reg_clock.tick(), reg_clock.tempo())
       is Completed,
     )
-    while @read.next_entry(reg_run) {
-      for i in 0..<@read.row_count(reg_q) {
+    while @read.next_member(reg_run) {
+      for i in 0..<@read.note_count(reg_q) {
         if @read.is_onset(reg_q, i) {
           assert_true(@read.project_span(reg_q, i, reg_span) is Completed)
           let tick = @read.start_tick(reg_span)
@@ -238,7 +261,7 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       )
       let run = @fixture.performance(clock.grid(), frames)
       @fixture.restart(run, score.program)
-      let q = @read.rows(run)
+      let q = @read.notes(run)
       let span = @read.span()
       clock.start()
       // Jump to just before onset `target_k`.
@@ -248,10 +271,10 @@ test "a fractional tempo and maximal denominator preserve late onsets" {
       let mut matches = 0
       for _ in 0..<8 {
         assert_true(
-          @read.begin_window(run, clock.tick(), clock.tempo()) is Completed,
+          @read.begin_block(run, clock.tick(), clock.tempo()) is Completed,
         )
-        while @read.next_entry(run) {
-          for i in 0..<@read.row_count(q) {
+        while @read.next_member(run) {
+          for i in 0..<@read.note_count(q) {
             if @read.is_onset(q, i) {
               assert_true(@read.project_span(q, i, span) is Completed)
               let tick = @read.start_tick(span)
@@ -284,7 +307,7 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
   )
   let score = finish_score(input)
   let q = @build.query_buffer()
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   let grid = score.ticks
   @feat.small_check_error(
     (mult : LateCycleMultiple) => {
@@ -299,16 +322,25 @@ test "every inside a fractional rate uses the exact child cycle at a late cut" {
       let cut = @time.Rational(outer_cycle, 1L)
       let hi = @time.Rational(tick + 1L, grid)
       query_window(q, score, 0, 0, lo, hi)
-      assert_eq(@read.row_count(q), 2)
-      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_left))
-      assert_eq(test_read_control(q, 1, bus, Gain).get(), Some(expected_right))
+      assert_eq(@read.note_count(q), 2)
+      assert_eq(
+        test_read_control(q, 0, reader, Gain).get(),
+        Some(expected_left),
+      )
+      assert_eq(
+        test_read_control(q, 1, reader, Gain).get(),
+        Some(expected_right),
+      )
       query_window(q, score, 0, 0, lo, cut)
-      assert_eq(@read.row_count(q), 1)
+      assert_eq(@read.note_count(q), 1)
       assert_false(@read.is_onset(q, 0))
       query_window(q, score, 0, 0, cut, hi)
-      assert_eq(@read.row_count(q), 1)
+      assert_eq(@read.note_count(q), 1)
       assert_true(@read.is_onset(q, 0))
-      assert_eq(test_read_control(q, 0, bus, Gain).get(), Some(expected_right))
+      assert_eq(
+        test_read_control(q, 0, reader, Gain).get(),
+        Some(expected_right),
+      )
     },
     max_size=10,
   )
@@ -333,7 +365,7 @@ test "late rate changes preserve deterministic drops across split windows" {
       @time.Rational(lo, grid),
       @time.Rational(hi, grid),
     )
-    @read.row_count(q)
+    @read.note_count(q)
   }
   let kept = Ref(0)
   @feat.small_check_error(

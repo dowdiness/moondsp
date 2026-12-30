@@ -597,15 +597,6 @@ fn rate_ceil(factor : @time.Rational) -> Int64 {
 }
 
 ///|
-fn max_i32(left : Int32, right : Int32) -> Int32 {
-  if left > right {
-    left
-  } else {
-    right
-  }
-}
-
-///|
 #valtype
 priv struct NodeBudget {
   degrades : Int32
@@ -650,14 +641,11 @@ fn ScoreCompiler::verify_and_cost(
         let mut peak_stack = 1
         for index in 0..<count {
           let child_budget = verify(children[start + index])
-          degrades = max_i32(degrades, child_budget.degrades)
-          voices = max_i32(voices, child_budget.voices)
-          controls = max_i32(controls, child_budget.controls)
-          references = max_i32(references, child_budget.references)
-          peak_stack = max_i32(
-            peak_stack,
-            count - 1 - index + child_budget.stack,
-          )
+          degrades = degrades.max(child_budget.degrades)
+          voices = voices.max(child_budget.voices)
+          controls = controls.max(child_budget.controls)
+          references = references.max(child_budget.references)
+          peak_stack = peak_stack.max(count - 1 - index + child_budget.stack)
         }
         { degrades, voices, controls, references, stack: peak_stack, }
       }
@@ -669,12 +657,12 @@ fn ScoreCompiler::verify_and_cost(
         let mut peak_stack = 1
         for index in 0..<count {
           let child_budget = verify(children[start + index])
-          degrades = max_i32(degrades, child_budget.degrades)
-          voices = max_i32(voices, child_budget.voices)
-          controls = max_i32(controls, child_budget.controls)
-          references = max_i32(references, child_budget.references)
+          degrades = degrades.max(child_budget.degrades)
+          voices = voices.max(child_budget.voices)
+          controls = controls.max(child_budget.controls)
+          references = references.max(child_budget.references)
           // +1 for multi-cycle continuation frame, plus (count - 1 - index) siblings.
-          peak_stack = max_i32(peak_stack, count - index + child_budget.stack)
+          peak_stack = peak_stack.max(count - index + child_budget.stack)
         }
         { degrades, voices, controls, references, stack: peak_stack, }
       }
@@ -697,11 +685,11 @@ fn ScoreCompiler::verify_and_cost(
         let base_budget = verify(base)
         let alt_budget = verify(alternate)
         {
-          degrades: max_i32(base_budget.degrades, alt_budget.degrades),
-          voices: max_i32(base_budget.voices, alt_budget.voices),
-          controls: max_i32(base_budget.controls, alt_budget.controls),
-          references: max_i32(base_budget.references, alt_budget.references),
-          stack: 1 + max_i32(base_budget.stack, alt_budget.stack),
+          degrades: base_budget.degrades.max(alt_budget.degrades),
+          voices: base_budget.voices.max(alt_budget.voices),
+          controls: base_budget.controls.max(alt_budget.controls),
+          references: base_budget.references.max(alt_budget.references),
+          stack: 1 + base_budget.stack.max(alt_budget.stack),
         }
       }
       Degrade(child~, ..) => {
@@ -738,8 +726,8 @@ fn ScoreCompiler::verify_and_cost(
         let index_budget = verify(indices)
         let body_budget = verify(body)
         {
-          degrades: max_i32(index_budget.degrades, body_budget.degrades),
-          voices: max_i32(index_budget.voices, body_budget.voices),
+          degrades: index_budget.degrades.max(body_budget.degrades),
+          voices: index_budget.voices.max(body_budget.voices),
           controls: 2 + index_budget.controls + body_budget.controls,
           references: index_budget.references + body_budget.references,
           stack: index_budget.stack + body_budget.stack,

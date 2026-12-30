@@ -72,7 +72,7 @@ pub fn PatternScheduler::process(
     !compiled.pools.any(pool => pool.voices.has_followers()) {
     let mut offset = 0
     while offset < frames {
-      let count = mix.places.slice(frames - offset)
+      let count = mix.effects.slice(frames - offset)
       mix.render_pools_slice(
         compiled.pools,
         offset,
@@ -115,8 +115,8 @@ pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
 
 ///|
 /// Whether an effect still sounds, or something of the past is on its way in it.
-pub fn PatternScheduler::places_sound(self : PatternScheduler) -> Bool {
-  self.mix.places.may_sound()
+pub fn PatternScheduler::effects_sound(self : PatternScheduler) -> Bool {
+  self.mix.effects.may_sound()
 }
 
 ///|

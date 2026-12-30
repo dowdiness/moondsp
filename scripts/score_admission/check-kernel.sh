@@ -17,7 +17,7 @@ test "export kernel fixture" {
   for (name, source) in [("a", "note(\"60\").fadeIn(2).rev()"), ("b", "note(\"62\").gain(\"0.5 1\")"), ("split", "note(\"60 64\").ply(64).rev()")] {
     let s = finish_score(PlaybackInput::text(source))
     let words = [for x in s.words => x.to_string()].join(",")
-    println("let \{name} : @build.Program = @build.seal([\{words}],\{@read.executable_words(s.program)})")
+    println("let \{name} : @build.Program = @build.seal([\{words}],\{@read.playable_words(s.program)})")
   }
 }
 MBT
@@ -41,9 +41,9 @@ let run : @read.Performance = @core.performance(grid,try! @meter.BlockFrames(128
 let step_ticks : Int64 = grid.block_ticks(try! @meter.BlockFrames(128), tempo)
 let ab : @read.ScoreMatch = @build.compare_scores(a,b)
 let ba : @read.ScoreMatch = @build.compare_scores(b,a)
-let q : @read.ScoreQuery = @read.rows(run)
+let q : @read.ScoreQuery = @read.notes(run)
 let span : @read.Span = @read.span()
-let bus : @read.BusReader = @read.bus_reader()
+let reader : @read.ControlReader = @read.control_reader()
 let onset_controls : @read.Controls = @read.Controls()
 let follow_controls : @read.Controls = @read.Controls()
 let carry : @read.Follower = @read.follower()
@@ -58,8 +58,8 @@ pub fn split_notes(n : Int) -> Int {
   @core.restart(run,split)
   let mut total = 0
   for _ in 0..<n {
-    if @read.begin_window(run, tick, tempo) is Exhausted { abort("clock exhausted") }
-    while @read.next_entry(run) { total += @read.row_count(q) }
+    if @read.begin_block(run, tick, tempo) is Exhausted { abort("clock exhausted") }
+    while @read.next_member(run) { total += @read.note_count(q) }
     tick += step_ticks
   }
   total
@@ -72,20 +72,20 @@ pub fn exercise(n : Int) -> Double {
   for i in 0..<n {
     let tick96k = 96000L * tempo.milli_bpm().to_int64()
     if !@core.replace(run, if i%2 == 0 { ab } else { ba }, tick96k) { abort("unexpected refusal") }
-    if @read.begin_window(run, tick96k, tempo) is Exhausted { abort("clock exhausted") }
-    while @read.next_entry(run) {
+    if @read.begin_block(run, tick96k, tempo) is Exhausted { abort("clock exhausted") }
+    while @read.next_member(run) {
       if !@read.is_onset(q,0) { abort("missing onset") }
       if @read.project_span(q,0,span) is Exhausted || @read.start_tick(span) != 11520000000L || @read.finish_tick(span) != 23040000000L { abort("incorrect span") }
-      @read.bind_follower(carry,q,0,keys)
-      onset_controls.read_onset(bus,q,0)
+      @read.follow_note(carry,q,0,keys)
+      onset_controls.read_onset(reader,q,0)
       total += onset_controls[Gain].unwrap_or(-1.0)
     }
     @read.transfer(carry,voice)
     @read.reserve_future(pool,0)
     @read.reserve_follower(pool,voice)
-    total += @read.reserved_work(pool).to_double()
+    total += @read.reserved_reads(pool).to_double()
     let tick144k = 144000L * tempo.milli_bpm().to_int64()
-    ignore(follow_controls.read_follow(voice,bus,tick144k))
+    ignore(follow_controls.read_follow(voice,reader,tick144k))
     total += follow_controls[Gain].unwrap_or(-1.0)
     @read.retire(voice)
   }

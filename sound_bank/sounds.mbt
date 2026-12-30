@@ -630,32 +630,32 @@ pub fn Sounds::add_instrument(
   description? : String,
   root? : @moondsp.RootPitch,
 ) -> Sounds raise SoundsError {
-  add_instrument_inner(self, name, patch, description?, root?, is_of_text=false)
+  self.add_instrument_of(Host, name, patch, description?, root?)
 }
 
 ///|
-fn add_instrument_inner(
-  sounds : Sounds,
+fn Sounds::add_instrument_of(
+  self : Sounds,
+  origin : @palette.SoundOrigin,
   name : String,
   patch : VoicePatch,
   description? : String,
   root? : @moondsp.RootPitch,
-  is_of_text~ : Bool,
 ) -> Sounds raise SoundsError {
-  let catalog = sounds.catalog.add_instrument(
+  let catalog = self.catalog.add_instrument(
     name[:],
     description?,
     controls=patch.controls,
     shaping=patch.shaping(),
     root?,
-    is_of_text~,
+    origin~,
   ) catch {
     error => raise InvalidInstrumentName(error)
   }
   {
-    ..sounds,
+    ..self,
     catalog,
-    voices: ReadOnlyArray::from_array([..sounds.voices, patch]),
+    voices: ReadOnlyArray::from_array([..self.voices, patch]),
   }
 }
 
@@ -694,7 +694,7 @@ pub fn add_text_instrument(
   patch : VoicePatch,
   root? : @moondsp.RootPitch,
 ) -> Sounds raise SoundsError {
-  add_instrument_inner(sounds, name, patch, root?, is_of_text=true)
+  sounds.add_instrument_of(Text, name, patch, root?)
 }
 
 ///|

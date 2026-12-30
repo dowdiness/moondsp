@@ -4,12 +4,12 @@
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
-  bus : @build.BusReader,
+  reader : @build.ControlReader,
   key : @control.Control,
 ) -> @control.ControlValue {
   let schema = @read.Schema([key])
   let controls = @read.Controls(slots=schema.length())
-  controls.read_onset(bus, q, index, schema~)
+  controls.read_onset(reader, q, index, schema~)
   controls[key]
 }
 
@@ -56,11 +56,8 @@ fn collect_cursor_rows(
 ) raise {
   let score = finish_score(PlaybackInput::text(text, catalog~))
   let q = @build.query_buffer()
-  let w = score.words
-  let bus_cursor = @build.bus_reader()
-  let image = ScoreImage(w)
-  let material = image.material_for_part(0)
-  let members = material.member_count(image)
+  let bus_cursor = @build.control_reader()
+  let members = @build.ScoreTables(score.words).member_count()
   let slot_to_idx : Map[Int32, Int32] = Map([])
   for idx in 0..<inst_params.length() {
     let sound = catalog.find("h\{idx}").unwrap()
@@ -71,7 +68,7 @@ fn collect_cursor_rows(
   ] = []
   for index in 0..<members {
     query_window(q, score, 0, index, lo, hi)
-    for i in 0..<@build.row_count(q) {
+    for i in 0..<@build.note_count(q) {
       let sound = catalog.sound_at(@read.sound(q, i))
       let inst_slot = match sound.kind {
         Instrument => sound.slot
@@ -94,7 +91,7 @@ fn collect_cursor_rows(
       collected.push((common, params))
     }
   }
-  let cursor_visits = @build.visits(bus_cursor)
+  let cursor_visits = @build.control_visits(bus_cursor)
   assert_true(
     cursor_visits <= score.cost.reads,
     msg="visits \{cursor_visits} > admitted \{score.cost.reads} in: \{text}",
@@ -231,10 +228,10 @@ test "transitions.mjs boundary score reads under Cost(1 + depth) + provider" {
     PlaybackInput::text("bpm(120);delay(0.5);stack(\{new_layers.join(",")})"),
   )
   assert_eq(new_cand.cost.reads, 8120)
-  assert_true(new_cand.cost.calls.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.passes.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(new_cand.cost.events <= MAX_EVENTS_PER_QUERY)
-  assert_true(new_cand.cost.emitted <= SCORE_ROWS)
+  assert_true(new_cand.cost.node_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(new_cand.cost.note_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(new_cand.cost.notes <= MAX_EVENTS_PER_QUERY)
+  assert_true(new_cand.cost.notes_made <= NOTE_LIMIT)
   assert_true(new_cand.cost.depth <= PLAYBACK_DEPTH_LIMIT)
 
   let shifted_layers = Array::make(63, layer(8))

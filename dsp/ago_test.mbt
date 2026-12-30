@@ -47,7 +47,7 @@ fn SelfEcho::play(
     for i in 0..<n {
       time.set(i, seconds(at + i))
     }
-    self.ago.aim(time, 0, n)
+    self.ago.set_times(time, 0, n)
     let mut from = 0
     while from < n {
       let until = from + self.ago.reach(from, n)
@@ -110,7 +110,7 @@ fn read_past(
       time.set(i, seconds(start + i))
     }
     ago.write(input, 0, n)
-    ago.aim(time, 0, n)
+    ago.set_times(time, 0, n)
     ago.read(output, 0, n)
     for i in 0..<n {
       heard.push(output.get(i))
@@ -140,7 +140,7 @@ test "every hundredth of a second that is a whole sample is that sample" {
         block_size=4,
         sample_rate=SampleRate(hz),
       )
-      ago.aim(@dsp.AudioBuffer::filled(4, init=seconds), 0, 1)
+      ago.set_times(@dsp.AudioBuffer::filled(4, init=seconds), 0, 1)
       assert_eq(ago.samples(), samples.to_double())
     }
   }

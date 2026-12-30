@@ -1,27 +1,27 @@
 ///|
 /// The effects of a score, of which all can be played.
-fn Player::places(
+fn Player::effects(
   self : Player,
   proposal : @local.Score,
   sounds : @sound_bank.Sounds,
-) -> @scheduler.PlaceSpecs raise CompileError {
-  let { written, sections, } = @local.places(proposal)
+) -> @scheduler.PlayableEffects raise CompileError {
+  let { written, sections, } = @local.effects(proposal)
   let names = @local.catalog(proposal).effects()
   let mut past = @sound_bank.sounds_past(sounds)
-  let places = []
-  for place in written {
+  let playable = []
+  for each in written {
     let {
       id,
       effect,
       values,
       at,
-      into,
+      plays_into,
       section,
-      ways,
+      marks,
       readers,
       has_lowpass,
       has_highpass,
-    } = place
+    } = each
     let name = names[effect].name
     let effect = @sound_bank.build_effect(sounds, effect, values, at) catch {
       EffectMistake(at, why) =>
@@ -42,7 +42,7 @@ fn Player::places(
       .iter()
       .mapi((index, reader) => {
         let usual = usual_values[index]
-        @scheduler.PlaceValue::{
+        @scheduler.ChangingInput::{
           key: @sound_bank.effect_input(index),
           reader,
           usual,
@@ -50,17 +50,17 @@ fn Player::places(
       })
       // An effect need not use all its inputs.
       .filter(value => value.reader != 0 && patch.control(value.key) is Some(_))
-    places.push(@scheduler.PlaceSpec::{
+    playable.push(@scheduler.PlayableEffect::{
       id,
       patch,
-      hums: effect.hums(),
-      into,
+      sounds_by_itself: effect.sounds_by_itself(),
+      plays_into,
       section,
-      ways,
+      marks,
       inputs: ReadOnlyArray::from_iter(inputs),
     })
   }
-  { written: ReadOnlyArray::from_array(places), sections, }
+  { written: ReadOnlyArray::from_array(playable), sections, }
 }
 
 ///|

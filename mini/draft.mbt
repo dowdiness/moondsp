@@ -286,64 +286,67 @@ fn next_text_epoch() -> @identity.SourceEpoch raise DraftEditError {
 }
 
 ///|
-fn next_draft_serial(counter : Ref[Int64]) -> Int64 raise DraftEditError {
+fn next_serial(counter : Ref[Int64]) -> Int64 raise DraftEditError {
   guard counter.val < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
   counter.val = counter.val + 1L
   counter.val
 }
 
 ///|
-fn draft_span_key(kind : String, span : MiniSpan) -> String {
-  "\{kind}:\{span.start}:\{span.end}"
+/// What a fact of the text is found by after an edit.
+fn MiniSpan::key(self : MiniSpan, kind : String) -> String {
+  "\{kind}:\{self.start}:\{self.end}"
 }
 
 ///|
+/// Where a token stands after `edits`, or `None` if they touch it.
 /// Endpoint insertions map outward; the subsequent full-extent match detects
 /// lexical merges. Any replacement of the token itself ends its lifetime.
-fn draft_map_untouched(span : MiniSpan, edits : Array[TextEdit]) -> MiniSpan? {
+fn MiniSpan::moved_token(self : MiniSpan, edits : Array[TextEdit]) -> MiniSpan? {
   let mut delta = 0
   for edit in edits {
     if edit.from == edit.to {
-      guard !(edit.from > span.start && edit.from < span.end) else {
+      guard !(edit.from > self.start && edit.from < self.end) else {
         return None
       }
-      if edit.from <= span.start {
+      if edit.from <= self.start {
         delta += edit.inserted.length()
       }
     } else {
-      guard !(edit.from < span.end && edit.to > span.start) else { return None }
-      if edit.to <= span.start {
+      guard !(edit.from < self.end && edit.to > self.start) else { return None }
+      if edit.to <= self.start {
         delta += edit.inserted.length() - (edit.to - edit.from)
       }
     }
   }
-  Some({ start: span.start + delta, end: span.end + delta, })
+  Some({ start: self.start + delta, end: self.end + delta, })
 }
 
 ///|
+/// Where a literal stands after `edits`, or `None` if they touch it.
 /// A literal frame owns its complete content. Even boundary insertions retire
 /// it, unlike token mappings that intentionally survive endpoint insertion.
-fn draft_map_untouched_literal(
-  span : MiniSpan,
+fn MiniSpan::moved_literal(
+  self : MiniSpan,
   edits : Array[TextEdit],
 ) -> MiniSpan? {
   let mut delta = 0
   for edit in edits {
     if edit.from == edit.to {
-      guard !(edit.from >= span.start && edit.from <= span.end) else {
+      guard !(edit.from >= self.start && edit.from <= self.end) else {
         return None
       }
-      if edit.from < span.start {
+      if edit.from < self.start {
         delta += edit.inserted.length()
       }
     } else {
-      guard !(edit.from < span.end && edit.to > span.start) else { return None }
-      if edit.to <= span.start {
+      guard !(edit.from < self.end && edit.to > self.start) else { return None }
+      if edit.to <= self.start {
         delta += edit.inserted.length() - (edit.to - edit.from)
       }
     }
   }
-  Some({ start: span.start + delta, end: span.end + delta, })
+  Some({ start: self.start + delta, end: self.end + delta, })
 }
 
 ///|
@@ -352,25 +355,16 @@ fn SourceMap::moved(self : SourceMap, edits : Array[TextEdit]) -> SourceMap {
   {
     ..self,
     atoms: self.atoms.filter_map(atom => {
-      draft_map_untouched(atom.span, edits).map(span => { ..atom, span, })
+      atom.span.moved_token(edits).map(span => { ..atom, span, })
     }),
     literals: self.literals.filter_map(literal => {
-      draft_map_untouched_literal(literal.span, edits).map(span => {
-        ..literal,
-        span,
-      })
+      literal.span.moved_literal(edits).map(span => { ..literal, span, })
     }),
     definitions: self.definitions.filter_map(definition => {
-      draft_map_untouched(definition.span, edits).map(span => {
-        ..definition,
-        span,
-      })
+      definition.span.moved_token(edits).map(span => { ..definition, span, })
     }),
     references: self.references.filter_map(reference => {
-      draft_map_untouched(reference.span, edits).map(span => {
-        ..reference,
-        span,
-      })
+      reference.span.moved_token(edits).map(span => { ..reference, span, })
     }),
   }
 }
@@ -383,41 +377,34 @@ fn SourceMap::recognized(
   facts : SourceRecognition,
 ) -> SourceMap raise DraftEditError {
   let old_atoms = Map::from_iter(
-    self.atoms.iter().map(atom => (draft_span_key(atom.kind, atom.span), atom)),
+    self.atoms.iter().map(atom => (atom.span.key(atom.kind), atom)),
   )
   let old_literals = Map::from_iter(
     self.literals
     .iter()
-    .map(literal => (draft_span_key(literal.kind, literal.span), literal)),
+    .map(literal => (literal.span.key(literal.kind), literal)),
   )
   let old_definitions = Map::from_iter(
     self.definitions
     .iter()
-    .map(definition => {
-      (draft_span_key(definition.name, definition.span), definition)
-    }),
+    .map(definition => (definition.span.key(definition.name), definition)),
   )
   let old_references = Map::from_iter(
     self.references
     .iter()
-    .map(reference => {
-      (draft_span_key(reference.name, reference.span), reference)
-    }),
+    .map(reference => (reference.span.key(reference.name), reference)),
   )
   let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
-    let key = draft_span_key(fact.kind, fact.span)
+    let key = fact.span.key(fact.kind)
     let id = match old_atoms.get(key) {
       Some(old) => {
         old_atoms.remove(key)
         old.id
       }
       None =>
-        @identity.SourceAtomId::SourceAtomId(
-          self.epoch,
-          next_draft_serial(counter),
-        ) catch {
+        @identity.SourceAtomId::SourceAtomId(self.epoch, next_serial(counter)) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -435,13 +422,10 @@ fn SourceMap::recognized(
   }
   let literals : Array[LiveLiteral] = []
   for fact in facts.literals {
-    let id = match old_literals.get(draft_span_key(fact.kind, fact.span)) {
+    let id = match old_literals.get(fact.span.key(fact.kind)) {
       Some(old) => old.id
       None =>
-        @identity.SourceFrameId::SourceFrameId(
-          self.epoch,
-          next_draft_serial(counter),
-        ) catch {
+        @identity.SourceFrameId::SourceFrameId(self.epoch, next_serial(counter)) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -449,13 +433,10 @@ fn SourceMap::recognized(
   }
   let definitions : Array[LiveDefinition] = []
   for fact in facts.definitions {
-    let id = match old_definitions.get(draft_span_key(fact.name, fact.span)) {
+    let id = match old_definitions.get(fact.span.key(fact.name)) {
       Some(old) => old.id
       None =>
-        @identity.DefinitionId::DefinitionId(
-          self.epoch,
-          next_draft_serial(counter),
-        ) catch {
+        @identity.DefinitionId::DefinitionId(self.epoch, next_serial(counter)) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -463,14 +444,11 @@ fn SourceMap::recognized(
   }
   let references : Array[LiveReference] = []
   for fact in facts.references {
-    let old = old_references.get(draft_span_key(fact.name, fact.span))
+    let old = old_references.get(fact.span.key(fact.name))
     let id = match old {
       Some(old) => old.id
       None =>
-        @identity.ReferenceId::ReferenceId(
-          self.epoch,
-          next_draft_serial(counter),
-        ) catch {
+        @identity.ReferenceId::ReferenceId(self.epoch, next_serial(counter)) catch {
           _ => raise IdentityExhausted
         }
     }
@@ -496,7 +474,7 @@ fn SourceMap::recognized(
           None =>
             @identity.ReferenceBindingId::ReferenceBindingId(
               self.epoch,
-              next_draft_serial(counter),
+              next_serial(counter),
             ) catch {
               _ => raise IdentityExhausted
             }
@@ -585,16 +563,16 @@ fn ParsedSource::compile_program(
       }
     }
     Arrangement(song, repeat) => {
-      for occurrence in song.occurrences() {
-        for layer in occurrence.section.layers() {
+      for part in song.occurrences() {
+        for layer in part.section.layers() {
           check_expr_compilable(layer.content, self.info.sources, anchors?)
         }
       }
       self.construction.require_compilable()
       let sections : Array[@score.SongSection] = []
-      for occurrence in song.occurrences() {
-        let span = occurrence.span
-        for layer in occurrence.section.layers() {
+      for part in song.occurrences() {
+        let span = part.span
+        for layer in part.section.layers() {
           sections.push(
             @score.SongSection::from_expr(
               start=span.start,
@@ -718,7 +696,7 @@ fn SourceRecognition::mode_after(
 }
 
 ///|
-fn draft_parse(input : PlaybackInput) -> DraftParse {
+fn DraftParse::of(input : PlaybackInput) -> DraftParse {
   try input.parse() catch {
     problem => Unparsable(DraftDiagnostic(input.at, problem))
   } noraise {
@@ -727,29 +705,29 @@ fn draft_parse(input : PlaybackInput) -> DraftParse {
 }
 
 ///|
-/// What `parse` means for the player with `query_window`, if one is known:
+/// What it means for the player with `query_window`, if one is known:
 /// every problem the author can cause, decided while editing so that preparing
 /// playback never finds a new one. Exact lowering is not repeated here:
 /// admission checks cost, construction limits, and loopability directly on
 /// `PatternExpr`, so a lowering failure later is a compiler bug.
-fn draft_analysis(
-  parse : DraftParse,
+fn DraftParse::analyze(
+  self : DraftParse,
   at : DraftVersion,
   query_window : @pattern.QueryWindow?,
 ) -> DraftAnalysis {
   match query_window {
-    None => Unchecked(parse)
-    Some(window) => Checked(window, draft_verdict(parse, at, window))
+    None => Unchecked(self)
+    Some(window) => Checked(window, self.verdict(at, window))
   }
 }
 
 ///|
-fn draft_verdict(
-  parse : DraftParse,
+fn DraftParse::verdict(
+  self : DraftParse,
   at : DraftVersion,
   window : @pattern.QueryWindow,
 ) -> DraftVerdict {
-  match parse {
+  match self {
     Unparsable(diagnostic) => Unparsable(diagnostic)
     Parsed(score) =>
       try score.source.check_limits(window) catch {
@@ -816,11 +794,11 @@ fn Draft::read(
         _ => sources
       }
       let sources = known.recognized(facts)
-      let parse = draft_parse(PlaybackInput(score, at, sources, catalog))
+      let parse = DraftParse::of(PlaybackInput(score, at, sources, catalog))
       ({ ..heading, above, }, Some(next), sources, parse)
     }
   }
-  let analysis = draft_analysis(parse, at, query_window)
+  let analysis = parse.analyze(at, query_window)
   { input, heading, at, mode, sources, analysis, }
 }
 
@@ -866,7 +844,7 @@ pub fn Draft::check_playback_within(
   self : Draft,
   window : @pattern.QueryWindow,
 ) -> Result[Playable, DraftDiagnostic] {
-  let verdict = draft_verdict(self.analysis.parse(), self.at, window)
+  let verdict = self.analysis.parse().verdict(self.at, window)
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
@@ -886,7 +864,8 @@ pub fn Draft::check_playback_within(
 }
 
 ///|
-fn draft_utf16_boundary(text : String, offset : Int32) -> Bool {
+/// Whether `offset` does not split a character in UTF-16.
+fn is_character_boundary(text : String, offset : Int32) -> Bool {
   guard offset > 0 && offset < text.length() else { return true }
   let before = text[offset - 1].to_int()
   let after = text[offset].to_int()
@@ -894,7 +873,8 @@ fn draft_utf16_boundary(text : String, offset : Int32) -> Bool {
 }
 
 ///|
-fn draft_validate_edits(
+/// Those of `edits` that change anything. Raises for one that `text` cannot have.
+fn effective_edits(
   text : String,
   edits : Array[TextEdit],
 ) -> Array[TextEdit] raise DraftEditError {
@@ -909,8 +889,8 @@ fn draft_validate_edits(
         "edits must be sorted, non-overlapping, in-range old-document ranges",
       )
     }
-    guard draft_utf16_boundary(text, edit.from) &&
-      draft_utf16_boundary(text, edit.to) else {
+    guard is_character_boundary(text, edit.from) &&
+      is_character_boundary(text, edit.to) else {
       raise InvalidEdit("edit boundary splits a UTF-16 surrogate pair")
     }
     previous_end = edit.to
@@ -928,7 +908,7 @@ fn draft_validate_edits(
 }
 
 ///|
-fn draft_apply_edits(text : String, edits : Array[TextEdit]) -> String {
+fn apply_edits(text : String, edits : Array[TextEdit]) -> String {
   let output = StringBuilder()
   let mut offset = 0
   for edit in edits {
@@ -968,15 +948,9 @@ pub fn Draft::edit(
 ) -> Result[DraftState, DraftEditError] {
   guard transaction.base == self.at else { return Err(WrongBase) }
   try {
-    let edits = draft_validate_edits(self.input, transaction.edits)
+    let edits = effective_edits(self.input, transaction.edits)
     guard !edits.is_empty() else { return Ok(self.state()) }
-    Ok(
-      self.advance(
-        draft_apply_edits(self.input, edits),
-        edits,
-        self.heading.given,
-      ),
-    )
+    Ok(self.advance(apply_edits(self.input, edits), edits, self.heading.given))
   } catch {
     error => Err(error)
   }

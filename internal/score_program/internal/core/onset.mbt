@@ -1,97 +1,131 @@
 ///|
-/// The sound of row `i`, by `@palette.Sound::code`.
-pub fn sound(q : ScoreQuery, i : Int32) -> Int32 {
-  let r = q.rows[i]
-  let p = if r.voice == 0 { r.atom } else { r.voice }
-  q.image[p + 4]
+/// The sound of note `i`, by `@palette.Sound::code`.
+pub fn sound(query : ScoreQuery, i : Int32) -> Int32 {
+  let { written_as, played_by, .. } = query.notes[i]
+  played_by.unwrap_or(written_as).sound(query.image)
 }
 
 ///|
-pub fn pitch(q : ScoreQuery, i : Int32) -> Double {
-  let r = q.rows[i]
-  let w = q.image
-  if w[r.atom] == TAG_CHORD {
-    w[r.atom + 5 + r.tone].to_double()
+pub fn pitch(query : ScoreQuery, i : Int32) -> Double {
+  let { image, .. } = query
+  let { written_as, tone, .. } = query.notes[i]
+  if written_as.operation(image) is Chord {
+    written_as.chord_pitch(image, tone)
   } else {
-    score_i64(w, r.atom + 5).reinterpret_as_double()
+    written_as.pitch(image)
   }
 }
 
 ///|
-pub fn source_epoch(q : ScoreQuery) -> Int64 {
-  score_i64(q.image, 16)
+pub fn source_epoch(query : ScoreQuery) -> Int64 {
+  query.image.source_epoch()
 }
 
 ///|
-pub fn source_atom(q : ScoreQuery, i : Int32) -> Int64 {
-  let p = q.rows[i].atom
-  score_i64(q.image, p + 4 + q.image[p + 2])
+pub fn source_atom(query : ScoreQuery, i : Int32) -> Int64 {
+  query.notes[i].written_as.source_atom(query.image)
 }
 
 ///|
-pub fn source_frame(q : ScoreQuery, i : Int32) -> Int64 {
-  let p = q.rows[i].frame
-  if p == 0 {
-    0L
-  } else {
-    score_i64(q.image, p + 5)
+pub fn source_frame(query : ScoreQuery, i : Int32) -> Int64 {
+  match query.notes[i].frame {
+    Some(frame) => frame.source_frame(query.image)
+    None => 0L
   }
 }
 
 ///|
-pub fn source_start(q : ScoreQuery, i : Int32) -> Double {
-  q.rows[i].source_start
+pub fn source_start(query : ScoreQuery, i : Int32) -> Double {
+  query.notes[i].source_start
 }
 
 ///|
 /// Zero-based part index in the song outline, or `-1` for a standalone pattern.
-pub fn occurrence(q : ScoreQuery) -> Int32 {
-  q.occurrence
+pub fn part_index(query : ScoreQuery) -> Int32 {
+  query.part.unwrap_or(-1)
 }
 
 ///|
 /// One-based song repetition count, or `0` for a standalone pattern.
-pub fn part_repetition(q : ScoreQuery) -> Int64 {
-  if q.occurrence < 0 {
+pub fn part_repetition(query : ScoreQuery) -> Int64 {
+  if query.part is None {
     0L
   } else {
-    q.lap + 1L
+    query.lap + 1L
   }
 }
 
 ///|
+/// The effect that the note goes into.
+pub fn effect_of(query : ScoreQuery, i : Int32) -> Int32? {
+  effect_on_route(query.image, query.notes[i].route)
+}
+
+///|
+/// The innermost effect on `route`. What stands there goes into it.
+pub fn effect_on_route(image : ScoreImage, route : Route) -> Int32? {
+  for step = route.innermost(); step.exists(); step = step.outward(image) {
+    if step.effect(image) is Some(effect) {
+      return Some(effect)
+    }
+  }
+  None
+}
+
+///|
+/// Write the three serials of each reference that the note came through into `dest`, the
+/// outermost first, and give how many there are.
 pub fn copy_bindings(
-  q : ScoreQuery,
+  query : ScoreQuery,
   i : Int32,
   dest : FixedArray[Int64],
 ) -> Int32 {
-  let r = q.rows[i]
-  for j in 0..<r.count {
-    let p = r.refs[r.count - j - 1] + 5
+  let { references, reference_count, .. } = query.notes[i]
+  for j in 0..<reference_count {
+    let reference = references[reference_count - j - 1]
     for k in 0..<3 {
-      dest[j * 3 + k] = score_i64(q.image, p + 2 * k)
+      dest[j * 3 + k] = reference.reference_serial(query.image, k)
     }
   }
-  r.count
+  reference_count
 }
 
 ///|
-pub fn signal_serial(f : Follower, key : @control.Control) -> Int64 {
-  let w = f.image
-  let mut result = 0L
-  for p = -f.route; p != 0; p = w[p] {
-    let op = w[p + 1]
-    if ends_at(op, key) {
-      break
+/// Whether it sets `key`, for the notes of the instrument that has it.
+fn Node::sets(self : Node, image : ScoreImage, key : @control.Control) -> Bool {
+  let instrument = match key {
+    OnsetParam(_, instrument~) | FollowParam(_, instrument~) => instrument
+    _ => -1
+  }
+  self.key_for(image, instrument) is Some(set) && set == key.encode()
+}
+
+///|
+/// The serial of the outermost signal that moves `key` for the note, or 0.
+pub fn signal_serial(follower : Follower, key : @control.Control) -> Int64 {
+  let { image, route, .. } = follower
+  let mut serial = 0L
+  for step = route.innermost(); step.exists(); step = step.outward(image) {
+    if step.effect(image) is Some(_) {
+      if key.is_about_sound() {
+        break
+      }
+      continue
     }
-    if sets_key(w, op, key) &&
-      w[op] == TAG_CONTROL &&
-      control_has_provider(w[op + 1]) {
-      let provider = w[op + CONTROL_PROVIDER]
-      if w[provider] == TAG_SIGNAL && w[provider + 3] != 0 {
-        result = score_i64(w, provider + SIGNAL_ATOM)
+    let control = step.control(image)
+    if control.sets(image, key) && control.has_provider(image) {
+      let provider = control.provider(image)
+      if provider.operation(image) is Signal && provider.has_source(image) {
+        serial = provider.source_atom(image)
       }
     }
   }
-  result
+  serial
+}
+
+///|
+/// Whether note `i` starts in the window and not before it.
+pub fn is_onset(query : ScoreQuery, i : Int32) -> Bool {
+  let { starts, seen_from, .. } = query.notes[i]
+  starts.is_at(seen_from)
 }

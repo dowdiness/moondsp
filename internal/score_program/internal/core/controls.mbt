@@ -1,16 +1,16 @@
 ///|
-/// A reusable snapshot of control values read from a score at one moment —
-/// for a note's onset, a sounding voice's continuous follows, or an effect
-/// place. Allocated once and reused on the audio thread with zero allocations.
+/// The values of controls at one moment, read from a score for a note that starts, for one
+/// that sounds, or for an effect. It is made once and then used again.
 ///
-/// Indexing with `controls[key]` enforces the active schema and follow mask
-/// automatically, so stale values left from an earlier voice can never be read.
+/// `controls[key]` is absent for what was not read this time, so a value that an earlier
+/// note left behind can never be taken for one of this note.
 struct Controls {
   values : FixedArray[@control.ControlValue]
-  located : Position
+  time : Position
   mut schema : Schema
-  active : ControlSet
-  mut is_masked : Bool
+  /// What was read, if that was not everything.
+  followed : ControlSet
+  mut has_only_followed : Bool
 }
 
 ///|
@@ -22,10 +22,10 @@ pub fn Controls::Controls(
   let size = slots.max(score_controls.length())
   {
     values: FixedArray::make(size, @control.ControlValue::absent()),
-    located: Position(),
+    time: Position(),
     schema: builtin_schema,
-    active: ControlSet::empty(),
-    is_masked: false,
+    followed: ControlSet(),
+    has_only_followed: false,
   }
 }
 
@@ -40,10 +40,10 @@ pub fn Controls::schema(self : Controls) -> Schema {
 }
 
 ///|
-/// The material time `(c + num/den)` located by the most recent `read_follow`.
+/// The cycle on the clock of the section at which `read_follow` last read it.
 pub fn Controls::time(self : Controls) -> Double {
-  let t = self.located
-  t.c.to_double() + t.num.to_double() / t.den.to_double()
+  let { cycle, num, den, } = self.time
+  cycle.to_double() + num.to_double() / den.to_double()
 }
 
 ///|
@@ -52,14 +52,16 @@ pub fn Controls::get(
   self : Controls,
   key : @control.Control,
 ) -> @control.ControlValue {
-  let slot = self.schema.slot(key)
-  if slot < 0 || slot >= self.values.length() {
-    return @control.ControlValue::absent()
-  }
-  if self.is_masked && !self.active.contains(slot) {
+  guard self.schema.slot(key) is Some(slot) && self.has(slot) else {
     return @control.ControlValue::absent()
   }
   self.values[slot]
+}
+
+///|
+fn Controls::has(self : Controls, slot : Int32) -> Bool {
+  slot < self.values.length() &&
+  (!self.has_only_followed || self.followed.contains(slot))
 }
 
 ///|
@@ -70,20 +72,18 @@ pub fn Controls::set(
   key : @control.Control,
   value : Double,
 ) -> Unit {
-  let slot = self.schema.slot(key)
-  if slot < 0 || slot >= self.values.length() {
+  guard self.schema.slot(key) is Some(slot) && slot < self.values.length() else {
     return
   }
   self.values[slot] = @control.ControlValue(value)
-  if self.is_masked {
-    self.active.add(slot)
+  if self.has_only_followed && slot < CONTROL_SET_LIMIT {
+    self.followed.add(slot)
   }
 }
 
 ///|
-/// Iterate over all present `(control, value)` pairs in slot order, respecting
-/// the active schema and follow mask. Intended for diagnostics, tests, and UI
-/// rather than the audio render loop.
+/// All controls that are present, with their values, in the order of their slots. It
+/// allocates, so it is for tests and for showing them.
 pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
   let keys = self.schema.keys
   let limit = keys.length().min(self.values.length())
@@ -93,7 +93,7 @@ pub fn Controls::iter2(self : Controls) -> Iter2[@control.Control, Double] {
       while slot < limit {
         let i = slot
         slot += 1
-        if self.is_masked && !self.active.contains(i) {
+        if !self.has(i) {
           continue
         }
         let value = self.values[i]
@@ -123,129 +123,120 @@ pub impl Show for Controls with fn output(self, logger) {
 }
 
 ///|
-fn Controls::clear_slots(self : Controls, count : Int32) -> Unit {
+/// Begin to read everything that `schema` has.
+fn Controls::clear(self : Controls, schema : Schema) -> Unit {
+  guard schema.slot_count <= self.values.length() else {
+    abort("controls buffer is smaller than schema")
+  }
+  self.schema = schema
+  self.has_only_followed = false
   let absent = @control.ControlValue::absent()
-  for slot in 0..<count {
+  for slot in 0..<schema.slot_count {
     self.values[slot] = absent
   }
 }
 
 ///|
-/// Populate `self` with all controls active for the onset at `index`, applying
-/// row defaults for absent `Pan`, `Begin`, and `End`.
-pub fn Controls::read_onset(
+/// Take `value` for `key` if the score did not set it.
+fn Controls::set_default(
   self : Controls,
-  bus : BusReader,
-  query : ScoreQuery,
-  index : Int32,
-  schema~ : Schema = builtin_schema,
+  key : @control.Control,
+  value : Double,
 ) -> Unit {
-  guard schema.slot_count <= self.values.length() else {
-    abort("controls buffer is smaller than schema")
-  }
-  self.schema = schema
-  self.is_masked = false
-  self.active.clear()
-  self.clear_slots(schema.slot_count)
-  let { lo, route, .. } = query.rows[index]
-  walk_route(
-    bus,
-    query.image,
-    -route,
-    Onset,
-    lo.c,
-    lo.num,
-    lo.den,
-    query.entry_tick,
-    query.ticks,
-    schema.instrument,
-    schema,
-    no_follows,
-    self.values,
-  )
-  let pan_slot = @control.Control::Pan.encode()
-  if self.values[pan_slot].is_absent() {
-    self.values[pan_slot] = default_pan(query, index)
-  }
-  let begin_slot = @control.Control::Begin.encode()
-  if self.values[begin_slot].is_absent() {
-    self.values[begin_slot] = default_begin(query, index)
-  }
-  let end_slot = @control.Control::End.encode()
-  if self.values[end_slot].is_absent() {
-    self.values[end_slot] = default_end(query, index)
+  let slot = key.encode()
+  if self.values[slot].is_absent() {
+    self.values[slot] = @control.ControlValue(value)
   }
 }
 
 ///|
-/// Clear only the `K` active follow slots (`O(K)` via `ctz`), locate `clock`
-/// once into `self.time()`, and walk `follower`'s route once (`O(R + K)`).
-/// Returns `true` if `follower` has any followed controls.
+/// Read what is set for note `i`, which starts, on the instrument of `schema`. A `.jux`
+/// and a `.slice` say what the side and the piece are if the text does not.
+pub fn Controls::read_onset(
+  self : Controls,
+  reader : ControlReader,
+  query : ScoreQuery,
+  i : Int32,
+  schema~ : Schema = builtin_schema,
+) -> Unit {
+  self.clear(schema)
+  let { image, entry_tick, ticks, .. } = query
+  let { seen_from, route, pan, slice, .. } = query.notes[i]
+  reader.read_route(
+    image,
+    route.innermost(),
+    Onset,
+    seen_from,
+    entry_tick,
+    ticks,
+    schema,
+    no_controls,
+    self.values,
+  )
+  if pan != 0 {
+    self.set_default(Pan, pan.to_double())
+  }
+  if slice is Some(slice) {
+    let index = slice.slice_index(image)
+    let count = slice.slice_count(image).to_double()
+    self.set_default(Begin, index.to_double() / count)
+    self.set_default(End, (index + 1).to_double() / count)
+  }
+}
+
+///|
+/// Read what `follower` follows at `tick`. False if that is nothing. It costs only what
+/// is followed, not what the instrument has.
 pub fn Controls::read_follow(
   self : Controls,
   follower : Follower,
-  bus : BusReader,
+  reader : ControlReader,
   tick : Int64,
 ) -> Bool {
-  if follower.followed.is_empty() {
-    self.schema = builtin_schema
-    self.active.clear()
-    self.is_masked = true
-    return false
-  }
-  guard follower.schema.slot_count <= self.values.length() else {
+  let { image, route, schema, followed, entry_tick, ticks, .. } = follower
+  guard schema.slot_count <= self.values.length() else {
     abort("controls buffer is smaller than follower schema")
   }
-  self.schema = follower.schema
-  self.active.copy_from(follower.followed)
-  self.is_masked = true
-  follower.followed.clear_values(self.values)
-  let t = self.located
-  follower.locate(t, tick)
-  walk_route(
-    bus,
-    follower.image,
-    -follower.route,
+  self.schema = schema
+  self.has_only_followed = true
+  self.followed.copy_from(followed)
+  if followed.is_empty() {
+    return false
+  }
+  followed.clear_values(self.values)
+  follower.locate(self.time, tick)
+  reader.read_route(
+    image,
+    route.innermost(),
     Follow,
-    t.c,
-    t.num,
-    t.den,
-    follower.entry,
-    follower.ticks,
-    follower.schema.instrument,
-    follower.schema,
-    follower.followed,
+    self.time,
+    entry_tick,
+    ticks,
+    schema,
+    followed,
     self.values,
   )
   true
 }
 
 ///|
-/// Populate `self` with all sound controls active on `way` up to the next
-/// effect place.
-pub fn Controls::read_place(
+/// Read what is set about sound outside of `mark`, up to the next effect.
+pub fn Controls::read_effect(
   self : Controls,
-  reader : PlaceReader,
-  way : Int32,
+  reader : EffectReader,
+  mark : Int32,
 ) -> Unit {
-  self.schema = builtin_schema
-  self.is_masked = false
-  self.active.clear()
-  self.clear_slots(score_controls.length())
-  let { program, bus, time, .. } = reader
-  walk_route(
-    bus,
-    program.image,
-    program.image[way],
-    Place,
-    time.c,
-    time.num,
-    time.den,
-    reader.entry_tick,
-    reader.ticks,
-    -1,
+  self.clear(builtin_schema)
+  let { program: { image, ticks, .. }, reader, time, .. } = reader
+  reader.read_route(
+    image,
+    RouteStep(mark).outward(image),
+    Effect,
+    time,
+    0L,
+    ticks,
     builtin_schema,
-    no_follows,
+    no_controls,
     self.values,
   )
 }

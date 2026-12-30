@@ -68,9 +68,9 @@ type BodyBuilder
 pub fn BodyBuilder::live(Self, String, min? : Double, max? : Double, default? : Double) -> InstrumentControl raise @palette.ControlSpecError
 
 type EffectPatch
-pub fn EffectPatch::EffectPatch(hums~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self
-pub fn EffectPatch::hums(Self) -> Bool
+pub fn EffectPatch::EffectPatch(sounds_by_itself~ : Bool, usual~ : ReadOnlyArray[Double], (@graph.PatchBuilder[@control.PatchControl]) -> @graph.Signal[@control.PatchControl]) -> Self
 pub fn EffectPatch::patch(Self, has_lowpass~ : Bool, has_highpass~ : Bool) -> @graph.Patch[@control.PatchControl] raise @graph.PatchError
+pub fn EffectPatch::sounds_by_itself(Self) -> Bool
 pub fn EffectPatch::usual(Self) -> ReadOnlyArray[Double]
 
 #derive(Eq, @debug.Debug)

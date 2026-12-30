@@ -2,7 +2,7 @@
 /// What a signal was some time ago. The time is a signal too: it can move, which
 /// bends the pitch as a tape does, or jump, which fades to the new time.
 ///
-/// For each slice of a block, `aim` says where every sample is read. Then `read`
+/// For each slice of a block, `set_times` says where every sample is read. Then `read`
 /// and `write` take the slice, in this order where the output reaches the input
 /// (`loops`). There a slice is taken in runs, each as long as `reach` says, so that
 /// nothing is read before it is written. Elsewhere `write` comes first.
@@ -43,7 +43,7 @@ const AGO_LONGEST_MOVE : Double = 2.0
 /// How far a time can move during a block, in seconds. If it goes farther it jumps, and
 /// should do so at once.
 pub fn Ago::longest_move(context : DspContext) -> Double {
-  // Less than `aim` follows, as a time in `Float` is a little beside the one meant.
+  // Less than `set_times` follows, as a time in `Float` is a little beside the one meant.
   0.95 *
   AGO_LONGEST_MOVE *
   context.block_size.to_double() /
@@ -149,7 +149,7 @@ pub fn Ago::samples(self : Ago) -> Double {
 
 ///|
 /// Take the times of samples `[from, until)`, in seconds.
-pub fn Ago::aim(
+pub fn Ago::set_times(
   self : Ago,
   seconds : AudioBuffer,
   from : Int32,
@@ -195,7 +195,7 @@ pub fn Ago::aim(
 
 ///|
 /// How many samples from `from` on, at least one and at most up to `until`, read only
-/// what is written before `from`. They have to be aimed.
+/// what is written before `from`. `set_times` has to come first.
 pub fn Ago::reach(self : Ago, from : Int32, until : Int32) -> Int32 {
   if self.is_steady {
     return self.now.to_int().min(until - from)

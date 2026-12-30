@@ -46,9 +46,9 @@ fn query_window(
 ) -> Unit {
   let a = @build.position(lo.numerator, lo.denominator)
   let b = @build.position(hi.numerator, hi.denominator)
-  @fixture.query_entry(
+  @fixture.find_member_notes(
     query,
-    @build.material(score.program, part),
+    @build.part_content(score.program, part),
     index,
     a,
     b,
@@ -57,14 +57,14 @@ fn query_window(
 }
 
 ///|
-fn row_note(e : @build.ScoreRow, w : FixedArray[Int32]) -> @palette.Note {
-  let p = @build.row_atom(e)
+fn row_note(e : @build.FoundNote, w : FixedArray[Int32]) -> @palette.Note {
+  let p = @build.note_written_as(e)
   let pitch = match w[p] {
-    3 => score_i64(w, p + 5).reinterpret_as_double()
-    4 => w[p + 5 + @build.row_tone(e)].to_double()
+    @build.TAG_NOTE => read_serial(w, p + 5).reinterpret_as_double()
+    @build.TAG_CHORD => w[p + 5 + @build.note_tone(e)].to_double()
     _ => abort("not a sounding row")
   }
-  let chooser = if @build.row_voice(e) != 0 { @build.row_voice(e) } else { p }
+  let chooser = @build.note_played_by(e).unwrap_or(p)
   @palette.Note(@palette.Catalog::standard().sound_at(w[chooser + 4]), pitch~)
 }
 
@@ -152,11 +152,11 @@ fn check_window(
   hi : @time.Rational,
 ) -> Unit raise {
   let w = score.words
-  let bus = @build.bus_reader()
+  let reader = @build.control_reader()
   let binding = @read.follower()
-  let image = ScoreImage(w)
-  let material = image.material_for_part(part)
-  let member_count = material.member_count(image)
+  let member_count = @read.member_count(
+    @build.part_content(score.program, part),
+  )
   let mut calls = 0
   let mut passes = 0
   let mut events = 0
@@ -164,45 +164,48 @@ fn check_window(
   let actual_rows : Array[QueryRowSnapshot] = []
   for index in 0..<member_count {
     query_window(q, score, part, index, lo, hi)
-    calls += @build.calls(q)
-    passes += @build.passes(q)
-    emitted += @build.emitted(q)
-    events += @build.row_count(q)
-    assert_true(@build.deepest(q) <= score.cost.depth)
-    for i in 0..<@build.row_count(q) {
-      let e = @build.row(q, i)
+    calls += @build.node_visits(q)
+    passes += @build.note_visits(q)
+    emitted += @build.notes_made(q)
+    events += @build.note_count(q)
+    assert_true(@build.deepest_visit(q) <= score.cost.depth)
+    for i in 0..<@build.note_count(q) {
+      let e = @build.note(q, i)
       let note = row_note(e, w)
       let pool = match note.sound.kind {
         Instrument => INSTRUMENT_BASE + note.sound.slot
         Sample => 0
       }
-      @read.bind_follower(binding, q, i, score_controls)
+      @read.follow_note(binding, q, i, score_controls)
       assert_true(
-        @read.follower_work(binding) <=
-        @read.follower_maximum(score.program, pool),
+        @read.follower_reads(binding) <=
+        @read.most_follower_reads(score.program, pool),
       )
-      let atom_serial = score_i64(
+      let atom_serial = read_serial(
         w,
-        @build.row_atom(e) + 4 + w[@build.row_atom(e) + 2],
+        @build.note_written_as(e) + 4 + w[@build.note_written_as(e) + 2],
       )
       let refs : Array[(Int64, Int64, Int64)] = []
-      let ref_count = @build.row_ref_count(e)
-      for j in 0..<ref_count {
-        let pos = @build.row_refs(e)[ref_count - j - 1] + 5
+      for reference in @build.note_references(e).rev() {
+        let pos = reference + 5
         refs.push(
-          (score_i64(w, pos), score_i64(w, pos + 2), score_i64(w, pos + 4)),
+          (
+            read_serial(w, pos),
+            read_serial(w, pos + 2),
+            read_serial(w, pos + 4),
+          ),
         )
       }
       let onset_controls = @read.Controls()
-      onset_controls.read_onset(bus, q, i)
+      onset_controls.read_onset(reader, q, i)
       let controls : Array[Double?] = [
         for key in score_controls => onset_controls[key].get()
       ]
       actual_rows.push({
-        whole_start: @build.components(@build.row_start(e)),
-        whole_end: @build.components(@build.row_finish(e)),
-        part_start: @build.components(@build.row_lo(e)),
-        part_end: @build.components(@build.row_hi(e)),
+        whole_start: @build.components(@build.note_starts(e)),
+        whole_end: @build.components(@build.note_ends(e)),
+        part_start: @build.components(@build.note_seen_from(e)),
+        part_end: @build.components(@build.note_seen_until(e)),
         note,
         atom_serial,
         refs,
@@ -251,12 +254,12 @@ fn check_window(
     )
   }
   assert_true(
-    calls <= score.cost.calls &&
-    passes <= score.cost.passes &&
-    events <= score.cost.events &&
-    emitted <= score.cost.emitted,
+    calls <= score.cost.node_visits &&
+    passes <= score.cost.note_visits &&
+    events <= score.cost.notes &&
+    emitted <= score.cost.notes_made,
   )
-  assert_true(@build.visits(bus) <= score.cost.reads)
+  assert_true(@build.control_visits(reader) <= score.cost.reads)
 }
 
 ///|
@@ -299,9 +302,9 @@ fn check_program(text : String) -> CompiledScore raise {
   }
   assert_true(
     score.comparison <= SCORE_COMPARE_WORDS &&
-    @read.executable_words(score.program) <= SCORE_WORDS,
+    @read.playable_words(score.program) <= SCORE_WORDS,
   )
-  assert_eq(@read.image_words(score.program), w.length())
+  assert_eq(@read.word_count(score.program), w.length())
   assert_true(w.length() <= @build.PROGRAM_WORDS)
   score
 }
@@ -411,8 +414,8 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
       let s = result.unwrap()
       let q = @build.query_buffer()
       query_window(q, s, 0, 0, @time.Rational::from_int(0), s.window.span)
-      assert_eq(@build.deepest(q), depth)
-      assert_eq(@build.deepest(q), s.cost.depth)
+      assert_eq(@build.deepest_visit(q), depth)
+      assert_eq(@build.deepest_visit(q), s.cost.depth)
     }
   }
   let rev = "note(\"60\")" + Array::make(31, ".rev()").join("")
@@ -429,10 +432,10 @@ test "separate image, comparison, window and event limits are inclusive" {
   let input = PlaybackInput::text("note(\"60\").fast(255)")
   let wide = @pattern.QueryWindow::from_span(one_cycle).unwrap()
   let score = finish_score(input, window=wide)
-  assert_eq(score.cost.events, 256)
+  assert_eq(score.cost.notes, 256)
   for delta in [-1, 0, 1] {
     let writer : ScoreWriter = {
-      words: FixedArray::make(@read.executable_words(score.program) + delta, -1),
+      words: FixedArray::make(@read.playable_words(score.program) + delta, -1),
       used: 0,
     }
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
@@ -442,7 +445,7 @@ test "separate image, comparison, window and event limits are inclusive" {
       e => Err(e)
     }
     assert_eq(accepted is Ok(_), delta <= 0)
-    assert_true(finish_score(candidate).cost.events < 256)
+    assert_true(finish_score(candidate).cost.notes < 256)
   }
 }
 
@@ -451,8 +454,8 @@ test "repeating windows charge the last and first occurrences together" {
   let body = "song(section(\"a\",1,note(\"60,62\")),section(\"b\",1,silence()),part(\"x\",\"a\"),part(\"y\",\"b\"),part(\"z\",\"a\"))"
   let once = finish_score(PlaybackInput::text(body))
   let looping = finish_score(PlaybackInput::text(body + ".repeat()"))
-  assert_eq(once.cost.events, 4)
-  assert_eq(looping.cost.events, 8)
+  assert_eq(once.cost.notes, 4)
+  assert_eq(looping.cost.notes, 8)
   let wide = @pattern.QueryWindow::from_span(@time.Rational::from_int(6)).unwrap()
   let repeated = finish_score(
     PlaybackInput::text(body + ".repeat()"),
@@ -461,7 +464,7 @@ test "repeating windows charge the last and first occurrences together" {
   // Four full sounding sections and one split section, never two splits. Two
   // notes sound together for at most six cycles, and each of the five clips
   // both of its notes at both ends.
-  assert_eq(repeated.cost.events, 2 * 6 + 5 * 2 * 2)
+  assert_eq(repeated.cost.notes, 2 * 6 + 5 * 2 * 2)
 }
 
 ///|

@@ -120,7 +120,7 @@ test "a shared route costs one table per fork, not one binding per leaf" {
       used: 1,
     }
     let result = Ok(
-      writer.write_routes(root, 0, 42, places=PlaceTable(), section=0),
+      writer.write_routes(root, 0, 42, effects=EffectTable(), section=0),
     ) catch {
       e => Err(e)
     }
@@ -163,33 +163,33 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
       let costs = [
         {
           ..@build.empty_cost,
-          events: @build.Amount::fixed(@build.Cost(5)),
+          notes: @build.Amount::fixed(@build.Cost(5)),
           reads: @build.Amount::fixed(@build.Cost(1)),
           depth: 2,
         },
         {
           ..@build.empty_cost,
-          events: @build.Amount::fixed(@build.Cost(1)),
+          notes: @build.Amount::fixed(@build.Cost(1)),
           reads: @build.Amount::fixed(@build.Cost(8)),
           depth: 4,
         },
         {
           ..@build.empty_cost,
-          events: @build.Amount::fixed(@build.Cost(2)),
+          notes: @build.Amount::fixed(@build.Cost(2)),
           reads: @build.Amount::fixed(@build.Cost(2)),
           depth: 1,
         },
       ]
       let audit : ScoreAudit = {
         catalog: @palette.Catalog::standard(),
-        witness: new_witness(song.words),
+        analyzer: cost_analyzer(song.words),
         at: 0,
         used: song.used,
         parts: costs,
         comparison: 0,
         origins: OriginTable::Programmatic(section_names=[]),
         member_origins: [],
-        places: { written: [], sections: [], },
+        effects: { written: [], sections: [], },
       }
       for
         width in [period - 1, period, period + 1, 1 + n.to_int() % (4 * period)] {
@@ -203,7 +203,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
             for i, len in lengths {
               let b = a + 2 * len
               if a < t + 2 * width && t < b {
-                e += costs[i].events.count.0
+                e += costs[i].notes.count.0
                 r += costs[i].reads.count.0
               }
               a = b
@@ -217,7 +217,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
             LivePlayback,
           ).peaks
         assert_eq(
-          (peak.events.value.0, peak.reads.value.0, peak.depth),
+          (peak.notes.value.0, peak.reads.value.0, peak.depth),
           (events, reads, 4),
         )
       }
@@ -242,14 +242,14 @@ test "sealing checks final image capacity including follower maxima" {
     words[used - 1] = song.words[prefix - 1]
     let audit : ScoreAudit = {
       catalog: @palette.Catalog::standard(),
-      witness: new_witness(words),
+      analyzer: cost_analyzer(words),
       at: 17,
       used,
       parts: [],
       comparison: 0,
       origins: OriginTable::Programmatic(section_names=[]),
       member_origins: [],
-      places: { written: [], sections: [], },
+      effects: { written: [], sections: [], },
     }
     assert_true(audit.measure(window, ticks, LivePlayback))
     let result = Ok(
@@ -262,11 +262,11 @@ test "sealing checks final image capacity including follower maxima" {
     } else {
       let finished = result.unwrap()
       assert_eq(
-        @read.image_words(finished.program),
+        @read.word_count(finished.program),
         @build.PROGRAM_WORDS + delta,
       )
       assert_eq(
-        @read.follower_maximum(finished.program, test_pool_count - 1),
+        @read.most_follower_reads(finished.program, test_pool_count - 1),
         0,
       )
     }
@@ -279,14 +279,14 @@ test "comparison word limit is inclusive" {
   for delta in [-1, 0, 1] {
     let audit : ScoreAudit = {
       catalog: @palette.Catalog::standard(),
-      witness: new_witness(song.words),
+      analyzer: cost_analyzer(song.words),
       at: 12,
       used: song.used,
       parts: [],
       comparison: SCORE_COMPARE_WORDS - 7,
       origins: OriginTable::Programmatic(section_names=[]),
       member_origins: [],
-      places: { written: [], sections: [], },
+      effects: { written: [], sections: [], },
     }
     let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
     assert_eq(fit is Ok(_), delta <= 0)

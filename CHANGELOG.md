@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Names that say what things are
+
+Sound and timing are as before
+([the list](docs/plans/2026-12-30-names-in-the-score-program.md)).
+
+- **Breaking:** what a score writes after a phrase is an effect everywhere, and no longer a "place".
+  `PlaceInput` is `EffectFeed`. In `scheduler`, `PlaceSpec` is `PlayableEffect`, `PlaceSpecs` is
+  `PlayableEffects`, `PlaceValue` is `ChangingInput`, `no_places` is `no_effects`, and
+  `PatternScheduler::places_sound` is `effects_sound`, and `at` takes `effects~` instead of `places~`. In
+  `song`, `PlacedEffect` is `EffectCall`. An effect that plays into the mix has `plays_into` `None` instead
+  of `into` -1, and its `ways` are `marks`.
+- **Breaking:** what was called `hums`, of `EffectPatch` and `PlayableEffect`, is `sounds_by_itself`.
+- **Breaking:** the `calls`, `passes`, `emitted` and `events` of a `CompileStats` are `node_visits`, `note_visits`,
+  `notes_made` and `notes`.
+- **Breaking:** `Instrument::is_of_text` is `origin`, a `SoundOrigin`: the `Text` of the score or the `Host`.
+  `Catalog::add_instrument` takes `origin?`.
+- **Breaking:** `Ago::aim` is `Ago::set_times`.
+- In a sound with more than 41 inputs, a fixed value over a pattern for one of them no longer stops a note from
+  following the others.
+
 ### Sounds in the browser editor
 
 - The live editor plays a text with sounds and effects of its own, and changes them while it

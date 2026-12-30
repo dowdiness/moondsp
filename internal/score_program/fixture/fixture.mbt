@@ -1,2 +1,2 @@
 ///|
-pub using @core {performance, query_entry, restart}
+pub using @core {performance, find_member_notes, restart}

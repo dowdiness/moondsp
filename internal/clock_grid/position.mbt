@@ -3,16 +3,33 @@
 /// A failed operation leaves the input untouched. The score kernel owns a
 /// fixed set of registers. Offline callers can copy one for each branch.
 pub struct Position {
-  mut c : Int64
+  mut cycle : Int64
   mut num : Int64
   mut den : Int64
 }
 
 ///|
-const MAX : Int64 = 9223372036854775807L
+/// Which side of a boundary between two cycles or steps is meant. Time that runs
+/// backwards comes to a boundary from above, and so what is there is what ends there.
+#derive(Eq)
+pub(all) enum BoundarySide {
+  /// What ends at the boundary.
+  Before
+  /// What starts there.
+  After
+}
 
 ///|
-const MIN : Int64 = -9223372036854775808L
+/// The side that a mirror makes of it.
+pub fn BoundarySide::flipped(self : BoundarySide) -> BoundarySide {
+  match self {
+    Before => After
+    After => Before
+  }
+}
+
+///|
+const MIN_TIME : Int64 = -MAX_TIME - 1L
 
 ///|
 fn can_add(a : Int64, b : Int64) -> Bool {
@@ -39,7 +56,7 @@ fn can_mul(a : Int64, b : Int64) -> Bool {
   if (abs_a | b.reinterpret_as_uint64()) <= 0x7FFF_FFFFUL {
     return true
   }
-  a >= MIN / b && a <= MAX / b
+  a >= MIN_TIME / b && a <= MAX_TIME / b
 }
 
 ///|
@@ -77,35 +94,45 @@ pub fn gcd(n : Int64, d : Int64) -> Int64 {
 
 ///|
 pub fn Position::Position() -> Position {
-  { c: 0L, num: 0L, den: 1L, }
+  { cycle: 0L, num: 0L, den: 1L, }
 }
 
 ///|
 pub fn Position::copy(self : Position) -> Position {
-  { c: self.c, num: self.num, den: self.den, }
+  { cycle: self.cycle, num: self.num, den: self.den, }
 }
 
 ///|
 /// Load an already normalized position.
-pub fn Position::mixed(
+pub fn Position::set_cycle(
   self : Position,
   c : Int64,
   num : Int64,
   den : Int64,
 ) -> Unit {
-  self.c = c
+  self.cycle = c
   self.num = num
   self.den = den
 }
 
 ///|
+pub fn Position::copy_from(self : Position, other : Position) -> Unit {
+  self.set_cycle(other.cycle, other.num, other.den)
+}
+
+///|
+pub fn Position::is_at(self : Position, other : Position) -> Bool {
+  self.cycle == other.cycle && self.num == other.num && self.den == other.den
+}
+
+///|
 /// Load a reduced fraction with a positive denominator.
-pub fn Position::set(self : Position, n : Int64, d : Int64) -> Unit {
+pub fn Position::set_fraction(self : Position, n : Int64, d : Int64) -> Unit {
   let r = n % d
   if r < 0L {
-    self.mixed(n / d - 1L, r + d, d)
+    self.set_cycle(n / d - 1L, r + d, d)
   } else {
-    self.mixed(n / d, r, d)
+    self.set_cycle(n / d, r, d)
   }
 }
 
@@ -113,29 +140,29 @@ pub fn Position::set(self : Position, n : Int64, d : Int64) -> Unit {
 pub fn Position::from_tick(self : Position, tick : Int64, grid : Int64) -> Unit {
   let g = gcd(tick, grid)
   if g == 1L {
-    self.set(tick, grid)
+    self.set_fraction(tick, grid)
   } else {
-    self.set(tick / g, grid / g)
+    self.set_fraction(tick / g, grid / g)
   }
 }
 
 ///|
 /// Rejoin only at a boundary that requires a single signed numerator.
 pub fn Position::fits_fraction(self : Position) -> Bool {
-  if self.c < 0L {
-    can_mul(self.c + 1L, self.den) &&
-    can_sub((self.c + 1L) * self.den, self.den - self.num)
+  if self.cycle < 0L {
+    can_mul(self.cycle + 1L, self.den) &&
+    can_sub((self.cycle + 1L) * self.den, self.den - self.num)
   } else {
-    can_mul(self.c, self.den) && can_add(self.c * self.den, self.num)
+    can_mul(self.cycle, self.den) && can_add(self.cycle * self.den, self.num)
   }
 }
 
 ///|
 pub fn Position::numerator(self : Position) -> Int64 {
-  if self.c < 0L {
-    (self.c + 1L) * self.den - (self.den - self.num)
+  if self.cycle < 0L {
+    (self.cycle + 1L) * self.den - (self.den - self.num)
   } else {
-    self.c * self.den + self.num
+    self.cycle * self.den + self.num
   }
 }
 
@@ -143,23 +170,25 @@ pub fn Position::numerator(self : Position) -> Int64 {
 /// The display coordinate in an integral source frame. Reduce the cycle
 /// before converting the phase, even after the clock passes 2^53 ticks.
 pub fn Position::within(self : Position, cycles : Int64) -> Double {
-  let cycle = rotation(self.c, cycles)
+  let cycle = rotation(self.cycle, cycles)
   let d = self.den.to_double()
   (cycle.to_double() * d + self.num.to_double()) / d
 }
 
 ///|
-pub fn Position::cycle(self : Position, before : Bool) -> Int64 {
-  if before && self.num == 0L {
-    self.c - 1L
+/// The cycle that it is in. A boundary is in the one that `side` says.
+pub fn Position::cycle_at(self : Position, side : BoundarySide) -> Int64 {
+  if side is Before && self.num == 0L {
+    self.cycle - 1L
   } else {
-    self.c
+    self.cycle
   }
 }
 
 ///|
-pub fn Position::phase(self : Position, before : Bool) -> Int64 {
-  if before && self.num == 0L {
+/// How far it is in that cycle, over `den`.
+pub fn Position::phase_at(self : Position, side : BoundarySide) -> Int64 {
+  if side is Before && self.num == 0L {
     self.den
   } else {
     self.num
@@ -168,16 +197,16 @@ pub fn Position::phase(self : Position, before : Bool) -> Int64 {
 
 ///|
 /// Reflect around the middle of the anchor cycle. Its own inverse.
-pub fn Position::try_reflect(self : Position, anchor~ : Int64) -> Bool {
-  guard can_sub(self.c, anchor) else { return false }
-  let delta = self.c - anchor
+pub fn Position::try_mirror(self : Position, anchor~ : Int64) -> Bool {
+  guard can_sub(self.cycle, anchor) else { return false }
+  let delta = self.cycle - anchor
   guard can_sub(anchor, delta) else { return false }
   let c = anchor - delta
   if self.num == 0L {
-    guard c < MAX else { return false }
-    self.mixed(c + 1L, 0L, 1L)
+    guard c < MAX_TIME else { return false }
+    self.set_cycle(c + 1L, 0L, 1L)
   } else {
-    self.mixed(c, self.den - self.num, self.den)
+    self.set_cycle(c, self.den - self.num, self.den)
   }
   true
 }
@@ -186,7 +215,7 @@ pub fn Position::try_reflect(self : Position, anchor~ : Int64) -> Bool {
 /// Relative to anchor, child = (n * parent + offset) / d. Split off whole
 /// cycles before multiplying. After cancelling g the remaining phase is
 /// coprime to h, so only factors of d can remain common.
-pub fn Position::try_retime(
+pub fn Position::try_change_rate(
   self : Position,
   rate_num~ : Int64,
   rate_den~ : Int64,
@@ -195,8 +224,8 @@ pub fn Position::try_retime(
 ) -> Bool {
   let n = rate_num
   let d = rate_den
-  guard can_sub(self.c, anchor) else { return false }
-  let delta = self.c - anchor
+  guard can_sub(self.cycle, anchor) else { return false }
+  let delta = self.cycle - anchor
   guard n > 0L && d > 0L else { return false }
   if n == d && offset == 0L {
     return true
@@ -226,9 +255,9 @@ pub fn Position::try_retime(
     return false
   }
   if reduce == 1L {
-    self.mixed(anchor + (cycles + extra), p, y)
+    self.set_cycle(anchor + (cycles + extra), p, y)
   } else {
-    self.mixed(anchor + (cycles + extra), p / reduce, y / reduce)
+    self.set_cycle(anchor + (cycles + extra), p / reduce, y / reduce)
   }
   true
 }
@@ -254,11 +283,11 @@ pub fn Position::try_shift(
   let a = self.num * (if g_den == 1L { d } else { d / g_den })
   let b = (if r < 0L { r + d } else { r }) * h
   let base = if subtract {
-    guard can_sub(self.c, whole) else { return false }
-    self.c - whole
+    guard can_sub(self.cycle, whole) else { return false }
+    self.cycle - whole
   } else {
-    guard can_add(self.c, whole) else { return false }
-    self.c + whole
+    guard can_add(self.cycle, whole) else { return false }
+    self.cycle + whole
   }
   // Subtract the complement for addition so the phase never exceeds grid.
   let p = if subtract { a - b } else { a - (grid - b) }
@@ -277,9 +306,9 @@ pub fn Position::try_shift(
   let phase = if p < 0L { p + grid } else { p }
   let g = gcd(phase, grid)
   if g == 1L {
-    self.mixed(base + carry, phase, grid)
+    self.set_cycle(base + carry, phase, grid)
   } else {
-    self.mixed(base + carry, phase / g, grid / g)
+    self.set_cycle(base + carry, phase / g, grid / g)
   }
   true
 }

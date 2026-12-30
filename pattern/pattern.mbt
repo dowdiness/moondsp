@@ -82,7 +82,7 @@ pub fn[A] Pat::continuous(f : (SignalTime) -> A, period? : Period) -> Pat[A] {
       out.push({
         whole: None,
         part: arc,
-        value: f(signal_time(position(arc.start), false)),
+        value: f(signal_time(position(arc.start), After)),
       })
     },
     Some(period.unwrap_or(Period::one())),

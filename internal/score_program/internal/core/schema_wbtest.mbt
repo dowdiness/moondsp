@@ -9,11 +9,11 @@ test "Schema handles empty, 65 onset + 41 follow controls, and sparse high IDs w
     empty_schema.slot_of_encoded(
       @control.Control::OnsetParam(0, instrument=0).encode(),
     ),
-    -1,
+    None,
   )
   assert_eq(
     empty_schema.slot(@control.Control::Gain),
-    @control.Control::Gain.encode(),
+    Some(@control.Control::Gain.encode()),
   )
 
   // 65 onset + 41 follow controls stay direct-indexed in O(1), with follow params packed first
@@ -31,18 +31,18 @@ test "Schema handles empty, 65 onset + 41 follow controls, and sparse high IDs w
   for i in 0..<41 {
     assert_eq(
       dense_schema.slot(@control.Control::FollowParam(i, instrument=3)),
-      base + i,
+      Some(base + i),
     )
   }
   for i in 0..<65 {
     assert_eq(
       dense_schema.slot(@control.Control::OnsetParam(i, instrument=3)),
-      base + 41 + i,
+      Some(base + 41 + i),
     )
   }
   assert_eq(
     dense_schema.slot(@control.Control::OnsetParam(65, instrument=3)),
-    -1,
+    None,
   )
 
   // Sparse high IDs up to MAX_PARAM_INDICES - 1 do not blow up table size
@@ -62,33 +62,38 @@ test "Schema handles empty, 65 onset + 41 follow controls, and sparse high IDs w
         instrument=12,
       ),
     ),
-    base,
+    Some(base),
   )
   assert_eq(
     sparse_schema.slot(@control.Control::OnsetParam(0, instrument=12)),
-    base + 1,
+    Some(base + 1),
   )
   assert_eq(
     sparse_schema.slot(@control.Control::OnsetParam(500000, instrument=12)),
-    base + 2,
+    Some(base + 2),
   )
   assert_eq(
     sparse_schema.slot(@control.Control::OnsetParam(500001, instrument=12)),
-    -1,
+    None,
   )
 }
 
 ///|
-test "Schema rejects wrong-instrument lookups and separates built-in and follow masks" {
-  assert_true(score_controls.length() <= MAX_BUILTIN_CONTROLS)
-  assert_eq(@control.MAX_FOLLOW_PARAMS, 128)
+test "Schema rejects wrong-instrument lookups, and a set has room for all that is followed" {
+  // `reaches_past_effects` looks for the controls that every instrument has in one word.
+  assert_true(score_controls.length() <= 64)
+  assert_true(
+    score_controls.length() + @control.MAX_FOLLOW_PARAMS <= CONTROL_SET_LIMIT,
+  )
   let schema = Schema([
     @control.Control::FollowParam(0, instrument=2),
     @control.Control::OnsetParam(0, instrument=2),
   ])
-  assert_true(schema.slot(@control.Control::FollowParam(0, instrument=2)) >= 0)
-  assert_eq(schema.slot(@control.Control::FollowParam(0, instrument=9)), -1)
-  assert_eq(schema.slot(@control.Control::OnsetParam(0, instrument=9)), -1)
+  assert_true(
+    schema.slot(@control.Control::FollowParam(0, instrument=2)) is Some(_),
+  )
+  assert_eq(schema.slot(@control.Control::FollowParam(0, instrument=9)), None)
+  assert_eq(schema.slot(@control.Control::OnsetParam(0, instrument=9)), None)
 }
 
 ///|

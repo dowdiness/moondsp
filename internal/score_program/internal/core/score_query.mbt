@@ -1,912 +1,821 @@
 ///|
-/// Offsets borrow the queried image. A row is live only until the next query.
-/// Voice and slice providers use the same scratch rows as sounding atoms.
-struct ScoreRow {
-  start : Position
-  finish : Position
-  lo : Position
-  hi : Position
-  mut atom : Int32
+/// A note that a query found, or a slice or a sound that is looked up for one. The buffer
+/// uses it again: it is live only until the next query.
+struct FoundNote {
+  /// Of the whole note.
+  starts : Position
+  ends : Position
+  /// The part of it that the query covers.
+  seen_from : Position
+  seen_until : Position
+  mut written_as : Node
+  /// Of a chord, which has a note for each tone.
   mut tone : Int32
-  mut voice : Int32
-  mut slice : Int32
+  /// What gives it another sound.
+  mut played_by : Node?
+  mut slice : Node?
+  /// -1 or 1 on a side of a `.jux`, or 0.
   mut pan : Int32
-  mut route : Int32
-  mut frame : Int32
+  mut route : Route
+  mut frame : Node?
   mut source_start : Double
-  /// The copies `ply` keeps, while it runs.
+  /// The copies `.ply` keeps, while it runs.
   mut first_copy : Int32
   mut copies : Int32
-  refs : FixedArray[Int32]
-  mut count : Int32
+  references : FixedArray[Node]
+  mut reference_count : Int32
 }
 
 ///|
-/// Default `Pan` from `jux` for row `index`, or `absent` when none applies.
-fn default_pan(query : ScoreQuery, index : Int32) -> @control.ControlValue {
-  let pan = query.rows[index].pan
-  if pan != 0 {
-    @control.ControlValue(pan.to_double())
-  } else {
-    @control.ControlValue::absent()
+fn FoundNote::FoundNote() -> FoundNote {
+  {
+    starts: Position(),
+    ends: Position(),
+    seen_from: Position(),
+    seen_until: Position(),
+    written_as: Node(0),
+    tone: 0,
+    played_by: None,
+    slice: None,
+    pan: 0,
+    route: no_route,
+    frame: None,
+    source_start: 0.0,
+    first_copy: 0,
+    copies: 0,
+    references: FixedArray::make(DEPTH_LIMIT, Node(0)),
+    reference_count: 0,
   }
 }
 
 ///|
-/// Default `Begin` from `slice`/`splice` for row `index`, or `absent`.
-fn default_begin(query : ScoreQuery, index : Int32) -> @control.ControlValue {
-  let slice = query.rows[index].slice
-  if slice != 0 {
-    let w = query.image
-    @control.ControlValue(w[slice + 5].to_double() / w[slice + 4].to_double())
-  } else {
-    @control.ControlValue::absent()
-  }
-}
-
-///|
-/// Default `End` from `slice`/`splice` for row `index`, or `absent`.
-fn default_end(query : ScoreQuery, index : Int32) -> @control.ControlValue {
-  let slice = query.rows[index].slice
-  if slice != 0 {
-    let w = query.image
-    @control.ControlValue(
-      (w[slice + 5] + 1).to_double() / w[slice + 4].to_double(),
-    )
-  } else {
-    @control.ControlValue::absent()
-  }
-}
-
-///|
+/// Finds the notes of one member of a score in a window of time. All that it needs is
+/// made once.
 struct ScoreQuery {
-  mut image : FixedArray[Int32]
-  mut placement : Int32
-  mut occurrence : Int32
+  mut image : ScoreImage
+  /// Where the song has the part that is asked, which part that is, and in which lap.
+  mut row : PartRow?
+  mut part : Int32?
   mut lap : Int64
-  rows : FixedArray[ScoreRow]
-  /// Of the row that `.ply` works on.
+  notes : FixedArray[FoundNote]
+  mut note_count : Int32
+  /// Of the note that `.ply` works on.
   copies : Copies
+  /// A node at depth d changes only those at d and d + 1, and passes on no other that a
+  /// child could change. No score is admitted that is deeper than `DEPTH_LIMIT`.
+  windows : FixedArray[Window]
   time : Position
-  negative_origin : Position
+  /// The start of the current part, before 0 on the clock of its song.
+  negative_start : Position
   mut entry_tick : Int64
   mut ticks : Int64
-  mut used : Int32
-  mut calls : Int32
-  mut passes : Int32
-  mut deepest : Int32
-  mut emitted : Int32
+  // Work, which the cost of the score is compared with.
+  mut node_visits : Int32
+  mut note_visits : Int32
+  mut deepest_visit : Int32
+  mut notes_made : Int32
 }
 
 ///|
 pub fn query_buffer() -> ScoreQuery {
-  let rows = FixedArray::makei(SCORE_ROWS, _ => ScoreRow::{
-    start: Position(),
-    finish: Position(),
-    lo: Position(),
-    hi: Position(),
-    atom: 0,
-    tone: 0,
-    voice: 0,
-    slice: 0,
-    pan: 0,
-    route: 0,
-    frame: 0,
-    source_start: 0.0,
-    first_copy: 0,
-    copies: 0,
-    refs: FixedArray::make(DEPTH_LIMIT, 0),
-    count: 0,
-  })
   {
     image: no_image,
-    placement: 0,
-    occurrence: -1,
+    row: None,
+    part: None,
     lap: 0L,
-    rows,
+    notes: FixedArray::makei(NOTE_LIMIT, _ => FoundNote()),
+    note_count: 0,
     copies: Copies(),
+    windows: FixedArray::makei(DEPTH_LIMIT + 2, _ => Window()),
     time: Position(),
-    negative_origin: Position(),
+    negative_start: Position(),
     entry_tick: 0L,
     ticks: 1L,
-    used: 0,
-    calls: 0,
-    passes: 0,
-    deepest: 0,
-    emitted: 0,
+    node_visits: 0,
+    note_visits: 0,
+    deepest_visit: 0,
+    notes_made: 0,
   }
 }
 
 ///|
-fn ScoreQuery::move_row(self : ScoreQuery, from : Int32, to : Int32) -> Unit {
-  if from != to {
-    let temp = self.rows[to]
-    self.rows[to] = self.rows[from]
-    self.rows[from] = temp
+fn ScoreQuery::clear(self : ScoreQuery) -> Unit {
+  self.note_count = 0
+  self.image = no_image
+}
+
+///|
+/// Find the notes of one member between two positions on the clock of its section, or at
+/// one moment if they are the same.
+pub fn find_member_notes(
+  query : ScoreQuery,
+  content : PartContent,
+  index : Int32,
+  from : Position,
+  until : Position,
+  entry_tick : Int64,
+) -> Unit {
+  let { image, pattern, row, ticks, .. } = content
+  query.image = image
+  query.row = row
+  query.lap = 0L
+  query.note_count = 0
+  query.notes_made = 0
+  query.node_visits = 0
+  query.note_visits = 0
+  query.deepest_visit = 0
+  query.entry_tick = if row is None { entry_tick } else { 0L }
+  query.ticks = ticks
+  let window = query.windows[0]
+  if from.is_at(until) {
+    window.set_moment(from)
+  } else {
+    window.from.copy_from(from)
+    window.from_side = After
+    window.until.copy_from(until)
+    window.until_side = Before
   }
+  query.find_notes(
+    image,
+    pattern.root(image),
+    window,
+    pattern.route(image),
+    pattern.member_row(image, index).layers(image),
+    1,
+  )
 }
 
 ///|
-fn reflect_pair(first : Position, second : Position, anchor~ : Int64) -> Unit {
-  reflect_time(first, anchor~)
-  reflect_time(second, anchor~)
-  let saved_cycle = first.c
-  let saved_num = first.num
-  let saved_den = first.den
-  first.mixed(second.c, second.num, second.den)
-  second.mixed(saved_cycle, saved_num, saved_den)
-}
-
-///|
-/// Reflect both endpoints and reverse their order. The side of a point flips.
-fn ScoreQuery::query_reversed(
+/// Add the notes of `node` in `window` to the buffer.
+fn ScoreQuery::find_notes(
   self : ScoreQuery,
-  image : FixedArray[Int32],
-  child : Int32,
-  from_cycle : Int64,
-  from_num : Int64,
-  from_den : Int64,
-  to_cycle : Int64,
-  to_num : Int64,
-  to_den : Int64,
-  before : Bool,
-  anchor~ : Int64,
-  route : Int32,
-  choice : Int32,
+  image : ScoreImage,
+  node : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
   depth : Int32,
 ) -> Unit {
-  let scratch = self.time
-  scratch.mixed(from_cycle, from_num, from_den)
-  reflect_time(scratch, anchor~)
-  let reflected_hi_cycle = scratch.c
-  let reflected_hi_num = scratch.num
-  let reflected_hi_den = scratch.den
-  scratch.mixed(to_cycle, to_num, to_den)
-  reflect_time(scratch, anchor~)
-  let base = self.used
-  let is_point = from_cycle == to_cycle &&
-    from_num == to_num &&
-    from_den == to_den
-  self.visit(
-    image,
-    child,
-    scratch.c,
-    scratch.num,
-    scratch.den,
-    reflected_hi_cycle,
-    reflected_hi_num,
-    reflected_hi_den,
-    is_point && !before,
-    route,
-    choice,
-    depth + 1,
-  )
-  for i in base..<self.used {
-    self.passes += 1
-    let row = self.rows[i]
-    reflect_pair(row.start, row.finish, anchor~)
-    reflect_pair(row.lo, row.hi, anchor~)
+  self.node_visits += 1
+  self.deepest_visit = self.deepest_visit.max(depth)
+  match node.operation(image) {
+    Silence => ()
+    Note | Chord | Voice | SliceIndex =>
+      self.find_sounds(image, node, window, route, layers)
+    Stack => self.find_layers(image, node, window, route, layers, depth)
+    Jux => self.find_sides(image, node, window, route, depth)
+    Sequence | Weighted | Euclid =>
+      self.find_steps(image, node, window, route, depth)
+    Every => self.find_branch(image, node, window, route, depth)
+    Fast | Slow => self.find_faster(image, node, window, route, layers, depth)
+    Shift => self.find_shifted(image, node, window, route, layers, depth)
+    Rev => self.find_mirrored(image, node, window, route, layers, depth)
+    Iter => self.find_rotated(image, node, window, route, layers, depth)
+    LoopCycle => self.find_looped(image, node, window, route, layers, depth)
+    Scramble => self.find_scrambled(image, node, window, route, layers, depth)
+    Ply => self.find_repeated(image, node, window, route, layers, depth)
+    Degrade => self.find_kept(image, node, window, route, layers, depth)
+    Instruments => self.find_replaced(image, node, window, route, layers, depth)
+    Slice => self.find_sliced(image, node, window, route, depth)
+    Frame => self.find_framed(image, node, window, route, layers, depth)
+    Reference => self.find_referenced(image, node, window, route, layers, depth)
+    // The route has it.
+    Control =>
+      self.find_notes(
+        image,
+        node.child(image, 0),
+        window,
+        route,
+        layers,
+        depth + 1,
+      )
+    Number | Signal | Unknown => abort("not a pattern of notes")
   }
 }
 
 ///|
-/// A positive rate preserves endpoint order.
-fn ScoreQuery::query_scaled(
+/// A sound is one note in each cycle, as long as the cycle. A chord is one for each tone.
+fn ScoreQuery::find_sounds(
   self : ScoreQuery,
-  image : FixedArray[Int32],
-  child : Int32,
-  from_cycle : Int64,
-  from_num : Int64,
-  from_den : Int64,
-  to_cycle : Int64,
-  to_num : Int64,
-  to_den : Int64,
-  before : Bool,
+  image : ScoreImage,
+  node : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+) -> Unit {
+  let is_whole_chord = layers.is_every_layer() && node.operation(image) is Chord
+  let tones = if is_whole_chord { node.tone_count(image) } else { 1 }
+  let first = window.first_cycle()
+  let last = window.last_cycle()
+  for cycle in first..<=last {
+    for tone in 0..<tones {
+      let note = self.notes[self.note_count]
+      self.note_count += 1
+      self.notes_made += 1
+      note.starts.set_cycle(cycle, 0L, 1L)
+      note.ends.set_cycle(cycle + 1L, 0L, 1L)
+      note.seen_from.copy_from(
+        if cycle == first {
+          window.from
+        } else {
+          note.starts
+        },
+      )
+      note.seen_until.copy_from(
+        if cycle == last {
+          window.until
+        } else {
+          note.ends
+        },
+      )
+      note.written_as = node
+      note.tone = if layers.is_every_layer() {
+        tone
+      } else {
+        layers.layer(image)
+      }
+      note.played_by = None
+      note.pan = 0
+      note.slice = None
+      note.route = route
+      note.frame = None
+      note.reference_count = 0
+    }
+  }
+}
+
+///|
+fn ScoreQuery::find_layers(
+  self : ScoreQuery,
+  image : ScoreImage,
+  stack : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  if !layers.is_every_layer() {
+    let layer = layers.layer(image)
+    self.find_notes(
+      image,
+      stack.child(image, layer),
+      window,
+      route.branch(image, layer),
+      layers.below(),
+      depth + 1,
+    )
+    return
+  }
+  for layer in 0..<stack.child_count(image) {
+    self.find_notes(
+      image,
+      stack.child(image, layer),
+      window,
+      route.branch(image, layer),
+      every_layer,
+      depth + 1,
+    )
+  }
+}
+
+///|
+fn ScoreQuery::find_sides(
+  self : ScoreQuery,
+  image : ScoreImage,
+  jux : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  for side in 0..<2 {
+    let base = self.note_count
+    self.find_notes(
+      image,
+      jux.child(image, side),
+      window,
+      route.branch(image, side),
+      every_layer,
+      depth + 1,
+    )
+    if jux.pans_by_itself(image) {
+      for i in base..<self.note_count {
+        self.note_visits += 1
+        self.notes[i].pan = 2 * side - 1
+      }
+    }
+  }
+}
+
+///|
+/// The steps of each cycle take turns. A child plays one whole cycle in its step.
+fn ScoreQuery::find_steps(
+  self : ScoreQuery,
+  image : ScoreImage,
+  steps : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  let ends = steps.step_ends(image)
+  let count = steps.step_count(image)
+  let total = ends.end(image, count - 1).to_int64()
+  let in_cycle = self.windows[depth]
+  let in_step = self.windows[depth + 1]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    let first = step_at(in_cycle.from, image, ends, count, in_cycle.from_side)
+    let last = step_at(in_cycle.until, image, ends, count, in_cycle.until_side)
+    for step in first..<=last {
+      self.node_visits += 1
+      guard steps.child_at_step(image, step) is Some(child) else { continue }
+      let start = ends.start(image, step).to_int64()
+      let end = ends.end(image, step).to_int64()
+      in_step.copy_from(in_cycle)
+      if step != first {
+        in_step.start_at(cycle, start, total)
+      }
+      if step != last {
+        in_step.end_at(cycle, end, total)
+      }
+      self.find_at_rate(
+        image,
+        child,
+        in_step,
+        route,
+        every_layer,
+        depth + 2,
+        rate_num=total,
+        rate_den=end - start,
+        offset=-start,
+        anchor=cycle,
+      )
+    }
+  }
+}
+
+///|
+fn ScoreQuery::find_branch(
+  self : ScoreQuery,
+  image : ScoreImage,
+  every : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  let in_cycle = self.windows[depth]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    let branch = every.branch_in_cycle(image, cycle)
+    self.find_notes(
+      image,
+      every.child(image, branch),
+      in_cycle,
+      route.branch(image, branch),
+      every_layer,
+      depth + 1,
+    )
+  }
+}
+
+///|
+/// Find the notes of `child`, whose clock goes at another rate from the start of the cycle
+/// `anchor`, and `offset` further. It changes `window` into the time of the child.
+fn ScoreQuery::find_at_rate(
+  self : ScoreQuery,
+  image : ScoreImage,
+  child : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
   rate_num~ : Int64,
   rate_den~ : Int64,
   offset~ : Int64,
   anchor~ : Int64,
-  route : Int32,
-  choice : Int32,
+) -> Unit {
+  window.change_rate(rate_num~, rate_den~, offset~, anchor~)
+  let base = self.note_count
+  self.find_notes(image, child, window, route, layers, depth)
+  for i in base..<self.note_count {
+    self.note_visits += 1
+    let { starts, ends, seen_from, seen_until, .. } = self.notes[i]
+    undo_rate(starts, rate_num~, rate_den~, offset~, anchor~)
+    undo_rate(ends, rate_num~, rate_den~, offset~, anchor~)
+    undo_rate(seen_from, rate_num~, rate_den~, offset~, anchor~)
+    undo_rate(seen_until, rate_num~, rate_den~, offset~, anchor~)
+  }
+}
+
+///|
+fn ScoreQuery::find_faster(
+  self : ScoreQuery,
+  image : ScoreImage,
+  node : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
   depth : Int32,
 ) -> Unit {
-  let scratch = self.time
-  scratch.mixed(from_cycle, from_num, from_den)
-  retime(scratch, rate_num~, rate_den~, offset~, anchor~)
-  let scaled_lo_cycle = scratch.c
-  let scaled_lo_num = scratch.num
-  let scaled_lo_den = scratch.den
-  scratch.mixed(to_cycle, to_num, to_den)
-  retime(scratch, rate_num~, rate_den~, offset~, anchor~)
-  let base = self.used
-  self.visit(
+  let inner = self.windows[depth]
+  inner.copy_from(window)
+  self.find_at_rate(
     image,
-    child,
-    scaled_lo_cycle,
-    scaled_lo_num,
-    scaled_lo_den,
-    scratch.c,
-    scratch.num,
-    scratch.den,
-    before,
+    node.child(image, 0),
+    inner,
     route,
-    choice,
+    layers,
+    depth + 2,
+    rate_num=node.rate_num(image),
+    rate_den=node.rate_den(image),
+    offset=0L,
+    anchor=0L,
+  )
+}
+
+///|
+/// Each cycle begins one piece later than the last one, and ends with what it left out.
+fn ScoreQuery::find_rotated(
+  self : ScoreQuery,
+  image : ScoreImage,
+  iter : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let pieces = iter.iter_pieces(image)
+  let in_cycle = self.windows[depth]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    self.find_at_rate(
+      image,
+      iter.child(image, 0),
+      in_cycle,
+      route,
+      layers,
+      depth + 2,
+      rate_num=pieces,
+      rate_den=pieces,
+      offset=rotation(cycle, pieces),
+      anchor=cycle,
+    )
+  }
+}
+
+///|
+fn ScoreQuery::find_looped(
+  self : ScoreQuery,
+  image : ScoreImage,
+  loop_cycle : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let start = loop_cycle.loop_start(image)
+  let length = loop_cycle.loop_length(image)
+  let in_cycle = self.windows[depth]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    self.find_at_rate(
+      image,
+      loop_cycle.child(image, 0),
+      in_cycle,
+      route,
+      layers,
+      depth + 2,
+      rate_num=1L,
+      rate_den=1L,
+      offset=loop_offset(cycle, start, length),
+      anchor=cycle,
+    )
+  }
+}
+
+///|
+/// Each slot of a cycle plays itself or another one, as it is drawn.
+fn ScoreQuery::find_scrambled(
+  self : ScoreQuery,
+  image : ScoreImage,
+  scramble : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let slots = scramble.scramble_slots(image)
+  let total = slots.to_int64()
+  let in_cycle = self.windows[depth]
+  let in_slot = self.windows[depth + 1]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    let first = uniform_slot_index(in_cycle.from, slots, in_cycle.from_side)
+    let last = uniform_slot_index(in_cycle.until, slots, in_cycle.until_side)
+    for slot in first..<=last {
+      let start = slot.to_int64()
+      in_slot.copy_from(in_cycle)
+      if slot != first {
+        in_slot.start_at(cycle, start, total)
+      }
+      if slot != last {
+        in_slot.end_at(cycle, start + 1L, total)
+      }
+      self.find_at_rate(
+        image,
+        scramble.child(image, 0),
+        in_slot,
+        route,
+        layers,
+        depth + 2,
+        rate_num=total,
+        rate_den=total,
+        offset=scramble.scramble_offset(image, cycle, slot),
+        anchor=cycle,
+      )
+    }
+  }
+}
+
+///|
+/// Each cycle runs backwards.
+fn ScoreQuery::find_mirrored(
+  self : ScoreQuery,
+  image : ScoreImage,
+  rev : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let in_cycle = self.windows[depth]
+  let mirrored = self.windows[depth + 1]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    mirrored.set_mirrored(in_cycle, anchor=cycle)
+    let base = self.note_count
+    self.find_notes(
+      image,
+      rev.child(image, 0),
+      mirrored,
+      route,
+      layers,
+      depth + 2,
+    )
+    for i in base..<self.note_count {
+      self.note_visits += 1
+      let { starts, ends, seen_from, seen_until, .. } = self.notes[i]
+      self.mirror_ends(starts, ends, anchor=cycle)
+      self.mirror_ends(seen_from, seen_until, anchor=cycle)
+    }
+  }
+}
+
+///|
+/// Mirror a piece of time. Its end becomes its start.
+fn ScoreQuery::mirror_ends(
+  self : ScoreQuery,
+  from : Position,
+  until : Position,
+  anchor~ : Int64,
+) -> Unit {
+  mirror(from, anchor~)
+  mirror(until, anchor~)
+  self.time.copy_from(from)
+  from.copy_from(until)
+  until.copy_from(self.time)
+}
+
+///|
+fn ScoreQuery::find_shifted(
+  self : ScoreQuery,
+  image : ScoreImage,
+  shift : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let num = shift.shift_num(image)
+  let den = shift.shift_den(image)
+  let inner = self.windows[depth]
+  inner.copy_from(window)
+  subtract(inner.from, num, den)
+  subtract(inner.until, num, den)
+  let base = self.note_count
+  self.find_notes(image, shift.child(image, 0), inner, route, layers, depth + 1)
+  for i in base..<self.note_count {
+    self.note_visits += 1
+    let { starts, ends, seen_from, seen_until, .. } = self.notes[i]
+    add(starts, num, den)
+    add(ends, num, den)
+    add(seen_from, num, den)
+    add(seen_until, num, den)
+  }
+}
+
+///|
+fn ScoreQuery::find_repeated(
+  self : ScoreQuery,
+  image : ScoreImage,
+  ply : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let base = self.note_count
+  self.find_notes(image, ply.child(image, 0), window, route, layers, depth + 1)
+  self.split_notes(base, ply.ply_copies(image), window)
+}
+
+///|
+fn ScoreQuery::find_kept(
+  self : ScoreQuery,
+  image : ScoreImage,
+  degrade : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let base = self.note_count
+  self.find_notes(
+    image,
+    degrade.child(image, 0),
+    window,
+    route,
+    layers,
     depth + 1,
   )
-  for i in base..<self.used {
-    self.passes += 1
-    let row = self.rows[i]
-    retime(
-      row.start,
-      rate_num=rate_den,
-      rate_den=rate_num,
-      offset=-offset,
-      anchor~,
-    )
-    retime(
-      row.finish,
-      rate_num=rate_den,
-      rate_den=rate_num,
-      offset=-offset,
-      anchor~,
-    )
-    retime(
-      row.lo,
-      rate_num=rate_den,
-      rate_den=rate_num,
-      offset=-offset,
-      anchor~,
-    )
-    retime(
-      row.hi,
-      rate_num=rate_den,
-      rate_den=rate_num,
-      offset=-offset,
-      anchor~,
-    )
+  let mut kept = base
+  for i in base..<self.note_count {
+    self.note_visits += 1
+    if !degrade.drops(image, self.notes[i].starts) {
+      self.move_note(i, kept)
+      kept += 1
+    }
   }
+  self.note_count = kept
 }
 
 ///|
-pub fn branch_route(
-  image : FixedArray[Int32],
-  route : Int32,
-  index : Int32,
-) -> Int32 {
-  if route > 0 {
-    image[route + index]
-  } else {
-    route
-  }
-}
-
-///|
-/// Query each overlapping slot of a `TAG_SCRAMBLE` node within `cycle`.
-fn ScoreQuery::query_scrambled(
+/// `.s` after notes: what its second child has at the start of a note plays it.
+fn ScoreQuery::find_replaced(
   self : ScoreQuery,
-  image : FixedArray[Int32],
-  node : Int32,
-  child : Int32,
-  cycle : Int64,
-  span_lo_cycle : Int64,
-  span_lo_num : Int64,
-  span_lo_den : Int64,
-  span_hi_cycle : Int64,
-  span_hi_num : Int64,
-  span_hi_den : Int64,
-  is_point : Bool,
-  before : Bool,
-  route : Int32,
-  choice : Int32,
+  image : ScoreImage,
+  instruments : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
   depth : Int32,
 ) -> Unit {
-  let slots = image[node + 5]
-  let total = slots.to_int64()
-  let seed = image[node + 6]
-  let threshold = score_i64(image, node + 7).reinterpret_as_uint64()
-  let scratch = self.time
-  scratch.mixed(span_lo_cycle, span_lo_num, span_lo_den)
-  let first_slot = uniform_slot_index(scratch, slots, before)
-  let final_slot = if is_point {
-    first_slot
-  } else {
-    scratch.mixed(span_hi_cycle, span_hi_num, span_hi_den)
-    uniform_slot_index(scratch, slots, true)
-  }
-  for i in first_slot..<=final_slot {
-    let start = i.to_int64()
-    let end = start + 1L
-    let start_gcd = gcd(start, total)
-    let end_gcd = gcd(end, total)
-    let offset = scramble_slot_offset(
-      cycle~,
-      slot=start,
-      slots=total,
-      threshold~,
-      seed~,
-    )
-    self.query_scaled(
-      image,
-      child,
-      if i == first_slot {
-        span_lo_cycle
-      } else {
-        cycle
-      },
-      if i == first_slot {
-        span_lo_num
-      } else {
-        start / start_gcd
-      },
-      if i == first_slot {
-        span_lo_den
-      } else {
-        total / start_gcd
-      },
-      if i == final_slot {
-        span_hi_cycle
-      } else {
-        cycle
-      },
-      if i == final_slot {
-        span_hi_num
-      } else {
-        end / end_gcd
-      },
-      if i == final_slot {
-        span_hi_den
-      } else {
-        total / end_gcd
-      },
-      before,
-      rate_num=total,
-      rate_den=total,
-      offset~,
-      anchor=cycle,
-      route,
-      choice,
-      depth,
-    )
-  }
-}
-
-///|
-/// A nonempty half-open window or, internally, a single onset (lo == hi).
-/// Points let slice and instrument merges sample outside the current fragment
-/// without a guessed epsilon or a second implementation of the time maps.
-fn ScoreQuery::visit(
-  self : ScoreQuery,
-  image : FixedArray[Int32],
-  node : Int32,
-  from_cycle : Int64,
-  from_num : Int64,
-  from_den : Int64,
-  to_cycle : Int64,
-  to_num : Int64,
-  to_den : Int64,
-  before : Bool,
-  route : Int32,
-  choice : Int32,
-  depth : Int32,
-) -> Unit {
-  self.calls += 1
-  self.deepest = self.deepest.max(depth)
-  let tag = image[node]
-  let base = self.used
-  let is_point = from_cycle == to_cycle &&
-    from_num == to_num &&
-    from_den == to_den
-  let child = if image[node + 1] == 0 { 0 } else { image[node + 4] }
-  match tag {
-    TAG_SILENCE => ()
-    TAG_NOTE
-    | TAG_CHORD
-    | TAG_VOICE
-    | TAG_SLICE_INDEX
-    | TAG_SEQUENCE
-    | TAG_WEIGHTED
-    | TAG_REV
-    | TAG_EUCLID
-    | TAG_EVERY
-    | TAG_ITER
-    | TAG_LOOP_CYCLE
-    | TAG_SCRAMBLE => {
-      let scratch = self.time
-      scratch.mixed(from_cycle, from_num, from_den)
-      let initial = scratch.cycle(before)
-      let mut cycle = initial
-      let has_slots = tag == TAG_SEQUENCE ||
-        tag == TAG_WEIGHTED ||
-        tag == TAG_EUCLID
-      let count = if tag == TAG_EUCLID {
-        image[node + 2]
-      } else {
-        image[node + 1]
-      }
-      let ends = node + 4 + image[node + 1]
-      let total = (if tag == TAG_WEIGHTED {
-        image[ends + count - 1]
-      } else {
-        count
-      }).to_int64()
-      let mut first_slot = if has_slots {
-        slot_index(scratch, image, node, before)
-      } else {
-        0
-      }
-      scratch.mixed(to_cycle, to_num, to_den)
-      let last = if is_point { initial } else { scratch.cycle(true) }
-      while cycle <= last {
-        let span_lo_cycle = if cycle == initial { from_cycle } else { cycle }
-        let span_lo_num = if cycle == initial { from_num } else { 0L }
-        let span_lo_den = if cycle == initial { from_den } else { 1L }
-        let span_hi_cycle = if cycle == last { to_cycle } else { cycle + 1L }
-        let span_hi_num = if cycle == last { to_num } else { 0L }
-        let span_hi_den = if cycle == last { to_den } else { 1L }
-        if has_slots {
-          scratch.mixed(span_hi_cycle, span_hi_num, span_hi_den)
-          let final_slot = if is_point {
-            first_slot
-          } else {
-            slot_index(scratch, image, node, true)
-          }
-          for i in first_slot..<=final_slot {
-            self.calls += 1
-            let start = (if tag == TAG_WEIGHTED && i > 0 {
-              image[ends + i - 1]
-            } else {
-              i
-            }).to_int64()
-            let end = (if tag == TAG_WEIGHTED {
-              image[ends + i]
-            } else {
-              i + 1
-            }).to_int64()
-            if tag != TAG_EUCLID || image[node + 5 + i] != 0 {
-              let start_gcd = gcd(start, total)
-              let end_gcd = gcd(end, total)
-              let width = end - start
-              self.query_scaled(
-                image,
-                if tag == TAG_EUCLID {
-                  child
-                } else {
-                  image[node + 4 + i]
-                },
-                if i == first_slot {
-                  span_lo_cycle
-                } else {
-                  cycle
-                },
-                if i == first_slot {
-                  span_lo_num
-                } else {
-                  start / start_gcd
-                },
-                if i == first_slot {
-                  span_lo_den
-                } else {
-                  total / start_gcd
-                },
-                if i == final_slot {
-                  span_hi_cycle
-                } else {
-                  cycle
-                },
-                if i == final_slot {
-                  span_hi_num
-                } else {
-                  end / end_gcd
-                },
-                if i == final_slot {
-                  span_hi_den
-                } else {
-                  total / end_gcd
-                },
-                before,
-                rate_num=total,
-                rate_den=width,
-                offset=-start,
-                anchor=cycle,
-                route,
-                0,
-                depth + 1,
-              )
-            }
-            if is_point {
-              break
-            }
-          }
-          first_slot = 0
-        } else if tag == TAG_ITER {
-          let steps = image[node + 5].to_int64()
-          self.query_scaled(
-            image,
-            child,
-            span_lo_cycle,
-            span_lo_num,
-            span_lo_den,
-            span_hi_cycle,
-            span_hi_num,
-            span_hi_den,
-            before,
-            rate_num=steps,
-            rate_den=steps,
-            offset=rotation(cycle, steps),
-            anchor=cycle,
-            route,
-            choice,
-            depth + 1,
-          )
-        } else if tag == TAG_LOOP_CYCLE {
-          let start = image[node + 5].to_int64()
-          let cycles = image[node + 6].to_int64()
-          self.query_scaled(
-            image,
-            child,
-            span_lo_cycle,
-            span_lo_num,
-            span_lo_den,
-            span_hi_cycle,
-            span_hi_num,
-            span_hi_den,
-            before,
-            rate_num=1L,
-            rate_den=1L,
-            offset=loop_offset(cycle, start, cycles),
-            anchor=cycle,
-            route,
-            choice,
-            depth + 1,
-          )
-        } else if tag == TAG_SCRAMBLE {
-          self.query_scrambled(
-            image,
-            node,
-            child,
-            cycle,
-            span_lo_cycle,
-            span_lo_num,
-            span_lo_den,
-            span_hi_cycle,
-            span_hi_num,
-            span_hi_den,
-            is_point,
-            before,
-            route,
-            choice,
-            depth + 1,
-          )
-        } else if tag == TAG_REV {
-          self.query_reversed(
-            image,
-            child,
-            span_lo_cycle,
-            span_lo_num,
-            span_lo_den,
-            span_hi_cycle,
-            span_hi_num,
-            span_hi_den,
-            before,
-            anchor=cycle,
-            route,
-            choice,
-            depth + 1,
-          )
-        } else if tag == TAG_EVERY {
-          let branch = if cycle % image[node + 6].to_int64() == 0L {
-            1
-          } else {
-            0
-          }
-          self.visit(
-            image,
-            image[node + 4 + branch],
-            span_lo_cycle,
-            span_lo_num,
-            span_lo_den,
-            span_hi_cycle,
-            span_hi_num,
-            span_hi_den,
-            before,
-            branch_route(image, route, branch),
-            0,
-            depth + 1,
-          )
-        } else {
-          let tones = if tag == TAG_CHORD && choice == 0 {
-            image[node + 2] - 1
-          } else {
-            1
-          }
-          for i in 0..<tones {
-            let row = self.rows[self.used]
-            self.used += 1
-            self.emitted += 1
-            row.start.set(cycle, 1L)
-            row.finish.set(cycle + 1L, 1L)
-            row.lo.mixed(span_lo_cycle, span_lo_num, span_lo_den)
-            row.hi.mixed(span_hi_cycle, span_hi_num, span_hi_den)
-            row.atom = node
-            row.tone = if choice == 0 { i } else { image[choice] }
-            row.voice = 0
-            row.pan = 0
-            row.slice = 0
-            row.route = route
-            row.frame = 0
-            row.count = 0
-          }
-        }
-        if is_point {
-          break
-        }
-        cycle += 1L
-      }
-    }
-    TAG_STACK | TAG_JUX => {
-      let selected = tag == TAG_STACK && choice != 0
-      let first = if selected { image[choice] } else { 0 }
-      let end = if selected { first + 1 } else { image[node + 1] }
-      for i in first..<end {
-        let at = self.used
-        self.visit(
-          image,
-          image[node + 4 + i],
-          from_cycle,
-          from_num,
-          from_den,
-          to_cycle,
-          to_num,
-          to_den,
-          before,
-          branch_route(image, route, i),
-          if selected {
-            choice + 1
-          } else {
-            0
-          },
-          depth + 1,
-        )
-        // The routes say the side if there is a value word, `JUX_ON_ROUTES`.
-        if tag == TAG_JUX && image[node + 2] == 0 {
-          for j in at..<self.used {
-            self.passes += 1
-            self.rows[j].pan = 2 * i - 1
-          }
-        }
-      }
-    }
-    TAG_SHIFT => {
-      let shift_num = score_i64(image, node + 5)
-      let shift_den = score_i64(image, node + 7)
-      let scratch = self.time
-      scratch.mixed(from_cycle, from_num, from_den)
-      subtract(scratch, shift_num, shift_den)
-      let lo_cycle = scratch.c
-      let lo_num = scratch.num
-      let lo_den = scratch.den
-      scratch.mixed(to_cycle, to_num, to_den)
-      subtract(scratch, shift_num, shift_den)
-      let base = self.used
-      self.visit(
-        image,
-        child,
-        lo_cycle,
-        lo_num,
-        lo_den,
-        scratch.c,
-        scratch.num,
-        scratch.den,
-        before,
-        route,
-        choice,
-        depth + 1,
-      )
-      for i in base..<self.used {
-        self.passes += 1
-        let row = self.rows[i]
-        add_shift(row.start, shift_num, shift_den)
-        add_shift(row.finish, shift_num, shift_den)
-        add_shift(row.lo, shift_num, shift_den)
-        add_shift(row.hi, shift_num, shift_den)
-      }
-    }
-    TAG_FAST | TAG_SLOW =>
-      self.query_scaled(
-        image,
-        child,
-        from_cycle,
-        from_num,
-        from_den,
-        to_cycle,
-        to_num,
-        to_den,
-        before,
-        rate_num=rate_numerator(image, node),
-        rate_den=rate_denominator(image, node),
-        offset=0L,
-        anchor=0L,
-        route,
-        choice,
-        depth + 1,
-      )
-    TAG_PLY => {
-      self.visit(
-        image,
-        child,
-        from_cycle,
-        from_num,
-        from_den,
-        to_cycle,
-        to_num,
-        to_den,
-        before,
-        route,
-        choice,
-        depth + 1,
-      )
-      self.ply(base, image[node + 5], is_point, before)
-    }
-    TAG_SLICE => {
-      self.visit(
-        image,
-        image[node + 5],
-        from_cycle,
-        from_num,
-        from_den,
-        to_cycle,
-        to_num,
-        to_den,
-        before,
-        0,
-        0,
-        depth + 1,
-      )
-      let end = self.used
-      for i in base..<end {
-        self.passes += 1
-        let step = self.rows[i]
-        let at = self.used
-        self.visit(
-          image,
-          child,
-          step.start.c,
-          step.start.num,
-          step.start.den,
-          step.start.c,
-          step.start.num,
-          step.start.den,
-          false,
-          route,
-          0,
-          depth + 1,
-        )
-        for j in at..<self.used {
-          self.passes += 1
-          let row = self.rows[j]
-          row.start.mixed(step.start.c, step.start.num, step.start.den)
-          row.finish.mixed(step.finish.c, step.finish.num, step.finish.den)
-          row.lo.mixed(step.lo.c, step.lo.num, step.lo.den)
-          row.hi.mixed(step.hi.c, step.hi.num, step.hi.den)
-          row.slice = step.atom
-        }
-      }
-      for i in end..<self.used {
-        self.passes += 1
-        self.move_row(i, base + (i - end))
-      }
-      self.used -= end - base
-    }
-    TAG_FRAME | TAG_REFERENCE | TAG_DEGRADE | TAG_INSTRUMENTS | TAG_CONTROL => {
-      self.visit(
-        image,
-        child,
-        from_cycle,
-        from_num,
-        from_den,
-        to_cycle,
-        to_num,
-        to_den,
-        before,
-        route,
-        choice,
-        depth + 1,
-      )
-      if tag == TAG_CONTROL {
-        return
-      }
-      let mut dst = base
-      for i in base..<self.used {
-        self.passes += 1
-        let row = self.rows[i]
-        match tag {
-          TAG_FRAME => {
-            row.frame = node
-            row.source_start = if image[node + 3] == 4 {
-              row.start.within(score_i64(image, node + 7))
-            } else {
-              row.start.numerator().to_double() / row.start.den.to_double()
-            }
-          }
-          TAG_REFERENCE => {
-            row.refs[row.count] = node
-            row.count += 1
-          }
-          TAG_DEGRADE =>
-            if @random.draw_pair_u53(
-                seed=image[node + 5],
-                first=row.start.numerator(),
-                second=row.start.den,
-              ) <
-              score_i64(image, node + 6).reinterpret_as_uint64() {
-              continue
-            }
-          _ => {
-            let at = self.used
-            self.visit(
-              image,
-              image[node + 5],
-              row.start.c,
-              row.start.num,
-              row.start.den,
-              row.start.c,
-              row.start.num,
-              row.start.den,
-              false,
-              0,
-              0,
-              depth + 1,
-            )
-            if self.used > at {
-              row.voice = self.rows[self.used - 1].atom
-            }
-            self.used = at
-          }
-        }
-        self.move_row(i, dst)
-        dst += 1
-      }
-      self.used = dst
-    }
-    _ => abort("signal in an event position")
-  }
-}
-
-///|
-/// Scheduler-facing unit: a member window already on the material clock.
-pub fn query_entry(
-  query : ScoreQuery,
-  material : Material,
-  index : Int32,
-  lo : Position,
-  hi : Position,
-  entry_tick : Int64,
-) -> Unit {
-  let image = material.image
-  let root = material.root
-  query.image = image
-  query.placement = material.placement
-  query.lap = 0L
-  let choices = member_choices(image, image[root + 2 + index])
-  query.used = 0
-  query.emitted = 0
-  query.calls = 0
-  query.passes = 0
-  query.deepest = 0
-  query.entry_tick = if material.placement == 0 { entry_tick } else { 0L }
-  query.ticks = material.ticks
-  query.visit(
+  let base = self.note_count
+  self.find_notes(
     image,
-    image[root],
-    lo.c,
-    lo.num,
-    lo.den,
-    hi.c,
-    hi.num,
-    hi.den,
-    false,
-    route_root(image, root),
-    choices,
-    1,
+    instruments.child(image, 0),
+    window,
+    route,
+    layers,
+    depth + 1,
   )
+  let end = self.note_count
+  let moment = self.windows[depth]
+  for i in base..<end {
+    self.note_visits += 1
+    let note = self.notes[i]
+    moment.set_moment(note.starts)
+    self.find_notes(
+      image,
+      instruments.child(image, 1),
+      moment,
+      no_route,
+      every_layer,
+      depth + 1,
+    )
+    if self.note_count > end {
+      note.played_by = Some(self.notes[self.note_count - 1].written_as)
+    }
+    self.note_count = end
+  }
+}
+
+///|
+/// The second child says which slice plays when, and for how long. The first one has what
+/// is sliced.
+fn ScoreQuery::find_sliced(
+  self : ScoreQuery,
+  image : ScoreImage,
+  slice : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  let base = self.note_count
+  self.find_notes(
+    image,
+    slice.child(image, 1),
+    window,
+    no_route,
+    every_layer,
+    depth + 1,
+  )
+  let end = self.note_count
+  let moment = self.windows[depth]
+  for i in base..<end {
+    self.note_visits += 1
+    let step = self.notes[i]
+    let first = self.note_count
+    moment.set_moment(step.starts)
+    self.find_notes(
+      image,
+      slice.child(image, 0),
+      moment,
+      route,
+      every_layer,
+      depth + 1,
+    )
+    for j in first..<self.note_count {
+      self.note_visits += 1
+      let note = self.notes[j]
+      note.starts.copy_from(step.starts)
+      note.ends.copy_from(step.ends)
+      note.seen_from.copy_from(step.seen_from)
+      note.seen_until.copy_from(step.seen_until)
+      note.slice = Some(step.written_as)
+    }
+  }
+  for i in end..<self.note_count {
+    self.note_visits += 1
+    self.move_note(i, base + (i - end))
+  }
+  self.note_count -= end - base
+}
+
+///|
+/// The notes of one text between quotes, with where in it each of them starts.
+fn ScoreQuery::find_framed(
+  self : ScoreQuery,
+  image : ScoreImage,
+  frame : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let base = self.note_count
+  self.find_notes(
+    image,
+    frame.child(image, 0),
+    window,
+    route,
+    layers,
+    depth + 1,
+  )
+  for i in base..<self.note_count {
+    self.note_visits += 1
+    let note = self.notes[i]
+    note.frame = Some(frame)
+    note.source_start = if frame.has_source_period(image) {
+      note.starts.within(frame.source_period(image))
+    } else {
+      note.starts.numerator().to_double() / note.starts.den.to_double()
+    }
+  }
+}
+
+///|
+/// The notes of a pattern that has a name, with where the name is used.
+fn ScoreQuery::find_referenced(
+  self : ScoreQuery,
+  image : ScoreImage,
+  reference : Node,
+  window : Window,
+  route : Route,
+  layers : LayerPath,
+  depth : Int32,
+) -> Unit {
+  let base = self.note_count
+  self.find_notes(
+    image,
+    reference.child(image, 0),
+    window,
+    route,
+    layers,
+    depth + 1,
+  )
+  for i in base..<self.note_count {
+    self.note_visits += 1
+    let note = self.notes[i]
+    note.references[note.reference_count] = reference
+    note.reference_count += 1
+  }
+}
+
+///|
+fn ScoreQuery::move_note(self : ScoreQuery, from : Int32, to : Int32) -> Unit {
+  if from != to {
+    let note = self.notes[to]
+    self.notes[to] = self.notes[from]
+    self.notes[from] = note
+  }
 }

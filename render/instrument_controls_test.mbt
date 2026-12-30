@@ -966,9 +966,10 @@ test "#829: 128 follow controls never alias and 129th fails before audio process
   let sounds = @presets.standard().add_instrument("bank128", bank128)
   let catalog = sounds.catalog()
 
-  // Exercise boundary slots: 0, 40/41 cliff, 63/64 word boundary, 102/103, and max 127.
+  // The first and the last, and both sides of each boundary between the words of the set
+  // of followed controls, where the parameters come after the 25 built-in controls.
   // Each slot has a strictly larger weight, so distinct peaks prove zero aliasing.
-  let probe_indices = [0, 40, 41, 63, 64, 102, 103, 127]
+  let probe_indices = [0, 38, 39, 102, 103, 127]
   let mut prev_peak : Float = 0.0
   for idx in probe_indices {
     let p = @render.player(sounds~)
@@ -980,10 +981,9 @@ test "#829: 128 follow controls never alias and 129th fails before audio process
     prev_peak = peak
   }
 
-  // Verify continuous per-block follow updates across both words of the
-  // dedicated 128-bit FollowParam mask (follow_lo: 40, 41, 63; follow_hi: 64, 103, 127)
-  // by comparing each sweeping signal against a static baseline at its initial value (0.1).
-  for idx in [40, 41, 63, 64, 103, 127] {
+  // Verify continuous per-block follow updates in each word of that set by comparing each sweeping signal against a static baseline at its initial value (0.1).
+  // The first one weighs too little for that.
+  for idx in [38, 39, 102, 103, 127] {
     let p_static = @render.player(sounds~)
     let p_sweep = @render.player(sounds~)
     p_static

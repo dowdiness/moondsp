@@ -526,7 +526,7 @@ fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
 }
 
 ///|
-/// Each occurrence has a local precision budget. Only simultaneous
+/// Each part has a local precision budget. Only simultaneous
 /// work and events are summed across the arrangement.
 priv struct SectionCosts {
   by_name : Map[String, SectionCost]
@@ -549,8 +549,8 @@ fn measure_sections(
   step_roots? : Map[String?, CostStepNode],
   anchors? : @score.SourceAnchors,
 ) -> SectionCosts raise SongProblem {
-  let occurrences = song.occurrences()
-  let spans = occurrences.map(o => o.span)
+  let parts = song.occurrences()
+  let spans = parts.map(part => part.span)
   let repeat_den = if repeating { song.duration().denominator } else { 1L }
   // Validate placement precision throughout the score, including later parts.
   let mut placement : PlacementGrid? = None
@@ -572,7 +572,7 @@ fn measure_sections(
     let name = section_names[i]
     if !by_name.contains(name) {
       let (cost, next) = measure_section(
-        occurrences[i].section,
+        parts[i].section,
         name,
         span,
         width,

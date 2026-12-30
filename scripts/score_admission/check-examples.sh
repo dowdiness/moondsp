@@ -15,7 +15,7 @@ test "$file" {
     ignore(finish_score(PlaybackInput::text(text),window~,hz~))
   }
   let c = score.cost
-  println("$file words=\{score.words.length()} compare=\{score.comparison} calls=\{c.calls} passes=\{c.passes} events=\{c.events} rows=\{c.emitted} reads=\{c.reads} depth=\{c.depth}")
+  println("$file words=\{score.words.length()} compare=\{score.comparison} node_visits=\{c.node_visits} note_visits=\{c.note_visits} notes=\{c.notes} notes_made=\{c.notes_made} reads=\{c.reads} depth=\{c.depth}")
 }
 EOF
 done > "$test_file"

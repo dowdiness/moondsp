@@ -14,7 +14,7 @@ test "rejected proposal preserves running player and clock" {
       sounds=sounds_pool_specs(p.sounds),
     ).0
   let refused = try {
-    ignore(proposal.at(@meter.Tempo(1000.0), places=@scheduler.no_places))
+    ignore(proposal.at(@meter.Tempo(1000.0), effects=@scheduler.no_effects))
     false
   } catch {
     @scheduler.FitError::RepeatShorterThanBlock => true
