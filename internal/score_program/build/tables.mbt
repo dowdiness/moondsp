@@ -64,11 +64,6 @@ fn ScoreTables::pattern_of(
 }
 
 ///|
-fn fraction(image : @layout.ScoreImage, at : Int32) -> @time.Rational {
-  @time.Rational(image.long(at), image.long(at + 2))
-}
-
-///|
 pub fn ScoreTables::part(self : ScoreTables, part : Int32) -> PartTable {
   let image = self.0
   let pattern = self.pattern_of(part)
@@ -92,7 +87,7 @@ pub fn ScoreTables::part(self : ScoreTables, part : Int32) -> PartTable {
 
 ///|
 pub fn ScoreTables::song_length(self : ScoreTables) -> @time.Rational {
-  fraction(self.0, self.0.body())
+  @time.Rational(self.0.song_length_num(), self.0.song_length_den())
 }
 
 ///|
@@ -118,7 +113,7 @@ pub fn ScoreTables::grid_of_part(
   let image = self.0
   let row = image.part(part)
   let lap_den = if self.is_repeating_song() {
-    image.long(image.body() + 2)
+    image.song_length_den()
   } else {
     1L
   }
