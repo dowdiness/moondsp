@@ -25,39 +25,44 @@ fn[L] validate_pattern_tree(
 }
 
 ///|
-/// `catalog` must have `control`, and it must take every one of `values`.
-fn require_control(
+/// `catalog` must declare `control`.
+fn require_control_declared(
   catalog : @palette.Catalog,
   control : @score.ScoreControl,
-  values : Array[Double],
 ) -> Unit raise SongProblem {
   match control {
-    Common(key) => {
-      guard !key.is_instrument_param() else {
+    Common(key) =>
+      if key.is_instrument_param() {
         raise Invalid(None, "no instrument declares the control '\{key}'")
       }
-      for value in values {
-        guard key.admits(value) else {
-          raise Invalid(None, "\{@pattern.InvalidControl(key, value)}")
-        }
-      }
-    }
-    Declared(declared) => {
-      guard catalog.declares(declared) else {
+    Declared(declared) =>
+      if !catalog.declares(declared) {
         raise Invalid(
           None,
           "this catalog does not declare the same control '\{declared.name}'",
         )
       }
-      for value in values {
-        if declared.refusing(value) is Some((_, spec)) {
-          raise Invalid(
-            None,
-            "control '\{declared.name}' expects a value between \{spec.min} and \{spec.max}, got \{value}",
-          )
-        }
+  }
+}
+
+///|
+/// `control` must admit `value`.
+fn require_control_value(
+  control : @score.ScoreControl,
+  value : Double,
+) -> Unit raise SongProblem {
+  match control {
+    Common(key) =>
+      if !key.admits(value) {
+        raise Invalid(None, "\{@pattern.InvalidControl(key, value)}")
       }
-    }
+    Declared(declared) =>
+      if declared.refusing(value) is Some((_, spec)) {
+        raise Invalid(
+          None,
+          "control '\{declared.name}' expects a value between \{spec.min} and \{spec.max}, got \{value}",
+        )
+      }
   }
 }
 
@@ -116,19 +121,22 @@ fn validate_pattern_expr(
     }
     Control(base, control, Leaf(Value(value))) => {
       visit_child(base)
-      require_control(catalog, control, [value])
+      require_control_declared(catalog, control)
+      require_control_value(control, value)
     }
     Control(base, control, values) => {
       visit_child(base)
-      require_control(catalog, control, [])
+      require_control_declared(catalog, control)
       validate_pattern_tree(
         values,
         input => {
-          let reached = match input {
-            Value(value) => [value]
-            Signal(_, low~, high~, ..) => [low, high]
+          match input {
+            Value(value) => require_control_value(control, value)
+            Signal(_, low~, high~, ..) => {
+              require_control_value(control, low)
+              require_control_value(control, high)
+            }
           }
-          require_control(catalog, control, reached)
         },
         visits,
         depth + 1,

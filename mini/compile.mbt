@@ -191,7 +191,7 @@ fn TrackedScore::to_lowered_text(self : TrackedScore) -> @song.LoweredText {
 pub fn PlaybackInput::info(
   self : PlaybackInput,
 ) -> ScoreInfo raise SourceProblem {
-  self.resolve().score.info
+  resolve_score(self.input, origins=self.sources, catalog=self.catalog).info
 }
 
 ///|
