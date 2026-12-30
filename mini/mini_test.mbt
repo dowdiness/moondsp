@@ -3270,3 +3270,13 @@ test "vib compiles 1-arg depth and 2-arg depth+rate and validates domains" {
     assert_true(rejected, msg=bad)
   }
 }
+
+///|
+test "a note or chord that starts with no note letter is named as missing" {
+  assert_true(
+    try_parse("note(\"x5\")") is Err(Mistake(6, "expected note name or number")),
+  )
+  assert_true(
+    try_parse("chord(\"X7\")") is Err(Mistake(7, "expected chord name")),
+  )
+}

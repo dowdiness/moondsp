@@ -51,6 +51,17 @@ fn CostShares::has_named_reference(self : CostShares) -> Bool {
 }
 
 ///|
+fn CostShares::of_map(shares : Map[CostCulprit, NodeCost]) -> CostShares {
+  {
+    entries: ReadOnlyArray::from_array(
+      [
+        for culprit, cost in shares => (culprit, cost)
+      ],
+    ),
+  }
+}
+
+///|
 fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
   let merged : Map[CostCulprit, NodeCost] = Map([])
   for (culprit, cost) in entries {
@@ -61,13 +72,7 @@ fn CostShares::merge(entries : Array[(CostCulprit, NodeCost)]) -> CostShares {
       }
     })
   }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
+  CostShares::of_map(merged)
 }
 
 ///|
@@ -84,13 +89,7 @@ fn CostShares::max_of(self : CostShares, other : CostShares) -> CostShares {
       }
     })
   }
-  {
-    entries: ReadOnlyArray::from_array(
-      [
-        for culprit, cost in merged => (culprit, cost)
-      ],
-    ),
-  }
+  CostShares::of_map(merged)
 }
 
 ///|

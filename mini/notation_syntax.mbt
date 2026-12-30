@@ -837,27 +837,26 @@ fn NotationCursor::read_explicit_chord_text(self : NotationCursor) -> String {
 }
 
 ///|
+/// Pass a root note letter (A-G) and the accidentals (#/b) after it. False,
+/// with the position unchanged, when another letter stands there.
+fn NotationCursor::skip_note_root(self : NotationCursor) -> Bool {
+  guard !self.at_end() else { return true }
+  let c = self.input[self.pos]
+  guard (c >= 'a' && c <= 'g') || (c >= 'A' && c <= 'G') else { return false }
+  self.pos += 1
+  while !self.at_end() && self.input[self.pos] is ('#' | 'b') {
+    self.pos += 1
+  }
+  true
+}
+
+///|
 /// Read a note name text: letter (A-G) + optional accidental (#/b) + optional signed octave digits.
 /// Unlike read_ident(), this includes accidentals which are not alphanumeric.
 fn NotationCursor::read_note_name_text(self : NotationCursor) -> String {
   let start = self.pos
-  // Read root note letter (must start with A-G)
-  if !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'g') || (c >= 'A' && c <= 'G') {
-      self.pos += 1
-    } else {
-      return self.input[start:self.pos].to_owned()
-    }
-  }
-  // Read optional accidental(s)
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if c == '#' || c == 'b' {
-      self.pos += 1
-    } else {
-      break
-    }
+  guard self.skip_note_root() else {
+    return self.input[start:self.pos].to_owned()
   }
   // Read optional signed octave digits
   if !self.at_end() && self.input[self.pos] == '-' {
@@ -882,23 +881,8 @@ fn NotationCursor::read_chord_name_text(self : NotationCursor) -> String {
     return self.read_explicit_chord_text()
   }
   let start = self.pos
-  // Read root note letter (must start with A-G)
-  if !self.at_end() {
-    let c = self.input[self.pos]
-    if (c >= 'a' && c <= 'g') || (c >= 'A' && c <= 'G') {
-      self.pos += 1
-    } else {
-      return self.input[start:self.pos].to_owned()
-    }
-  }
-  // Read optional accidental(s)
-  while !self.at_end() {
-    let c = self.input[self.pos]
-    if c == '#' || c == 'b' {
-      self.pos += 1
-    } else {
-      break
-    }
+  guard self.skip_note_root() else {
+    return self.input[start:self.pos].to_owned()
   }
   // Read quality suffix and modifiers (including `#` alterations)
   while !self.at_end() {

@@ -633,7 +633,12 @@ fn ScoreCompiler::verify_and_cost(
       | ControlSignal(..)
       | SliceIndex(..) =>
         { degrades: 0, voices: 0, controls: 0, references: 0, stack: 1, }
-      Stack(start~, count~) => {
+      Stack(start~, count~)
+      | Sequence(start~, count~)
+      | Weighted(start~, count~, ..) as instruction => {
+        // The siblings still to run wait on the stack below a child. A
+        // sequence also keeps a frame to continue over more than one cycle.
+        let waiting = if instruction is Stack(..) { count - 1 } else { count }
         let mut degrades = 0
         let mut voices = 0
         let mut controls = 0
@@ -645,24 +650,7 @@ fn ScoreCompiler::verify_and_cost(
           voices = voices.max(child_budget.voices)
           controls = controls.max(child_budget.controls)
           references = references.max(child_budget.references)
-          peak_stack = peak_stack.max(count - 1 - index + child_budget.stack)
-        }
-        { degrades, voices, controls, references, stack: peak_stack, }
-      }
-      Sequence(start~, count~) | Weighted(start~, count~, ..) => {
-        let mut degrades = 0
-        let mut voices = 0
-        let mut controls = 0
-        let mut references = 0
-        let mut peak_stack = 1
-        for index in 0..<count {
-          let child_budget = verify(children[start + index])
-          degrades = degrades.max(child_budget.degrades)
-          voices = voices.max(child_budget.voices)
-          controls = controls.max(child_budget.controls)
-          references = references.max(child_budget.references)
-          // +1 for multi-cycle continuation frame, plus (count - 1 - index) siblings.
-          peak_stack = peak_stack.max(count - index + child_budget.stack)
+          peak_stack = peak_stack.max(waiting - index + child_budget.stack)
         }
         { degrades, voices, controls, references, stack: peak_stack, }
       }
