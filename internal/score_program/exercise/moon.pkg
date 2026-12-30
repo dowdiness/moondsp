@@ -10,6 +10,7 @@ import {
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/transport",
+  "moonbitlang/core/bench",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "test"
