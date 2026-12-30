@@ -126,6 +126,16 @@ fn Line::arrive(self : Line) -> Unit {
 }
 
 ///|
+/// Where to add what is sent by this much to `bus`, or nowhere for 0.
+fn Line::sent_to(self : Line, bus : @moondsp.FeedBus) -> @moondsp.MutStereoView {
+  if self.now == 0.0 && self.goal == 0.0 {
+    no_send
+  } else {
+    bus.feed()
+  }
+}
+
+///|
 fn Line::is_still(self : Line) -> Bool {
   self.left == 0
 }

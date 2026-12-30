@@ -56,14 +56,15 @@ fn Cue::start_for(
     }
     notes = notes.max(tail)
   }
-  // The effects.
+  // The effects, each with a room and a delay before it like the ones that all share.
+  apply_mix(player.bus, score.info, score.tempo)
   let { written, .. } = playback.effects()
   let calls = @local.effects(compiled).written
   let mut effects = 0.0
   let endless = []
   let tails : Array[Double] = []
   for i, effect in written {
-    let { patch, plays_into, section, .. } = effect
+    let { patch, plays_into, section, hears_room, delay, .. } = effect
     let { values, effect: number, .. } = calls[i]
     let given = (key : @moondsp.PatchControl) => {
       for j, value in values {
@@ -75,14 +76,14 @@ fn Cue::start_for(
     }
     let after = plays_into.map_or(0.0, into => tails[into])
     let own = patch.tail(given)
-    tails.push(after + own.unwrap_or(0.0))
+    let before = player.bus.sends_tail(room=hears_room, delay=delay is Some(_))
+    tails.push(before + own.unwrap_or(0.0) + after)
     if own is None || patch.moves() {
       endless.push((section, number))
     }
     effects = effects.max(tails[i])
   }
   // What they all go through.
-  apply_mix(player.bus, score.info, score.tempo)
   let mix = player.bus.tail(
     room=most(ReverbSend) > 0.0,
     delay=most(DelaySend) > 0.0,

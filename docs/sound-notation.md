@@ -304,6 +304,11 @@ be left out from the end, and has that value while a pattern rests.
   while the second step lasts, the echo of the first note too. `.fadeOut(4)` after an echo
   fades the echo as well. `.pan` and `.jux` after an effect turn down the far ear and leave the near
   one as it is. Before it they move each note from ear to ear, which is up to 3 dB louder at a side.
+- **An effect hears the room and the delay before it.** `.room(0.5).crunch()` bends the room too,
+  and `.crunch().room(0.5)` puts what is bent into a clean room. For this the effect has a room or a
+  delay of its own, which sounds like the one that the rest of the score shares. The `delay(...)` and
+  the `bpm(...)` of the score set it too. An effect that only adds and scales, as an echo does,
+  sounds the same either way.
 - **A method about time moves patterns and not the seconds.** `x.echo(0.3).fast(2)`
   plays twice as many notes, and the echo stays at 0.3 seconds. The steps of a pattern in the
   brackets move as those of a `.gain` do.
@@ -323,7 +328,6 @@ score that uses one of them cannot have a sound with a `signal` that is called s
 
 What is not possible yet is refused, with the reason:
 
-- `.room` and `.delay` before it. After it they work.
 - A shape or an input `pitch` in a sound that stands after a phrase.
 
 ## Parts of your own
@@ -362,7 +366,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
   from such an input stays at 2. There is no such limit after a phrase.
 - All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
   that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
-  counts twice, for two ears.
+  counts twice, for two ears. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.
 - At most 64 sounds stand after phrases, counted after the names of the score are written out.
 - Values are nested less than 128 deep, counted in the same way.
 

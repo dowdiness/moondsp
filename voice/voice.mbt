@@ -1852,7 +1852,7 @@ fn mix_voice_into_bus(
   duck_envelope : ArrayView[Float],
   duck_depth : Float,
 ) -> Unit {
-  guard send_gain != 0.0 else { return }
+  guard bus.length() > 0 else { return }
   let left = input.left
   let right = input.right
   let out_l = bus.left
@@ -1875,7 +1875,7 @@ fn mix_voice_into_bus(
 /// Render active voices into `output`, optionally accumulating post-pan
 /// stereo `reverb_send` and `delay_send` buses in the same pass and applying
 /// per-sample sidechain ducking from `duck_envelope`. Voices that were sent to an effect are
-/// added to that, and to nothing else.
+/// added to that, with their sends, and to nothing else.
 pub fn[K] VoicePool::process(
   self : VoicePool[K],
   output~ : MutStereoView,
@@ -1923,35 +1923,31 @@ pub fn[K] VoicePool::process(
     let left_gain = gain * gains.left
     let right_gain = gain * gains.right
     let duck_depth = Float::from_double(frame.duck)
-    let (bus, is_in_mix) = match slot.plays_into {
-      None => (output, true)
-      Some(effect) => (effect.feed(), false)
+    let bus = match slot.plays_into {
+      None => output
+      Some(effect) => effect.dry.feed()
     }
     mix_voice_into_bus(
       input, sample_count, bus, left_gain, right_gain, 1.0, duck_envelope, duck_depth,
     )
-    if has_reverb && is_in_mix {
+    let share = Float::from_double(frame.reverb_send)
+    if share != 0.0 {
+      let bus = match slot.plays_into {
+        None => reverb_send
+        Some(effect) => effect.reverb.feed()
+      }
       mix_voice_into_bus(
-        input,
-        sample_count,
-        reverb_send,
-        left_gain,
-        right_gain,
-        Float::from_double(frame.reverb_send),
-        duck_envelope,
-        duck_depth,
+        input, sample_count, bus, left_gain, right_gain, share, duck_envelope, duck_depth,
       )
     }
-    if has_delay && is_in_mix {
+    let share = Float::from_double(frame.delay_send)
+    if share != 0.0 {
+      let bus = match slot.plays_into {
+        None => delay_send
+        Some(effect) => effect.delay.feed()
+      }
       mix_voice_into_bus(
-        input,
-        sample_count,
-        delay_send,
-        left_gain,
-        right_gain,
-        Float::from_double(frame.delay_send),
-        duck_envelope,
-        duck_depth,
+        input, sample_count, bus, left_gain, right_gain, share, duck_envelope, duck_depth,
       )
     }
     if self.tap is Some((slice, report)) {

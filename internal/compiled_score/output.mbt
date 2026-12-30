@@ -54,6 +54,9 @@ pub(all) struct WrittenEffect {
   /// Whether `.lpf` is set after it, and whether `.hpf` is.
   has_lowpass : Bool
   has_highpass : Bool
+  /// Whether anything that plays into it has a `.room` before it, and whether a `.delay`.
+  hears_room : Bool
+  hears_delay : Bool
   /// Where it is written.
   at : Int32
   /// The number of the effect that it plays into, which is below its own, or `None` for

@@ -24,6 +24,7 @@ pub struct Bus {
 pub fn Bus::Bus(@dsp.DspContext, @dsp.Bpm) -> Self
 pub fn Bus::finish(Self, Float, frames? : Int32) -> Int32
 pub fn Bus::reset(Self) -> Unit
+pub fn Bus::sends_tail(Self, room~ : Bool, delay~ : Bool) -> Double
 pub fn Bus::tail(Self, room~ : Bool, delay~ : Bool) -> Double
 
 // Type aliases

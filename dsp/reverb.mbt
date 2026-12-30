@@ -133,6 +133,19 @@ struct StereoReverb {
 }
 
 ///|
+/// How long its lines are at the reference rate, in samples.
+let comb_tunings : ReadOnlyArray[Int32] = [
+  1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617,
+]
+
+///|
+let allpass_tunings : ReadOnlyArray[Int32] = [556, 441, 341, 225]
+
+///|
+/// How much longer those of the right ear are.
+const REVERB_STEREO_SPREAD : Int32 = 23
+
+///|
 const REVERB_MAX_DELAY_SAMPLES : Int64 = 1048576L
 
 ///|
@@ -174,9 +187,7 @@ pub fn StereoReverb::StereoReverb(
   }
   guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
   let rate = sample_rate.hz
-  let comb_tunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
-  let allpass_tunings = [556, 441, 341, 225]
-  let stereo_spread_i64 = reverb_scaled_delay_i64(23, rate)
+  let stereo_spread_i64 = reverb_scaled_delay_i64(REVERB_STEREO_SPREAD, rate)
   let max_delay_i64 = reverb_scaled_delay_i64(1617, rate) + stereo_spread_i64
   guard max_delay_i64 <= REVERB_MAX_DELAY_SAMPLES else {
     raise InvalidSampleRate(rate)
@@ -184,23 +195,29 @@ pub fn StereoReverb::StereoReverb(
   let stereo_spread = stereo_spread_i64.to_int()
   {
     decay_seconds,
-    left_combs: comb_tunings.map(n => {
-      ReverbComb(reverb_scaled_delay(n, rate), rate, decay_seconds, damping)
-    }),
-    right_combs: comb_tunings.map(n => {
-      ReverbComb(
-        reverb_scaled_delay(n, rate) + stereo_spread,
-        rate,
-        decay_seconds,
-        damping,
-      )
-    }),
-    left_allpasses: allpass_tunings.map(n => {
-      ReverbAllpass(reverb_scaled_delay(n, rate))
-    }),
-    right_allpasses: allpass_tunings.map(n => {
-      ReverbAllpass(reverb_scaled_delay(n, rate) + stereo_spread)
-    }),
+    left_combs: [
+      for n in comb_tunings => {
+        ReverbComb(reverb_scaled_delay(n, rate), rate, decay_seconds, damping)
+      }
+    ],
+    right_combs: [
+      for n in comb_tunings => {
+        ReverbComb(
+          reverb_scaled_delay(n, rate) + stereo_spread,
+          rate,
+          decay_seconds,
+          damping,
+        )
+      }
+    ],
+    left_allpasses: [
+      for n in allpass_tunings => ReverbAllpass(reverb_scaled_delay(n, rate))
+    ],
+    right_allpasses: [
+      for n in allpass_tunings => {
+        ReverbAllpass(reverb_scaled_delay(n, rate) + stereo_spread)
+      }
+    ],
   }
 }
 
@@ -209,6 +226,34 @@ pub fn StereoReverb::StereoReverb(
 pub fn StereoReverb::tail(self : StereoReverb) -> Double {
   // It falls by 60 dB in its decay.
   self.decay_seconds * 75.0 / 60.0
+}
+
+///|
+/// All that it remembers of both ears, in seconds.
+pub fn StereoReverb::past() -> Double {
+  let samples = [..comb_tunings, ..allpass_tunings]
+    .iter()
+    .fold(init=0, (sum, left) => {
+      let right = left + REVERB_STEREO_SPREAD
+      sum + left + right
+    })
+  samples.to_double() / REVERB_REFERENCE_SAMPLE_RATE
+}
+
+///|
+/// The samples that the longest way through its lines takes once. After so long a silence
+/// in and out nothing is left in it.
+pub fn StereoReverb::longest_way(self : StereoReverb) -> Int32 {
+  let allpasses = for line in self.right_allpasses; sum = 0 {
+    continue sum + line.buffer.length()
+  } nobreak {
+    sum
+  }
+  for comb in self.right_combs; longest = 0 {
+    continue longest.max(comb.buffer.length())
+  } nobreak {
+    longest + allpasses
+  }
 }
 
 ///|
@@ -246,23 +291,21 @@ fn reverb_channel_tick(
 }
 
 ///|
-/// Render wet stereo only. Inputs and outputs may be reused across calls; no
+/// Render wet stereo only, the first `frames` samples. Inputs and outputs may be reused across calls; no
 /// allocation occurs in this audio-rate path. A sample that makes an output
 /// or the state non-finite comes out as computed and clears the state.
 pub fn StereoReverb::process(
   self : StereoReverb,
   input~ : StereoView,
   output~ : MutStereoView,
+  frames~ : Int32 = output.length(),
 ) -> Unit {
   let left_input = input.left
   let right_input = input.right
   let left_output = output.left
   let right_output = output.right
-  let count = if input.length() < output.length() {
-    input.length()
-  } else {
-    output.length()
-  }
+  let frames = frames.min(output.length())
+  let count = frames.min(input.length())
   for i in 0..<count {
     let input = reverb_flush(
       (left_input[i].to_double() + right_input[i].to_double()) *
@@ -280,7 +323,7 @@ pub fn StereoReverb::process(
     left_output[i] = Float::from_double(left)
     right_output[i] = Float::from_double(right)
   }
-  for i in count..<output.length() {
+  for i in count..<frames {
     left_output[i] = 0.0
     right_output[i] = 0.0
   }

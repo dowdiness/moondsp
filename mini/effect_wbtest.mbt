@@ -260,9 +260,6 @@ test "what cannot be played yet, or never, says why" {
       "\{x}.echo(0.3",
       "\{x}.rev()",
       "\{x}.echo(0.3).jux(rev())",
-      "\{x}.echo(0.3).room(0.5).crunch(2)",
-      "\{x}.room(0.5).echo(0.3)",
-      "stack(\{x}, \{x}.delay(0.2)).crunch(2)",
       "\{x}.echo(0.3).every(2, crunch(2))",
       "\{x}.eccho(0.3)",
       "s(\"echo\")",
@@ -283,9 +280,6 @@ test "what cannot be played yet, or never, says why" {
       #|15 unclosed '('
       #|11 'rev' is a method of Mini, and also a sound of this text; give the sound another name
       #|25 'rev' is a method of Mini, and also a sound of this text; give the sound another name
-      #|31 'crunch' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
-      #|21 'echo' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
-      #|41 'crunch' cannot follow .room or .delay yet; leave them out, or give them to a pattern of its own
       #|30 'echo' would play into this only in some cycles; write this for all cycles, or before 'echo'
       #|11 unknown method 'eccho'; did you mean '.echo'?
       #|3 a note cannot play 'echo': it works on what stands before it, as in note("c4").echo()

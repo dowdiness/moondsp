@@ -380,7 +380,7 @@ test "why a value cannot be given" {
     content=(
       #|echo("0.1 -0.2"): in 'echo': 'ago' has to be 0 seconds or more, not -0.2
       #|echo("0.1 ~"): 'time' of 'echo' has no value while this pattern rests; give it one in every step, or give 'time' a value of its own
-      #|echo("0.1 200"): with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears
+      #|echo("0.1 200"): with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, and a .delay before it is 4 seconds
       #|echo(sine): plays
       #|soften(500, "1 ~"): plays
       #|soften(500, "0 ~"): in 'soften': 'q' has to be from 0.0001 to 1000, not 0

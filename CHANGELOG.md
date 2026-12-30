@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A room and a delay before a sound
+
+- `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:
+  `.room(0.5).crunch()` bends the room too ([how it works](docs/sound-notation.md#after-a-phrase)). It was refused.
+- **Breaking:** `EffectFeed` has three buses, `dry`, `reverb` and `delay`, and what it did is done by each `FeedBus`.
+- `dsp` has `is_audible`, and `StereoReverb` and `StereoDelay` have `past`, `longest_way` and a `frames` for `process`.
+
 ### One level for a score
 
 - **Breaking:** a score is as loud in the live editor and in `@render` as in a file of the `moondsp` command,

@@ -10,6 +10,8 @@ priv struct EffectUse {
   marks : Array[Int32]
   mut has_lowpass : Bool
   mut has_highpass : Bool
+  mut hears_room : Bool
+  mut hears_delay : Bool
 }
 
 ///|
@@ -62,6 +64,8 @@ fn EffectTable::finish(
       marks,
       has_lowpass,
       has_highpass,
+      hears_room,
+      hears_delay,
     } = use_
     // Routes are written from the end of the text on.
     let marks = ReadOnlyArray::from_array(marks.rev())
@@ -73,6 +77,8 @@ fn EffectTable::finish(
       marks,
       has_lowpass,
       has_highpass,
+      hears_room,
+      hears_delay,
       at: call.at,
       plays_into,
       section,
@@ -149,6 +155,8 @@ fn EffectTable::number(
     marks: [],
     has_lowpass: false,
     has_highpass: false,
+    hears_room: false,
+    hears_delay: false,
   })
   number
 }
@@ -167,4 +175,19 @@ fn EffectTable::add_mark(
     @build.mark_sets(image, mark, [LowpassCutoff, LowpassResonance])
   effect.has_highpass = effect.has_highpass ||
     @build.mark_sets(image, mark, [HighpassCutoff, HighpassResonance])
+}
+
+///|
+/// The control `key` is set before the effect `number`, and after the ones before that.
+fn EffectTable::add_control(
+  self : EffectTable,
+  number : Int32,
+  key : @score.ScoreControl,
+) -> Unit {
+  let effect = self.written[number]
+  match key {
+    Common(ReverbSend) => effect.hears_room = true
+    Common(DelaySend) => effect.hears_delay = true
+    _ => ()
+  }
 }

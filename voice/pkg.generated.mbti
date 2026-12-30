@@ -26,14 +26,22 @@ pub fn VoicePoolError::to_string(Self) -> String
 pub impl Show for VoicePoolError
 
 // Types and methods
-type EffectFeed
+pub struct EffectFeed {
+  dry : FeedBus
+  reverb : FeedBus
+  delay : FeedBus
+}
 pub fn EffectFeed::EffectFeed(@dsp.DspContext) -> Self
 pub fn EffectFeed::empty(Self) -> Unit
-pub fn EffectFeed::feed(Self) -> @dsp.MutStereoView
 pub fn EffectFeed::is_fed(Self) -> Bool
-pub fn EffectFeed::left(Self) -> @dsp.AudioBuffer
-pub fn EffectFeed::right(Self) -> @dsp.AudioBuffer
-pub fn EffectFeed::sanitize(Self, Int32) -> Int32
+
+type FeedBus
+pub fn FeedBus::buffer(Self) -> @dsp.StereoBuffer
+pub fn FeedBus::empty(Self) -> Unit
+pub fn FeedBus::feed(Self) -> @dsp.MutStereoView
+pub fn FeedBus::is_fed(Self) -> Bool
+pub fn FeedBus::samples(Self) -> @dsp.StereoView
+pub fn FeedBus::sanitize(Self, Int32) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum NoteOnResult {

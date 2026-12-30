@@ -11,6 +11,18 @@ pub(all) struct PlayableEffect {
   /// Its marks on the routes of the score.
   marks : ReadOnlyArray[Int32]
   inputs : ReadOnlyArray[ChangingInput]
+  /// Whether anything that plays into it is in a room before it.
+  hears_room : Bool
+  /// How the delay before it is set, if anything that plays into it is in one.
+  delay : @moondsp.StereoDelayConfig?
+}
+
+///|
+/// The seconds that it remembers, of both ears, with what is before it.
+pub fn PlayableEffect::past(self : PlayableEffect) -> Double {
+  2.0 * self.patch.past() +
+  (if self.hears_room { @moondsp.StereoReverb::past() } else { 0.0 }) +
+  (if self.delay is Some(_) { @moondsp.StereoDelay::past() } else { 0.0 })
 }
 
 ///|
@@ -46,6 +58,8 @@ priv struct Effect {
   /// The effect that it plays into, or the mix.
   plays_into : Effect?
   input : @moondsp.EffectFeed
+  /// What is sent to them goes into it as well.
+  spaces : Spaces
   /// The values in its brackets, in the order of `playable.inputs`.
   inputs : FixedArray[EffectControl]
   filters : FixedArray[EffectFilter]
@@ -113,6 +127,7 @@ fn Effect::Effect(
     right,
     plays_into,
     input: @moondsp.EffectFeed(ctx),
+    spaces: Spaces::missing(ctx, playable, made=Spaces::none()),
     inputs: FixedArray::from_iter(
       inputs.iter().map(each => control(each.key, each.usual)),
     ),
@@ -211,7 +226,7 @@ fn Effect::follow(
 }
 
 ///|
-/// Forget the past, but not what the score said.
+/// Forget the past, but not what the score said, nor what is on its way to it.
 fn Effect::sleep(self : Effect) -> Unit {
   self.left.reset()
   self.right.reset()
@@ -237,10 +252,17 @@ fn Effect::reset(self : Effect) -> Unit {
   }
   self.strip.reset()
   self.sleep()
+  self.spaces.reset()
   self.input.empty()
   self.has_settings = false
   self.is_held = true
   self.was_held = false
+}
+
+///|
+/// Whether anything of the past, in it or on its way to it, can still be heard.
+fn Effect::may_sound(self : Effect) -> Bool {
+  self.is_awake || self.spaces.may_sound()
 }
 
 ///|
@@ -265,6 +287,7 @@ fn Effect::hold(self : Effect) -> Unit {
 /// Decide whether it sleeps, by what happened since this was last decided.
 fn Effect::update_sleep(self : Effect) -> Unit {
   guard !self.is_gone() else { return }
+  self.spaces.update_sleep()
   self.is_held = self.was_held
   self.was_held = false
   if self.playable.sounds_by_itself && self.is_held {
@@ -300,9 +323,10 @@ fn Effect::render(
 ) -> Int32 {
   let { input, strip, .. } = self
   let fade = fades.start_and_stop
-  let mut sanitized = if input.is_fed() { input.sanitize(count) } else { 0 }
-  ignore(self.left.feed_buffers(input.left(), input.left(), count))
-  ignore(self.right.feed_buffers(input.right(), input.right(), count))
+  let mut sanitized = input.dry.sanitize(count)
+  let { left, right, } = input.dry.buffer()
+  ignore(self.left.feed_buffers(left, left, count))
+  ignore(self.right.feed_buffers(right, right, count))
   sanitized += self.left.last_sanitized_count() +
     self.right.last_sanitized_count()
   let left = self.left.output().left
@@ -479,7 +503,23 @@ fn Effects::may_sound(self : Effects) -> Bool {
 
 ///|
 fn ScoreEffects::may_sound(self : ScoreEffects) -> Bool {
-  self.effects.any(effect => effect.is_awake)
+  self.effects.any(effect => effect.may_sound())
+}
+
+///|
+/// Those of earlier scores too, as there is one tempo.
+fn Effects::set_tempo(self : Effects, bpm : @moondsp.Bpm) -> Unit {
+  self.playing.set_tempo(bpm)
+  for score in self.ringing {
+    score.set_tempo(bpm)
+  }
+}
+
+///|
+fn ScoreEffects::set_tempo(self : ScoreEffects, bpm : @moondsp.Bpm) -> Unit {
+  for effect in self.effects {
+    effect.spaces.set_tempo(bpm)
+  }
 }
 
 ///|
@@ -605,9 +645,11 @@ fn ScoreEffects::render(
     let effect = effects[i]
     if effect.is_gone() {
       effect.is_awake = false
+      effect.spaces.reset()
       effect.input.empty()
       continue
     }
+    sanitized += effect.spaces.render(effect.input, count)
     if effect.input.is_fed() {
       effect.hold()
       effect.is_awake = true
@@ -615,12 +657,11 @@ fn ScoreEffects::render(
     guard effect.is_awake else { continue }
     sanitized += match effect.plays_into {
       None => effect.render(output, reverb, delay, duck, offset, count, fades)
-      // No effect can follow what is sent to the reverb or the delay.
       Some(outer) =>
         effect.render(
-          outer.input.feed(),
-          no_send,
-          no_send,
+          outer.input.dry.feed(),
+          effect.strip.reverb.sent_to(outer.input.reverb),
+          effect.strip.delay.sent_to(outer.input.delay),
           duck,
           0,
           count,
@@ -638,7 +679,17 @@ priv struct EffectChange {
   owner : PatternScheduler
   next : ScoreEffects
   /// Those of `next` that play already, with what they are in it.
-  kept : Array[(Effect, PlayableEffect)]
+  kept : Array[KeptEffect]
+}
+
+///|
+/// An effect that goes on.
+priv struct KeptEffect {
+  effect : Effect
+  /// What it is in the next score.
+  playable : PlayableEffect
+  /// What it does not hear yet.
+  spaces : Spaces
 }
 
 ///|
@@ -661,7 +712,8 @@ fn PatternScheduler::prepare_effects(
       .iter()
       .find_first(effect => effect.goes_on_as(each, outer)) {
       Some(effect) => {
-        kept.push((effect, each))
+        let spaces = Spaces::missing(self.ctx, each, made=effect.spaces)
+        kept.push({ effect, playable: each, spaces, })
         effect
       }
       None => {
@@ -686,7 +738,7 @@ fn PatternScheduler::prepare_effects(
 fn EffectChange::ringing(self : EffectChange) -> FixedArray[ScoreEffects] {
   let { owner, kept, .. } = self
   let { playing, ringing, .. } = owner.mix.effects
-  let goes_on = effect => kept.any(each => physical_equal(each.0, effect))
+  let goes_on = effect => kept.any(each => physical_equal(each.effect, effect))
   let scores = [playing, ..ringing.iter()]
   let heard : Array[Effect] = []
   for i in scores.length()>..0 {
@@ -694,7 +746,7 @@ fn EffectChange::ringing(self : EffectChange) -> FixedArray[ScoreEffects] {
     for j in effects.length()>..0 {
       let effect = effects[j]
       guard !goes_on(effect) && !effect.is_gone() else { continue }
-      if effect.is_awake ||
+      if effect.may_sound() ||
         owner.plays_into(effect.input) ||
         heard.any(inner => {
           inner.plays_into is Some(outer) && physical_equal(outer, effect)
@@ -751,8 +803,9 @@ fn EffectChange::commit(self : EffectChange) -> Unit {
   let { effects, .. } = owner.mix
   let ringing = self.ringing()
   for each in kept {
-    let (effect, playable) = each
+    let { effect, playable, spaces, } = each
     effect.playable = playable
+    effect.spaces.take(spaces, playable)
   }
   effects.playing = next
   effects.ringing = ringing
@@ -761,8 +814,7 @@ fn EffectChange::commit(self : EffectChange) -> Unit {
   for score in ringing {
     for effect in score.effects {
       count += 1
-      // For two ears.
-      past += 2.0 * effect.playable.patch.past()
+      past += effect.playable.past()
       if count > RINGING_LIMIT || past > @graph.MAX_PAST {
         effect.is_leaving = true
       }

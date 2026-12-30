@@ -439,6 +439,39 @@ test "effects in whatever state a cue is taken" {
 }
 
 ///|
+test "an effect goes on when a room is written before it, and hears that" {
+  let x = drops("c4 ~ g4 ~")
+  let y = drops("c4 ~ g4 ~") + ".room(0.9).delay(0.4)"
+  let changed = heard_writing(
+    [(0, "\{x}.echo(0.7, 0.9)"), (40, "\{y}.echo(0.7, 0.9)")],
+    400,
+  )
+  let before = heard_whole("\{x}.echo(0.7, 0.9)", 400)
+  let after = heard_whole("\{y}.echo(0.7, 0.9)", 400)
+  // The note at the start was in no room, and its echoes go on without one.
+  assert_true(apart_from(changed, before, 0) > 0.001)
+  assert_true(apart_from(changed, after, 0) > 0.001)
+  let first = "\{drops("c4 ~ ~ ~")}.slow(8)"
+  let echoes = heard_whole("\{first}.echo(0.7, 0.9)", 400)
+  let in_room = heard_whole("\{first}.room(0.9).delay(0.4).echo(0.7, 0.9)", 400)
+  let mut most = 0.0
+  for i, y in changed {
+    let expected = after[i] - in_room[i] + echoes[i]
+    most = most.max((y - expected).to_double().abs())
+  }
+  assert_true(most < 0.000005, msg="\{most}")
+  // It rings on when the room is taken away.
+  let taken = heard_writing(
+    [(0, "\{y}.echo(0.7, 0.9)"), (40, "\{x}.echo(0.7, 0.9)")],
+    400,
+  )
+  assert_true(
+    farthest(taken[:60 * 128].to_owned(), after[:60 * 128].to_owned()) <
+    0.000005,
+  )
+}
+
+///|
 test "a change of effects that is refused leaves them as they were" {
   let song = (x, cycles) => {
     "song(section(\"a\", \{cycles}, \{x}), part(\"1\", \"a\"))"
@@ -590,6 +623,11 @@ test "a score that was compiled elsewhere plays as one compiled here" {
     [
       "\{x}.echo(\"0.3 0.2\", sine.range(0.3, 0.7)).lpf(\"900 4000\").jux(more(1.5))",
       "\{x}.fast(2).echo(\"0.3 0.2\", sine.range(0.3, 0.7)).lpf(\"900 2000\").jux(more(1.5))",
+    ],
+    // A room and a delay before one.
+    [
+      "bpm(140); delay(0.5, 0.75, 0.4, 0.3); \{x}.room(0.6).more(3).delay(0.5).bend()",
+      "bpm(90); delay(0.25, 0.75, 0.6, 0.3); \{x}.room(0.9).more(3).delay(0.5).bend()",
     ],
     // A value that is left out at times.
     ["\{x}.echo(0.3, \"0.2 ~\")", "\{x}.echo(0.3, \"~ 0.2\")"],

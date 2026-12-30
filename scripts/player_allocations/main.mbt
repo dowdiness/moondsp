@@ -219,7 +219,7 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|sound hiss(signal) { output signal + 0.01 * noise(); }
     #|bpm(240); song(section("a", 2, note("C2*4").echo("0.05 0.08", 0.2).hiss()
     #|    .gain("1 0.5").jux(lpf(sine.range(200, 900)).echo(sine.range(0.01, 0.02)))),
-    #|  section("b", 4, stack(s("bd*4").echo(0.07, "1.4 0.5"), s("hh*8")).echo(0.3)
+    #|  section("b", 4, stack(s("bd*4").room(0.3).echo(0.07, "1.4 0.5"), s("hh*8").delay(0.4)).room(0.2).echo(0.3)
     #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))
   let { score: source, sounds, .. } = @instrument.read(

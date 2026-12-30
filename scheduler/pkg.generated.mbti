@@ -156,7 +156,10 @@ pub(all) struct PlayableEffect {
   section : Int32
   marks : ReadOnlyArray[Int32]
   inputs : ReadOnlyArray[ChangingInput]
+  hears_room : Bool
+  delay : @dsp.StereoDelayConfig?
 }
+pub fn PlayableEffect::past(Self) -> Double
 
 pub(all) struct PlayableEffects {
   written : ReadOnlyArray[PlayableEffect]

@@ -230,6 +230,9 @@ fn ScoreWriter::write_routes(
           pending.push({ ..visit, plan: child, })
           continue
         }
+        if plays_into is Some(effect) {
+          effects.add_control(effect, key)
+        }
         pending.push({ ..visit, plan: child, outer_step: stands(Control(op)), })
       }
       ThroughEffect(atom, call, readers, child) => {
