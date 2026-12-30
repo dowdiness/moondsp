@@ -119,7 +119,7 @@ pub fn tail(
   guard feedback_edges.is_empty() else { return None }
   let growth = LoopGrowth(loops, nodes, order, feedback_edges, values)
   let growing = growth.growing()
-  let { most, .. } = growth
+  let { ranges, .. } = growth
   // Of the numbers that a node can give, or 0 if it moves by itself.
   let lowest = (index : Int32) => {
     let numbers = match nodes[index] {
@@ -187,23 +187,27 @@ pub fn tail(
           { end: -never, loops: Map([(i, (1.0, longest))]), }
         }
       Gain(input~, envelope~, amount~) => {
-        let amount = growth.greatest(i, Gain, amount)
+        let amount = growth.range_of_param(i, Gain, amount).size()
         let signal = heard[input].then(amount, 0.0)
         match envelope {
           Some(envelope) =>
             signal.times(
-              times(most[input], amount),
+              times(ranges[input].size(), amount),
               heard[envelope],
-              most[envelope],
+              ranges[envelope].size(),
             )
           None => signal
         }
       }
       Mul(left~, right~) =>
-        heard[left].times(most[left], heard[right], most[right])
+        heard[left].times(
+          ranges[left].size(),
+          heard[right],
+          ranges[right].size(),
+        )
       Mix(left~, right~) => heard[left].plus(heard[right])
       Waveshape(input~, curve~, amount~) =>
-        heard[input].then(curve.most_gain(most[amount]), 0.0)
+        heard[input].then(curve.most_gain(ranges[amount].most), 0.0)
       // The last value is held until the next moment.
       SampleHold(input~, rate~) =>
         heard[input].then(

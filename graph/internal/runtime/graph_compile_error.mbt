@@ -82,7 +82,13 @@ fn build_graph_program(
     index,
     _,
     own,
-  ) => if is_set(index) { [own, @double.infinity] } else { [own] })
+  ) => {
+    if is_set(index) {
+      [own, @double.neg_infinity, @double.infinity]
+    } else {
+      [own]
+    }
+  })
   let growing = growth.growing()
   let longest_glides = nodes.mapi((index, node) => {
     if loops.sets_time[index] {
