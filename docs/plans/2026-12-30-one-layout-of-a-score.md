@@ -39,27 +39,31 @@ A test writes each record and reads it back through the types.
 | A section has the letters of its name | Nothing reads them. Gone |
 | A pattern has the end of its last member | Nothing reads it. Gone |
 | The header has a highest tempo of 1000000, and `seal` writes another over it | It stands once, with what was measured |
-| `Slow` is an operation | It is `Fast` at the reciprocal rate |
+| `Slow` is an operation | It is written as `Fast` at the reciprocal rate |
 | Operations have the numbers 0 to 30 with four gaps, and `Unknown` for these | 0 to 25, and no `Unknown`. A number that is none aborts by its index |
 
-`slow(2)` and `fast(0.5)` are then the same music, so that a pattern goes on when one is changed to the other.
+Only the numbers of a `Slow` change. Its address and its seed keep the word, so `.slow(3).degradeBy(0.4)` leaves out the
+same notes. A song that does not repeat has a highest tempo too, the highest that there is.
 
 ## One walk along a route
 
 Who reads a route has to know the same rule: a note passes each step, a sounding note may stop at an effect, an
 effect stops at the next one, and what is about sound outside of an effect is not about the note. Eight loops know it. One
-object `RouteWalk` does, with the reading (`Onset`, `Follow`, `Effect`) that it is made for. It counts the steps it passes, so that what is
-counted before and what is read later cannot differ. A thread that plays has one and allocates nothing.
+object `RouteWalk` does, with the reading (`Onset`, `Follow`, `Effect`) that it is made for. It counts the steps it passes. A thread that plays has one and allocates nothing.
+
+What a score is said to cost stays as it is. In particular the count for a note that starts still takes every control on its
+route, whatever instrument it is for.
 
 ## One number of a pool
 
-`palette.Sound::pool` says which pool plays a sound: 0 for the samples, then one for each instrument. `song`, `build` and
-`scheduler` ask it.
+`palette.Sound::pool` says which pool plays a sound: 0 for the samples, then one for each instrument. `song` and
+`scheduler` ask it, and `build`, which does not know sounds, is given it.
 
 ## None is `None`
 
 - `scheduler.Onset::part_index` is `Int32?`. It was −1 for a pattern.
-- A value of a written effect that does not change has no node: `Node?`. It was 0.
+- A value of a written effect that does not change has no node: `Int32?`, as the packages that pass it on do not see the
+  layout. It was 0.
 - The step around a route that is being written, and the context of an effect, are `None` when there is none.
 
 A score as words still has −1 and 0 for these, in the one place that writes and reads them.
