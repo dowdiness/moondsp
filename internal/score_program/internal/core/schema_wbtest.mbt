@@ -81,7 +81,7 @@ test "Schema handles empty, 65 onset + 41 follow controls, and sparse high IDs w
 ///|
 test "Schema rejects wrong-instrument lookups and separates built-in and follow masks" {
   assert_true(score_controls.length() <= MAX_BUILTIN_CONTROLS)
-  assert_eq(MAX_FOLLOW_PARAMS, 128)
+  assert_eq(@control.MAX_FOLLOW_PARAMS, 128)
   let schema = Schema([
     @control.Control::FollowParam(0, instrument=2),
     @control.Control::OnsetParam(0, instrument=2),
@@ -104,7 +104,7 @@ test "panic param_schema rejects mixing different instruments" {
 ///|
 test "panic param_schema rejects more than 128 follow params" {
   let params : Array[@control.Control] = []
-  for i in 0..<=MAX_FOLLOW_PARAMS {
+  for i in 0..<=@control.MAX_FOLLOW_PARAMS {
     params.push(@control.Control::FollowParam(i, instrument=2))
   }
   ignore(Schema(ReadOnlyArray::from_array(params)))

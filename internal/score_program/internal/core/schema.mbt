@@ -85,7 +85,7 @@ pub fn Schema::Schema(params : ReadOnlyArray[@control.Control]) -> Schema {
     }
   }
   let follow_count = follows.length()
-  guard follow_count <= MAX_FOLLOW_PARAMS else {
+  guard follow_count <= @control.MAX_FOLLOW_PARAMS else {
     abort("follow param count exceeds 128-bit follow mask")
   }
   let param_count = follow_count + onsets.length()

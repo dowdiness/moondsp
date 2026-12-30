@@ -3,12 +3,6 @@
 const MAX_BUILTIN_CONTROLS : Int32 = 64
 
 ///|
-/// Maximum continuously-followed instrument parameters representable in
-/// `ControlSet::params_lo` and `ControlSet::params_hi`, decoupled from the
-/// built-in control count.
-const MAX_FOLLOW_PARAMS : Int32 = 128
-
-///|
 /// Built-in controls scoped strictly to a sound before any effect place.
 let sound_control_mask : UInt64 = {
   let mut mask = 0UL
@@ -21,6 +15,36 @@ let sound_control_mask : UInt64 = {
 }
 
 ///|
+/// Word and single-bit mask within `ControlSet` / `ControlMask` for a dense
+/// schema slot.
+#valtype
+priv enum SlotTarget {
+  Builtin(UInt64)
+  ParamLo(UInt64)
+  ParamHi(UInt64)
+  OutOfRange
+}
+
+///|
+#inline
+fn classify_slot(slot : Int32) -> SlotTarget {
+  let base = score_controls.length()
+  if slot < 0 || slot >= base + @control.MAX_FOLLOW_PARAMS {
+    OutOfRange
+  } else if slot < base {
+    Builtin(1UL << slot)
+  } else {
+    let param_index = slot - base
+    let bit = 1UL << (param_index & 63)
+    if param_index < 64 {
+      ParamLo(bit)
+    } else {
+      ParamHi(bit)
+    }
+  }
+}
+
+///|
 #inline
 fn mask_contains(
   builtins : UInt64,
@@ -28,15 +52,11 @@ fn mask_contains(
   params_hi : UInt64,
   slot : Int32,
 ) -> Bool {
-  let base = score_controls.length()
-  if slot < 0 || slot >= base + MAX_FOLLOW_PARAMS {
-    false
-  } else if slot < base {
-    (builtins & (1UL << slot)) != 0UL
-  } else {
-    let param_index = slot - base
-    let word = if param_index < 64 { params_lo } else { params_hi }
-    (word & (1UL << (param_index & 63))) != 0UL
+  match classify_slot(slot) {
+    Builtin(bit) => (builtins & bit) != 0UL
+    ParamLo(bit) => (params_lo & bit) != 0UL
+    ParamHi(bit) => (params_hi & bit) != 0UL
+    OutOfRange => false
   }
 }
 
@@ -69,8 +89,8 @@ fn clear_word_values(
 /// the audio thread so neither Native nor WasmGC allocates during playback.
 ///
 /// Built-in controls (`0 ..< base`) live in `builtins`; instrument
-/// `FollowParam` slots (`base ..< base + 128`) live in `params_lo` and
-/// `params_hi`.
+/// `FollowParam` slots (`base ..< base + @control.MAX_FOLLOW_PARAMS`) live in
+/// `params_lo` and `params_hi`.
 priv struct ControlSet {
   mut builtins : UInt64
   mut params_lo : UInt64
@@ -113,40 +133,22 @@ fn ControlSet::contains(self : ControlSet, slot : Int32) -> Bool {
 ///|
 #inline
 fn ControlSet::add(self : ControlSet, slot : Int32) -> Unit {
-  let base = score_controls.length()
-  if slot < 0 || slot >= base + MAX_FOLLOW_PARAMS {
-    return
-  }
-  if slot < base {
-    self.builtins = self.builtins | (1UL << slot)
-  } else {
-    let param_index = slot - base
-    let flag = 1UL << (param_index & 63)
-    if param_index < 64 {
-      self.params_lo = self.params_lo | flag
-    } else {
-      self.params_hi = self.params_hi | flag
-    }
+  match classify_slot(slot) {
+    Builtin(bit) => self.builtins = self.builtins | bit
+    ParamLo(bit) => self.params_lo = self.params_lo | bit
+    ParamHi(bit) => self.params_hi = self.params_hi | bit
+    OutOfRange => ()
   }
 }
 
 ///|
 #inline
 fn ControlSet::remove(self : ControlSet, slot : Int32) -> Unit {
-  let base = score_controls.length()
-  if slot < 0 || slot >= base + MAX_FOLLOW_PARAMS {
-    return
-  }
-  if slot < base {
-    self.builtins = self.builtins & (1UL << slot).lnot()
-  } else {
-    let param_index = slot - base
-    let clear_flag = (1UL << (param_index & 63)).lnot()
-    if param_index < 64 {
-      self.params_lo = self.params_lo & clear_flag
-    } else {
-      self.params_hi = self.params_hi & clear_flag
-    }
+  match classify_slot(slot) {
+    Builtin(bit) => self.builtins = self.builtins & bit.lnot()
+    ParamLo(bit) => self.params_lo = self.params_lo & bit.lnot()
+    ParamHi(bit) => self.params_hi = self.params_hi & bit.lnot()
+    OutOfRange => ()
   }
 }
 
@@ -185,7 +187,6 @@ fn ControlMask::from_keys(
   keys : ReadOnlyArray[@control.Control],
   schema : Schema,
 ) -> ControlMask {
-  let base = score_controls.length()
   let mut builtins = 0UL
   let mut params_lo = 0UL
   let mut params_hi = 0UL
@@ -193,20 +194,11 @@ fn ControlMask::from_keys(
     if !key.follows() {
       continue
     }
-    let slot = schema.follow_slot(key)
-    guard slot >= 0 && slot < base + MAX_FOLLOW_PARAMS else {
-      abort("follow key not in schema or exceeds follower mask")
-    }
-    if slot < base {
-      builtins = builtins | (1UL << slot)
-    } else {
-      let param_index = slot - base
-      let flag = 1UL << (param_index & 63)
-      if param_index < 64 {
-        params_lo = params_lo | flag
-      } else {
-        params_hi = params_hi | flag
-      }
+    match classify_slot(schema.follow_slot(key)) {
+      Builtin(bit) => builtins = builtins | bit
+      ParamLo(bit) => params_lo = params_lo | bit
+      ParamHi(bit) => params_hi = params_hi | bit
+      OutOfRange => abort("follow key not in schema or exceeds follower mask")
     }
   }
   { builtins, params_lo, params_hi, }

@@ -17,7 +17,7 @@ struct Controls {
 /// Allocate a reusable control snapshot. Defaults to enough slots for all
 /// continuously followed controls; pass `slots` to size for a specific schema.
 pub fn Controls::Controls(
-  slots~ : Int32 = score_controls.length() + MAX_FOLLOW_PARAMS,
+  slots~ : Int32 = score_controls.length() + @control.MAX_FOLLOW_PARAMS,
 ) -> Controls {
   let size = slots.max(score_controls.length())
   {

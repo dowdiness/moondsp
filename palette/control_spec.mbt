@@ -11,11 +11,6 @@ pub(all) enum ControlOwnership {
 }
 
 ///|
-/// Maximum continuously-followed per-voice controls per instrument
-/// (dedicated 128-bit `FollowParam` mask, independent of built-in controls).
-const MAX_FOLLOW_CONTROLS : Int32 = 128
-
-///|
 /// Why a host-defined instrument control declaration was rejected.
 #non_exhaustive
 #derive(Eq, Debug)
@@ -140,8 +135,8 @@ pub fn ControlTableBuilder::add(
         None => abort("parameter index out of range")
       }
     VoiceFollow => {
-      guard self.next_follow < MAX_FOLLOW_CONTROLS else {
-        raise TooManyFollowControls(MAX_FOLLOW_CONTROLS)
+      guard self.next_follow < @control.MAX_FOLLOW_PARAMS else {
+        raise TooManyFollowControls(@control.MAX_FOLLOW_PARAMS)
       }
       @control.LocalParam::follow(self.next_follow).unwrap()
     }
