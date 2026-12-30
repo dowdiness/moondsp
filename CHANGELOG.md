@@ -31,6 +31,8 @@ Sound and timing are as before
 
 - A sound that is added before or inside a `.jux`, or taken away there, no longer starts the `ramp`, `.fadeIn` and
   `.fadeOut` of its pattern again. Without a `.jux` they went on already.
+- A note that is held in a `.jux` goes back to its side in the gaps of a `.pan` around it, as in
+  `.jux(rev()).pan("~ 0.3")`. It stayed at 0.3, unless an effect was in the `.jux`.
 
 ### Sounds in the browser editor
 

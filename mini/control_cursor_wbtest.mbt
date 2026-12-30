@@ -1,6 +1,6 @@
 ///|
 /// Test helper reading a single control key from a compiled `ScoreQuery` row
-/// via `Controls::read_onset` (including `Pan`/`Begin`/`End` row defaults).
+/// via `Controls::read_onset` (including `Begin`/`End` row defaults).
 fn test_read_control(
   q : @build.ScoreQuery,
   index : Int32,
@@ -118,7 +118,7 @@ test "control cursor collects multiply, override, row defaults, and multi-instru
     Some(600.0),
   )
 
-  // Pan default from jux + explicit pan override
+  // Pan of the sides of a jux + explicit pan override
   let (rows_jux, _, _) = collect_cursor_rows(
     "note(\"60\").s(\"h0\").jux(rev())", catalog, inst_params, lo, hi,
   )

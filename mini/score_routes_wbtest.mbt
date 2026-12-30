@@ -97,6 +97,52 @@ test "the outermost pan is heard, and a side of a jux is one" {
 }
 
 ///|
+test "each side of a jux reads what is set in it on its own time" {
+  let q = @build.query_buffer()
+  let reader = @build.control_reader()
+  let start = @build.position(0L, 1L)
+  let score = finish_score(
+    PlaybackInput::text("note(\"60\").gain(saw).jux(rev())"),
+  )
+  let part = @build.part_content(score.program, 0)
+  @fixture.find_member_notes(q, part, 0, start, start, 0L)
+  assert_eq(
+    Array::makei(@build.note_count(q), i => {
+      test_read_control(q, i, reader, Gain).get()
+    }),
+    [Some(0.0), Some(1.0)],
+  )
+}
+
+///|
+test "a held note goes back to its side of a jux in the gaps of an outer pan" {
+  // In a gap nothing is said outside, so that the side is heard, as with any two pans.
+  let score = finish_score(
+    PlaybackInput::text(
+      "note(\"60\").slow(4).pan(sine).jux(rev()).pan(\"~ 0.3\")",
+    ),
+  )
+  let q = @build.query_buffer()
+  let start = @build.position(0L, 1L)
+  let part = @build.part_content(score.program, 0)
+  @fixture.find_member_notes(q, part, 0, start, start, score.ticks)
+  assert_eq(@build.note_count(q), 2)
+  let reader = @build.control_reader()
+  let controls = @read.Controls()
+  for i, side in [-1.0, 1.0] {
+    let follower = @read.follower()
+    @read.follow_note(follower, q, i, [Pan])
+    let heard = Array::makei(4, half => {
+      // A quarter of a cycle into each half.
+      let tick = score.ticks * (2 * half + 1).to_int64() / 4L
+      assert_true(controls.read_follow(follower, reader, tick))
+      controls[Pan].get()
+    })
+    assert_eq(heard, [Some(side), Some(0.3), Some(side), Some(0.3)])
+  }
+}
+
+///|
 test "song occurrences reuse the route but each fade starts in its own section" {
   let score = finish_score(
     PlaybackInput::text(

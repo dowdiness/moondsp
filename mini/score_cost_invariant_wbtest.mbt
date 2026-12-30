@@ -458,7 +458,8 @@ test "Layer 4: real-writer per-operator oracle bounds visits, notes made, depth,
     "note(\"60\").gain(\"0.25@1 0.75@3\")", "note(\"60\").gain(\"0.25, 0.75\")",
     "note(\"60\").gain(\"0.5(3,5)\")", "note(\"60\").gain(saw.fast(2)).rev()", "note(\"60 64\").echo(0.3)",
     "note(\"60*32\").echo(0.3).jux(rev()).jux(rev()).jux(rev())", "note(\"60 64\").jux(fast(2).echo(0.3))",
-    "note(\"60 64\").echo(0.3).every(2, jux(rev()))", "s(\"bd\").jux(rev()).slice(4, \"0 1\").jux(rev()).ply(3)",
+    "note(\"60 64\").echo(0.3).every(2, jux(rev()))", "note(\"60 64\").every(2, gain(sine))",
+    "note(\"60 64\").every(2, gain(sine)).every(3, jux(rev()))", "s(\"bd\").jux(rev()).slice(4, \"0 1\").jux(rev()).ply(3)",
   ]
   let catalog = @palette.Catalog::standard().add_effect(
     with_effects.effects()[0],
