@@ -337,7 +337,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
         gains[j] += 1
       }
       let p = test_player()
-      let images : Array[@scheduler.ExecutableScore] = []
+      let images : Array[@scheduler.PlayableScore] = []
       for i, count in gains {
         let text = "bpm(1000);note(\"\{48+i}\")" +
           Array::make(count, ".gain(saw)").join("") +
@@ -397,7 +397,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
 ///|
 test "each voice pins only its own generation through release, replacement and steal" {
   let p = test_player()
-  let images : Array[@scheduler.ExecutableScore] = []
+  let images : Array[@scheduler.PlayableScore] = []
   // One onset per cycle, a release longer than the 12-voice pool turnover.
   for i in 0..<24 {
     let gain = if i < 12 { "saw" } else { "0.75" }

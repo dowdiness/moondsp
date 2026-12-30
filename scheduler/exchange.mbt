@@ -2,7 +2,7 @@
 /// Another score for its scheduler, with the sounds and effects that it needs, ready to
 /// play. It goes on with what plays now, so it is out of date once another one is taken.
 struct Exchange {
-  score : ExecutableScore
+  score : PlayableScore
   /// What it goes on with.
   base : ScoreEffects
   sounds : PoolChange
@@ -13,8 +13,8 @@ struct Exchange {
 /// Make what the score needs beside what plays, which this does not touch. `between` is
 /// called after each sound and each effect that had to be made, and may render. Allocates,
 /// so not on the audio thread.
-pub fn ExecutableScore::prepare(
-  self : ExecutableScore,
+pub fn PlayableScore::exchange(
+  self : PlayableScore,
   between~ : () -> Unit = () => (),
 ) -> Exchange {
   let owner = @session.owner(self.source)
@@ -43,7 +43,7 @@ pub fn Exchange::start(self : Exchange, from~ : Int64 = 0L) -> Unit {
 }
 
 ///|
-/// Take it while no score plays, for `ExecutableScore::restart`. What still sounds rings
+/// Take it while no score plays, for `PlayableScore::restart`. What still sounds rings
 /// out.
 pub fn Exchange::take(self : Exchange) -> Unit {
   guard !@session.owner(self.score.source).is_performing() else {
