@@ -1,9 +1,9 @@
 ///|
 test "arranging the same section twice preserves its content and names both uses" {
-  let verse = @song.section("verse", @score.note(60.0), cycles=2)
-  let chorus = @song.section("chorus", @score.sound("bd"))
+  let verse = @timeline.section("verse", @score.note(60.0), cycles=2)
+  let chorus = @timeline.section("chorus", @score.sound("bd"))
   let sections = [verse, chorus, verse]
-  let song = @song.arrange(sections)
+  let song = @timeline.arrange(sections)
   sections.clear()
   let parts = song.occurrences()
   assert_eq(song.duration(), @time.Rational::from_int(5))
@@ -11,7 +11,7 @@ test "arranging the same section twice preserves its content and names both uses
   assert_eq(parts[2].start(), @time.Rational::from_int(3))
   assert_true(physical_equal(parts[0].section, parts[2].section))
   assert_true(parts[0].id != parts[2].id)
-  let shorter = @song.arrange([verse, verse])
+  let shorter = @timeline.arrange([verse, verse])
   assert_eq(parts[0].id, shorter.occurrences()[0].id)
   assert_eq(parts[2].id, shorter.occurrences()[1].id)
   let events = song.events()
@@ -23,8 +23,8 @@ test "arranging the same section twice preserves its content and names both uses
 
 ///|
 test "a solo keeps both gaps and chooses one use of a repeated section" {
-  let verse = @song.section("verse", @score.note(60))
-  let song = @song.arrange([verse, verse, verse], bpm=91.5)
+  let verse = @timeline.section("verse", @score.note(60))
+  let song = @timeline.arrange([verse, verse, verse], bpm=91.5)
   let parts = song.occurrences()
   let middle = song.solo(parts[1].id).unwrap()
   assert_eq(middle.bpm(), song.bpm())
@@ -39,23 +39,23 @@ test "a solo keeps both gaps and chooses one use of a repeated section" {
 
 ///|
 test "a section has a valid name and positive duration, and an arrangement has music" {
-  try @song.section("", @score.rest()) catch {
-    @song.SectionBuildError::EmptyName => ()
+  try @timeline.section("", @score.rest()) catch {
+    @timeline.SectionBuildError::EmptyName => ()
     error => raise error
   } noraise {
     _ => fail("empty name")
   }
   for cycles in [0, -1] {
-    try @song.section("verse", @score.rest(), cycles~) catch {
-      @song.SectionBuildError::NonPositiveLength => ()
+    try @timeline.section("verse", @score.rest(), cycles~) catch {
+      @timeline.SectionBuildError::NonPositiveLength => ()
       error => raise error
     } noraise {
       _ => fail("nonpositive length")
     }
   }
-  let empty : Array[@song.Section[@score.Pattern]] = []
-  try @song.arrange(empty) catch {
-    @song.SongBuildError::EmptySong => ()
+  let empty : Array[@timeline.Section[@score.Pattern]] = []
+  try @timeline.arrange(empty) catch {
+    @timeline.TimelineBuildError::EmptyTimeline => ()
     error => raise error
   } noraise {
     _ => fail("empty arrangement")
@@ -64,23 +64,23 @@ test "a section has a valid name and positive duration, and an arrangement has m
 
 ///|
 test "a tempo marking must be positive and finite" {
-  let verse = @song.section("verse", @score.note(60))
+  let verse = @timeline.section("verse", @score.note(60))
   for bpm in [0.0, -1.0, 0.0 / 0.0, 1.0 / 0.0] {
-    try @song.arrange([verse], bpm~) catch {
+    try @timeline.arrange([verse], bpm~) catch {
       InvalidBpm => ()
       e => raise e
     } noraise {
       _ => fail("invalid tempo \{bpm}")
     }
   }
-  assert_eq(@song.arrange([verse]).bpm(), None)
+  assert_eq(@timeline.arrange([verse]).bpm(), None)
 }
 
 ///|
-test "Song::events reads the full arrangement by default and RepeatingSong::events wraps across passes" {
-  let verse = @song.section("verse", @score.note(60.0), cycles=2)
-  let chorus = @song.section("chorus", @score.note(67.0))
-  let song = @song.arrange([verse, chorus])
+test "Timeline::events reads the full arrangement by default and RepeatingTimeline::events wraps across passes" {
+  let verse = @timeline.section("verse", @score.note(60.0), cycles=2)
+  let chorus = @timeline.section("chorus", @score.note(67.0))
+  let song = @timeline.arrange([verse, chorus])
   let all = song.events()
   assert_eq(all.length(), 3)
   assert_eq(all.map(e => e.value.note.pitch), [60.0, 60.0, 67.0])

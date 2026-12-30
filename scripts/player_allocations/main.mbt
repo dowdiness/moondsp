@@ -96,7 +96,7 @@ fn prepare(
 
 ///|
 fn score(player : @player.Player, source : String) -> @player.Cue raise {
-  player.compile(@mini.PlaybackInput::text(source))
+  player.compile(@mini.compile(source))
 }
 
 ///|
@@ -227,9 +227,7 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
   }
   prepare(
     player => {
-      player
-      .compile(@mini.PlaybackInput::text(source, catalog=sounds.catalog()))
-      .start()
+      player.compile(@mini.compile(source, catalog=sounds.catalog())).start()
     },
     state => state is Playing,
     warm_up=375,

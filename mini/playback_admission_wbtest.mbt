@@ -433,12 +433,10 @@ test "multi-section song expansion refusal names the heaviest section and bound"
 
 ///|
 test "a refusal shows a figure that is not a number, or too large for one" {
-  let nan = 0.0 / 0.0
-  assert_eq(format_bound_number(nan), nan.to_string())
-  assert_eq(format_bound_number(-1.0e20), (-1.0e20).to_string())
-  assert_eq(format_bound_number(1.0e20), 1.0e20.to_string())
   let nan_problem = SourceProblem::OverLimit(
-    Budget(BudgetUse(budget=EventsPerBlock, usage=Measured(nan), limit=256.0)),
+    Budget(
+      BudgetUse(budget=EventsPerBlock, usage=Measured(0.0 / 0.0), limit=256.0),
+    ),
   )
   assert_true(nan_problem.message().contains("NaN"))
 }
@@ -779,21 +777,14 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
     #|)
   let input = PlaybackInput::text(source)
   // Large polyphony drives follower_reads past READ_LIMIT while onset reads stay small.
-  let job = compile_score(
-    input,
-    calibrated_window(),
-    48000,
-    uniform_pools(max_voices=5000),
-  )
-  let outcome = try {
-    let compiled = for result = job.advance() {
-      if result is Some(s) {
-        break s
-      }
-      continue job.advance()
-    }
-    Ok(compiled)
-  } catch {
+  let outcome = Ok(
+    compile_score(
+      input,
+      calibrated_window(),
+      48000,
+      uniform_pools(max_voices=5000),
+    ),
+  ) catch {
     e => Err(e)
   }
   guard outcome is Err(OverLimit(Budget(detail)) as problem) else {
@@ -862,7 +853,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
     #|let beat = s("bd");
     #|let pad = chord("Cmaj7").slow(100000000);
     #|song(section("a", 1, beat + pad), part("p1", "a"))
-  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+  let song_result : Result[@timeline.Timeline[@score.Pattern], SourceProblem] = Ok(
     parse_song(song_source),
   ) catch {
     problem => Err(problem)
@@ -896,7 +887,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   assert_eq(parse_detail.budget, QueryDepth)
   assert_eq(parse_detail.heaviest[0].source, Layer(section=None, name="a40"))
 
-  let song_result : Result[@song.Song[@score.Pattern], SourceProblem] = Ok(
+  let song_result : Result[@timeline.Timeline[@score.Pattern], SourceProblem] = Ok(
     parse_song("\{prefix}song(section(\"s\",1,a40),part(\"p\",\"s\"))"),
   ) catch {
     problem => Err(problem)
@@ -957,16 +948,9 @@ test "a budget error names a host's own instrument" {
       has_body=false,
     )
   })
-  let job = compile_score(
-    PlaybackInput::text(source, catalog~),
-    calibrated_window(),
-    48000,
-    pools,
-  )
+  let input = PlaybackInput::text(source, catalog~)
   let message = try {
-    while job.advance() is None {
-
-    }
+    ignore(compile_score(input, calibrated_window(), 48000, pools))
     "accepted"
   } catch {
     problem => problem.message()

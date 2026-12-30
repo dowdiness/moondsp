@@ -21,7 +21,7 @@ priv struct SongFillSpec {
 ///|
 /// The written arrangement and its display names, before lowering.
 priv struct SongBody {
-  song : @song.Song[ExprId]
+  song : @timeline.Timeline[ExprId]
   outline : Array[PartOutline]
   repeat_at : Int32?
 }
@@ -54,7 +54,7 @@ pub(all) struct PartOutline {
 pub fn parse_song(
   input : String,
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
-) -> @song.Song[@score.Pattern] raise SourceProblem {
+) -> @timeline.Timeline[@score.Pattern] raise SourceProblem {
   guard !input.is_empty() else { raise Mistake(0, "empty input") }
   check_length(input)
   let p = Parser(input, catalog~)
@@ -109,7 +109,7 @@ fn Parser::parse_song_body(
   guard !self.at_end() && self.input[self.pos] != ')' else {
     raise Mistake(song_start, "song() requires at least one item")
   }
-  let sections : Map[String, @song.Section[ExprId]] = Map([])
+  let sections : Map[String, @timeline.Section[ExprId]] = Map([])
   let part_specs : Array[SongPartSpec] = []
   let fill_specs : Array[SongFillSpec] = []
   let mut bpm = authored_bpm
@@ -178,7 +178,7 @@ fn Parser::parse_song_body(
       }
       let section = resized_section(section, gap_duration)
       // A gap lies inside the song, so it starts at or after 0.
-      let part = @song.SongPart::at(
+      let part = @timeline.TimelinePart::at(
         id=occurrence_id(identity),
         start=gap.start,
         section~,
@@ -249,7 +249,7 @@ fn Parser::read_repeat(self : Parser) -> Int32? raise SourceProblem {
 ///|
 fn Parser::parse_song_item(
   self : Parser,
-  sections : Map[String, @song.Section[ExprId]],
+  sections : Map[String, @timeline.Section[ExprId]],
   part_specs : Array[SongPartSpec],
   fill_specs : Array[SongFillSpec],
   bpm : Double?,
@@ -301,7 +301,7 @@ fn Parser::parse_bpm(
 fn Parser::parse_song_section(
   self : Parser,
   item_start : Int32,
-) -> (String, @song.Section[ExprId]) raise SourceProblem {
+) -> (String, @timeline.Section[ExprId]) raise SourceProblem {
   let open_at = self.pos - 1
   self.skip_whitespace()
   let name = self.read_quoted_string()
@@ -321,8 +321,8 @@ fn Parser::parse_song_section(
   let id = @identity.SectionId::from_name(name) catch {
     _ => raise Mistake(item_start, "empty section name")
   }
-  let section = @song.Section(id~, duration=length_cycles, layers=[
-    @song.SectionLayer(id=@identity.SectionLayerId::main(), content=syntax),
+  let section = @timeline.Section(id~, duration=length_cycles, layers=[
+    @timeline.SectionLayer(id=@identity.SectionLayerId::main(), content=syntax),
   ]) catch {
     NonPositiveLength => raise length_error
     _ => raise compile_error
@@ -505,10 +505,10 @@ fn check_part_identities(
 
 ///|
 fn[C] resolve_song_section(
-  sections : Map[String, @song.Section[C]],
+  sections : Map[String, @timeline.Section[C]],
   name : String,
   at~ : Int32,
-) -> @song.Section[C] raise SourceProblem {
+) -> @timeline.Section[C] raise SourceProblem {
   match sections.get(name) {
     Some(section) => section
     None => raise Mistake(at, "unknown song section '\{name}'")
@@ -518,8 +518,8 @@ fn[C] resolve_song_section(
 ///|
 fn[C] SongPartSpec::to_part(
   self : SongPartSpec,
-  sections : Map[String, @song.Section[C]],
-) -> @song.SongPart[C] raise SourceProblem {
+  sections : Map[String, @timeline.Section[C]],
+) -> @timeline.TimelinePart[C] raise SourceProblem {
   let section = resolve_song_section(
     sections,
     self.section_name,
@@ -528,10 +528,10 @@ fn[C] SongPartSpec::to_part(
   let id = occurrence_id(self.identity())
   match self.start {
     Some((start, at)) =>
-      @song.SongPart::at(id~, start~, section~) catch {
+      @timeline.TimelinePart::at(id~, start~, section~) catch {
         NegativeStart => raise Mistake(at, "part start cannot be negative")
       }
-    None => @song.SongPart(id~, section~)
+    None => @timeline.TimelinePart(id~, section~)
   }
 }
 
@@ -539,13 +539,13 @@ fn[C] SongPartSpec::to_part(
 /// The song `parts` lay out. `check_part_identities` already reported a
 /// repeated part where it repeats.
 fn[C] song_of(
-  parts : Array[@song.SongPart[C]],
+  parts : Array[@timeline.TimelinePart[C]],
   at~ : Int32,
   bpm? : Double,
-) -> @song.Song[C] raise SourceProblem {
-  @song.Song(parts~, bpm?) catch {
+) -> @timeline.Timeline[C] raise SourceProblem {
+  @timeline.Timeline(parts~, bpm?) catch {
     InvalidBpm => raise Mistake(at, "bpm() requires a positive finite number")
-    EmptySong => raise Mistake(at, "song() requires at least one part")
+    EmptyTimeline => raise Mistake(at, "song() requires at least one part")
     DuplicateOccurrence(id) =>
       raise Internal("song part '\{id}' was not checked for repeats")
     DurationOverflow => raise magnitude_limit_error()
@@ -555,10 +555,10 @@ fn[C] song_of(
 ///|
 /// `section` lasting `length` cycles, as a fill occurrence plays it.
 fn[C] resized_section(
-  section : @song.Section[C],
+  section : @timeline.Section[C],
   length : @time.Rational,
-) -> @song.Section[C] raise SourceProblem {
-  @song.Section(
+) -> @timeline.Section[C] raise SourceProblem {
+  @timeline.Section(
     id=section.id(),
     duration=length,
     rate=section.rate(),

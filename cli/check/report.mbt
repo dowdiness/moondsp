@@ -5,7 +5,7 @@ pub fn Warning::to_text(self : Warning) -> String {
 }
 
 ///|
-fn advice_line(budget : @mini.PlaybackBudget) -> String {
+fn advice_line(budget : @song.PlaybackBudget) -> String {
   "  To make room, \{budget.advice()}."
 }
 

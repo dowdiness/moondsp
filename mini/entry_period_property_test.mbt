@@ -86,11 +86,9 @@ test "the editor and playback compiler agree on transformed stacks and silent la
     fn(ops : Array[Int32]) raise {
       let source = entry_period_transformed_stack(ops)
       let admitted = @mini.Draft(source).check_playback_within(window) is Ok(_)
-      let prepared = @mini.PreparedScore::from_input(
-        @mini.PlaybackInput::text(source),
-      )
       let plays = try {
-        let _ = prepared.compile(@compiled.Request(hz=48000, window~, pools=[]))
+        let song = @mini.PlaybackInput::text(source).to_song()
+        let _ = song.compile(@compiled.Request(hz=48000, window~, pools=[]))
         true
       } catch {
         _ => false

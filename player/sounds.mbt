@@ -54,6 +54,6 @@ fn sounds_unplayable(
 }
 
 ///|
-let default_tempo : @meter.Tempo = @meter.Tempo(@mini.DEFAULT_BPM) catch {
+let default_tempo : @meter.Tempo = @meter.Tempo(@meter.DEFAULT_BPM) catch {
   _ => abort("the default tempo is in range")
 }

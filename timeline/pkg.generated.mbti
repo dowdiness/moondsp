@@ -1,0 +1,81 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/timeline"
+
+import {
+  "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/time",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[C] arrange(Array[Section[C]], bpm? : Double) -> Timeline[C] raise TimelineBuildError
+
+pub fn[C] section(String, C, cycles? : Int32) -> Section[C] raise SectionBuildError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror NegativeStart
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SectionBuildError {
+  EmptyName
+  NonPositiveLength
+  EmptyLayers
+  DuplicateLayer(String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TimelineBuildError {
+  EmptyTimeline
+  InvalidBpm
+  DuplicateOccurrence(String)
+  DurationOverflow
+}
+
+// Types and methods
+pub struct RepeatingTimeline[C](Timeline[C])
+pub fn RepeatingTimeline::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
+pub fn RepeatingTimeline::events(Self[@score.Pattern], during~ : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
+
+type Section[C]
+pub fn[C] Section::Section(id~ : @identity.SectionId, duration~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
+pub fn[C] Section::duration(Self[C]) -> @time.Rational
+pub fn[C] Section::id(Self[C]) -> @identity.SectionId
+pub fn[C] Section::layers(Self[C]) -> ArrayView[SectionLayer[C]]
+pub fn[C] Section::rate(Self[C]) -> @pattern.TimeScale
+
+pub struct SectionLayer[C] {
+  id : @identity.SectionLayerId
+  content : C
+}
+pub fn[C] SectionLayer::SectionLayer(id~ : @identity.SectionLayerId, content~ : C) -> Self[C]
+
+pub struct SectionOccurrence[C] {
+  id : @identity.OccurrenceId
+  section : Section[C]
+  span : @time.Span
+}
+pub fn[C] SectionOccurrence::end(Self[C]) -> @time.Rational
+pub fn[C] SectionOccurrence::start(Self[C]) -> @time.Rational
+
+type Timeline[C]
+pub fn[C] Timeline::Timeline(parts~ : Array[TimelinePart[C]], bpm? : Double) -> Self[C] raise TimelineBuildError
+pub fn[C] Timeline::bpm(Self[C]) -> Double?
+pub fn Timeline::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
+pub fn[C] Timeline::duration(Self[C]) -> @time.Rational
+pub fn Timeline::events(Self[@score.Pattern], during? : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
+pub fn[C] Timeline::gap_spans(Self[C]) -> Array[@time.Span]
+pub fn[C, D] Timeline::map(Self[C], (C) -> D raise?) -> Self[D] raise?
+pub fn[C] Timeline::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
+pub fn[C] Timeline::repeat(Self[C]) -> RepeatingTimeline[C]
+pub fn[C] Timeline::solo(Self[C], @identity.OccurrenceId) -> Self[C]?
+
+type TimelinePart[C]
+pub fn[C] TimelinePart::TimelinePart(id~ : @identity.OccurrenceId, section~ : Section[C]) -> Self[C]
+pub fn[C] TimelinePart::at(id~ : @identity.OccurrenceId, start~ : @time.Rational, section~ : Section[C]) -> Self[C] raise NegativeStart
+
+// Type aliases
+
+// Traits

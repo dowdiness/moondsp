@@ -22,17 +22,17 @@ fn player(
 
 ///|
 fn compile(player : @player.Player, source : String) -> @player.Cue raise {
-  player.compile(source)
+  player.compile(@mini.compile(source))
 }
 
 ///|
 test "compiling bad Mini text keeps the current performance" {
   let p = player()
-  p.compile("note(\"C4\")").start()
+  p.compile(@mini.compile("note(\"C4\")")).start()
   assert_eq(p.process(), None)
   let at = p.sample_position()
-  try p.compile("note(") catch {
-    @player.CompileError::Source(Mistake(_, _)) => ()
+  try p.compile(@mini.compile("note(")) catch {
+    @mini.SourceProblem::Mistake(_, _) => ()
     error => raise error
   } noraise {
     _ => fail("malformed source was accepted")
@@ -114,7 +114,7 @@ test "prop: offline PCM retains the player's stereo Float samples through the la
       let rendering = player(block_size=size)
       let direct = player(block_size=size)
       let cue = compile(direct, source)
-      rendering.compile(source).start()
+      rendering.compile(@mini.compile(source)).start()
       let samples = @render.capture(
           rendering,
           @render.Frames(length.to_int64()),
@@ -185,16 +185,16 @@ test "frames are a count that one array of stereo samples holds" {
 ///|
 test "capture continues from the next frame and owns its samples" {
   let p = player()
-  p.compile("note(\"C4 E4\").pan(saw)").start()
+  p.compile(@mini.compile("note(\"C4 E4\").pan(saw)")).start()
   let first = @render.capture(p, @render.Frames(127L))
   let rest = @render.capture(p, @render.Frames(130L))
   assert_eq(p.sample_position(), 257.0)
   assert_eq(rest.frames(), 130)
   assert_eq(rest.sample_rate, RATE)
-  p.compile("s(\"bd\")").start()
+  p.compile(@mini.compile("s(\"bd\")")).start()
   assert_eq(p.process(), None)
   let control = player()
-  control.compile("note(\"C4 E4\").pan(saw)").start()
+  control.compile(@mini.compile("note(\"C4 E4\").pan(saw)")).start()
   let whole = @render.capture(control, @render.Frames(257L))
   assert_eq(whole.samples[:254], first.samples)
   assert_eq(whole.samples[254:], rest.samples)
@@ -294,8 +294,8 @@ test "irregular cuts keep onsets, control timing, playback and tails sample exac
     ] {
     recorded = 0
     expected_count = 0
-    split.compile(text).start()
-    whole.compile(text).start()
+    split.compile(@mini.compile(text)).start()
+    whole.compile(@mini.compile(text)).start()
     let expected = @render.capture(whole, Frames(total.to_int64()))
     let mut pos = 0
     for n in cuts {
@@ -315,7 +315,7 @@ test "irregular cuts keep onsets, control timing, playback and tails sample exac
 test "a partial read shares the clock with manual blocks, pause and restart" {
   let p = @render.player(block_size=73)
   let text = "note(\"C4*4\").pan(saw).gain(sine)"
-  let cue = p.compile(text)
+  let cue = p.compile(@mini.compile(text))
   cue.start()
   let whole = @render.capture(p, Frames(200))
   cue.start()
@@ -348,7 +348,9 @@ test "the last requested frame controls whether the song has ended" {
   let p = @render.player()
   p
   .compile(
-    "bpm(240); song(section(\"a\",1/16,note(\"C4\")),part(\"a1\",\"a\"))",
+    @mini.compile(
+      "bpm(240); song(section(\"a\",1/16,note(\"C4\")),part(\"a1\",\"a\"))",
+    ),
   )
   .start()
   ignore(@render.capture(p, Frames(2999)))

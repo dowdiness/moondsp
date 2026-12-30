@@ -21,6 +21,10 @@ pub fn ClockStatus::is_completed(self : ClockStatus) -> Bool {
 }
 
 ///|
+/// Default tempo in beats per minute (`120.0`).
+pub const DEFAULT_BPM : Double = 120.0
+
+///|
 #derive(Eq, Debug)
 pub suberror TempoOutOfRange
 

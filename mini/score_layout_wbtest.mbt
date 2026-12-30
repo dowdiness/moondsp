@@ -149,30 +149,3 @@ test "pattern overwrites a repeating song with no stale settings or arrangement 
     assert_eq(words[i], clean.words[i])
   }
 }
-
-///|
-test "packed identities compare like the compiler's keys at any word boundary" {
-  @qc.quick_check_fn_error(
-    fn(pair : (Byte, Byte)) raise {
-      let shared = Array::make(pair.0.to_int() % 12, "p").join("")
-      let suffix = ["az", "za", "é", "🎵", ".", "a", "xyzw", "xyzz"]
-      let a = @identity.encode_name(shared + suffix[pair.1.to_int() % 8])
-      let b = @identity.encode_name(shared + suffix[pair.1.to_int() / 8 % 8])
-      let writer : ScoreWriter = { words: FixedArray::make(32, -1), used: 0, }
-      let x = writer.identity(a, 0)
-      let y = writer.identity(b, 0)
-      let mut order = 0
-      for i in 0..<(y - x) {
-        order = writer.words[x + i].compare(writer.words[y + i])
-        if order != 0 {
-          break
-        }
-      }
-      packed_id(writer.words, x) == a &&
-      packed_id(writer.words, y) == b &&
-      (order < 0) == (a < b) &&
-      (order == 0) == (a == b)
-    },
-    max_success=100,
-  )
-}

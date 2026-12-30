@@ -22,7 +22,7 @@ fn song_occurrence_id(value : String) -> @identity.OccurrenceId {
 
 ///|
 fn song_events(
-  song : @song.Song[@score.Pattern],
+  song : @timeline.Timeline[@score.Pattern],
   arc : @time.Span,
 ) -> Array[@score.EvaluatedEvent] raise {
   song.events(during=arc)
@@ -31,9 +31,9 @@ fn song_events(
 ///|
 /// The occurrence of `song` with id `id`.
 fn[C] song_occurrence(
-  song : @song.Song[C],
+  song : @timeline.Timeline[C],
   id : String,
-) -> @song.SectionOccurrence[C] {
+) -> @timeline.SectionOccurrence[C] {
   for occurrence in song.occurrences() {
     if occurrence.id.0 == id {
       return occurrence
@@ -44,7 +44,10 @@ fn[C] song_occurrence(
 
 ///|
 /// The ids of the occurrences playing at `time`, in written order.
-fn[C] song_ids_at(song : @song.Song[C], time : @time.Rational) -> Array[String] {
+fn[C] song_ids_at(
+  song : @timeline.Timeline[C],
+  time : @time.Rational,
+) -> Array[String] {
   song
   .occurrences()
   .iter()

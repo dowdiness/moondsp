@@ -15,9 +15,9 @@ own place on the timeline.
 ///|
 test "an opening phrase, an answer, then the opening again" {
   let theme = @score.sequence([@score.note(60.0), @score.note(67.0)])
-  let verse = @song.section("verse", theme, cycles=2)
-  let answer = @song.section("answer", theme.reverse())
-  let song = @song.arrange([verse, answer, verse], bpm=90)
+  let verse = @timeline.section("verse", theme, cycles=2)
+  let answer = @timeline.section("answer", theme.reverse())
+  let song = @timeline.arrange([verse, answer, verse], bpm=90)
   assert_eq(song.bpm(), Some(90.0))
   assert_eq(song.duration(), @time.Rational::from_int(5))
   let last = song.occurrences()[2]
@@ -36,7 +36,7 @@ other parts. It keeps the tempo, placement and full song duration,
 including any silence after the chosen part. It returns `None` for an
 unknown occurrence id.
 
-Use `SongPart::at` for deliberate gaps, and `Section` for fractional
+Use `TimelinePart::at` for deliberate gaps, and `Section` for fractional
 lengths, independent layers, or a local rate.
 
 ## Architecture context
@@ -70,12 +70,12 @@ between pattern queries and the scheduler:
 
 | Category | Types | Key operations |
 |---|---|---|
-| **Arrange phrases** | `Section[C]`, `Song[C]` | `section(name, music, cycles?)`, `arrange(sections)` |
+| **Arrange phrases** | `Section[C]`, `Timeline[C]` | `section(name, music, cycles?)`, `arrange(sections)` |
 | **Sections** | `Section[C]`, `SectionLayer[C]` | `Section(id~, duration~, rate?, layers~)`, `SectionLayer(id~, content~)`, `layers`, `rate` |
-| **Songs** | `Song[C]`, `SongPart[C]`, `SectionOccurrence[C]` | `Song(parts~)`, `SongPart(id~, section~)`, `SongPart::at(id~, start~, section~)`, `occurrences`, `solo`, `duration`, `gap_spans` |
-| **Repeating a song** | `RepeatingSong[C]` | `song.repeat()` |
-| **Compilation** | `Song`, `RepeatingSong` | `Song::compile`, `Song::events`, `RepeatingSong::compile`, `RepeatingSong::events` |
-| **Errors** | `SectionBuildError`, `SongBuildError`, `NegativeStart` | `EmptyName`, `NonPositiveLength`, `EmptyLayers`, `DuplicateLayer`, `EmptySong`, `DuplicateOccurrence` |
+| **Songs** | `Timeline[C]`, `TimelinePart[C]`, `SectionOccurrence[C]` | `Timeline(parts~)`, `TimelinePart(id~, section~)`, `TimelinePart::at(id~, start~, section~)`, `occurrences`, `solo`, `duration`, `gap_spans` |
+| **Repeating a song** | `RepeatingTimeline[C]` | `song.repeat()` |
+| **Compilation** | `Song`, `RepeatingTimeline` | `Timeline::compile`, `Timeline::events`, `RepeatingTimeline::compile`, `RepeatingTimeline::events` |
+| **Errors** | `SectionBuildError`, `TimelineBuildError`, `NegativeStart` | `EmptyName`, `NonPositiveLength`, `EmptyLayers`, `DuplicateLayer`, `EmptyTimeline`, `DuplicateOccurrence` |
 
 ## Sections
 
@@ -88,8 +88,8 @@ their ids, which must differ.
 
 ## Songs
 
-A `Song[C]` lays out `SongPart`s in the order they are written. A part
-without a start begins where the parts before it end; `SongPart::at` places
+A `Timeline[C]` lays out `TimelinePart`s in the order they are written. A part
+without a start begins where the parts before it end; `TimelinePart::at` places
 it explicitly, at or after cycle 0 (`NegativeStart` otherwise), and may leave
 a gap or overlap another part. A song needs a part, and its parts need
 distinct occurrence ids. The arrangement lasts from cycle 0 to its latest
@@ -105,7 +105,7 @@ the whole arrangement, including gaps, without changing the original song.
 test "lay out parts, with a gap and an overlap" {
   let verse = section("verse", cycles(2), pat(60.0))
   let arrangement = song([
-    SongPart(id=oid("verse1"), section=verse),
+    TimelinePart(id=oid("verse1"), section=verse),
     at("pad", cycles(1), verse),
     at("verse2", cycles(4), verse),
   ])

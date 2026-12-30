@@ -1,4 +1,5 @@
 import {
+  "dowdiness/moondsp/song",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini" @notation,

@@ -3,11 +3,9 @@
 fn admission_and_playback(source : String) -> (Bool, Bool) raise {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   let admitted = @mini.Draft(source).check_playback_within(window) is Ok(_)
-  let prepared = @mini.PreparedScore::from_input(
-    @mini.PlaybackInput::text(source),
-  )
   let plays = try {
-    let _ = prepared.compile(@compiled.Request(hz=48000, window~, pools=[]))
+    let song = @mini.PlaybackInput::text(source).to_song()
+    let _ = song.compile(@compiled.Request(hz=48000, window~, pools=[]))
     true
   } catch {
     _ => false

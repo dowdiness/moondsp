@@ -51,7 +51,7 @@ pub fn extend_draft_catalog(
 ///|
 #export_name("sample_root_matches")
 pub fn sample_root_matches(pitch : String, midi : Double) -> Bool {
-  @mini.sample_root(pitch) is Some(root) && root.midi == midi
+  @pitch.RootPitch::parse(pitch) is Some(root) && root.midi == midi
 }
 
 ///|

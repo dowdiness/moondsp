@@ -14,7 +14,7 @@ fn render_pcm_blocks(player : Player, blocks : Int32) -> Array[Float] raise {
 
 ///|
 fn compile_mini_score(player : Player, source : String) -> Cue raise {
-  player.compile(@mini.PlaybackInput::text(source))
+  player.compile(@mini.compile(source))
 }
 
 ///|

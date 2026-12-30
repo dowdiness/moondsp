@@ -13,7 +13,7 @@ fn ScoreWriter::write_address(
   self : ScoreWriter,
   root : WrittenNode,
   at : Int32,
-) -> Int32 raise SourceProblem {
+) -> Int32 raise SongProblem {
   let start = self.reserve(1, at)
   let pending = [root]
   let seen : Map[Int32, Int32] = Map([])

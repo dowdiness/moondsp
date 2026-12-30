@@ -77,7 +77,7 @@ pub fn Player::Player(
     mark_samples: () => scheduler.voices(0).mark_samples(),
     missing_samples,
     context: ctx,
-    bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@mini.DEFAULT_BPM)),
+    bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@meter.DEFAULT_BPM)),
     gain: @master.DEFAULT_GAIN,
     session: Empty,
     end: @scheduler.EndPosition(),
@@ -421,7 +421,7 @@ pub fn Cue::start(
 /// Apply the authored mix at the effective tempo of this performance.
 fn apply_mix(
   bus : @master.Bus,
-  score : @mini.ScoreInfo,
+  score : @song.SongInfo,
   tempo : @meter.Tempo,
 ) -> Unit {
   let config = score.delay()

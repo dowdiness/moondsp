@@ -1,6 +1,7 @@
 import {
   "dowdiness/moondsp",
   "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/internal/sample_assets",
   "dowdiness/moondsp/internal/sample_bank",
   "dowdiness/moondsp/codec/flac",

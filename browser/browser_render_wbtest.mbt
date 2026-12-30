@@ -19,7 +19,7 @@ fn browser_plays_offline_render(
     @presets.standard(),
   )
   assert_true(player.set_gain(0.3))
-  player.compile(source).start()
+  player.compile(@mini.compile(source)).start()
   let samples = @render.capture(
       player,
       @render.Frames((blocks * 128).to_int64()),

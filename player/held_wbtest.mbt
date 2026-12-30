@@ -4,9 +4,9 @@ test "held cues stay with their owner after intervening edits at maximum tempo" 
     let a = test_player(block_size=128)
     let b = test_player(block_size=other)
     let src = @mini.PlaybackInput::text("bpm(1000); note(\"60\").fadeIn(2)")
-    let old = a.compile(src)
-    let second = b.compile(src)
-    let change = a.compile(@mini.PlaybackInput::text("bpm(901); note(\"62\")"))
+    let old = a.compile(src.to_song())
+    let second = b.compile(src.to_song())
+    let change = a.compile(@mini.compile("bpm(901); note(\"62\")"))
     second.start()
     old.start()
     for _ in 0..<3 {

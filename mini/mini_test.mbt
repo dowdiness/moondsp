@@ -2796,7 +2796,7 @@ test "top-level delay() declaration configures shared delay bus" {
 
   // Default when omitted: (0.75, 1.0, 0.42, 0.35)
   let default_cfg = check_declaration("note(\"C4\").delay(0.4)", window).delay()
-  assert_eq(default_cfg, @mini.DelayConfig::default())
+  assert_eq(default_cfg, @song.DelayConfig::default())
   assert_eq(default_cfg.left_beats, 0.75)
   assert_eq(default_cfg.right_beats, 1.0)
   assert_eq(default_cfg.feedback, 0.42)
@@ -2900,7 +2900,7 @@ test "delay() declaration rejects duplicates, out-of-range values, and extra arg
 test "master() declaration parses drive and optional compression with transparent default" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   let default_cfg = check_declaration("note(\"C4\")", window).master()
-  assert_eq(default_cfg, @mini.MasterConfig::default())
+  assert_eq(default_cfg, @song.MasterConfig::default())
   assert_true(default_cfg.is_transparent())
   assert_eq(default_cfg.drive, 0.0)
   assert_eq(default_cfg.compression, 0.0)

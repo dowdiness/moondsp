@@ -38,7 +38,7 @@ pub(all) enum BudgetSource {
   /// Named `let` binding layer, optionally inside a song section.
   Layer(section~ : String?, name~ : String)
   /// A branch of a stack, named by the start of its code.
-  Branch(section~ : String?, position~ : TextPosition, name~ : String)
+  Branch(section~ : String?, line~ : Int32, column~ : Int32, name~ : String)
   /// A branch of a stack whose text is not known, counted from 1.
   StackBranch(section~ : String?, index~ : Int32)
   /// Continuous-control follower reads reserved for a voice pool.
@@ -68,7 +68,8 @@ pub impl Compare for BudgetUsage with fn compare(self, other) {
 }
 
 ///|
-fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
+#internal(mini_lowering)
+pub fn BudgetUsage::from_double(value : Double) -> BudgetUsage {
   if value.is_nan() || value.is_inf() {
     Overflow
   } else {
@@ -138,21 +139,25 @@ pub struct Spending {
 
 ///|
 /// The heaviest sources, and the window where they add up.
-priv struct Blame {
+#internal(mini_lowering)
+pub(all) struct Blame {
   heaviest : ReadOnlyArray[BudgetShare]
   window : @time.Span?
 }
 
 ///|
-type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
+#internal(mini_lowering)
+pub type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 ///|
-fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
+#internal(mini_lowering)
+pub fn blame_nothing(_budget : PlaybackBudget, _usage : BudgetUsage) -> Blame {
   { heaviest: [], window: None, }
 }
 
 ///|
-fn Spending::of(
+#internal(mini_lowering)
+pub fn Spending::of(
   budget : PlaybackBudget,
   used : Double,
   limit : Double,
@@ -162,7 +167,8 @@ fn Spending::of(
 }
 
 ///|
-fn Spending::counted(
+#internal(mini_lowering)
+pub fn Spending::counted(
   budget : PlaybackBudget,
   used : Int32,
   limit : Int32,
@@ -194,7 +200,8 @@ pub fn Spending::ratio(self : Spending) -> Double {
 
 ///|
 /// The spending nearest its limit, or furthest past it. The first of equals.
-fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
+#internal(mini_lowering)
+pub fn Spending::nearer(self : Spending?, other : Spending) -> Spending? {
   match self {
     Some(best) if !(other.ratio() > best.ratio()) => self
     _ => Some(other)
@@ -220,7 +227,8 @@ pub fn Spending::explain(self : Spending) -> BudgetUse {
 
 ///|
 /// Refuse a score that is over one of the limits, naming the one furthest past.
-fn refuse_over(spendings : Array[Spending]) -> Unit raise SourceProblem {
+#internal(mini_lowering)
+pub fn refuse_over(spendings : Array[Spending]) -> Unit raise SongProblem {
   let worst = for next in spendings; worst = None {
     continue if next.is_over() { Spending::nearer(worst, next) } else { worst }
   } nobreak {

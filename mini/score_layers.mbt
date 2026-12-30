@@ -182,16 +182,22 @@ fn ScoreSources::branch_source(
   stack : ExprId?,
   index : Int32,
   section? : String,
-) -> BudgetSource? {
+) -> @song.BudgetSource? {
   match self {
-    Composed(_) => Some(StackBranch(section~, index~))
     Mini(sources) => {
       guard stack.bind(id => sources.branches.get(id)) is Some(branches) else {
         return None
       }
       let branch = branches[index - 1]
       let position = TextPosition(branch.text, branch.span.start)
-      Some(Branch(section~, position~, name=branch.name()))
+      Some(
+        Branch(
+          section~,
+          line=position.line,
+          column=position.column,
+          name=branch.name(),
+        ),
+      )
     }
   }
 }
@@ -272,7 +278,6 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
       [
         for def in sources.definitions() => (def.id.serial, def.name)
       ]
-    Composed(_) => []
   }
 }
 
@@ -280,7 +285,7 @@ pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
 /// The used `let`s and the branches of a pattern in source order, then the notes
 /// of a song outside every `let`, if it has any. Together they hold every note.
 pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
-  guard self.sources is Mini(sources) else { return [] }
+  let Mini(sources) = self.sources
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
   let sites : Map[String, Int32] = Map([])
@@ -380,5 +385,10 @@ fn MiniSources::samples(self : MiniSources) -> ArrayView[@palette.Sample] {
       other => other
     }
   })
-  heard.map(sound => own_sample(self.catalog, sound))[:]
+  heard.map(sound => {
+    match self.catalog.sample(sound) {
+      Some(sample) => sample
+      None => abort("a validated score names only the samples of its catalog")
+    }
+  })[:]
 }

@@ -3,79 +3,302 @@ package "dowdiness/moondsp/song"
 
 import {
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/compiled_score",
+  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/time",
+  "dowdiness/moondsp/timeline",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn[C] arrange(Array[Section[C]], bpm? : Double) -> Song[C] raise SongBuildError
+pub const CONSTRUCTION_LIMIT : Int32 = 16384
 
-pub fn[C] section(String, C, cycles? : Int32) -> Section[C] raise SectionBuildError
+pub const COST_LIMIT : Int32 = 0x3FFFFFFF
+
+pub const DEFAULT_DELAY_DAMPING : Double = 0.35
+
+pub const DEFAULT_DELAY_FEEDBACK : Double = 0.42
+
+pub const DEFAULT_DELAY_LEFT_BEATS : Double = 0.75
+
+pub const DEFAULT_DELAY_RIGHT_BEATS : Double = 1.0
+
+pub const DEFAULT_MASTER_COMPRESSION : Double = 0.0
+
+pub const DEFAULT_MASTER_DRIVE : Double = 0.0
+
+pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+
+pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
+
+pub const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
+
+pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
+
+pub const SCORE_GROWTH : Int64 = 10000000
+
+pub fn arrangement_windows(Array[@time.Span], @time.Rational, Bool, @time.Rational, last_start? : @time.Rational, (@time.Rational, ArrayView[Int32]) -> Unit) -> Unit raise SongProblem
+
+pub fn blame_nothing(PlaybackBudget, BudgetUsage) -> Blame
+
+pub fn from_lowered_pattern(@score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
+
+pub fn from_lowered_timeline(@timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo, @palette.Catalog) -> Song raise SongProblem
+
+pub fn from_pattern(@score.Pattern, bpm? : Double, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
+
+pub fn from_timeline(@timeline.Timeline[@score.Pattern], repeat? : Bool, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
+
+pub fn most_together(Array[Array[Int32]], ArrayView[Int32], (Int32) -> Double) -> Double
+
+pub fn nearest_limits(Array[Spending]) -> Array[Spending]
+
+pub fn peak_cycle_window(Array[@time.Span], ArrayView[Int32], @time.Rational, @time.Rational) -> @time.Span
+
+pub fn placement_grid(Int64, Int64, Int64, section? : String) -> Int64 raise SongProblem
+
+pub fn refuse_over(Array[Spending]) -> Unit raise SongProblem
+
+pub fn sounding_together(Array[@time.Span]) -> Array[Array[Int32]]
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror NegativeStart
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror SectionBuildError {
-  EmptyName
-  NonPositiveLength
-  EmptyLayers
-  DuplicateLayer(String)
+pub(all) suberror SongProblem {
+  Invalid(Int32, String)
+  OverLimit(SongLimit)
+  Internal(String)
 }
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror SongBuildError {
-  EmptySong
-  InvalidBpm
-  DuplicateOccurrence(String)
-  DurationOverflow
-}
+pub fn SongProblem::message(Self) -> String
+pub impl Show for SongProblem
 
 // Types and methods
-pub struct RepeatingSong[C](Song[C])
-pub fn RepeatingSong::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
-pub fn RepeatingSong::events(Self[@score.Pattern], during~ : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
-
-type Section[C]
-pub fn[C] Section::Section(id~ : @identity.SectionId, duration~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
-pub fn[C] Section::duration(Self[C]) -> @time.Rational
-pub fn[C] Section::id(Self[C]) -> @identity.SectionId
-pub fn[C] Section::layers(Self[C]) -> ArrayView[SectionLayer[C]]
-pub fn[C] Section::rate(Self[C]) -> @pattern.TimeScale
-
-pub struct SectionLayer[C] {
-  id : @identity.SectionLayerId
-  content : C
+pub(all) struct Blame {
+  heaviest : ReadOnlyArray[BudgetShare]
+  window : @time.Span?
 }
-pub fn[C] SectionLayer::SectionLayer(id~ : @identity.SectionLayerId, content~ : C) -> Self[C]
 
-pub struct SectionOccurrence[C] {
-  id : @identity.OccurrenceId
-  section : Section[C]
-  span : @time.Span
+pub(all) struct BranchLabel {
+  line : Int32
+  column : Int32
+  name : String
 }
-pub fn[C] SectionOccurrence::end(Self[C]) -> @time.Rational
-pub fn[C] SectionOccurrence::start(Self[C]) -> @time.Rational
 
-type Song[C]
-pub fn[C] Song::Song(parts~ : Array[SongPart[C]], bpm? : Double) -> Self[C] raise SongBuildError
-pub fn[C] Song::bpm(Self[C]) -> Double?
-pub fn Song::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
-pub fn[C] Song::duration(Self[C]) -> @time.Rational
-pub fn Song::events(Self[@score.Pattern], during? : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
-pub fn[C] Song::gap_spans(Self[C]) -> Array[@time.Span]
-pub fn[C, D] Song::map(Self[C], (C) -> D raise?) -> Self[D] raise?
-pub fn[C] Song::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
-pub fn[C] Song::repeat(Self[C]) -> RepeatingSong[C]
-pub fn[C] Song::solo(Self[C], @identity.OccurrenceId) -> Self[C]?
+#derive(Eq, @debug.Debug)
+pub struct BudgetShare {
+  source : BudgetSource
+  usage : BudgetUsage
+}
+pub fn BudgetShare::BudgetShare(source~ : BudgetSource, usage~ : BudgetUsage) -> Self
 
-type SongPart[C]
-pub fn[C] SongPart::SongPart(id~ : @identity.OccurrenceId, section~ : Section[C]) -> Self[C]
-pub fn[C] SongPart::at(id~ : @identity.OccurrenceId, start~ : @time.Rational, section~ : Section[C]) -> Self[C] raise NegativeStart
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum BudgetSource {
+  Section(name~ : String)
+  Layer(section~ : String?, name~ : String)
+  Branch(section~ : String?, line~ : Int32, column~ : Int32, name~ : String)
+  StackBranch(section~ : String?, index~ : Int32)
+  PoolFollowers(pool~ : String)
+  SoundAfter(name~ : String)
+}
+pub impl Show for BudgetSource
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BudgetUsage {
+  Measured(Double)
+  Overflow
+}
+pub fn BudgetUsage::from_double(Double) -> Self
+pub impl Add for BudgetUsage
+pub impl Compare for BudgetUsage
+
+#derive(Eq, @debug.Debug)
+pub struct BudgetUse {
+  budget : PlaybackBudget
+  usage : BudgetUsage
+  limit : Double
+  window : @time.Span?
+  heaviest : ReadOnlyArray[BudgetShare]
+}
+pub fn BudgetUse::BudgetUse(budget~ : PlaybackBudget, usage~ : BudgetUsage, limit~ : Double, window? : @time.Span, heaviest? : ReadOnlyArray[BudgetShare]) -> Self
+pub fn BudgetUse::figures(Self) -> String
+pub fn BudgetUse::percent(Self) -> String
+pub fn BudgetUse::place(Self) -> String?
+pub fn BudgetUse::refusal_lines(Self) -> Array[String]
+pub fn BudgetUse::share_lines(Self) -> Array[String]
+pub fn BudgetUse::to_string(Self) -> String
+pub impl Show for BudgetUse
+
+pub(all) struct CompileStats {
+  calls : Int32
+  passes : Int32
+  emitted : Int32
+  events : Int32
+  reads : Int32
+  depth : Int32
+  comparison : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub struct DelayConfig {
+  left_beats : Double
+  right_beats : Double
+  feedback : Double
+  damping : Double
+}
+pub fn DelayConfig::DelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self
+pub fn DelayConfig::default() -> Self
+
+pub(all) struct LoweredText {
+  epoch : Int64
+  body_at : Int32
+  expr_pos : Map[@score.PatternExpr, Int32]
+  leaf_atoms : Map[@score.PatternExpr, @identity.SourceAtomId]
+  frame_atoms : Map[@score.PatternExpr, @identity.SourceFrameId]
+  stacks : Map[@score.PatternExpr, WrittenStack]
+  ref_edges : Map[@score.PatternExpr, ReferenceOrigin]
+  places : Map[@score.PatternExpr, PlaceSpec]
+  signal_atoms : Map[@score.PatternExpr, (Int32, Int32, Int32, @identity.SourceAtomId?)]
+  origins : OriginTable
+}
+
+#derive(Eq, @debug.Debug)
+pub struct MasterConfig {
+  drive : Double
+  compression : Double
+}
+pub fn MasterConfig::MasterConfig(drive? : Double, compression? : Double) -> Self
+pub fn MasterConfig::default() -> Self
+pub fn MasterConfig::is_transparent(Self) -> Bool
+
+pub(all) struct OriginTable {
+  definition_names : Map[Int64, String]
+  section_names : ReadOnlyArray[String]
+  branches : Map[(Int32, Int32), BranchLabel]
+  is_text : Bool
+}
+pub fn OriginTable::empty(section_names? : ReadOnlyArray[String]) -> Self
+
+pub(all) struct PeakWindow[T] {
+  value : T
+  at : @time.Rational
+  active : FixedArray[Int32]
+}
+pub fn[T] PeakWindow::empty(T) -> Self[T]
+pub fn[T : Compare] PeakWindow::record(Self[T], T, @time.Rational, ArrayView[Int32]) -> Self[T]
+
+pub(all) struct PlaceArg {
+  tree : @score.PatternTree[@score.ControlInput]
+  as_known : @palette.EffectValue
+}
+
+pub(all) struct PlaceSpec {
+  atom : @identity.SourceAtomId
+  name : String
+  effect : Int32
+  at : Int32
+  values : Array[PlaceArg]
+}
+
+#non_exhaustive
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum PlaybackBudget {
+  EventsPerBlock
+  QueryWork
+  QueryCalls
+  EmittedRows
+  BlockReads
+  QueryPasses
+  QueryDepth
+  TimePrecision
+  TextLength
+  SongParts
+  Construction
+  CompiledSize
+}
+pub fn PlaybackBudget::advice(Self) -> String
+pub fn PlaybackBudget::label(Self) -> String
+pub impl Show for PlaybackBudget
+
+pub(all) struct ReferenceOrigin {
+  reference : @identity.ReferenceId
+  binding : @identity.ReferenceBindingId
+  definition : @identity.DefinitionId
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ScoreLayout {
+  Loop
+  Song(@time.Rational, repeat~ : Bool)
+}
+
+pub(all) struct ScoreWriter {
+  words : FixedArray[Int32]
+  mut used : Int32
+}
+pub fn ScoreWriter::pair(Self, Int64, Int32) -> Unit raise SongProblem
+pub fn ScoreWriter::write_lowered_expressions(Self, ReadOnlyArray[@score.PatternExpr], LoweredText) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
+pub fn ScoreWriter::write_lowered_pattern_layout(Self, @score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
+pub fn ScoreWriter::write_lowered_timeline_layout(Self, @timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
+pub fn ScoreWriter::write_pattern_layout(Self, @score.Pattern, SongInfo) -> Unit raise SongProblem
+pub fn ScoreWriter::write_timeline_layout(Self, @timeline.Timeline[@score.Pattern], repeat~ : Bool, SongInfo) -> Unit raise SongProblem
+
+type Song
+pub fn Song::catalog(Self) -> @palette.Catalog
+pub fn Song::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending]) raise SongProblem
+pub fn Song::compile_measured(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending], CompileStats) raise SongProblem
+pub fn Song::info(Self) -> SongInfo
+pub fn Song::stage1_words(Self) -> ReadOnlyArray[Int32]
+
+pub struct SongInfo {
+  layout : ScoreLayout
+  repeat : @pattern.Repeat?
+  bpm : Double
+  delay : DelayConfig
+  master : MasterConfig
+  samples : Array[@palette.Sample]
+}
+pub fn SongInfo::bpm(Self) -> Double
+pub fn SongInfo::delay(Self) -> DelayConfig
+pub fn SongInfo::end(Self) -> @time.Rational?
+pub fn SongInfo::from_parts(layout~ : ScoreLayout, repeat~ : @pattern.Repeat?, bpm~ : Double, delay~ : DelayConfig, master~ : MasterConfig, samples~ : Array[@palette.Sample]) -> Self
+pub fn SongInfo::layout(Self) -> ScoreLayout
+pub fn SongInfo::master(Self) -> MasterConfig
+pub fn SongInfo::of_output(@compiled_score.Output, Array[@palette.Sample]) -> Self
+pub fn SongInfo::repeat(Self) -> @pattern.Repeat?
+pub fn SongInfo::samples(Self) -> ArrayView[@palette.Sample]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SongLimit {
+  Budget(BudgetUse)
+  Exhausted(PlaybackBudget, Int32)
+  Nesting(Int32)
+  EntryPeriod
+}
+
+pub struct Spending {
+  budget : PlaybackBudget
+  // private fields
+}
+pub fn Spending::counted(PlaybackBudget, Int32, Int32) -> Self
+pub fn Spending::explain(Self) -> BudgetUse
+pub fn Spending::nearer(Self?, Self) -> Self?
+pub fn Spending::of(PlaybackBudget, Double, Double, (PlaybackBudget, BudgetUsage) -> Blame) -> Self
+pub fn Spending::percent(Self) -> String
+pub fn Spending::ratio(Self) -> Double
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StackSides {
+  Apart
+  Joined
+}
+
+pub(all) struct WrittenStack {
+  id : Int32
+  sides : StackSides
+}
 
 // Type aliases
+pub type Blamer = (PlaybackBudget, BudgetUsage) -> Blame
 
 // Traits

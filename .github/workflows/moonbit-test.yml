@@ -95,6 +95,9 @@ jobs:
       - name: Test standalone external phrase_export example module
         if: matrix.shard == 1 && (matrix.target == 'wasm-gc' || matrix.target == 'native')
         run: moon -C examples/phrase_export test -p dowdiness/phrase_export --target ${{ matrix.target }} --deny-warn
+      - name: Test standalone external playback example module
+        if: matrix.shard == 1 && (matrix.target == 'wasm-gc' || matrix.target == 'native')
+        run: moon -C examples/playback test -p dowdiness/playback --target ${{ matrix.target }} --deny-warn
 
   native-cli:
     name: native-cli

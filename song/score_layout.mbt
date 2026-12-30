@@ -6,7 +6,7 @@ fn ScoreWriter::identity(
   self : ScoreWriter,
   id : String,
   at : Int32,
-) -> Int32 raise SourceProblem {
+) -> Int32 raise SongProblem {
   let start = self.reserve(1, at)
   self.words[start] = id.length()
   for i = 0; i < id.length(); i = i + 4 {
@@ -24,7 +24,11 @@ fn ScoreWriter::identity(
 /// True when two sections represent the same emitted section body (same ID,
 /// rate, and layer contents by identity), including resized fills that share
 /// a section's layers with a different `length_cycles`.
-fn[C] same_section_body(a : @song.Section[C], b : @song.Section[C]) -> Bool {
+fn[C] same_section_body(
+  a : @timeline.Section[C],
+  b : @timeline.Section[C],
+  same_content~ : (C, C) -> Bool = physical_equal,
+) -> Bool {
   if physical_equal(a, b) {
     return true
   }
@@ -37,7 +41,7 @@ fn[C] same_section_body(a : @song.Section[C], b : @song.Section[C]) -> Bool {
     return false
   }
   for i in 0..<la.length() {
-    if la[i].id != lb[i].id || !physical_equal(la[i].content, lb[i].content) {
+    if la[i].id != lb[i].id || !same_content(la[i].content, lb[i].content) {
       return false
     }
   }
@@ -84,17 +88,20 @@ priv struct WrittenScore {
 
 ///|
 fn[C] collect_written_arrangement(
-  song : @song.Song[C],
+  song : @timeline.Timeline[C],
   repeat : Bool,
-  emit_section : (@song.Section[C]) -> (WrittenNode, Int32) raise SourceProblem,
-) -> WrittenArrangement raise SourceProblem {
-  let seen : Array[@song.Section[C]] = []
+  emit_section : (@timeline.Section[C]) -> (WrittenNode, Int32) raise SongProblem,
+  same_content~ : (C, C) -> Bool = physical_equal,
+) -> WrittenArrangement raise SongProblem {
+  let seen : Array[@timeline.Section[C]] = []
   let sections : Array[WrittenSection] = []
   let occurrences : Array[WrittenOccurrence] = []
   for part in song.occurrences() {
     let section = part.section
     let section_index = match
-      seen.search_by(existing => same_section_body(existing, section)) {
+      seen.search_by(existing => {
+        same_section_body(existing, section, same_content~)
+      }) {
       Some(idx) => idx
       None => {
         let (root, at) = emit_section(section)
@@ -122,7 +129,7 @@ fn ScoreWriter::write_arrangement(
   arrangement : WrittenArrangement,
   at : Int32,
   places~ : PlaceTable,
-) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SourceProblem {
+) -> (Int32, ReadOnlyArray[ReadOnlyArray[MemberOrigin]]) raise SongProblem {
   let section_entries : Array[(Int32, ReadOnlyArray[MemberOrigin])?] = Array::make(
     arrangement.sections.length(),
     None,
@@ -138,6 +145,7 @@ fn ScoreWriter::write_arrangement(
           section.root,
           Section,
           at,
+          entry_period_exceeded=Ref(false),
           places~,
           section=part.section_index,
         )
@@ -178,16 +186,12 @@ fn ScoreWriter::write_arrangement(
 ///|
 fn ScoreWriter::write_header(
   self : ScoreWriter,
-  info : ScoreInfo,
+  info : SongInfo,
   at : Int32,
-  live~ : Bool = true,
-) -> Unit raise SourceProblem {
-  if live {
-    ignore(info.admit_parts())
-  }
+) -> Unit raise SongProblem {
   let header = self.reserve(2, at)
   self.words[header] = @build.encode_tempo(info.bpm) catch {
-    error => raise Mistake(0, error.message())
+    error => raise Invalid(0, error.message())
   }
   self.words[header + 1] = 1000000
   for
@@ -205,41 +209,11 @@ fn ScoreWriter::write_header(
 }
 
 ///|
-/// What `write_header` and the layout say of a score that was compiled in another instance,
-/// which is what a player needs. Its outline, its warnings and what is known of its text
-/// are left there, so these are empty.
-#internal(two_instances)
-pub fn ScoreInfo::of_output(
-  output : @compiled.Output,
-  samples : Array[@palette.Sample],
-) -> ScoreInfo {
-  let (program, _, _) = @compiled.unpack(output)
-  let setting = index => @build.written_setting(program, index)
-  {
-    layout: match @build.song_duration(program) {
-      Some(duration) =>
-        Song(duration, repeat=@build.finite_end(program) is None)
-      None => Loop
-    },
-    bpm: @build.tempo(program).bpm(),
-    delay: {
-      left_beats: setting(0),
-      right_beats: setting(1),
-      feedback: setting(2),
-      damping: setting(3),
-    },
-    master: { drive: setting(4), compression: setting(5), },
-    outline: [],
-    sources: Composed(samples),
-    warnings: [],
-  }
-}
-
-///|
 priv struct ProjectedScore {
   music : MusicGraph?
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
   places : @compiled.Places
+  entry_period_exceeded : Bool
 }
 
 ///|
@@ -247,69 +221,35 @@ fn ScoreWriter::project_loop(
   self : ScoreWriter,
   root : WrittenNode,
   at : Int32,
-  live~ : Bool = true,
-) -> ProjectedScore raise SourceProblem {
+) -> ProjectedScore raise SongProblem {
   let body = 14
   let music : MusicGraph = { nodes: [], whole: Map([]), members: [], }
   self.words[body] = 0
   let places = PlaceTable()
+  let entry_period_exceeded = Ref(false)
   let (material, origins) = self.write_material(
     root,
     Loop(music),
     at,
-    live~,
+    entry_period_exceeded~,
     places~,
   )
   self.words[body + 1] = material
-  { music: Some(music), member_origins: [origins], places: places.finish([0]), }
-}
-
-///|
-/// The header links either a looping expression or a finite/repeating song.
-/// It carries authored settings, never live effect state or a transport origin.
-fn ScoreWriter::write_layout(
-  self : ScoreWriter,
-  tracked : TrackedScore,
-) -> Unit raise SourceProblem {
-  let written = self.write_text(tracked)
-  if self.project(written).music is Some(music) {
-    music.write_index(self, written.at)
+  {
+    music: Some(music),
+    member_origins: [origins],
+    places: places.finish([0]),
+    entry_period_exceeded: entry_period_exceeded.val,
   }
-}
-
-///|
-fn ScoreWriter::write_text(
-  self : ScoreWriter,
-  tracked : TrackedScore,
-  live~ : Bool = true,
-) -> WrittenScore raise SourceProblem {
-  let score = tracked.score
-  score.construction.require_compilable()
-  self.write_header(score.info, score.body_at, live~)
-  let nodes = self.write_expressions(tracked)
-  let body : WrittenBody = match score.body {
-    Pattern(root) => Loop(nodes[root.0], score.expressions[root.0].span.start)
-    Arrangement(song, repeat) =>
-      Arrangement(
-        collect_written_arrangement(song, repeat, section => {
-          let root = section.layers()[0].content
-          (nodes[root.0], score.expressions[root.0].span.start)
-        }),
-      )
-  }
-  let written : WrittenScore = { body, at: score.body_at, }
-  written.check_projection_size()
-  written
 }
 
 ///|
 fn ScoreWriter::project(
   self : ScoreWriter,
   written : WrittenScore,
-  live~ : Bool = true,
-) -> ProjectedScore raise SourceProblem {
+) -> ProjectedScore raise SongProblem {
   match written.body {
-    Loop(root, _) => self.project_loop(root, written.at, live~)
+    Loop(root, _) => self.project_loop(root, written.at)
     Arrangement(arrangement) => {
       let body = 14
       let places = PlaceTable()
@@ -326,6 +266,7 @@ fn ScoreWriter::project(
         places: places.finish(
           arrangement.occurrences.map(part => part.section_index),
         ),
+        entry_period_exceeded: false,
       }
     }
   }

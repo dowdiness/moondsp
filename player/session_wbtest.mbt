@@ -442,7 +442,7 @@ test "a score ends where its player reaches Ended" {
   let player = test_player()
   let cycle_samples = 48000L * 4L * 60L / 90L
   let song = player.compile(
-    @mini.PlaybackInput::text(
+    @mini.compile(
       "song(bpm(90),section(\"a\",3/4,note(\"60\")),part(\"a1\",\"a\"))",
     ),
   )
@@ -465,14 +465,12 @@ test "a score ends where its player reaches Ended" {
   assert_eq(player.state(), Ended)
   assert_eq(player.sample_position(), (cycle_samples * 3L / 4L).to_double())
   let repeating = player.compile(
-    @mini.PlaybackInput::text(
+    @mini.compile(
       "song(section(\"a\",1,note(\"60\")),part(\"a1\",\"a\")).repeat()",
     ),
   )
   assert_true(repeating.score().end() is None)
-  assert_true(
-    player.compile(@mini.PlaybackInput::text(HELD_NOTE)).score().end() is None,
-  )
+  assert_true(player.compile(@mini.compile(HELD_NOTE)).score().end() is None)
 }
 
 ///|

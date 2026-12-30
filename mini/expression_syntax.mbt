@@ -34,19 +34,6 @@ fn signal_shape_description(shape : @score.SignalShape) -> String {
 }
 
 ///|
-fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
-  match shape {
-    Ramp => @build.RAMP
-    Sine => @build.SINE
-    Cosine => @build.COSINE
-    Saw => @build.SAW
-    InverseSaw => @build.ISAW
-    Triangle => @build.TRI
-    Square => @build.SQUARE
-  }
-}
-
-///|
 /// `shape(t × rate)` interpolated from `low` to `high`, whose difference is
 /// finite. Only an authored signal has a span.
 priv struct MiniSignal {
@@ -55,12 +42,6 @@ priv struct MiniSignal {
   high : Double
   rate : @pattern.TimeScale
   span : MiniSpan?
-}
-
-///|
-fn MiniSignal::signature(self : MiniSignal) -> String {
-  let rate = self.rate.factor
-  "\{self.shape.name()}:\{self.low}:\{self.high}:\{rate.numerator}:\{rate.denominator}"
 }
 
 ///|

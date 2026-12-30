@@ -20,8 +20,8 @@ pub struct CapturedOnset {
 /// Each onset carries its note and controls; no editor identity is created.
 pub struct PatternSlice {
   bpm : Double
-  delay : DelayConfig
-  master : MasterConfig
+  delay : @song.DelayConfig
+  master : @song.MasterConfig
   onsets : ArrayView[CapturedOnset]
 }
 

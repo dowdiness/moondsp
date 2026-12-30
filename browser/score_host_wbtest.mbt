@@ -61,9 +61,9 @@ test "a page hears a score as a player in one program plays it" {
       }
     }
   }
-  player.compile(a).start()
+  player.compile(@mini.compile(a)).start()
   hear(300)
-  player.compile(b).replace()
+  player.compile(@mini.compile(b)).replace()
   hear(300)
   assert_eq(compile_for_test(a), Accepted)
   assert_eq(send_for_test(restart=true), Accepted)

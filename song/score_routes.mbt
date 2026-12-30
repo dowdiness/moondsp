@@ -6,18 +6,13 @@ priv enum BusPlan {
   Bind(Int32, @score.ScoreControl, BusPlan)
   Mapped(Int32, BusPlan)
   /// With the stack that it is, if each side has effects of its own.
-  Layers(Int32, Array[WrittenNode], ExprId?)
+  Layers(Int32, Array[WrittenNode], Int32?)
   Gated(Int32, BusPlan, BusPlan)
   Stereo(Int32, BusPlan, BusPlan)
   Sliced(Int32, BusPlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
-  Placed(
-    @identity.SourceAtomId,
-    PlaceCall[GivenValue],
-    ReadOnlyArray[Int32],
-    WrittenNode,
-  )
+  Placed(@identity.SourceAtomId, PlaceSpec, ReadOnlyArray[Int32], WrittenNode)
 }
 
 ///|
@@ -99,7 +94,7 @@ fn ScoreWriter::write_pan(
   places : PlaceTable,
   side : Int32,
   at : Int32,
-) -> Int32 raise SourceProblem {
+) -> Int32 raise SongProblem {
   if places.pans[side] == 0 {
     let op = self.reserve(5, at)
     self.words[op] = @build.TAG_CONTROL
@@ -142,7 +137,7 @@ fn ScoreWriter::write_routes(
   at : Int32,
   places~ : PlaceTable,
   section~ : Int32,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let pending : Array[RouteVisit] = [
     {
       node: root.buses,
@@ -192,7 +187,7 @@ fn ScoreWriter::write_routes(
     }
     // Map instructions are shared with event dispatch. A negative every
     // offset selects the plain branch; a positive one selects the changed one.
-    fn mapped(op : Int32) -> Int32 raise SourceProblem {
+    fn mapped(op : Int32) -> Int32 raise SongProblem {
       guard depth < PLAYBACK_DEPTH_LIMIT else {
         raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
       }

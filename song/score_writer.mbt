@@ -1,23 +1,6 @@
 ///|
-priv struct TrackedScore {
-  score : ResolvedScore
-  origins : ScoreOrigins
-}
-
-///|
-fn PlaybackInput::resolve(
-  self : PlaybackInput,
-) -> TrackedScore raise SourceProblem {
-  let score = resolve_score(
-    self.input,
-    origins=self.sources,
-    catalog=self.catalog,
-  )
-  { score, origins: self.sources.resolve_origins(score.expressions), }
-}
-
-///|
-priv struct ScoreWriter {
+#internal(score_compilation)
+pub(all) struct ScoreWriter {
   words : FixedArray[Int32]
   mut used : Int32
 }
@@ -43,7 +26,7 @@ fn ScoreWriter::reserve(
   self : ScoreWriter,
   count : Int32,
   at : Int32,
-) -> Int32 raise SourceProblem {
+) -> Int32 raise SongProblem {
   let start = self.used
   guard count <= self.words.length() - start else {
     raise OverLimit(Exhausted(CompiledSize, at))
@@ -53,11 +36,12 @@ fn ScoreWriter::reserve(
 }
 
 ///|
-fn ScoreWriter::pair(
+#internal(score_compilation)
+pub fn ScoreWriter::pair(
   self : ScoreWriter,
   value : Int64,
   at : Int32,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   let start = self.reserve(2, at)
   self.words[start] = value.to_int()
   self.words[start + 1] = (value >> 32).to_int()
@@ -68,7 +52,7 @@ fn ScoreWriter::rational(
   self : ScoreWriter,
   value : @time.Rational,
   at : Int32,
-) -> Unit raise SourceProblem {
+) -> Unit raise SongProblem {
   self.pair(value.numerator, at)
   self.pair(value.denominator, at)
 }
@@ -115,7 +99,6 @@ priv enum ControlSource {
 }
 
 ///|
-let score_controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
 /// Header: operation, arity, value words, metadata words. Ordered backward
@@ -124,7 +107,7 @@ fn ScoreWriter::emit(
   self : ScoreWriter,
   op : Instruction,
   at : Int32,
-) -> WrittenNode raise SourceProblem {
+) -> WrittenNode raise SongProblem {
   match op {
     Iter(child, cycles) if cycles.count == 1 => return child
     Ply(child, count) if count.value == 1 => return child
@@ -132,14 +115,14 @@ fn ScoreWriter::emit(
     _ => ()
   }
   let offset = self.reserve(4, at)
-  fn word(value : Int32) -> Unit raise SourceProblem {
+  fn word(value : Int32) -> Unit raise SongProblem {
     let i = self.reserve(1, at)
     self.words[i] = value
   }
-  fn number(value : Double) -> Unit raise SourceProblem {
+  fn number(value : Double) -> Unit raise SongProblem {
     self.pair(value.reinterpret_as_int64(), at)
   }
-  fn keys(control : @score.ScoreControl) -> Unit raise SourceProblem {
+  fn keys(control : @score.ScoreControl) -> Unit raise SongProblem {
     match control {
       Common(key) => word(key.encode())
       Declared({ owners, .. }) => {
@@ -155,10 +138,10 @@ fn ScoreWriter::emit(
       }
     }
   }
-  fn scale(rate : @pattern.TimeScale) -> Unit raise SourceProblem {
+  fn scale(rate : @pattern.TimeScale) -> Unit raise SongProblem {
     self.rational(rate.factor, at)
   }
-  fn edges(children : Array[WrittenNode]) -> Unit raise SourceProblem {
+  fn edges(children : Array[WrittenNode]) -> Unit raise SongProblem {
     let start = self.reserve(children.length(), at)
     for i, child in children {
       self.words[start + i] = child.offset
@@ -169,7 +152,7 @@ fn ScoreWriter::emit(
     kind : String,
     children : Array[WrittenNode],
     params : String,
-  ) -> (@identity.ContentSeed, Address) raise SourceProblem {
+  ) -> (@identity.ContentSeed, Address) raise SongProblem {
     edges(children)
     (
       @identity.ContentSeed::compose(
@@ -462,7 +445,6 @@ fn ScoreWriter::emit(
 
 ///|
 /// The chance a notation `?` drops each event.
-let notation_drop : @pattern.Probability = try! Probability(0.5)
 
 ///|
 fn drop_salt(step : Int32?) -> String {

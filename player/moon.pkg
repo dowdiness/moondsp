@@ -4,10 +4,8 @@ import {
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/internal/score_program/session/local",
   "dowdiness/moondsp",
-  "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/scheduler",
-  "dowdiness/moondsp/score",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/sound_bank",
@@ -18,6 +16,13 @@ import {
 
 import {
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/score",
+  "dowdiness/moondsp/timeline",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"
+
+import {
+  "dowdiness/moondsp/mini",
+} for "test"

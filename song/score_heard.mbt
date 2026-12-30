@@ -1,4 +1,43 @@
 ///|
+priv enum Coverage {
+  Silent
+  Partial
+  Continuous
+}
+
+///|
+fn Coverage::in_turn(parts : Array[Coverage]) -> Coverage {
+  if parts.all(part => part is Continuous) {
+    Continuous
+  } else if parts.all(part => part is Silent) {
+    Silent
+  } else {
+    Partial
+  }
+}
+
+///|
+
+///|
+fn Coverage::with_gaps(self : Coverage) -> Coverage {
+  match self {
+    Continuous | Partial => Partial
+    Silent => Silent
+  }
+}
+
+///|
+fn Coverage::together(layers : Array[Coverage]) -> Coverage {
+  if layers.any(layer => layer is Continuous) {
+    Continuous
+  } else if layers.all(layer => layer is Silent) {
+    Silent
+  } else {
+    Partial
+  }
+}
+
+///|
 /// Instruments of a catalog, a bit for each slot.
 priv struct InstrumentSet(UInt64)
 

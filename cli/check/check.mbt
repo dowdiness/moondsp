@@ -47,10 +47,11 @@ pub struct AcceptedScore {
   /// The player's waveforms. `check` loads none.
   store : @moondsp.SampleStore
   cue : @player.Cue
+  info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]
   /// Nearest its limit first. There is always one, for the text.
-  budgets : Array[@mini.Spending]
+  budgets : Array[@song.Spending]
 }
 
 ///|
@@ -159,17 +160,22 @@ fn admit(
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem))
   }
-  let (cue, compiled) = player.compile_measured(input) catch {
-    Input(error) => raise UnreadableSource(error)
-    Source(error) => return Refused(Refusal::unready(text, error))
+  let song = input.to_song() catch {
+    error => return Refused(Refusal::unready(text, error))
+  }
+  let (cue, compiled) = player.compile_measured(song) catch {
+    Source(error) =>
+      return Refused(
+        Refusal::unready(text, @mini.SourceProblem::from_song(error)),
+      )
     Refused(error) => return Refused(Uncued(error))
   }
-  let warnings = cue.score().info
+  let warnings = info
     .warnings()
     .map(warning => {
       position: @mini.TextPosition(text, warning.at),
       message: warning.message,
     })
-  let budgets = @mini.nearest_limits([..spendings, ..compiled])
-  Accepted({ player, store, cue, text, warnings, budgets, })
+  let budgets = @song.nearest_limits([..spendings, ..compiled])
+  Accepted({ player, store, cue, info, text, warnings, budgets, })
 }

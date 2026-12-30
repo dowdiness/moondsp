@@ -17,7 +17,7 @@ fn push_test_onset(
 
 ///|
 fn empty_log() -> OnsetLog raise {
-  OnsetLog(accepted("silence()").cue.score().info, from=0, until=RATE)
+  OnsetLog(accepted("silence()").info, from=0, until=RATE)
 }
 
 ///|
