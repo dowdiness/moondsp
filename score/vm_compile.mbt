@@ -650,22 +650,10 @@ fn ScoreCompiler::verify_and_cost(
       | ControlValue(..)
       | ControlSignal(..)
       | SliceIndex(..) => NodeBudget::leaf()
-      Stack(start~, count~)
-      | Sequence(start~, count~)
-      | Weighted(start~, count~, ..) as instruction => {
-        // The siblings still to run wait on the stack below a child. A
-        // sequence also keeps a frame to continue over more than one cycle.
-        let waiting = if instruction is Stack(..) { count - 1 } else { count }
-        let mut budget = NodeBudget::leaf()
-        for index in 0..<count {
-          let child = verify(children[start + index])
-          budget = budget.widest({
-            ..child,
-            stack: waiting - index + child.stack,
-          })
-        }
-        budget
-      }
+      Stack(start~, count~) => widest_child(start, count, count - 1)
+      // A sequence also keeps a frame to continue over more than one cycle.
+      Sequence(start~, count~) | Weighted(start~, count~, ..) =>
+        widest_child(start, count, count)
       Affine(child~, ..) | Ply(child~, ..) => verify(child)
       Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
         let child_budget = verify(child)
@@ -743,6 +731,21 @@ fn ScoreCompiler::verify_and_cost(
       raise StackDepthExceeded(budget.stack)
     }
     budget_memo[node.0] = Some(budget)
+    budget
+  }
+  // The widest of `count` children from `start`. `waiting` frames lie on the
+  // stack below the first child, and one fewer below each next: the siblings
+  // still to run.
+  and widest_child = fn(
+    start : Int32,
+    count : Int32,
+    waiting : Int32,
+  ) -> NodeBudget raise VmCompileError {
+    let mut budget = NodeBudget::leaf()
+    for index in 0..<count {
+      let child = verify(children[start + index])
+      budget = budget.widest({ ..child, stack: waiting - index + child.stack, })
+    }
     budget
   }
 

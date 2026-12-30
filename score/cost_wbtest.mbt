@@ -293,3 +293,21 @@ test "costs that share a table are those of each expression alone" {
     assert_eq(cost_tuple(costs.of(expr, 0.5)), cost_tuple(expr.query_cost(0.5)))
   }
 }
+
+///|
+test "CostShares: one culprit in both branches of a choice spends the larger, in layers the sum" {
+  let culprit = CostCulprit::Reference(
+    @identity.PatternNodeId::from_string("both"),
+    label=None,
+  )
+  let once = CostShares::single(culprit, NodeCost::pure())
+  guard once.max_of(once).entries is [(_, either)] else {
+    fail("a culprit has one entry")
+  }
+  inspect(either.events.anywhere, content="2")
+  guard CostShares::merge([..once.entries, ..once.entries]).entries
+    is [(_, both)] else {
+    fail("a culprit has one entry")
+  }
+  inspect(both.events.anywhere, content="4")
+}
