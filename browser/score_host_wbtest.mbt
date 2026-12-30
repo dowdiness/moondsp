@@ -1,16 +1,4 @@
 ///|
-/// The text as a page without a draft sends it.
-fn wire_of(text : String) -> String {
-  ({ "schema": 2, "text": Json(text) } : Json).stringify()
-}
-
-///|
-/// Compile `text` as the instance that never plays does.
-fn compile_for_test(text : String) -> ScoreAnswer {
-  compile_wire_for_test(wire_of(text))
-}
-
-///|
 /// Send what was compiled to the instance that plays, which is the same one here.
 fn send_for_test(
   restart~ : Bool,
@@ -76,17 +64,6 @@ test "a page hears a score as a player in one program plays it" {
 }
 
 ///|
-/// Read the sounds of `text` for the scores that follow, and give its score.
-fn sounds_for_test(text : String) -> String raise {
-  score_text_clear()
-  for unit in text {
-    score_text_push(unit.to_int())
-  }
-  assert_eq(score_sounds(), Accepted)
-  @text.read(text, test_sounds, test_sounds.catalog()).score
-}
-
-///|
 test "a text with sounds plays, and a change that lets the music go on is that change" {
   let beep = "sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }\n"
   let echo = "sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }\n"
@@ -120,13 +97,13 @@ test "a text with sounds plays, and a change that lets the music go on is that c
   }
   fresh_store_for_test()
   assert_true(player_init_for_test())
-  assert_eq(compile_for_test(sounds_for_test(beep + echo + tune)), Accepted)
+  assert_eq(compile_for_test(beep + echo + tune), Accepted)
   assert_eq(send_for_test(restart=true), Accepted)
   cue(beep + echo + tune).start()
   let heard = hear_for_test(300)
   hear(300)
   let steps = []
-  assert_eq(compile_for_test(sounds_for_test(changed)), Accepted)
+  assert_eq(compile_for_test(changed), Accepted)
   assert_eq(
     send_for_test(restart=false, between=() => {
       steps.push(())
@@ -146,38 +123,36 @@ test "a text with sounds plays, and a change that lets the music go on is that c
   assert_true(heard + hear_for_test(300) == expected)
   assert_true(expected.iter().any(y => y.abs() > 0.01))
   // The sounds of the text are gone with it, and the built-in ones are not.
-  assert_eq(sounds_for_test("s(\"bd\")"), "s(\"bd\")")
   assert_eq(compile_for_test(tune), Problem)
   assert_eq(compile_for_test("s(\"bd\")"), Accepted)
 }
 
 ///|
-test "sounds with a mistake are refused, and those from before stay" {
+test "a mistake in a sound is where it is in the text" {
   fresh_store_for_test()
   assert_true(player_init_for_test())
-  let above = "sound it(pitch) { output sine(pitch) * decay(1); }"
-  ignore(sounds_for_test(above))
-  score_text_clear()
-  for unit in above.replace(old="sine(pitch)", new="sine(pich)") {
-    score_text_push(unit.to_int())
+  let text = "sound it(pitch) { output sine(pich) * decay(1); }\ns(\"it\")"
+  assert_eq(compile_for_test(text), Problem)
+  guard @json.parse(playback_host.last_error)
+    is { "kind": "mistake", "at": Number(at, ..), .. } else {
+    fail(playback_host.last_error)
   }
-  assert_eq(score_sounds(), Rejected)
-  assert_true(playback_host.last_error.contains("pich"))
-  assert_eq(compile_for_test("s(\"it\")"), Accepted)
+  assert_true(text[at.to_int():].has_prefix("pich"))
 }
 
 ///|
 test "a sound with the name of a sample of the page is refused" {
   fresh_store_for_test()
   assert_true(player_init_for_test())
+  let text = "sound a(pitch) { output sine(pitch) * decay(1); }\ns(\"a\")"
+  assert_eq(compile_for_test(text), Accepted)
   sample_push_char('a'.to_int())
   assert_true(sample_layout_stage(0, 69))
   assert_true(sample_layout_commit(1))
-  score_text_clear()
-  for unit in "sound a() { output decay(1); }" {
-    score_text_push(unit.to_int())
-  }
-  assert_eq(score_sounds(), Rejected)
+  // The sample came between compiling and playing.
+  assert_eq(send_for_test(restart=true), Rejected)
+  assert_true(playback_host.last_error.contains("duplicate sound name 'a'"))
+  assert_eq(compile_for_test(text), Problem)
   assert_true(playback_host.last_error.contains("duplicate sound name 'a'"))
   fresh_store_for_test()
 }
@@ -195,9 +170,7 @@ test "a page learns why a score is not played, and the old one goes on" {
     fail("not a mistake: \{playback_host.last_error}")
   }
   assert_true(at >= 13.0)
-  score_text_clear()
-  score_text_push('{'.to_int())
-  assert_eq(score_compile(), Problem)
+  assert_eq(compile_for_test("s(\"bd\")", identities=[1L]), Problem)
   assert_true(playback_host.last_error.contains("internal"))
   let song = "song(section(\"a\", 1, note(\"c4\")), part(\"1\", \"a\"))"
   assert_eq(compile_for_test(song), Accepted)

@@ -113,9 +113,9 @@ pub fn sample_store_init(Double) -> Bool
 
 pub fn score_compile() -> ScoreAnswer
 
-pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
+pub fn score_identity_push(Double) -> Unit
 
-pub fn score_sounds() -> ScoreAnswer
+pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
 
 pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
 
@@ -205,8 +205,8 @@ sample_push_char
 sample_reserve
 sample_store_init
 score_compile
+score_identity_push
 score_restart
-score_sounds
 score_take
 score_text_clear
 score_text_push

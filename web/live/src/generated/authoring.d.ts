@@ -24,7 +24,7 @@ export function edit_draft(handle: DraftHandle, transaction: string): string;
 export type QueryWindowHandle = object;
 export function player_query_window(sampleRate: number, blockSize: number, onWindow: (window: QueryWindowHandle) => void, onUnsupported: (message: string) => void): void;
 export function check_draft_within(handle: DraftHandle, window: QueryWindowHandle): string;
-export function prepare_playback(handle: DraftHandle): string;
+export function prepare_playback(handle: DraftHandle, ready: (identities: number[]) => void, refused: (reason: string) => void): void;
 export function locate_onsets(handle: DraftHandle, wire: string): string;
 export function project_notation(catalog: CatalogHandle, kind: string, content: string): string;
 export function control_nesting(): string;

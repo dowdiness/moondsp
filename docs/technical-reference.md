@@ -1363,7 +1363,7 @@ intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
 
 The editor worker preserves the ordered Draft history. The compiler worker
-receives the immutable source and witnesses and sends the engine the numbers of a bounded program.
+receives the text and the identities of its parts, and sends the engine the text and the numbers of a bounded program.
 A source may contain bindings, comments, an optional `bpm(number);`
 declaration, and either a Pattern or `song(...)`. The source default is 120 BPM.
 BPM counts beats, and one pattern cycle is four beats, so 120 BPM plays

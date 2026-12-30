@@ -133,7 +133,7 @@ The compiler worker sends the engine one message for each text:
 |---|---|
 | score | the numbers of the compiled score, which today are written to a slot |
 | effects | for each place: the identity of its call, which effect, its values, what reads them, its ways, its section, what it plays into, whether it needs filters |
-| sounds | the text of the sounds. The engine reads it with the same code as the compiler |
+| text | the whole text. The engine reads the sounds in it with the same code as the compiler |
 | samples | the names of the recorded samples that the user added, in order. Their data goes another way, as today |
 | number, and for a start the number of its run | what a receipt and a report name |
 

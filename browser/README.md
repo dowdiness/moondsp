@@ -44,7 +44,7 @@ In moondsp's layered design, `browser` is what a page, a worker or an AudioWorkl
 | **Graph Host (Lifecycle)** | `graph_host_init`, `graph_host_mount`, `graph_host_command`, `graph_host_close` | Initialize engine (128-frame quantum), mount JSON graph description, transport play/pause/unmount, close engine |
 | **Graph Host (Input & Controls)** | `graph_host_clear_input`, `graph_host_push_char`, `graph_host_begin_update`, `graph_host_push_update`, `graph_host_update` | Push graph JSON or atomically apply a bounded numeric update batch |
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
-| **Scores** | `score_text_clear`, `score_text_push`, `score_compile`, `score_word_count`, `score_word`, `score_words_expect`, `score_word_push`, `score_take`, `score_restart` | Compile a text to numbers, and play the score that they are, here or in another instance |
+| **Scores** | `score_text_clear`, `score_text_push`, `score_identity_push`, `score_compile`, `score_word_count`, `score_word`, `score_words_expect`, `score_word_push`, `score_take`, `score_restart` | Compile a text to numbers, and play the score that they are, here or in another instance |
 | **Scheduler Playback** | `player_init`, `player_process`, `player_left_sample`, `player_right_sample` | Stereo rendering |
 | **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
 | **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
@@ -205,19 +205,16 @@ for the calls, and [Where the sound is made](../docs/browser-api-contract.md#whe
 for the threads.
 
 1. Initialize the sample store and the player in both, for the rate of the audio.
-2. In the first, push the wire that `prepare_playback` gave, call `score_compile` and read the
-   numbers with `score_word`.
-3. In the second, push them with `score_word_push` and call `score_take`.
+2. In the first, push the text, and the identities that `prepare_playback` gave for it. Call
+   `score_compile` and read the numbers with `score_word`.
+3. In the second, push the text, and the numbers with `score_word_push`, and call `score_take`.
 4. Call `player_process` there for each block, and read its samples.
 
-The wire carries text and exact witnesses, including the version. Text without history
-gets fresh origins. Malformed witnesses are never read again as plain text. A score that is
-taken owns all future starts;
+Text without identities gets fresh ones. Identities that are not those of the text are refused.
+A score that is taken owns all future starts;
 sounding voices and carried starts retain their old clocks and origins.
 
-Source is limited to 8192 UTF-16 code units; the complete wire envelope is limited
-to 2097152. The receiver validates integer IDs, UTF-16 ranges, complete atom and
-binding coverage, and resolved targets before the existing workload admission.
+Source is limited to 8192 UTF-16 code units.
 Rejection preserves the accepted score, clocks, voices, and carried starts.
 
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.

@@ -137,7 +137,6 @@ pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlSta
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @palette.Catalog
-pub fn Player::catalog_with(Self, @sound_bank.Sounds) -> @palette.Catalog raise CompileError
 pub fn Player::compile(Self, @song.Song, sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn Player::compile_for_export(Self, @song.Song, @meter.Tempo, @time.Rational) -> Cue raise CompileError
 pub fn Player::compile_measured(Self, @song.Song, sounds? : @sound_bank.Sounds) -> (Cue, Array[@song.Spending]) raise CompileError

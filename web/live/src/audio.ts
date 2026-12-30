@@ -307,8 +307,8 @@ export class AudioEngine {
     const session: AudioSession = {
       format: { sampleRate: graph.ctx.sampleRate, blockSize: BLOCK_FRAMES },
       close: () => this.close(run),
-      update: (id, { wire, sounds }) => this.command(run, { type: "update", id, text: { wire, sounds } }),
-      restart: (id, { wire, sounds }) => this.command(run, { type: "restart", id, text: { wire, sounds } }),
+      update: (id, { text, identities }) => this.command(run, { type: "update", id, text: { text, identities } }),
+      restart: (id, { text, identities }) => this.command(run, { type: "restart", id, text: { text, identities } }),
       play: id => this.command(run, { type: "play", id }),
       pause: id => this.command(run, { type: "pause", id }),
     };

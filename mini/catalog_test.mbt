@@ -59,7 +59,7 @@ test "project samples mix with built-in sounds and follow note pitches" {
 }
 
 ///|
-test "edits, playback admission and wire validation resolve the same project atoms" {
+test "edits, playback admission and another instance resolve the same project atoms" {
   let catalog = rain_catalog()
   let draft = @mini.Draft("s(\"rain\")", catalog~)
   assert_true(draft.state().diagnostic() is Some(_))
@@ -74,21 +74,24 @@ test "edits, playback admission and wire validation resolve the same project ato
     draft.prepare_playback() is Ok(input) else {
     fail("correcting a project name should repair the draft")
   }
-  let wire = input.encode_wire()
-  guard @mini.PlaybackInput::decode_wire(wire, catalog~) is Ok(decoded) else {
-    fail("project source map should validate")
-  }
+  let identities = input.identities()
+  let decoded = @mini.PlaybackInput::identified(
+    "s(\"rain_1\")",
+    identities,
+    catalog~,
+  )
   assert_true(draft.check_playback_within(window) is Ok(_))
   let arc = cycle_span(0, 1)
   let hit = query_program(wire_test_program(decoded), arc)[0]
   assert_true(locate_event(draft, hit) is Located(_, _))
   assert_eq(pitch_of(hit.value), 53.0)
   // The receiver supplies the root: no catalog metadata is transported.
-  guard @mini.PlaybackInput::decode_wire(wire, catalog=rain_catalog(root=70.0))
-    is Ok(other) else {
-    fail("receiver should recognize the same names")
-  }
-  assert_eq(other.encode_wire(), wire)
+  let other = @mini.PlaybackInput::identified(
+    "s(\"rain_1\")",
+    identities,
+    catalog=rain_catalog(root=70.0),
+  )
+  assert_eq(other.identities(), identities)
   assert_eq(
     pitch_of(query_program(wire_test_program(other), arc)[0].value),
     70.0,
@@ -108,18 +111,11 @@ test "song bindings and section notation share the text input catalog" {
   let catalog = rain_catalog()
   let text = "let fx = s(\"rain_1\"); song(section(\"a\",1,fx + note(\"A4\").s(\"rain_1\")),part(\"p\",\"a\"))"
   ignore(@mini.parse_song(text, catalog~))
-  let wire : Json = { "schema": 2, "text": Json(text) }
-  guard @mini.PlaybackInput::decode_wire(wire.stringify(), catalog~)
-    is Ok(decoded) else {
-    fail("text wire rejected")
-  }
-  for input in [@mini.PlaybackInput::text(text, catalog~), decoded] {
-    let prog = input.compile_program()
-    inspect(
-      snapshot_sound_names(query_program(prog, cycle_span(0, 1))),
-      content="rain_1:53 rain_1:69",
-    )
-  }
+  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  inspect(
+    snapshot_sound_names(query_program(prog, cycle_span(0, 1))),
+    content="rain_1:53 rain_1:69",
+  )
 }
 
 ///|
@@ -321,11 +317,12 @@ test "hits of an instrument keep their place in the text" {
   let text = "s(\"bd tick*2\")"
   let draft = @mini.Draft(text, catalog~)
   guard draft.prepare_playback() is Ok(input) else { fail("should play") }
-  guard @mini.PlaybackInput::decode_wire(input.encode_wire(), catalog~)
-    is Ok(decoded) else {
-    fail("should survive the wire")
-  }
-  for each in [input, decoded] {
+  let there = @mini.PlaybackInput::identified(
+    text,
+    input.identities(),
+    catalog~,
+  )
+  for each in [input, there] {
     let hits = query_program(wire_test_program(each), cycle_span(0, 1))
     let places = hits.map(hit => {
       guard locate_event(draft, hit) is Located(at, _) else {

@@ -8,7 +8,7 @@ export const wasm = new WebAssembly.Module(await readFile(new URL("../../../_bui
 const compiler = new ScoreProgram(wasm, RATE, () => {});
 
 export function compile(text: string): Int32Array {
-  const score = compiler.compile({ wire: JSON.stringify({ schema: 2, text }), sounds: "" });
+  const score = compiler.compile({ text });
   if (!("words" in score)) throw Error(score.message);
   return score;
 }

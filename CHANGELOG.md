@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Player::gain` is the output gain.
 - **Breaking:** the browser program has no `player_set_gain`.
 
+### One text from the page to the player
+
+- **Breaking:** `PlaybackInput::encode_wire` and `PlaybackInput::decode_wire` are gone. The other instance of the
+  program gets the text as it is and `PlaybackInput::identities`, and makes the same input with
+  `PlaybackInput::identified`. What was sent beside that could be read from the text again, and was only compared with it.
+- **Breaking:** in the browser, `score_compile` and `score_take` read the whole text, with its sounds. The numbers
+  that `prepare_playback` gives go with it, through `score_identity_push`.
+- A mistake in a sound is told at its place there too.
+
 ### Warm and fold
 
 - A sound can bend a wave: `.warm(amount)` rounds what is loud, and `.fold(amount)` turns it back, again and
@@ -89,13 +98,11 @@ Sound and timing are as before
 - No sample can have the name of a sound of the text, also if that is an effect or a part of others.
   The command line marks such a sound at its place in the text. It reads the samples of the project
   first, so a mistake in their list is told before one in a sound.
-- `Player::sounds` has what the player was made with, and `Player::catalog_with` what a score can
-  name with more sounds.
+- `Player::sounds` has what the player was made with.
 - `@instrument.read` says so when a sound stands below something else than sounds.
 - **Breaking:** `@instrument.Document` has `above`, the text of the sounds. A pattern that names
   its fields needs `..`.
 - `@mini.vocabulary` has the inputs and effects of the text, and the source `Written` for its sounds.
-- The browser program has `score_sounds`, which reads the text above a score.
 
 ### Where to change a score that is over a limit
 

@@ -30,32 +30,17 @@ test "playback diagnostics preserve UTF-16 code units" {
 }
 
 ///|
-test "exact wire rejects broken witnesses atomically and accepts UTF16 source spans" {
+test "a text with the identities of another is refused, and the old one goes on" {
   assert_true(player_init_for_test())
   let original = "/* \u{10400} */ " + HELD_NOTE
-  let draft = @mini.Draft(original)
-  guard draft.prepare_playback() is Ok(input) else {
-    fail("expected tracked input")
-  }
-  assert_eq(submit_wire_for_test(input.encode_wire(), restart=true), Accepted)
+  let identities = identities_for_test(original)
+  assert_eq(submit_for_test(original, identities~), Accepted)
   render_for_test(8)
   let next = "note(\"72\").slow(8)"
-  let next_draft = @mini.Draft(next)
-  guard next_draft.prepare_playback() is Ok(candidate) else {
-    fail("expected candidate")
-  }
-  assert_eq(
-    submit_wire_for_test(candidate.encode_wire(), restart=false),
-    Accepted,
-  )
-  let json = @json.parse(candidate.encode_wire())
-  guard json is Object(fields) &&
-    fields.get("draft") is Some(Object(draft)) &&
-    draft.get("sourceMap") is Some(Object(sources)) else {
-    fail("missing exact witness")
-  }
-  sources["atoms"] = []
-  assert_eq(submit_wire_for_test(json.stringify(), restart=true), Problem)
+  let identities = identities_for_test(next)
+  assert_eq(submit_for_test(next, identities~, restart=false), Accepted)
+  assert_eq(submit_for_test(next, identities=identities[1:]), Problem)
+  assert_eq(submit_for_test(next + ".gain(sine)", identities~), Problem)
   assert_position(1024)
   render_for_test(1)
   assert_true(output_energy() > 0.01)

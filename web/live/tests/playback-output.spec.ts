@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 import { Draft } from "../src/authoring";
-import { ScoreProgram, type ScoreText } from "../src/score-program";
+import { ScoreProgram } from "../src/score-program";
 import { wasm } from "./score-player";
 
 const BLOCKS = 700;
@@ -14,15 +14,10 @@ const SCORES = {
   written: readFileSync(new URL("../../../examples/instruments/beep.mini", import.meta.url), "utf8"),
 };
 
-function textOf(whole: string): ScoreText {
-  const { wire, sounds } = new Draft(whole).prepare();
-  return { wire, sounds };
-}
-
 /** What the player renders without a browser, left and right in turn. */
 function reference(text: string, rate: number): number[] {
   const program = new ScoreProgram(wasm, rate, () => {});
-  const score = program.compile(textOf(text));
+  const score = program.compile({ text });
   if (!("words" in score)) throw Error(score.message);
   program.take(score, "beginning");
   const samples: number[] = [];
@@ -38,7 +33,7 @@ for (const rate of [44100, 48000, 96000]) {
     test(`the browser gives out what the player renders: ${name} at ${rate} Hz`, async ({ page }) => {
       await page.goto(`/?sampleRate=${rate}`);
       await page.locator(".cm-content").click();
-      const { heard, misses } = await page.evaluate(async ({ wire, sounds, frames }) => {
+      const { heard, misses } = await page.evaluate(async ({ text, identities, frames }) => {
         const recorder = URL.createObjectURL(new Blob([`
           registerProcessor("recorder", class extends AudioWorkletProcessor {
             process([[left, right]]) {
@@ -59,7 +54,7 @@ for (const rate of [44100, 48000, 96000]) {
         const tap = new AudioWorkletNode(output.context, "recorder", { numberOfOutputs: 0 });
         output.connect(tap);
         const { session } = opened;
-        const input = { wire, sounds } as import("../src/authoring").PlaybackInput;
+        const input = { text, identities } as import("../src/authoring").PlaybackInput;
         let id = 0;
         for (let attempt = 1; ; attempt++) {
           const before = engine.statistics()!.misses;
@@ -84,7 +79,7 @@ for (const rate of [44100, 48000, 96000]) {
           session.pause(++id);
           await new Promise(resolve => setTimeout(resolve, 100));
         }
-      }, { ...textOf(text), frames: (BLOCKS - 8) * BLOCK_FRAMES });
+      }, { text, identities: new Draft(text).prepare().identities, frames: (BLOCKS - 8) * BLOCK_FRAMES });
       const rendered = reference(text, rate);
       // The recorder sees the first block that is not silent.
       const first = Math.floor(rendered.findIndex(Boolean) / (2 * BLOCK_FRAMES)) * 2 * BLOCK_FRAMES;

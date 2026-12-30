@@ -94,8 +94,7 @@ export class SoundAuditioner {
 
   private async renderScore(
     ctx: AudioContext,
-    score: string,
-    sounds: string,
+    text: string,
   ): Promise<AudioBuffer | null> {
     this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
       this.module = undefined;
@@ -112,7 +111,7 @@ export class SoundAuditioner {
         id,
         wasmModule,
         sampleRate: ctx.sampleRate,
-        text: { wire: JSON.stringify({ schema: 2, text: score }), sounds },
+        text: { text },
       };
       worker.postMessage(request);
     });
@@ -135,14 +134,14 @@ export class SoundAuditioner {
       return buffer;
     }
     // There is no end to what an author writes, so that is not kept.
-    if (plan.kind === "written") return this.renderScore(ctx, plan.score, this.sounds());
+    if (plan.kind === "written") return this.renderScore(ctx, `${this.sounds()}\n${plan.score}`);
     const key = `${plan.kind === "recorded" ? plan.name : plan.score}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
 
     const buffer = plan.kind === "recorded"
       ? await decodeRecordedSample(ctx, plan.name)
-      : await this.renderScore(ctx, plan.score, "");
+      : await this.renderScore(ctx, plan.score);
     if (!buffer) return null;
 
     this.cache.set(key, buffer);

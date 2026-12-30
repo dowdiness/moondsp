@@ -15,8 +15,7 @@ export function host(h) {
     /** Compile `text`. The numbers stay in the program, and `take` plays them. */
     compile(text) {
       h.score_text_clear();
-      const wire = JSON.stringify({ schema: 2, text });
-      for (let i = 0; i < wire.length; i++) h.score_text_push(wire.charCodeAt(i));
+      for (let i = 0; i < text.length; i++) h.score_text_push(text.charCodeAt(i));
       return answer(h.score_compile());
     },
     take: restart => answer(h.score_take(restart ? 1 : 0, nothing)),

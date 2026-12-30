@@ -7,7 +7,6 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create_draft, draft_state, factory_catalog, prepare_playback } from "../src/generated/authoring.js";
 import { ScoreProgram } from "../src/score-program.ts";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 
@@ -20,22 +19,13 @@ const wasm = new WebAssembly.Module(readFileSync(new URL("../public/moonbit_dsp.
 const example = name => readFileSync(new URL(`../../../examples/instruments/${name}.mini`, import.meta.url), "utf8");
 const folder = mkdtempSync(join(tmpdir(), "moondsp-"));
 
-/** What the editor sends to its compiler. */
-function prepared(text) {
-  let draft;
-  create_draft(text, factory_catalog(), created => { draft = created; }, message => { throw new Error(message); });
-  const { ok, input, message } = JSON.parse(prepare_playback(draft));
-  assert(ok, message);
-  return { wire: input, sounds: JSON.parse(draft_state(draft)).sounds };
-}
-
 class Editor {
   program = new ScoreProgram(wasm, RATE, () => {});
   constructor(text) {
     this.take(text, "beginning");
   }
   take(text, from) {
-    const score = this.program.compile(prepared(text));
+    const score = this.program.compile({ text });
     assert("words" in score, score.message);
     assert.equal(this.program.take(score, from), null);
   }

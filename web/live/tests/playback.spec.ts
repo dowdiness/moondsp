@@ -5,7 +5,7 @@ import { Draft, ScoreNames, type PlaybackInput } from "../src/authoring";
 import type { AudioEvent, AudioFormat, AudioSession, OpenSessionResult } from "../src/audio";
 import type { PlayerOperation, PlayerReceipt, PlayState } from "../src/playback-protocol";
 
-type Command = { id: number; operation: PlayerOperation; input?: string };
+type Command = { id: number; operation: PlayerOperation; input?: PlaybackInput };
 const PLAYER_FORMAT: AudioFormat = { sampleRate: 48000, blockSize: 128 };
 type Setup = { plannedFormat?: AudioFormat; sessionFormat?: AudioFormat; text?: string };
 function harness(deferred = false, delayedClose = false, cancellable = false,
@@ -20,7 +20,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const busy = () => owner === "running" || (owner !== null && !owner?.aborted);
   let firstOpening = true;
   const issue = (id: number, operation: PlayerOperation, input?: PlaybackInput) => {
-    commands.push({ id, operation, input: input?.wire });
+    commands.push({ id, operation, input });
     return "issued" as const;
   };
   const closing = Promise.withResolvers<{ kind: "closed" }>();
@@ -301,7 +301,7 @@ test("automatic updates retain only the latest unsent draft", async () => {
   expect(h.commands).toHaveLength(2);
   h.reply(first);
   const latest = await h.command(2);
-  expect(JSON.parse(latest.input!).text).toBe('note("67")');
+  expect(latest.input!.text).toBe('note("67")');
   expect(h.player.view().acceptedVersion).toEqual(firstVersion);
   expect(h.player.view().draftStatus).toBe("submitting");
   h.reply(latest);
@@ -344,17 +344,17 @@ test("an invalid draft cancels queued automatic input without losing real accept
   expect(h.player.view().diagnostic).toEqual(diagnostic);
   expect(diagnostic).not.toBeNull();
   expect(h.player.view().draftStatus).toBe("invalid");
-  expect(h.player.view().acceptedVersion).toEqual(JSON.parse(automatic.input!).draft.version);
+  expect(h.player.view().acceptedVersion).toEqual(automatic.input!.draftVersion);
   await h.player.close();
 });
 
 test("closing audio preserves the document source identities", async () => {
   const h = harness(); await h.start();
-  const input = h.draft.prepare().wire;
+  const input = h.draft.prepare();
   await h.player.close();
   const playing = h.player.play();
   const restarted = await h.command(1);
-  expect(restarted.input).toBe(input);
+  expect(restarted.input).toEqual(input);
   h.reply(restarted); await playing;
   expect(h.player.view().state).toBe("Playing");
   await h.player.close();
