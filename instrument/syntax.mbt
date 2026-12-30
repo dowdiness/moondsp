@@ -556,6 +556,27 @@ fn Reader::input(self : Reader) -> Input raise Mistake {
 }
 
 ///|
+/// The rest is a score, unless it has braces. Then something stands above a sound that is
+/// none, which may be the first letter of a new one.
+fn Reader::score(self : Reader) -> Unit raise Mistake {
+  for rest = self.text[self.at:] {
+    lexmatch rest {
+      (re"^(//[^\n]*|/\*([^*]|\*+[^*/])*\*+/|[\"][^\"]*[\"])", after=next) =>
+        continue next
+      // The score says that they do not end.
+      (re"^(/\*|[\"])", after=_) => break
+      (re"^[^{]", after=next) => continue next
+      (re"^[{]", after=_) =>
+        raise Mistake(
+          self.text.length() - rest.length(),
+          "'{' belongs to a sound, as in 'sound name(pitch) { ... }', and all sounds stand above the score",
+        )
+      _ => break
+    }
+  }
+}
+
+///|
 /// Take the next sound. `None` at the score, which can have a name `sound` but
 /// not two words in a row.
 fn Reader::sound(self : Reader) -> Sound? raise Mistake {

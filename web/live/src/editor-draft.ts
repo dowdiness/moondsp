@@ -1,4 +1,4 @@
-import { SampleNames, type DraftEdit, type PlayerWindow, type Draft } from "./authoring";
+import { ScoreNames, type DraftEdit, type PlayerWindow, type Draft } from "./authoring";
 import { DraftChannel, type Reply } from "./draft-channel";
 import { sameDraftVersion } from "./draft-version";
 
@@ -6,7 +6,7 @@ type Locations = { onsets: ReturnType<Draft["locateOnsets"]>; signals: ReturnTyp
 type Revision = Extract<Reply, { kind: "draft" }>;
 
 /** The editor keeps only the latest confirmed projection. The worker owns history. */
-export class EditorDraft extends SampleNames {
+export class EditorDraft extends ScoreNames {
   private readonly channel: DraftChannel;
   private confirmed?: Revision;
   private failure?: Error;
@@ -22,6 +22,7 @@ export class EditorDraft extends SampleNames {
         case "draft":
           if (this.channel.current) {
             this.confirmed = reply;
+            this.write(reply.state.sounds);
             this.wake();
             changed();
           }

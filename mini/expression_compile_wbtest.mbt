@@ -3,11 +3,7 @@ fn parse_test_expr(
   input : String,
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> (@score.PatternExpr, @score.SourceAnchors?) raise SourceProblem {
-  let (_, _, sources) = try! fresh_sources(
-    input,
-    try! next_text_epoch(),
-    catalog,
-  )
+  let { sources, .. } = try! PlaybackInput::text(input, catalog~)
   let parsed = parse_source(input, origins=sources, catalog~)
   match parsed.body {
     Pattern(expr) => (expr, parsed.anchors)

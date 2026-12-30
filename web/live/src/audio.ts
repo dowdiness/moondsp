@@ -12,6 +12,7 @@ import { recordedBank } from "./generated/recorded-samples.js";
 import { loadWasmModule } from "./wasm-module";
 import { sampleLayout, type EnginePort, type ProjectSamples } from "./local-samples";
 import type { EngineReport } from "./score-engine";
+import type { ScoreText } from "./score-program";
 import { Transport } from "./transport";
 
 function abortError(): DOMException {
@@ -109,9 +110,9 @@ type GraphRun = Readonly<{
   graph: Graph;
   deliver: (event: AudioEvent) => void;
 }>;
-type Text = Pick<Submission, "id" | "wire" | "entries">;
+type Text = Pick<Submission, "id" | "text" | "entries">;
 type SessionCommand =
-  | Readonly<{ type: "update" | "restart"; id: number; wire: string }>
+  | Readonly<{ type: "update" | "restart"; id: number; text: ScoreText }>
   | Readonly<{ type: "play" | "pause"; id: number }>;
 type EngineState =
   | { kind: "idle" }
@@ -306,8 +307,8 @@ export class AudioEngine {
     const session: AudioSession = {
       format: { sampleRate: graph.ctx.sampleRate, blockSize: BLOCK_FRAMES },
       close: () => this.close(run),
-      update: (id, { wire }) => this.command(run, { type: "update", id, wire }),
-      restart: (id, { wire }) => this.command(run, { type: "restart", id, wire }),
+      update: (id, { wire, sounds }) => this.command(run, { type: "update", id, text: { wire, sounds } }),
+      restart: (id, { wire, sounds }) => this.command(run, { type: "restart", id, text: { wire, sounds } }),
       play: id => this.command(run, { type: "play", id }),
       pause: id => this.command(run, { type: "pause", id }),
     };
@@ -452,7 +453,7 @@ export class AudioEngine {
     if (command.type === "restart") transport.start();
     switch (command.type) {
       case "restart": case "update": {
-        const previous = mailbox.submit({ id, wire: command.wire, entries });
+        const previous = mailbox.submit({ id, text: command.text, entries });
         if (previous) deliver({ kind: "superseded", id: previous.id });
         break;
       }
@@ -460,7 +461,7 @@ export class AudioEngine {
         const answer = transport.play(id);
         if (typeof answer === "number") {
           // Not through the mailbox: a text that waits there is played after it.
-          compiler.postMessage({ id, run: answer, wire: null, entries } satisfies Submission);
+          compiler.postMessage({ id, run: answer, text: null, entries } satisfies Submission);
           break;
         }
         // It may be asleep.

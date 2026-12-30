@@ -1013,7 +1013,7 @@ test "parse and parse_song refuse a text that is too long to read" {
 }
 
 ///|
-test "Draft tracking limit and reset each establish fresh source epochs" {
+test "a text that is too long keeps what is known of it, and reset does not" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
   let padding = " ".repeat(8192)
@@ -1023,10 +1023,10 @@ test "Draft tracking limit and reset each establish fresh source epochs" {
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.prepare_playback() is Err(_))
-  assert_true(old.locate_in(draft) is Unavailable(SourceReset))
+  assert_true(old.locate_in(draft) is Located({ start: 8198, .. }, _))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
-  assert_true(old.atom().epoch != recovered.atom().epoch)
+  assert_eq(recovered, old)
   assert_true(draft.reset("note(\"60\")") is Ok(_))
   assert_true(recovered.locate_in(draft) is Unavailable(SourceReset))
 }

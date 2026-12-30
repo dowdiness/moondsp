@@ -88,6 +88,12 @@ pub fn Player::Player(
 }
 
 ///|
+/// Those that it was made with.
+pub fn Player::sounds(self : Player) -> @sound_bank.Sounds {
+  self.sounds
+}
+
+///|
 pub fn Player::catalog(self : Player) -> @palette.Catalog {
   self.catalog.snapshot()
 }

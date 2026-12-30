@@ -117,6 +117,8 @@ pub fn score_compile() -> ScoreAnswer
 
 pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
 
+pub fn score_sounds() -> ScoreAnswer
+
 pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
 
 pub fn score_text_clear() -> Unit
@@ -207,6 +209,7 @@ sample_reserve
 sample_store_init
 score_compile
 score_restart
+score_sounds
 score_take
 score_text_clear
 score_text_push

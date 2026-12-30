@@ -85,12 +85,20 @@ test("a sound written by name is replaced in place, and a rhythm of names keeps 
 test("parseSoundCatalog resolves audition plans from vocabulary", () => {
   const catalog = parseSoundCatalog({
     ...TEST_VOCAB,
-    sounds: [...TEST_VOCAB.sounds, { name: "breath", source: "local", description: "local" }],
+    sounds: [
+      ...TEST_VOCAB.sounds,
+      { name: "breath", source: "local", description: "local" },
+      { name: "beep", source: "written", description: "a sound of this score" },
+    ],
   });
 
   expect(catalog.defaultSound).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
   expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath" });
+  expect(byName.get("beep")).toMatchObject({
+    category: "instrument",
+    audition: { kind: "written", score: 'bpm(120); s("beep").gate(0.5)' },
+  });
   expect(byName.get("triangle")).toMatchObject({
     audition: { kind: "synthesized", score: 'bpm(120); s("triangle").gate(0.5)' },
   });

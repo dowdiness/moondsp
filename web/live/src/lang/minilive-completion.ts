@@ -7,7 +7,7 @@
 import type { CompletionContext, CompletionResult, Completion } from "@codemirror/autocomplete";
 import { snippetCompletion } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import type { EditorState } from "@codemirror/state";
 import type { Argument, ArgumentKind, Call, Position, Term, Vocabulary } from "../authoring";
 
@@ -42,6 +42,9 @@ const KEYWORDS: readonly Completion[] = [
   snippetCompletion("let ${name} = ${pattern};", { label: "let", type: "keyword", detail: "define a reusable pattern" }),
   snippetCompletion("$: ${}", { label: "$:", type: "keyword", detail: "stack line" }),
 ];
+// Only above the score.
+const SOUND = snippetCompletion("sound ${name}(pitch) {\n\toutput ${sine(pitch) * decay(0.4)};\n}",
+  { label: "sound", type: "keyword", detail: "define a sound" });
 
 const WORD = /^[A-Za-z_0-9]*$/;
 
@@ -53,6 +56,14 @@ function ancestorOfType(node: SyntaxNode | null, name: string): SyntaxNode | nul
     if (n.name === name) return n;
   }
   return null;
+}
+
+function isAboveScore(tree: Tree, pos: number): boolean {
+  const first = tree.topNode.firstChild;
+  for (let node = first; node && node.to <= pos; node = node.nextSibling) {
+    if (!["Sound", "LineComment", "BlockComment"].includes(node.name)) return false;
+  }
+  return true;
 }
 
 function isClosedString(text: string): boolean {
@@ -155,6 +166,8 @@ export function scoreCompletion(language: ScoreLanguage | null) {
             const equals = n.getChild("=");
             return equals && at >= equals.to ? "pattern" : null;
           }
+          // It has names of its own, which are not known here.
+          case "Sound": return null;
           case "Program": case "Declaration": return "top";
         }
       }
@@ -202,7 +215,7 @@ export function scoreCompletion(language: ScoreLanguage | null) {
       }
     }
     switch (placeOf(tree.resolveInner(pos, -1), from)) {
-      case "top": return result(from, [...bindings, ...KEYWORDS, ...options.top], /^(?:\$:?|[A-Za-z_0-9]*)$/);
+      case "top": return result(from, [...bindings, ...(isAboveScore(tree, from) ? [SOUND] : []), ...KEYWORDS, ...options.top], /^(?:\$:?|[A-Za-z_0-9]*)$/);
       case "pattern": return result(from, [...bindings, ...options.pattern]);
       case "song-item": return result(from, options.songItem);
       case "callback": return result(from, options.callback);

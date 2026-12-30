@@ -19,7 +19,7 @@ test "bench/sounds after a phrase" (b : @bench.T) {
       ("nothing, eight echoes asleep", "stack(\{silent})"),
     ] {
     let (name, score) = each
-    let { score, sounds, } = @instrument.read(
+    let { score, sounds, .. } = @instrument.read(
       sounds_of_the_tests + "\n" + score,
       @presets.standard(),
     )

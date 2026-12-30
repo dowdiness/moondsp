@@ -1,7 +1,8 @@
 export type DraftHandle = object;
-export function connect_publisher(words: Int32Array): (id: number, run: number, restart: boolean, wire: string, catalog: CatalogHandle) => string;
 export type CatalogHandle = object;
 export function factory_catalog(): CatalogHandle;
+/** Give `onRead` what a score below `sounds` can name, beside the samples of `samples`. Not if they cannot be read. */
+export function catalog_below(sounds: string, samples: CatalogHandle, onRead: (catalog: CatalogHandle) => void): void;
 export function factory_recording_info(bytes: Uint8Array): string;
 export function sample_budget(): string;
 export function draft_catalog(draft: DraftHandle): CatalogHandle;

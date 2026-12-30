@@ -676,6 +676,8 @@ pub struct SoundTerm {
 /// Where a sound comes from, for an editor that plays it alone.
 pub enum SoundSource {
   Instrument
+  /// An instrument that is written above the score.
+  Written
   /// A built-in sample that is computed.
   Generated
   /// A built-in recording.
@@ -688,6 +690,7 @@ pub enum SoundSource {
 pub impl ToJson for SoundTerm with fn to_json(self) {
   let source = match self.source {
     Instrument => "instrument"
+    Written => "written"
     Generated => "generated"
     Recorded => "recorded"
     Local => "local"
@@ -720,6 +723,7 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 }
 
 ///|
+/// The names of the language, of `catalog`, and of what is written above the score.
 pub fn vocabulary(
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Vocabulary {
@@ -731,8 +735,16 @@ pub fn vocabulary(
       .filter(instrument => catalog.names(instrument.sound))
       .map(instrument => SoundTerm::{
         name: instrument.sound.name(),
-        description: instrument.description.unwrap_or("host instrument"),
-        source: Instrument,
+        description: match instrument.description {
+          Some(description) => description
+          None if instrument.is_of_text => "a sound of this score"
+          None => "host instrument"
+        },
+        source: if instrument.is_of_text {
+          Written
+        } else {
+          Instrument
+        },
       }),
       ..catalog
       .samples()
@@ -758,8 +770,8 @@ pub fn vocabulary(
       ..calls_for(PatternCall::all()),
       ..calls_for(SongItem::all()),
       ..calls_for(ArrangementMethod::all()),
-      ..calls_for(Method::all()),
-      ..calls_for(TransformMethod::all()),
+      ..calls_with_own(catalog, Method::all()),
+      ..calls_with_own(catalog, TransformMethod::all()),
       ..calls_for(SignalMethod::all()),
     ],
   }

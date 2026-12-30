@@ -700,8 +700,19 @@ pub fn add_text_instrument(
 ///|
 /// Say of a sound of the text why a note cannot play it, as `Catalog::add_part`.
 #internal(sound_bank)
-pub fn add_part(sounds : Sounds, name : String, input~ : String) -> Sounds {
+pub fn add_part(
+  sounds : Sounds,
+  name : String,
+  input~ : String,
+) -> Sounds raise @palette.SoundNameError {
   { ..sounds, catalog: sounds.catalog.add_part(name, input~), }
+}
+
+///|
+/// The same sounds beside the samples of `catalog`, whose names they cannot take.
+#internal(sound_bank)
+pub fn with_samples_of(sounds : Sounds, catalog : @palette.Catalog) -> Sounds {
+  { ..sounds, catalog: sounds.catalog.with_samples_of(catalog), }
 }
 
 ///|

@@ -8,9 +8,9 @@ export const wasm = new WebAssembly.Module(await readFile(new URL("../../../_bui
 const compiler = new ScoreProgram(wasm, RATE, () => {});
 
 export function compile(text: string): Int32Array {
-  const words = compiler.compile(JSON.stringify({ schema: 2, text }));
-  if (!(words instanceof Int32Array)) throw Error(words.message);
-  return words;
+  const score = compiler.compile({ wire: JSON.stringify({ schema: 2, text }), sounds: "" });
+  if (!("words" in score)) throw Error(score.message);
+  return score;
 }
 
 /** The engine, the ring and the callback in one thread, which take turns. */
@@ -36,7 +36,7 @@ export class ScorePlayer {
 
   /** Give the engine a text, or null for the last one again, and return its answer. */
   send(id: number, run: number, text: string | null): EngineReport {
-    this.engine.receive({ type: "score", id, run, words: text === null ? null : compile(text), entries: [] });
+    this.engine.receive({ type: "score", id, run, score: text === null ? null : compile(text), entries: [] });
     return this.reports.at(-1)!;
   }
 

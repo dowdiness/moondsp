@@ -397,7 +397,7 @@ fn Catalog::check_new_name(
   guard is_valid_identifier(name) else {
     raise InvalidIdentifier(name.to_owned())
   }
-  if self.added(name) is Some(_) {
+  if self.added(name) is Some(_) || self.takes_name(name) {
     raise DuplicateName(name.to_owned())
   }
 }
@@ -455,7 +455,8 @@ pub fn Catalog::add_part(
   self : Catalog,
   name : String,
   input~ : String,
-) -> Catalog {
+) -> Catalog raise SoundNameError {
+  self.check_new_name(name)
   let parts = ReadOnlyArray::from_array([..self.parts, { name, input, }])
   { ..self, parts, }
 }
@@ -463,7 +464,11 @@ pub fn Catalog::add_part(
 ///|
 /// Add a sound of the text that a score can write after a phrase.
 #internal(sound_bank)
-pub fn Catalog::add_effect(self : Catalog, effect : Effect) -> Catalog {
+pub fn Catalog::add_effect(
+  self : Catalog,
+  effect : Effect,
+) -> Catalog raise SoundNameError {
+  self.check_new_name(effect.name)
   { ..self, effects: ReadOnlyArray::from_array([..self.effects, effect]), }
 }
 
