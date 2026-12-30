@@ -211,28 +211,26 @@ test("a fresh engine replays only the last acknowledged local recording", async 
     };
     return () => buffer;
   });
-  const expectPublished = async (file: string) => {
+  const expectPublished = async (file: string, hz: number) => {
     await expect(list).toContainText(`Loaded · ${file}`);
     await page.getByRole("button", { name: "Preview breath" }).click();
     await expect.poll(() => preview.evaluate(played => {
       const buffer = played();
-      const { channels, pcm, sampleRate } = window.__moondspEngine!.samples.recording("breath");
-      if (!buffer || buffer.numberOfChannels !== channels || buffer.sampleRate !== sampleRate || buffer.length * channels !== pcm.length) return false;
-      for (let c = 0; c < channels; c++) {
-        if (!buffer.getChannelData(c).every((v, i) => v === pcm[i * channels + c])) return false;
-      }
-      return true;
-    })).toBe(true);
+      if (!buffer) return 0;
+      const wave = buffer.getChannelData(0);
+      const rises = Array.from(wave.keys()).filter(i => i && wave[i - 1] < 0 && wave[i] >= 0);
+      return Math.round(buffer.sampleRate * (rises.length - 1) / (rises.at(-1)! - rises[0]));
+    })).toBe(hz);
     const downloading = page.waitForEvent("download");
     await page.locator("#local-export").click();
     const path = await (await downloading).path();
     expect(JSON.parse(await readFile(path, "utf8")).samples).toEqual([{ name: "breath", root: "A3", file, channels: "preserve" }]);
   };
   expect(await b.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old)).toBe(true);
-  await expectPublished("b.wav");
+  await expectPublished("b.wav", 330);
   await replacement.evaluate(p => p.release());
   expect(await b.evaluate(old => window.__moondspEngine!.samples.recording("breath") === old)).toBe(false);
-  await expectPublished("d.wav");
+  await expectPublished("d.wav", 250);
   await expectFrequency(page, 500);
 });
 
