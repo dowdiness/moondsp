@@ -1,5 +1,5 @@
 ///|
-/// What a score that is being compiled has besides its nodes. `mini` writes the numbers,
+/// What a score that is being compiled has besides its nodes. `song` writes the numbers,
 /// and asks here for what they say, since it cannot see the types of `core`.
 pub(all) struct ScoreTables(FixedArray[Int32])
 

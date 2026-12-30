@@ -1,4 +1,4 @@
-// The numbers by which a score has the operations. `ScoreWriter` of `mini` writes them.
+// The numbers by which a score has the operations. `ScoreWriter` of `song` writes them.
 
 ///|
 pub const TAG_SILENCE : Int32 = 0

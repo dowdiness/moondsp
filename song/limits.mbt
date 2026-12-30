@@ -526,7 +526,7 @@ fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
 }
 
 ///|
-/// Each occurrence has a local precision budget. Only simultaneous
+/// Each part has a local precision budget. Only simultaneous
 /// work and events are summed across the arrangement.
 priv struct SectionCosts {
   by_name : Map[String, SectionCost]

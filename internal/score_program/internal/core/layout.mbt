@@ -1,7 +1,7 @@
 ///|
 /// A compiled score, as one row of numbers. First its header, then the nodes of its
 /// patterns with their routes, then either the members of one pattern or the sections and
-/// parts of a song. `ScoreWriter` of `mini` writes them. This file says how they are read.
+/// parts of a song. `ScoreWriter` of `song` writes them. This file says how they are read.
 pub(all) struct ScoreImage(FixedArray[Int32])
 
 ///|
