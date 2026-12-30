@@ -1,6 +1,7 @@
 ///|
-/// How many controls a `ControlSet` can have: 64 that every instrument has, and the
-/// parameters of one that are followed, which stand after them.
+/// How many controls a `ControlSet` can have. In a `Schema` those that every instrument has
+/// come first, and there can be 64. The `@control.MAX_FOLLOW_PARAMS` that a note can follow
+/// come right after them, so the first word can have some of both.
 const CONTROL_SET_LIMIT : Int32 = 192
 
 ///|

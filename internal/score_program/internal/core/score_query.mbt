@@ -194,7 +194,7 @@ fn ScoreQuery::find_notes(
 }
 
 ///|
-/// A sound is one whole cycle long, or as many as there are tones in a chord.
+/// A sound is one note in each cycle, as long as the cycle. A chord is one for each tone.
 fn ScoreQuery::find_sounds(
   self : ScoreQuery,
   image : ScoreImage,
