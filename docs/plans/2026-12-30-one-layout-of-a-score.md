@@ -1,0 +1,74 @@
+# One layout of a score
+
+- **Status:** Accepted, being built
+- **Date:** 2026-12-30
+- **Scope:** `internal/score_program`, `song`, and the code in `scheduler`, `player`, `mini` and
+  `palette` that uses their numbers. What is heard and what a score costs do not change.
+
+## Problem
+
+A compiled score is one row of numbers. `core` reads it through types: `Node`, `RouteStep`, `PartRow`. `song`
+cannot see these types, so it writes the numbers by offsets of its own: `words[offset + 3]`. Each fact about where
+something stands is written twice, in two packages, and nothing compares the two.
+
+## Decision
+
+A package `internal/score_program/layout` says what stands where, for the one that writes and the one that reads.
+
+- **It has** the types of `core/layout.mbt` and `core/node.mbt`, and beside each of them how it is written.
+- **It does not have** what the numbers mean in time or sound. Whether a `Degrade` leaves out a note, and where a
+  `Scramble` reads, stay in `core`, as private methods on the types.
+- **It imports** `control`, because a key says which instrument it belongs to, and nothing else of moondsp.
+- `core`, `build` and `song` import it. `scripts/check-architecture-boundaries.sh` allows that.
+
+### Writing
+
+What is written at once is a record: a value with names, and `to_words`, which gives its numbers. `NodeRecord` has a case for
+each operation. `ScoreWriter` of `song` only appends records and says where in the text it was when there is no
+room. It knows no offset.
+
+What is filled in later, a table of routes or of members, has its place from the same function for both sides:
+`PatternTable::member_slot(i)` is where `member_row(i)` reads.
+
+A test writes each record and reads it back through the types.
+
+### Fewer numbers
+
+| Now | Then |
+|---|---|
+| A section has the letters of its name | Nothing reads them. Gone |
+| A pattern has the end of its last member | Nothing reads it. Gone |
+| The header has a highest tempo of 1000000, and `seal` writes another over it | It stands once, with what was measured |
+| `Slow` is an operation | It is `Fast` at the reciprocal rate |
+| Operations have the numbers 0 to 30 with four gaps, and `Unknown` for these | 0 to 25, and no `Unknown`. A number that is none aborts by its index |
+
+`slow(2)` and `fast(0.5)` are then the same music, so that a pattern goes on when one is changed to the other.
+
+## One walk along a route
+
+Who reads a route has to know the same rule: a note passes each step, a sounding note may stop at an effect, an
+effect stops at the next one, and what is about sound outside of an effect is not about the note. Eight loops know it. One
+object `RouteWalk` does, with the reading (`Onset`, `Follow`, `Effect`) that it is made for. It counts the steps it passes, so that what is
+counted before and what is read later cannot differ. A thread that plays has one and allocates nothing.
+
+## One number of a pool
+
+`palette.Sound::pool` says which pool plays a sound: 0 for the samples, then one for each instrument. `song`, `build` and
+`scheduler` ask it.
+
+## None is `None`
+
+- `scheduler.Onset::part_index` is `Int32?`. It was −1 for a pattern.
+- A value of a written effect that does not change has no node: `Node?`. It was 0.
+- The step around a route that is being written, and the context of an effect, are `None` when there is none.
+
+A score as words still has −1 and 0 for these, in the one place that writes and reads them.
+
+## Order of the work
+
+1. The package, moved. The words of 64 scores stay the same.
+2. `song` writes records. The words stay the same.
+3. Fewer numbers. Notes, controls and costs of the 64 scores stay the same.
+4. One walk. 5. One number of a pool. 6. `None`.
+
+Reading a score while it plays, and compiling one, are measured before and after.
