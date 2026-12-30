@@ -281,3 +281,40 @@ test "what leaves a wave as it is" {
   assert_eq(bends_nothing(Fold, [-1.0, 0.0, 0.01]), [true, true, false])
   assert_eq(bends_nothing(Crush, [0.0, 23.9, 24.0]), [false, false, true])
 }
+
+///|
+/// Each `Float` around the edges, where the way over an edge is as short as it can be.
+test "an average of steps lies between the steps of both ends" {
+  for
+    bits, edges in {
+      1: [(0.5 : Float), 1.5],
+      4: [0.0625, 0.4375, 0.9375],
+      12: [0.000244140625, 0.500244140625],
+    } {
+    for edge in edges {
+      let near = [
+        for i in -6..<7 => {
+          Float::reinterpret_from_int(edge.reinterpret_as_int() + i)
+        }
+      ]
+      for from in near {
+        for to in near {
+          for sign in [(1.0 : Float), -1.0] {
+            let got = between(
+              Crush,
+              from * sign,
+              to * sign,
+              Float::from_int(bits),
+            )
+            let a = exact(Crush, from.to_double(), bits.to_double())
+            let b = exact(Crush, to.to_double(), bits.to_double())
+            let got = got * sign.to_double()
+            guard got >= a.min(b) - 1.0e-6 && got <= a.max(b) + 1.0e-6 else {
+              fail("\{bits} bits: \{from} to \{to} gives \{got}")
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 ///|
-/// How a `Waveshaper` bends a wave. All keep full scale at full scale, `Fold` while the
-/// amount is 1 or less.
+/// How a `Waveshaper` bends a wave. `Warm` keeps full scale at full scale, and so does `Fold`
+/// while the amount is 1 or less, and `Crush` with whole bits.
 #derive(Eq, Debug)
 pub(all) enum Curve {
   /// Rounds what is loud: `x * sqrt((1 + a²) / (1 + a² x²))`, with the amount `a`.
@@ -210,11 +210,13 @@ fn steps_of(bits : Float) -> Float {
 const ALL_WHOLE : Float = 8388608.0
 
 ///|
+/// The largest `Float` below 1/2 is added and not 1/2, as the largest number below 1/2 plus 1/2 is
+/// 1 in `Float`.
 fn nearest_whole(value : Float) -> Float {
   if value.abs() >= ALL_WHOLE {
     value
   } else {
-    let half : Float = if value < 0.0 { -0.5 } else { 0.5 }
+    let half : Float = if value < 0.0 { -0.49999997 } else { 0.49999997 }
     Float::from_int(in_range_int(value + half))
   }
 }

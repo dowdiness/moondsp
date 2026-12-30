@@ -227,14 +227,14 @@ stack(
 - **`crush` has `2 ^ (bits - 1)` steps between 0 and 1**: 8 with 4 bits, 32 with 6. What is below half a step
   is silent, so a fall ends early. Put the shape after it to keep its end, as `chip` does.
 - Bits go from 1 to 24, need not be whole and can move. **More bits are cleaner**, and a written 24 does nothing at all.
-- **`rate` adds tones around its hertz and their multiples.** Those above half the rate move against the pitch, as
-  of a radio that is badly tuned. A `.lpf` before it makes them fewer, and one after it softens the steps.
+- **`rate` adds tones around its hertz and their multiples**, a pitch above and a pitch below each. Those below
+  move against the pitch, as of a radio that is badly tuned. A `.lpf` before it makes them fewer, and one after it softens the steps.
 - A rate goes from 0.1 to the sample rate, need not divide it, and can move.
 - **A slow rate makes steps of anything**: `noise().rate(8)` is a new random value eight times a second, for a
   cutoff or a pitch, as in `robot`. The first is there when the note starts.
 - **In a loop, steps can hold on to the end of an echo.** What is half a step becomes a whole one, so with more than
   0.5, as in `0.6 * self.ago(0.3).crush(4)`, the last steps can stay until the note is over, and
-  then fade.
+  then fade. A loop with a `rate` and a filter fades after the note too.
 - Like `warm`, both come half a sample later, and `crush` loses 2 dB at 10 kHz.
 
 ## The past
