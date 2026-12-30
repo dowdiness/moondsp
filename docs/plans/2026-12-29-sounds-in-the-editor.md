@@ -272,7 +272,7 @@ as `IncompatibleCatalog`, as now.
 - Names of sounds, inputs and effects are completed from the catalog. In a sound nothing is completed yet.
 - For the highlighter a sound is only words and brackets, in nodes of their own. So the knobs, the layout and the phrase controls, which look for calls and methods, find none in it.
   A bracket that is not closed takes the score with it, whose controls are gone until it is. The editor closes each one that is written.
-- A preview of a sound of the text plays it as it is written at that moment.
+- A preview of a sound of the text plays it as it is written at that moment. It is made anew each time, as there is no end to what is written.
 - A text without sounds takes the way it takes now, through the same code, with an empty list.
 
 ## Limits, and why

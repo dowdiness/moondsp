@@ -2,7 +2,6 @@ import { decodeRecordedSample } from "../../sample-bank.js";
 import type { AuditionRenderRequest, AuditionRenderResponse } from "./audition-worker";
 import type { AuditionPlan } from "./sound-catalog";
 import type { PreparedRecording } from "./recording-worker";
-import type { ScoreText } from "./score-program";
 import { loadWasmModule } from "./wasm-module";
 
 type ActivePlayback = Readonly<{
@@ -40,6 +39,7 @@ export class SoundAuditioner {
   private module?: Promise<WebAssembly.Module>;
   private readonly pendingRenders = new Map<number, PendingRender>();
   private nextRenderId = 0;
+  /** The previews of the sounds that every page has. */
   private readonly cache = new Map<string, AudioBuffer>();
   private generation = 0;
 
@@ -92,9 +92,10 @@ export class SoundAuditioner {
     return worker;
   }
 
-  private async renderSynthesized(
+  private async renderScore(
     ctx: AudioContext,
-    text: ScoreText,
+    score: string,
+    sounds: string,
   ): Promise<AudioBuffer | null> {
     this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
       this.module = undefined;
@@ -111,7 +112,7 @@ export class SoundAuditioner {
         id,
         wasmModule,
         sampleRate: ctx.sampleRate,
-        text,
+        text: { wire: JSON.stringify({ schema: 2, text: score }), sounds },
       };
       worker.postMessage(request);
     });
@@ -133,17 +134,15 @@ export class SoundAuditioner {
       }
       return buffer;
     }
-    const source = plan.kind === "recorded" ? plan.name : {
-      wire: JSON.stringify({ schema: 2, text: plan.score }),
-      sounds: plan.kind === "written" ? this.sounds() : "",
-    };
-    const key = JSON.stringify([source, ctx.sampleRate]);
+    // There is no end to what an author writes, so that is not kept.
+    if (plan.kind === "written") return this.renderScore(ctx, plan.score, this.sounds());
+    const key = `${plan.kind === "recorded" ? plan.name : plan.score}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
 
-    const buffer = typeof source === "string"
-      ? await decodeRecordedSample(ctx, source)
-      : await this.renderSynthesized(ctx, source);
+    const buffer = plan.kind === "recorded"
+      ? await decodeRecordedSample(ctx, plan.name)
+      : await this.renderScore(ctx, plan.score, "");
     if (!buffer) return null;
 
     this.cache.set(key, buffer);
