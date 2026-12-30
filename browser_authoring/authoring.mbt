@@ -12,7 +12,7 @@ pub fn create_draft(
   on_created : (@mini.Draft) -> Unit,
   on_error : (String) -> Unit,
 ) -> Unit {
-  let draft = @mini.Draft(text, catalog~) catch {
+  let draft = @mini.Draft(text, catalog~, heading=@text.heading(bank.force())) catch {
     error => {
       on_error("\{Repr(error)}")
       return
@@ -27,13 +27,15 @@ fn warning_json(warning : @mini.SourceWarning) -> Json {
 }
 
 ///|
-fn state_json(state : @mini.DraftState) -> Json {
+fn state_json(draft : @mini.Draft) -> Json {
+  let state = draft.state()
   let problem : Json = match state.diagnostic() {
     Some(diagnostic) => diagnostic.problem.wire_json()
     None => Json::null()
   }
   {
     "text": Json(state.text()),
+    "sounds": Json(draft.above()),
     "version": Json(state.version()),
     "problem": problem,
     "warnings": Json::array(state.warnings().map(warning_json)),
@@ -43,7 +45,7 @@ fn state_json(state : @mini.DraftState) -> Json {
 ///|
 #export_name("draft_state")
 pub fn draft_state(draft : @mini.Draft) -> String {
-  state_json(draft.state()).stringify()
+  state_json(draft).stringify()
 }
 
 ///|
@@ -155,7 +157,7 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
   let result : Json = try {
     let transaction = decode_transaction(draft, transaction)
     match draft.edit(transaction) {
-      Ok(state) => { "ok": true, "state": state_json(state) }
+      Ok(_) => { "ok": true, "state": state_json(draft) }
       Err(error) => { "ok": false, "message": Json("\{Repr(error)}") }
     }
   } catch {
@@ -209,7 +211,7 @@ pub fn check_draft_within(
   window : @pattern.QueryWindow,
 ) -> String {
   ignore(draft.check_playback_within(window))
-  state_json(draft.state()).stringify()
+  state_json(draft).stringify()
 }
 
 ///|

@@ -31,7 +31,7 @@ export type Pattern = {
   from: number; to: number; kind: Kind; notationKind: "note" | "sound" | "chord"; name: string;
   steps: Step[] | null; reason: string; doc: Text; cursor: number;
   selectionFrom: number; selectionTo: number;
-  contentFrom: number; contentTo: number; structure: NotationProjection | null; selectedNode: number | null;
+  contentFrom: number; contentTo: number; names: CatalogHandle; structure: NotationProjection | null; selectedNode: number | null;
   timing: PhraseTiming;
 };
 
@@ -40,7 +40,8 @@ function parentNamed(node: SyntaxNode, name: string): SyntaxNode | null {
   return null;
 }
 
-const sampleCatalog = Facet.define<CatalogHandle>();
+/** What the phrases can name. */
+export const phraseNames = Facet.define<CatalogHandle, CatalogHandle>({ combine: catalogs => catalogs[0] });
 
 export function sourcePatterns(state: EditorState): Pattern[] {
   const source = state.doc.toString();
@@ -69,7 +70,7 @@ export function sourcePatterns(state: EditorState): Pattern[] {
     const content = literal.slice(1, -1);
     const notationKind = callName === "s" ? "sound" : callName as "note" | "chord";
     const kind: Kind = notationKind === "sound" ? "sound" : "note";
-    const structure = projectNotation(notationKind, content, state.facet(sampleCatalog)[0]);
+    const structure = projectNotation(notationKind, content, state.facet(phraseNames));
     const contentFrom = string.from + 1, contentTo = string.to - 1;
     const reason = structure.error ?? "";
     const steps: Step[] | null = structure.error ? null : leafNodes(structure).map(node => {
@@ -101,7 +102,7 @@ export function sourcePatterns(state: EditorState): Pattern[] {
     const end = ref.node.to;
     patterns.push({ from: ref.node.from, to: end, kind, notationKind, name: binding, steps, reason,
       doc: state.doc, cursor: state.selection.main.head, selectionFrom: selection.from, selectionTo: selection.to,
-      contentFrom, contentTo, structure, selectedNode, timing });
+      contentFrom, contentTo, names: state.facet(phraseNames), structure, selectedNode, timing });
   } });
   const totals = new Map<Kind, number>();
   for (const pattern of patterns) totals.set(pattern.kind, (totals.get(pattern.kind) ?? 0) + 1);
@@ -357,6 +358,7 @@ class PatternWidgetDOM {
     const { kind, name, steps } = this.pattern;
     this.label = `${kind === "sound" ? "Sounds" : this.pattern.notationKind === "chord" ? "Chords" : "Melody"}${name ? ` · ${name}` : ""}`;
     this.unavailable.hidden = !!steps;
+    this.unavailable.textContent = steps ? "" : this.pattern.reason || "Edit in code";
     this.properties.hidden = !steps;
     this.timingDetails.hidden = !steps;
     if (this.pitchDetails) this.pitchDetails.hidden = !steps || this.selected < 0;
@@ -366,7 +368,6 @@ class PatternWidgetDOM {
     this.octaveControls.hidden = !steps || this.pattern.notationKind !== "note" || this.selected < 0;
     if (!steps) {
       this.chordControls?.update(null, "", this.pattern.doc, -1);
-      this.unavailable.textContent = this.pattern.reason || "Edit in code";
       this.grid.replaceChildren();
       this.cells = [];
       this.shownPads.show([]);
@@ -663,7 +664,7 @@ class PatternWidget extends WidgetType {
   constructor(readonly pattern: Pattern, readonly memory: PatternMemory, readonly phraseUpdate: PhraseUpdateFeedback | null,
     readonly sources: SourceElements) { super(); }
   override eq(other: PatternWidget): boolean {
-    return this.pattern.doc === other.pattern.doc && this.pattern.from === other.pattern.from &&
+    return this.pattern.doc === other.pattern.doc && this.pattern.names === other.pattern.names && this.pattern.from === other.pattern.from &&
       this.pattern.notationKind === other.pattern.notationKind && this.pattern.cursor === other.pattern.cursor &&
       this.pattern.selectionFrom === other.pattern.selectionFrom && this.pattern.selectionTo === other.pattern.selectionTo &&
       this.pattern.selectedNode === other.pattern.selectedNode && this.memory === other.memory &&
@@ -714,15 +715,15 @@ function patternState(state: EditorState, sources: SourceElements, previous?: Pa
   return { memories, shown: selected, updates, decorations: decorate(state, selected, memories, updates, sources) };
 }
 
-/** The phrase controls, which publish the pads they draw to `sources`. */
-export function patternControls(sources: SourceElements, catalog: CatalogHandle): Extension {
+/** The phrase controls, which publish the pads they draw to `sources`. They need `phraseNames`. */
+export function patternControls(sources: SourceElements): Extension {
   return [
-    sampleCatalog.of(catalog),
     keymap.of(historyKeymap.map(binding => ({ ...binding, scope: "pattern-control" }))),
     StateField.define<PatternState>({
       create: state => patternState(state, sources),
       update: (value, transaction) => {
         if (transaction.docChanged || transaction.selection ||
+            transaction.startState.facet(phraseNames) !== transaction.state.facet(phraseNames) ||
             transaction.startState.facet(patternControlsVisible) !== transaction.state.facet(patternControlsVisible)) {
           return patternState(transaction.state, sources, value, transaction);
         }

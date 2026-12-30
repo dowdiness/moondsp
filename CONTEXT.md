@@ -8,7 +8,7 @@ Live coding keeps the score being edited distinct from the score accepted for pl
 The ongoing interaction in which a score can be played, edited while sounding, stopped, and played again. An invalid draft does not replace the accepted score.
 
 **Draft score**:
-The text and pattern/song mode currently selected for editing. It may change before a reply to an earlier submission arrives.
+The text, with the sounds written above it, and the pattern/song mode currently selected for editing. It may change before a reply to an earlier submission arrives.
 
 **Accepted score**:
 The latest submitted score acknowledged for playback. Acceptance does not mean all of its materials have become audible at once; it owns future onsets from the decision sample.

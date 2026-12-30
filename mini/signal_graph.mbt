@@ -114,11 +114,9 @@ pub fn Draft::signal_graphs(
   guard buckets > 0 && buckets <= 2147483647 / SIGNAL_GRAPH_SUBSAMPLES else {
     raise InvalidBucketCount
   }
-  let source = match self.analysis {
-    Unchecked(Parsed(source)) | Checked(_, Affordable(source, _)) => source
-    Unchecked(Unparsable(error))
-    | Checked(_, Unparsable(error))
-    | Checked(_, TooCostly(_, error)) => raise Source(error.problem)
+  let source = match self.analysis.score() {
+    Ok({ source, .. }) => source
+    Err(error) => raise Source(error.problem)
   }
   let signals = self.sources
     .read_atoms()

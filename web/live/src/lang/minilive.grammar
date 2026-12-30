@@ -6,7 +6,27 @@
 // syntax tree and the source between cursor and the surrounding
 // String node.
 
-@top Program { (Binding | Declaration)* (DollarStack | Expression?) }
+@top Program { (BegunSound? Sound)* (Binding | Declaration)* (DollarStack | Expression?) }
+
+// Sounds are written in a language of their own. What stands in them is only words and
+// brackets here, in nodes of their own, so whoever looks for the phrases and methods of a
+// score finds none in them. A score can use the words `sound` and `output` as names.
+Sound { soundWord SoundName SoundArgs SoundBody }
+soundWord { @extend[@name="sound"]<identifier, "sound"> }
+// The first letters of a sound above another one, which is still a sound.
+BegunSound { SoundWord | soundWord SoundName? }
+SoundName { identifier }
+SoundArgs { "(" soundItem* ")" }
+SoundBody { "{" soundItem* "}" }
+SoundLet { @specialize<identifier, "let"> ValueName }
+ValueName { identifier }
+SoundWord { identifier }
+soundItem {
+  SoundLet | outputWord | SoundWord | Number | SoundArgs |
+  "." | "," | "=" | ";" | SoundOperator
+}
+outputWord[@dynamicPrecedence=1] { @extend[@name="output"]<identifier, "output"> }
+SoundOperator { "+" | "-" | "*" | "/" }
 
 Binding { @specialize<identifier, "let"> BindingName "=" Expression ";" }
 BindingName { identifier }
@@ -42,7 +62,8 @@ MethodName { identifier }
   // Stop at the first */; an unfinished comment stays opaque during editing.
   BlockComment { "/*" (![*] | "*"+ ![*/])* "*"* ("*/")? }
   @precedence { LineComment, BlockComment, "/" }
-  "(" ")" "." "," "$:" "+"
+  @precedence { Number, "-", "." }
+  "(" ")" "{" "}" "." "," "$:" "+" "-" "*"
 }
 
 @detectDelim

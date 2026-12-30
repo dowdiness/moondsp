@@ -11,13 +11,14 @@ sound beep(pitch) {
 note("a4 ~ e5 a5").s("beep").gain("0.6 0.3")
 ```
 
-The `moondsp` command reads this:
+The browser editor plays this, and changes it while it plays. The `moondsp` command does too:
 
 ```sh
 moondsp examples/instruments/five.mini -o five.wav
 ```
 
-The browser editor does not read it yet.
+A sound that is changed while the score plays is heard from its next note on. While there is
+a mistake in the text, the last one without a mistake plays on.
 
 ## A sound
 
@@ -287,9 +288,16 @@ name of a ready part and replaces it below that line. `soften` can also stand
 ## From MoonBit
 
 ```moonbit nocheck
-let { score, sounds } = @instrument.read(text, @sounds.standard())
+let { score, sounds, .. } = @instrument.read(text, @presets.standard())
 let input = @mini.PlaybackInput::text(score, catalog=sounds.catalog())
 let audio = @render.audio(input, sounds~)
+```
+
+A text that is edited is one `Draft`. Its places and edits are those of the whole text.
+`@text` is the package `instrument/text`:
+
+```moonbit nocheck
+let draft = @mini.Draft(text, heading=@text.heading(@presets.standard()))
 ```
 
 `read` replaces the sounds with spaces, so a mistake in the score is reported where

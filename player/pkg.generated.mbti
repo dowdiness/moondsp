@@ -134,6 +134,7 @@ pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlSta
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
 pub fn Player::catalog(Self) -> @palette.Catalog
+pub fn Player::catalog_with(Self, @sound_bank.Sounds) -> @palette.Catalog raise CompileError
 pub fn[S : Source] Player::compile(Self, S, sounds? : @sound_bank.Sounds) -> Cue raise CompileError
 pub fn[S : Source] Player::compile_measured(Self, S, sounds? : @sound_bank.Sounds) -> (Cue, Array[@mini.Spending]) raise CompileError
 pub fn Player::compile_prepared_for_export(Self, @mini.PreparedScore, @meter.Tempo, @time.Rational) -> Cue raise CompileError
@@ -159,6 +160,7 @@ pub fn Player::score_kind(Self) -> ScoreKind?
 pub fn Player::set_control(Self, InstrumentControlHandle, Double) -> @graph.ControlStatus
 pub fn Player::set_gain(Self, Double) -> Bool
 pub fn Player::set_tempo(Self, @meter.Tempo) -> Unit raise @scheduler.FitError
+pub fn Player::sounds(Self) -> @sound_bank.Sounds
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @meter.Tempo
 pub impl @cuts.Cursor for Player

@@ -11,9 +11,9 @@ import {
 }
 
 // Values
-pub fn add_effect(Sounds, @palette.Effect, (ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds
+pub fn add_effect(Sounds, @palette.Effect, (ReadOnlyArray[@palette.EffectValue], Int32) -> EffectPatch raise EffectMistake) -> Sounds raise @palette.SoundNameError
 
-pub fn add_part(Sounds, String, input~ : String) -> Sounds
+pub fn add_part(Sounds, String, input~ : String) -> Sounds raise @palette.SoundNameError
 
 pub fn add_text_instrument(Sounds, String, VoicePatch, root? : @pitch.RootPitch) -> Sounds raise SoundsError
 
@@ -34,6 +34,8 @@ pub fn sounds_past(Sounds) -> Double
 pub fn voice_past(VoicePatch) -> Double
 
 pub fn voices(Sounds) -> ReadOnlyArray[VoicePatch]
+
+pub fn with_samples_of(Sounds, @palette.Catalog) -> Sounds
 
 // Errors
 pub(all) suberror EffectMistake {

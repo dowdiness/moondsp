@@ -347,35 +347,63 @@ fn draft_map_untouched_literal(
 }
 
 ///|
-fn SourceMap::advance(
+/// What `edits` did not touch, at its place after them.
+fn SourceMap::moved(self : SourceMap, edits : Array[TextEdit]) -> SourceMap {
+  {
+    ..self,
+    atoms: self.atoms.filter_map(atom => {
+      draft_map_untouched(atom.span, edits).map(span => { ..atom, span, })
+    }),
+    literals: self.literals.filter_map(literal => {
+      draft_map_untouched_literal(literal.span, edits).map(span => {
+        ..literal,
+        span,
+      })
+    }),
+    definitions: self.definitions.filter_map(definition => {
+      draft_map_untouched(definition.span, edits).map(span => {
+        ..definition,
+        span,
+      })
+    }),
+    references: self.references.filter_map(reference => {
+      draft_map_untouched(reference.span, edits).map(span => {
+        ..reference,
+        span,
+      })
+    }),
+  }
+}
+
+///|
+/// The facts of a text, each with the identity that it has in the map before, which
+/// is already moved.
+fn SourceMap::recognized(
   self : SourceMap,
   facts : SourceRecognition,
-  edits : Array[TextEdit],
 ) -> SourceMap raise DraftEditError {
-  let old_atoms : Map[String, LiveAtom] = Map([])
-  let old_literals : Map[String, LiveLiteral] = Map([])
-  let old_definitions : Map[String, LiveDefinition] = Map([])
-  let old_references : Map[String, LiveReference] = Map([])
-  for atom in self.atoms {
-    if draft_map_untouched(atom.span, edits) is Some(span) {
-      old_atoms[draft_span_key(atom.kind, span)] = { ..atom, span, }
-    }
-  }
-  for literal in self.literals {
-    if draft_map_untouched_literal(literal.span, edits) is Some(span) {
-      old_literals[draft_span_key(literal.kind, span)] = literal
-    }
-  }
-  for definition in self.definitions {
-    if draft_map_untouched(definition.span, edits) is Some(span) {
-      old_definitions[draft_span_key(definition.name, span)] = definition
-    }
-  }
-  for reference in self.references {
-    if draft_map_untouched(reference.span, edits) is Some(span) {
-      old_references[draft_span_key(reference.name, span)] = reference
-    }
-  }
+  let old_atoms = Map::from_iter(
+    self.atoms.iter().map(atom => (draft_span_key(atom.kind, atom.span), atom)),
+  )
+  let old_literals = Map::from_iter(
+    self.literals
+    .iter()
+    .map(literal => (draft_span_key(literal.kind, literal.span), literal)),
+  )
+  let old_definitions = Map::from_iter(
+    self.definitions
+    .iter()
+    .map(definition => {
+      (draft_span_key(definition.name, definition.span), definition)
+    }),
+  )
+  let old_references = Map::from_iter(
+    self.references
+    .iter()
+    .map(reference => {
+      (draft_span_key(reference.name, reference.span), reference)
+    }),
+  )
   let counter = Ref(self.serial)
   let atoms : Array[LiveAtom] = []
   for fact in facts.atoms {
@@ -492,7 +520,7 @@ fn SourceMap::frame_range(self : SourceMap, serial : Int64) -> SourceRange? {
 }
 
 ///|
-/// Frozen authoring input: text, its catalog, Draft version, and the source map its
+/// Frozen authoring input: the text of a score, its catalog, Draft version, and the source map its
 /// events take their origins from. It contains no runtime closure or
 /// serialized AST.
 struct PlaybackInput {
@@ -521,8 +549,10 @@ pub fn PlaybackInput::text(
   input : String,
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> PlaybackInput raise DraftEditError {
-  let (at, _, sources) = fresh_sources(input, next_text_epoch(), catalog)
-  PlaybackInput(input, at, sources, catalog)
+  let epoch = next_text_epoch()
+  let facts = recognize_mini_source(input, catalog~)
+  let sources = SourceMap::empty(epoch).recognized(facts)
+  PlaybackInput(input, DraftVersion(epoch, 0L), sources, catalog)
 }
 
 ///|
@@ -531,7 +561,14 @@ pub fn PlaybackInput::text(
 pub fn PlaybackInput::compile_program(
   self : PlaybackInput,
 ) -> @score.ScoreProgram raise SourceProblem {
-  parse_source(self.input, origins=self.sources, catalog=self.catalog).compile_program()
+  self.parse().compile_program()
+}
+
+///|
+fn PlaybackInput::parse(
+  self : PlaybackInput,
+) -> ParsedSource raise SourceProblem {
+  parse_source(self.input, origins=self.sources, catalog=self.catalog)
 }
 
 ///|
@@ -584,7 +621,7 @@ fn ParsedSource::compile_program(
 /// Playback acceptance and run eligibility belong to the caller, not this owner.
 struct Draft {
   mut input : String
-  mut catalog : @palette.Catalog
+  mut heading : LiveHeading
   mut at : DraftVersion
   mut mode : MiniSourceMode?
   mut sources : SourceMap
@@ -605,7 +642,15 @@ priv enum DraftAnalysis {
 ///|
 priv enum DraftParse {
   Unparsable(DraftDiagnostic)
-  Parsed(ParsedSource)
+  Parsed(DraftScore)
+}
+
+///|
+/// The score of a text without a mistake.
+priv struct DraftScore {
+  /// What it is played from.
+  input : PlaybackInput
+  source : ParsedSource
 }
 
 ///|
@@ -614,18 +659,29 @@ priv enum DraftVerdict {
   /// The text does not parse.
   Unparsable(DraftDiagnostic)
   /// It parses, but the player cannot afford it.
-  TooCostly(ParsedSource, DraftDiagnostic)
+  TooCostly(DraftScore, DraftDiagnostic)
   /// It parses and the player can afford what it spends.
-  Affordable(ParsedSource, Array[Spending])
+  Affordable(DraftScore, Array[Spending])
+}
+
+///|
+/// The score, if it can be played as far as that is known.
+fn DraftAnalysis::score(
+  self : DraftAnalysis,
+) -> Result[DraftScore, DraftDiagnostic] {
+  match self {
+    Unchecked(Parsed(score)) | Checked(_, Affordable(score, _)) => Ok(score)
+    Unchecked(Unparsable(diagnostic))
+    | Checked(_, Unparsable(diagnostic))
+    | Checked(_, TooCostly(_, diagnostic)) => Err(diagnostic)
+  }
 }
 
 ///|
 fn DraftAnalysis::diagnostic(self : DraftAnalysis) -> DraftDiagnostic? {
-  match self {
-    Unchecked(Unparsable(diagnostic))
-    | Checked(_, Unparsable(diagnostic))
-    | Checked(_, TooCostly(_, diagnostic)) => Some(diagnostic)
-    Unchecked(Parsed(_)) | Checked(_, Affordable(_, _)) => None
+  match self.score() {
+    Ok(_) => None
+    Err(diagnostic) => Some(diagnostic)
   }
 }
 
@@ -643,52 +699,30 @@ fn DraftAnalysis::parse(self : DraftAnalysis) -> DraftParse {
   match self {
     Unchecked(parse) => parse
     Checked(_, Unparsable(diagnostic)) => Unparsable(diagnostic)
-    Checked(_, TooCostly(source, _)) | Checked(_, Affordable(source, _)) =>
-      Parsed(source)
+    Checked(_, TooCostly(score, _)) | Checked(_, Affordable(score, _)) =>
+      Parsed(score)
   }
 }
 
 ///|
-fn draft_recognize(
-  input : String,
-  catalog : @palette.Catalog,
-) -> SourceRecognition? {
-  if input.length() > MAX_SOURCE_LENGTH {
-    None
-  } else {
-    Some(recognize_mini_source(input, catalog~))
-  }
-}
-
-///|
-fn draft_tracking(
-  facts : SourceRecognition?,
+/// The mode of a text that has `facts`. While they do not say it, a song stays one.
+fn SourceRecognition::mode_after(
+  self : SourceRecognition,
   previous : MiniSourceMode?,
-) -> MiniSourceMode? {
-  match facts {
-    None => None
-    Some({ mode: Some(mode), .. }) => Some(mode)
-    Some({ mode: None, .. }) =>
-      if previous == Some(Song) {
-        Some(Song)
-      } else {
-        Some(Pattern)
-      }
+) -> MiniSourceMode {
+  match (self.mode, previous) {
+    (Some(mode), _) => mode
+    (None, Some(Song)) => Song
+    (None, _) => Pattern
   }
 }
 
 ///|
-fn draft_parse(
-  input : String,
-  at : DraftVersion,
-  sources : SourceMap,
-  catalog : @palette.Catalog,
-) -> DraftParse {
-  // Text too long to track is too long to parse, which refuses it.
-  try parse_source(input, origins=sources, catalog~) catch {
-    problem => Unparsable(DraftDiagnostic(at, problem))
+fn draft_parse(input : PlaybackInput) -> DraftParse {
+  try input.parse() catch {
+    problem => Unparsable(DraftDiagnostic(input.at, problem))
   } noraise {
-    source => Parsed(source)
+    source => Parsed({ input, source, })
   }
 }
 
@@ -717,55 +751,88 @@ fn draft_verdict(
 ) -> DraftVerdict {
   match parse {
     Unparsable(diagnostic) => Unparsable(diagnostic)
-    Parsed(source) =>
-      try source.admit(window) catch {
-        problem => TooCostly(source, DraftDiagnostic(at, problem))
+    Parsed(score) =>
+      try score.source.admit(window) catch {
+        problem => TooCostly(score, DraftDiagnostic(at, problem))
       } noraise {
-        spendings => Affordable(source, spendings)
+        spendings => Affordable(score, spendings)
       }
   }
 }
 
 ///|
 /// Draft checks syntax; `check_playback_within` adds the
-/// player's limits once the player is known.
+/// player's limits once the player is known. `heading` reads what stands above the
+/// score, for the same `catalog`. Without it, the text is all score.
 pub fn Draft::Draft(
   input : String,
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
+  heading~ : ReadHeading = (score, catalog) => { above: "", score, catalog, },
 ) -> Draft raise DraftEditError {
-  Draft::starting_with(input, None, catalog)
+  Draft::starting_with(input, None, LiveHeading(catalog, heading))
 }
 
 ///|
-/// A new version, tracking mode and source map in `epoch` for `input`.
-fn fresh_sources(
-  input : String,
-  epoch : @identity.SourceEpoch,
-  catalog : @palette.Catalog,
-) -> (DraftVersion, MiniSourceMode?, SourceMap) raise DraftEditError {
-  let facts = draft_recognize(input, catalog)
-  let mode = draft_tracking(facts, Some(Pattern))
-  let empty = SourceMap::empty(epoch)
-  let sources = match facts {
-    Some(facts) => empty.advance(facts, [])
-    None => empty
-  }
-  (DraftVersion(epoch, 0L), mode, sources)
-}
-
-///|
+/// `input` without a history.
 fn Draft::starting_with(
   input : String,
   query_window : @pattern.QueryWindow?,
-  catalog : @palette.Catalog,
+  heading : LiveHeading,
 ) -> Draft raise DraftEditError {
-  let (at, mode, sources) = fresh_sources(input, next_draft_epoch(), catalog)
-  let analysis = draft_analysis(
-    draft_parse(input, at, sources, catalog),
-    at,
+  let epoch = next_draft_epoch()
+  Draft::read(
+    input,
+    heading,
+    DraftVersion(epoch, 0L),
+    None,
+    SourceMap::empty(epoch),
     query_window,
   )
-  { input, at, mode, sources, analysis, catalog, }
+}
+
+///|
+/// `input` after a text with `mode` and `sources`, which are already moved to their
+/// places in it. While something is wrong above the score, nobody knows where that
+/// begins. It is not read, and all that is known of it stays.
+fn Draft::read(
+  input : String,
+  heading : LiveHeading,
+  at : DraftVersion,
+  mode : MiniSourceMode?,
+  sources : SourceMap,
+  query_window : @pattern.QueryWindow?,
+) -> Draft raise DraftEditError {
+  let (heading, mode, sources, parse) = try heading.read(input) catch {
+    problem => {
+      let parse = DraftParse::Unparsable(DraftDiagnostic(at, problem))
+      (heading, mode, sources, parse)
+    }
+  } noraise {
+    { above, score, catalog, } => {
+      let facts = recognize_mini_source(score, catalog~)
+      let next = facts.mode_after(mode)
+      let known = match mode {
+        Some(mode) if mode != next => SourceMap::empty(next_draft_epoch())
+        _ => sources
+      }
+      let sources = known.recognized(facts)
+      let parse = draft_parse(PlaybackInput(score, at, sources, catalog))
+      ({ ..heading, above, }, Some(next), sources, parse)
+    }
+  }
+  let analysis = draft_analysis(parse, at, query_window)
+  { input, heading, at, mode, sources, analysis, }
+}
+
+///|
+fn Draft::become(self : Draft, next : Draft) -> DraftState {
+  self.input = next.input
+  self.heading = next.heading
+  self.at = next.at
+  self.mode = next.mode
+  self.sources = next.sources
+  self.analysis = next.analysis
+  self.state()
 }
 
 ///|
@@ -778,7 +845,7 @@ pub fn Draft::state(self : Draft) -> DraftState {
 /// the text does not parse.
 pub fn Draft::warnings(self : Draft) -> Array[SourceWarning] {
   match self.analysis.parse() {
-    Parsed(source) => source.info.warnings.copy()
+    Parsed({ source, .. }) => source.info.warnings.copy()
     Unparsable(_) => []
   }
 }
@@ -803,7 +870,7 @@ pub fn Draft::check_playback_within(
   self.analysis = Checked(window, verdict)
   match verdict {
     Unparsable(diagnostic) | TooCostly(_, diagnostic) => Err(diagnostic)
-    Affordable(source, spendings) =>
+    Affordable({ source, .. }, spendings) =>
       Ok({
         info: source.info,
         spendings: [
@@ -874,34 +941,20 @@ fn Draft::advance(
   self : Draft,
   input : String,
   edits : Array[TextEdit],
-  catalog : @palette.Catalog,
+  given : @palette.Catalog,
 ) -> DraftState raise DraftEditError {
   guard self.at.revision < DRAFT_IDENTITY_MAX else { raise IdentityExhausted }
-  let facts = draft_recognize(input, catalog)
-  let mode = draft_tracking(facts, self.mode)
-  let baseline = if mode == self.mode {
-    self.sources
-  } else {
-    SourceMap::empty(next_draft_epoch())
-  }
-  let sources = match facts {
-    Some(facts) => baseline.advance(facts, edits)
-    None => baseline
-  }
-  let at = DraftVersion(self.at.epoch, self.at.revision + 1L)
-  let analysis = draft_analysis(
-    draft_parse(input, at, sources, catalog),
-    at,
-    self.analysis.query_window(),
+  // It changes only after all validation and checked identity allocation succeeded.
+  self.become(
+    Draft::read(
+      input,
+      { ..self.heading, given, },
+      DraftVersion(self.at.epoch, self.at.revision + 1L),
+      self.mode,
+      self.sources.moved(edits),
+      self.analysis.query_window(),
+    ),
   )
-  // Commit only after all validation and checked identity allocation succeeded.
-  self.input = input
-  self.catalog = catalog
-  self.at = at
-  self.mode = mode
-  self.sources = sources
-  self.analysis = analysis
-  self.state()
 }
 
 ///|
@@ -913,15 +966,28 @@ pub fn Draft::edit(
   try {
     let edits = draft_validate_edits(self.input, transaction.edits)
     guard !edits.is_empty() else { return Ok(self.state()) }
-    Ok(self.advance(draft_apply_edits(self.input, edits), edits, self.catalog))
+    Ok(
+      self.advance(
+        draft_apply_edits(self.input, edits),
+        edits,
+        self.heading.given,
+      ),
+    )
   } catch {
     error => Err(error)
   }
 }
 
 ///|
+/// The catalog that was given, without the names of the heading.
 pub fn Draft::catalog(self : Draft) -> @palette.Catalog {
-  self.catalog
+  self.heading.given
+}
+
+///|
+/// What stands above the score. While that has a mistake, what it was before.
+pub fn Draft::above(self : Draft) -> String {
+  self.heading.above
 }
 
 ///|
@@ -931,11 +997,12 @@ pub fn Draft::extend_catalog(
   self : Draft,
   next : @palette.Catalog,
 ) -> Result[DraftState, DraftEditError] {
-  guard next.extends_layout(self.catalog) else {
+  let given = self.heading.given
+  guard next.extends_layout(given) else {
     return Err(InvalidEdit("sample catalog must extend the current layout"))
   }
-  if next.samples().length() == self.catalog.samples().length() &&
-    next.instruments().length() == self.catalog.instruments().length() {
+  if next.samples().length() == given.samples().length() &&
+    next.instruments().length() == given.instruments().length() {
     return Ok(self.state())
   }
   Ok(self.advance(self.input, [], next)) catch {
@@ -949,19 +1016,16 @@ pub fn Draft::reset(
   self : Draft,
   input : String,
 ) -> Result[DraftState, DraftEditError] {
-  try
-    Draft::starting_with(input, self.analysis.query_window(), self.catalog)
-  catch {
+  Ok(
+    self.become(
+      Draft::starting_with(
+        input,
+        self.analysis.query_window(),
+        LiveHeading(self.heading.given, self.heading.reader),
+      ),
+    ),
+  ) catch {
     error => Err(error)
-  } noraise {
-    fresh => {
-      self.input = fresh.input
-      self.at = fresh.at
-      self.mode = fresh.mode
-      self.sources = fresh.sources
-      self.analysis = fresh.analysis
-      Ok(self.state())
-    }
   }
 }
 
@@ -969,10 +1033,7 @@ pub fn Draft::reset(
 pub fn Draft::prepare_playback(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {
-  match self.analysis.diagnostic() {
-    Some(diagnostic) => Err(diagnostic)
-    None => Ok(PlaybackInput(self.input, self.at, self.sources, self.catalog))
-  }
+  self.analysis.score().map(score => score.input)
 }
 
 ///|

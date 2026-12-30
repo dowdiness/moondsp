@@ -343,7 +343,7 @@ fn Parser::parse_method(
       method_start,
       "unknown method",
       name,
-      self.calls_with_own(Method::all()),
+      calls_with_own(self.catalog, Method::all()),
     )
   }
   reading(called, () => {
@@ -534,7 +534,7 @@ fn Parser::parse_transform_chain(
           step_start,
           "unknown method",
           name,
-          self.calls_with_own(TransformMethod::all()),
+          calls_with_own(self.catalog, TransformMethod::all()),
         )
       },
     )

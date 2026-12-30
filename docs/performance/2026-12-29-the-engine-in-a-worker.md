@@ -63,4 +63,17 @@ from the call of `update` until the callback has taken a note of the new text. N
 The misses of WebKit are not of the engine. In 2 of 4 pages without an engine, the WebKit of Playwright called no audio callback for 0.4 to 0.65 s, about 0.6 s after audio began, and then
 all of them at once. No lead that one would want covers that. Whether Safari does it is not known.
 
-Long pasts are not measured yet, as the editor does not send sounds before step 4.
+## Long pasts, changed while they play
+
+Measured on 2026-12-30 with step 4, with the same program: `npm --prefix web/live run measure:playback -- <browser> 5 echo pasts`, in Chromium 6 seconds. 9 to 11 edits for each number, one
+every 0.5 s. One run each. "Echo" is `.echo(170)` that becomes `.echo(169)` and back. "Pasts" is 12 sounds that each hear themselves after 2 s, for 12 voices, all changed at once.
+
+| Median, longest and misses | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Echo | 112, 128 ms, none | 107, 118 ms, none | 168, 464 ms, 2 misses |
+| Echo, busy | 226, 331 ms, 4 misses | 220, 253 ms, 3 misses | 208, 240 ms, 2 misses |
+| Pasts | 116, 154 ms, none | 107, 124 ms, none | 112, 120 ms, none |
+| Pasts, busy | 211, 343 ms, 1 miss | 192, 273 ms, 1 miss | 226, 270 ms, 4 misses |
+
+Nothing is missing on a quiet machine in Chromium and Firefox, and these texts are as far as the limits go. The short text beside them took 74 ms. So the memory for the past stays in one piece: in
+pieces every sample of every text would cost more. With a worker on each core that never rests, the first changes miss, and then the lead has grown. No note is lost by that, the music waits.

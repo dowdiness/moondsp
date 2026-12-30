@@ -9,6 +9,8 @@ pub(all) suberror Mistake {
 pub struct Document {
   /// The given sounds and those of the text.
   sounds : @sound_bank.Sounds
+  /// The text of its sounds.
+  above : String
   /// The score, for `sounds.catalog()`. It has spaces where the sounds were
   /// written, so a position in it is the same in the text.
   score : String
@@ -30,11 +32,15 @@ pub fn read(
       sound.effect(values, at) catch {
         Mistake(at, why) => raise @sound_bank.EffectMistake(at, why)
       }
-    })
+    }) catch {
+      error => raise Mistake(sound.at, "\{error}")
+    }
   }
   for part in parts {
-    let (name, input) = part
-    sounds = @sound_bank.add_part(sounds, name, input~)
+    let (name, at, input) = part
+    sounds = @sound_bank.add_part(sounds, name, input~) catch {
+      error => raise Mistake(at, "\{error}")
+    }
   }
   for each in written {
     let { name, at, root, patch, } = each
@@ -42,18 +48,13 @@ pub fn read(
       error => raise Mistake(at, "\{error}")
     }
   }
+  let above = text[:score_at].to_owned()
   let blank = String::from_array(
     [
-      for unit in text[:score_at].code_units() => {
-        if unit == '\n' {
-          '\n'
-        } else {
-          ' '
-        }
-      }
+      for unit in above.code_units() => if unit == '\n' { '\n' } else { ' ' }
     ],
   )
-  { sounds, score: blank + text[score_at:].to_owned(), }
+  { sounds, above, score: blank + text[score_at:].to_owned(), }
 }
 
 ///|
@@ -83,7 +84,7 @@ priv struct Written {
   /// What a note can play.
   written : Array[Playable]
   /// What neither a note nor a phrase can use, with the input that a note does not give.
-  parts : Array[(String, String)]
+  parts : Array[(String, Int32, String)]
   /// What can follow a phrase.
   effects : Array[(@palette.Effect, Sound)]
   score_at : Int32
@@ -119,10 +120,11 @@ fn playable(text : String) -> Written raise Mistake {
         if sound.as_effect() is Some(effect) {
           effects.push((effect, sound))
         } else {
-          parts.push((name, input))
+          parts.push((name, at, input))
         }
     }
   }
+  reader.score()
   { written, parts, effects, score_at, }
 }
 

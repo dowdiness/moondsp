@@ -39,12 +39,15 @@ export class SoundAuditioner {
   private module?: Promise<WebAssembly.Module>;
   private readonly pendingRenders = new Map<number, PendingRender>();
   private nextRenderId = 0;
+  /** The previews of the sounds that every page has. */
   private readonly cache = new Map<string, AudioBuffer>();
   private generation = 0;
 
   constructor(
     private readonly wasmUrl: string,
     private readonly local: (name: string) => PreparedRecording,
+    /** The text above the score. */
+    private readonly sounds: () => string,
   ) {}
 
   private ensureReady(): ReadyState | null {
@@ -89,9 +92,10 @@ export class SoundAuditioner {
     return worker;
   }
 
-  private async renderSynthesized(
+  private async renderScore(
     ctx: AudioContext,
-    plan: Extract<AuditionPlan, { kind: "synthesized" }>,
+    score: string,
+    sounds: string,
   ): Promise<AudioBuffer | null> {
     this.module ??= loadWasmModule(this.wasmUrl).catch(error => {
       this.module = undefined;
@@ -108,7 +112,7 @@ export class SoundAuditioner {
         id,
         wasmModule,
         sampleRate: ctx.sampleRate,
-        source: plan.score,
+        text: { wire: JSON.stringify({ schema: 2, text: score }), sounds },
       };
       worker.postMessage(request);
     });
@@ -130,13 +134,15 @@ export class SoundAuditioner {
       }
       return buffer;
     }
-    const key = `${plan.cacheKey}@${ctx.sampleRate}`;
+    // There is no end to what an author writes, so that is not kept.
+    if (plan.kind === "written") return this.renderScore(ctx, plan.score, this.sounds());
+    const key = `${plan.kind === "recorded" ? plan.name : plan.score}@${ctx.sampleRate}`;
     const cached = this.cache.get(key);
     if (cached) return cached;
 
     const buffer = plan.kind === "recorded"
       ? await decodeRecordedSample(ctx, plan.name)
-      : await this.renderSynthesized(ctx, plan);
+      : await this.renderScore(ctx, plan.score, "");
     if (!buffer) return null;
 
     this.cache.set(key, buffer);
