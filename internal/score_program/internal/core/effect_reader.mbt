@@ -147,7 +147,8 @@ pub fn effect_read_cost(
 }
 
 ///|
-/// Whether any of `controls` is set outside of `mark`, before the next effect.
+/// Whether the effect at `mark` reads any of `controls`: whether one that is about sound is
+/// set outside of it, before the next effect.
 pub fn mark_sets(
   image : ScoreImage,
   mark : RouteStep,
