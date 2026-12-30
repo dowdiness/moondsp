@@ -38,7 +38,7 @@ fn follower_maxima(
     PlaceConflict(n, pool) => {
       let { effect, at, .. } = places.written[n]
       raise Invalid(
-        at,
+        Some(at),
         "'\{catalog.effects()[effect].name}' cannot follow '\{pool_label(catalog, pool)}', whose notes all ring in one body",
       )
     }

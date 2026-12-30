@@ -49,7 +49,11 @@ pub fn from_lowered_timeline(@timeline.Timeline[(@score.PatternExpr, Int32)], re
 
 pub fn from_pattern(@score.Pattern, bpm? : Double, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
 
+pub fn from_repeating_timeline(@timeline.RepeatingTimeline[@score.Pattern], delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
+
 pub fn from_timeline(@timeline.Timeline[@score.Pattern], repeat? : Bool, delay? : DelayConfig, master? : MasterConfig, catalog? : @palette.Catalog) -> Song raise SongProblem
+
+pub fn magnitude_limit_error(used? : Double, source? : BudgetSource) -> SongProblem
 
 pub fn most_together(Array[Array[Int32]], ArrayView[Int32], (Int32) -> Double) -> Double
 
@@ -61,12 +65,16 @@ pub fn placement_grid(Int64, Int64, Int64, section? : String) -> Int64 raise Son
 
 pub fn refuse_over(Array[Spending]) -> Unit raise SongProblem
 
+pub fn single_share(BudgetUsage, BudgetSource?) -> ReadOnlyArray[BudgetShare]
+
 pub fn sounding_together(Array[@time.Span]) -> Array[Array[Int32]]
+
+pub fn top_heaviest(Array[BudgetShare]) -> ReadOnlyArray[BudgetShare]
 
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror SongProblem {
-  Invalid(Int32, String)
+  Invalid(Int32?, String)
   OverLimit(SongLimit)
   Internal(String)
 }
@@ -240,15 +248,12 @@ pub fn ScoreWriter::pair(Self, Int64, Int32) -> Unit raise SongProblem
 pub fn ScoreWriter::write_lowered_expressions(Self, ReadOnlyArray[@score.PatternExpr], LoweredText) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
 pub fn ScoreWriter::write_lowered_pattern_layout(Self, @score.PatternExpr, Int32, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
 pub fn ScoreWriter::write_lowered_timeline_layout(Self, @timeline.Timeline[(@score.PatternExpr, Int32)], repeat~ : Bool, ReadOnlyArray[@score.PatternExpr], LoweredText, SongInfo) -> Unit raise SongProblem
-pub fn ScoreWriter::write_pattern_layout(Self, @score.Pattern, SongInfo) -> Unit raise SongProblem
-pub fn ScoreWriter::write_timeline_layout(Self, @timeline.Timeline[@score.Pattern], repeat~ : Bool, SongInfo) -> Unit raise SongProblem
 
 type Song
 pub fn Song::catalog(Self) -> @palette.Catalog
 pub fn Song::compile(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending]) raise SongProblem
 pub fn Song::compile_measured(Self, @compiled_score.Request, export_until? : @time.Rational) -> (@compiled_score.Output, SongInfo, Array[Spending], CompileStats) raise SongProblem
 pub fn Song::info(Self) -> SongInfo
-pub fn Song::stage1_words(Self) -> ReadOnlyArray[Int32]
 
 pub struct SongInfo {
   layout : ScoreLayout

@@ -191,7 +191,7 @@ fn ScoreWriter::write_header(
 ) -> Unit raise SongProblem {
   let header = self.reserve(2, at)
   self.words[header] = @build.encode_tempo(info.bpm) catch {
-    error => raise Invalid(0, error.message())
+    error => raise Invalid(None, error.message())
   }
   self.words[header + 1] = 1000000
   for

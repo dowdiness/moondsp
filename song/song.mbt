@@ -167,6 +167,17 @@ pub fn from_timeline(
 }
 
 ///|
+/// Lower a repeating `@timeline.RepeatingTimeline[@score.Pattern]` into a playable `Song`.
+pub fn from_repeating_timeline(
+  timeline : @timeline.RepeatingTimeline[@score.Pattern],
+  delay? : DelayConfig,
+  master? : MasterConfig,
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
+) -> Song raise SongProblem {
+  from_timeline(timeline.0, repeat=true, delay?, master?, catalog~)
+}
+
+///|
 /// Lower a Mini-parsed looping pattern with source-identity metadata into a `Song`.
 #internal(mini_lowering)
 pub fn from_lowered_pattern(
@@ -236,13 +247,6 @@ pub fn from_lowered_timeline(
     timeline.occurrences().length(),
     text.origins,
   )
-}
-
-///|
-/// Raw Stage-1 word image (for compiler diagnostics and whitebox tests).
-#internal(score_compilation)
-pub fn Song::stage1_words(self : Song) -> ReadOnlyArray[Int32] {
-  ReadOnlyArray::from_iter(self.words.iter())
 }
 
 ///|
@@ -341,62 +345,6 @@ pub fn ScoreWriter::write_lowered_timeline_layout(
   if projected.entry_period_exceeded {
     raise OverLimit(EntryPeriod)
   }
-  if projected.music is Some(graph) {
-    graph.write_index(self, written.at)
-  }
-}
-
-///|
-/// Write a programmatic `@score.Pattern` through Stage 1 into `self`.
-#internal(score_compilation)
-pub fn ScoreWriter::write_pattern_layout(
-  self : ScoreWriter,
-  pattern : @score.Pattern,
-  info : SongInfo,
-) -> Unit raise SongProblem {
-  self.write_header(info, 0)
-  self.pair(0L, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  let root = self.write_pattern_expr(pattern.expr(), memo)
-  let written : WrittenScore = { body: Loop(root, 0), at: 0, }
-  written.check_projection_size()
-  let projected = self.project(written)
-  if projected.music is Some(graph) {
-    graph.write_index(self, written.at)
-  }
-}
-
-///|
-/// Write a programmatic `@timeline.Timeline[@score.Pattern]` through Stage 1 into `self`.
-#internal(score_compilation)
-pub fn ScoreWriter::write_timeline_layout(
-  self : ScoreWriter,
-  timeline : @timeline.Timeline[@score.Pattern],
-  repeat~ : Bool,
-  info : SongInfo,
-) -> Unit raise SongProblem {
-  let expr_timeline = timeline.map(@score.Pattern::expr)
-  self.write_header(info, 0)
-  self.pair(0L, 0)
-  let memo : Map[@score.PatternExpr, WrittenNode] = Map([])
-  let arrangement = collect_written_arrangement(expr_timeline, repeat, section => {
-    let layers = section.layers()
-    let root = if layers.length() == 1 {
-      self.write_pattern_expr(layers[0].content, memo)
-    } else {
-      self.emit(
-        Stack(
-          layers.map(layer => self.write_pattern_expr(layer.content, memo)),
-          None,
-        ),
-        0,
-      )
-    }
-    (root, 0)
-  })
-  let written : WrittenScore = { body: Arrangement(arrangement), at: 0, }
-  written.check_projection_size()
-  let projected = self.project(written)
   if projected.music is Some(graph) {
     graph.write_index(self, written.at)
   }

@@ -194,8 +194,8 @@ pub(all) enum SongLimit {
 /// Why a song could not be lowered or compiled for playback.
 #derive(Eq, Debug)
 pub(all) suberror SongProblem {
-  /// Invalid musical configuration, catalog mismatch, or effect placement at source offset `Int32`.
-  Invalid(Int32, String)
+  /// Invalid musical configuration, catalog mismatch, or effect placement (with optional UTF-16 source offset).
+  Invalid(Int32?, String)
   /// A compilation or playback budget limit was exceeded.
   OverLimit(SongLimit)
   /// Internal compiler invariant failure.
@@ -219,7 +219,7 @@ pub fn SongProblem::message(self : SongProblem) -> String {
 
 ///|
 pub impl Show for SongProblem with fn output(self, logger) {
-  if self is Invalid(at, _) && at > 0 {
+  if self is Invalid(Some(at), _) {
     logger.write_string("position \{at}: ")
   }
   logger.write_string(self.message())
@@ -386,7 +386,8 @@ pub const SCORE_GROWTH : Int64 = @build.SCORE_GROWTH
 let playback_magnitude_limit : Double = SCORE_GROWTH.to_double()
 
 ///|
-fn single_share(
+#internal(mini_lowering)
+pub fn single_share(
   usage : BudgetUsage,
   source : BudgetSource?,
 ) -> ReadOnlyArray[BudgetShare] {
@@ -397,7 +398,11 @@ fn single_share(
 }
 
 ///|
-fn magnitude_limit_error(used? : Double, source? : BudgetSource) -> SongProblem {
+#internal(mini_lowering)
+pub fn magnitude_limit_error(
+  used? : Double,
+  source? : BudgetSource,
+) -> SongProblem {
   let usage = match used {
     Some(value) => BudgetUsage::from_double(value)
     None => Overflow
@@ -426,7 +431,8 @@ const MAX_HEAVIEST_SHARES : Int32 = 5
 
 ///|
 /// Top contributors sorted by usage descending, capped at 5.
-fn top_heaviest(shares : Array[BudgetShare]) -> ReadOnlyArray[BudgetShare] {
+#internal(mini_lowering)
+pub fn top_heaviest(shares : Array[BudgetShare]) -> ReadOnlyArray[BudgetShare] {
   if shares.is_empty() {
     return []
   }

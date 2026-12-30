@@ -34,25 +34,25 @@ fn require_control(
   match control {
     Common(key) => {
       guard !key.is_instrument_param() else {
-        raise Invalid(0, "no instrument declares the control '\{key}'")
+        raise Invalid(None, "no instrument declares the control '\{key}'")
       }
       for value in values {
         guard key.admits(value) else {
-          raise Invalid(0, "\{@pattern.InvalidControl(key, value)}")
+          raise Invalid(None, "\{@pattern.InvalidControl(key, value)}")
         }
       }
     }
     Declared(declared) => {
       guard catalog.declares(declared) else {
         raise Invalid(
-          0,
+          None,
           "this catalog does not declare the same control '\{declared.name}'",
         )
       }
       for value in values {
         if declared.refusing(value) is Some((_, spec)) {
           raise Invalid(
-            0,
+            None,
             "control '\{declared.name}' expects a value between \{spec.min} and \{spec.max}, got \{value}",
           )
         }
@@ -67,7 +67,7 @@ fn require_issued(
   sound : @palette.Sound,
 ) -> Unit raise SongProblem {
   guard catalog.contains(sound) else {
-    raise Invalid(0, "sound '\{sound.name()}' is from another catalog")
+    raise Invalid(None, "sound '\{sound.name()}' is from another catalog")
   }
 }
 
@@ -92,7 +92,7 @@ fn validate_pattern_expr(
     Play({ sound, pitch, }) => {
       require_issued(catalog, sound)
       guard !pitch.is_nan() && !pitch.is_inf() else {
-        raise Invalid(0, "pitch must be finite")
+        raise Invalid(None, "pitch must be finite")
       }
     }
     Combine(structure) => structure.each_child(visit_child)

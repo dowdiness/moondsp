@@ -301,7 +301,7 @@ fn resolve_score(
     info: {
       bpm,
       outline,
-      sources: Mini(MiniSources(catalog, origins, parser, graph, body, outline)),
+      sources: MiniSources(catalog, origins, parser, graph, body, outline),
       layout: match body {
         Pattern(_) => Loop
         Arrangement(song, repeat) => Song(song.duration(), repeat~)

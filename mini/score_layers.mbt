@@ -177,29 +177,25 @@ fn excerpt(code : StringView) -> String {
 ///|
 /// Branch `index`, from 1, of the stack written as `stack`. A stack inside a
 /// branch, a sequence or a notation has no name of its own.
-fn ScoreSources::branch_source(
-  self : ScoreSources,
+fn MiniSources::branch_source(
+  self : MiniSources,
   stack : ExprId?,
   index : Int32,
   section? : String,
 ) -> @song.BudgetSource? {
-  match self {
-    Mini(sources) => {
-      guard stack.bind(id => sources.branches.get(id)) is Some(branches) else {
-        return None
-      }
-      let branch = branches[index - 1]
-      let position = TextPosition(branch.text, branch.span.start)
-      Some(
-        Branch(
-          section~,
-          line=position.line,
-          column=position.column,
-          name=branch.name(),
-        ),
-      )
-    }
+  guard stack.bind(id => self.branches.get(id)) is Some(branches) else {
+    return None
   }
+  let branch = branches[index - 1]
+  let position = TextPosition(branch.text, branch.span.start)
+  Some(
+    Branch(
+      section~,
+      line=position.line,
+      column=position.column,
+      name=branch.name(),
+    ),
+  )
 }
 
 ///|
@@ -273,19 +269,16 @@ pub fn ScoreLayer::used_in(self : ScoreLayer, section? : String) -> Bool {
 ///|
 /// `(serial, name)` pairs for every `let` definition in this score, in source order.
 pub fn ScoreInfo::definitions(self : ScoreInfo) -> Array[(Int64, String)] {
-  match self.sources {
-    Mini(sources) =>
-      [
-        for def in sources.definitions() => (def.id.serial, def.name)
-      ]
-  }
+  [
+    for def in self.sources.definitions() => (def.id.serial, def.name)
+  ]
 }
 
 ///|
 /// The used `let`s and the branches of a pattern in source order, then the notes
 /// of a song outside every `let`, if it has any. Together they hold every note.
 pub fn ScoreInfo::layers(self : ScoreInfo) -> Array[ScoreLayer] {
-  let Mini(sources) = self.sources
+  let sources = self.sources
   let uses : Map[String, Set[String?]] = Map([])
   let inline_uses : Set[String?] = Set([])
   let sites : Map[String, Int32] = Map([])

@@ -1,9 +1,4 @@
 ///|
-priv enum ScoreSources {
-  Mini(MiniSources)
-}
-
-///|
 /// Immutable authoring information produced when parsing and inspecting Mini
 /// source text (outline, definitions, layers, warnings, and mix metadata).
 struct ScoreInfo {
@@ -12,7 +7,7 @@ struct ScoreInfo {
   delay : @song.DelayConfig
   master : @song.MasterConfig
   outline : Array[PartOutline]
-  sources : ScoreSources
+  sources : MiniSources
   warnings : Array[SourceWarning]
 }
 
@@ -58,17 +53,13 @@ pub fn ScoreInfo::warnings(self : ScoreInfo) -> ArrayView[SourceWarning] {
 ///|
 /// Distinct waveforms in source order.
 pub fn ScoreInfo::samples(self : ScoreInfo) -> ArrayView[@palette.Sample] {
-  match self.sources {
-    Mini(layers) => layers.samples()
-  }
+  self.sources.samples()
 }
 
 ///|
 /// How a pattern written as text goes on. `None` for a song, whose layout says it.
 pub fn ScoreInfo::repeat(self : ScoreInfo) -> @pattern.Repeat? {
-  guard self.layout is Loop &&
-    self.sources is Mini(sources) &&
-    sources.roots.get(None) is Some(root) else {
+  guard self.layout is Loop && self.sources.roots.get(None) is Some(root) else {
     return None
   }
   Some(root.repeat())
@@ -90,20 +81,16 @@ fn ScoreInfo::to_song_info(self : ScoreInfo) -> @song.SongInfo {
 fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
   let definition_names : Map[Int64, String] = Map([])
   let branches : Map[(Int32, Int32), @song.BranchLabel] = Map([])
-  match self.sources {
-    Mini(sources) => {
-      for def in sources.definitions() {
-        definition_names[def.id.serial] = def.name
-      }
-      for stack_id, stack_branches in sources.branches {
-        for i, branch in stack_branches {
-          let position = TextPosition(branch.text, branch.span.start)
-          branches[(stack_id.0, i + 1)] = {
-            line: position.line,
-            column: position.column,
-            name: branch.name(),
-          }
-        }
+  for def in self.sources.definitions() {
+    definition_names[def.id.serial] = def.name
+  }
+  for stack_id, stack_branches in self.sources.branches {
+    for i, branch in stack_branches {
+      let position = TextPosition(branch.text, branch.span.start)
+      branches[(stack_id.0, i + 1)] = {
+        line: position.line,
+        column: position.column,
+        name: branch.name(),
       }
     }
   }

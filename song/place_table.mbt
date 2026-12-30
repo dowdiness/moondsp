@@ -113,7 +113,7 @@ fn PlaceTable::number(
     guard self.written[number].into == into else {
       let outer = if into < 0 { self.written[number].into } else { into }
       raise Invalid(
-        self.written[outer].call.at,
+        Some(self.written[outer].call.at),
         "'\{call.name}' would play into this only in some cycles; write this for all cycles, or before '\{call.name}'",
       )
     }
@@ -122,7 +122,7 @@ fn PlaceTable::number(
   let number = self.written.length()
   guard number < PLACE_LIMIT else {
     raise Invalid(
-      call.at,
+      Some(call.at),
       "a score can have \{PLACE_LIMIT} sounds after patterns, with the patterns that names stand for written out",
     )
   }

@@ -48,7 +48,7 @@ fn check_length(text : String) -> Unit raise SourceProblem {
 ///|
 pub fn SourceProblem::from_song(problem : @song.SongProblem) -> SourceProblem {
   match problem {
-    @song.SongProblem::Invalid(at, message) => Mistake(at, message)
+    @song.SongProblem::Invalid(at, message) => Mistake(at.unwrap_or(0), message)
     @song.SongProblem::Internal(message) => Internal(message)
     @song.SongProblem::OverLimit(limit) =>
       OverLimit(

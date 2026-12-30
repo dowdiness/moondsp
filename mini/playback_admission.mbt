@@ -1,25 +1,10 @@
 ///|
-/// The work one block query may do: one third of a 2.667 ms quantum, at
-/// 250 ns per counted unit measured in a Chromium AudioWorklet
-/// (docs/performance/2026-11-27-playback-admission-sequences.md).
-const PLAYBACK_WORK_LIMIT : Double = 3500.0
+const PLAYBACK_WORK_LIMIT : Double = @song.PLAYBACK_WORK_LIMIT
 
 ///|
-/// Bound on events returned by one admitted Mini playback query within
-/// the player's query window. This excludes dispatches carried from a prior query.
-pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+pub const MAX_EVENTS_PER_QUERY : Int32 = @song.MAX_EVENTS_PER_QUERY
 
 ///|
-/// Query calls nested in one another.
-
-///|
-/// Maximum number of top contributors included in a budget diagnostic.
-const MAX_HEAVIEST_SHARES : Int32 = 5
-
-///|
-/// Use the compiled clock's growth bound for document checks and diagnostics.
-/// Growth alone cannot bound an absolute rational numerator as time advances.
-/// ClockPath also checks the phase grid for each compiled path.
 let playback_magnitude_limit : Double = @song.SCORE_GROWTH.to_double()
 
 ///|
@@ -36,53 +21,9 @@ fn query_metric_for_budget(
 }
 
 ///|
-fn single_share(
-  usage : @song.BudgetUsage,
-  source : @song.BudgetSource?,
-) -> ReadOnlyArray[@song.BudgetShare] {
-  match source {
-    None => []
-    Some(source) => [@song.BudgetShare(source~, usage~)]
-  }
-}
-
-///|
-fn top_heaviest(
-  shares : Array[@song.BudgetShare],
-  max_count~ : Int32 = MAX_HEAVIEST_SHARES,
-) -> ReadOnlyArray[@song.BudgetShare] {
-  let merged : Map[@song.BudgetSource, @song.BudgetUsage] = Map([])
-  for share in shares {
-    merged.update(share.source, prev => {
-      Some(
-        match prev {
-          Some(existing) => existing + share.usage
-          None => share.usage
-        },
-      )
-    })
-  }
-  let ranked : Array[@song.BudgetShare] = [
-    for source, usage in merged if !(usage is Measured(used) && used <= 0.0) => {
-      @song.BudgetShare(source~, usage~)
-    }
-  ]
-  ranked.sort_by((a, b) => {
-    let cmp = Compare::compare(b.usage, a.usage)
-    if cmp != 0 {
-      cmp
-    } else {
-      Compare::compare(a.source, b.source)
-    }
-  })
-  let count = ranked.length().min(max_count)
-  ReadOnlyArray::from_array(ranked[:count])
-}
-
-///|
 /// What an author would call the culprit, if it has a name of its own.
-fn ScoreSources::culprit_source(
-  self : ScoreSources,
+fn MiniSources::culprit_source(
+  self : MiniSources,
   culprit : @score.CostCulprit,
   section? : String,
 ) -> @song.BudgetSource? {
@@ -90,9 +31,7 @@ fn ScoreSources::culprit_source(
     Reference(_, label=Some(name)) => Some(Layer(section~, name~))
     Reference(_, label=None) => None
     StackBranch(stack, index) => {
-      let written_as = match self {
-        Mini(sources) => sources.stacks.get(stack).map(stack => stack.id)
-      }
+      let written_as = self.stacks.get(stack).map(stack => stack.id)
       self.branch_source(written_as, index, section?)
     }
   }
@@ -107,7 +46,7 @@ fn append_expr_shares(
   budget : @song.PlaybackBudget,
   width : Double,
   whole : @song.BudgetUsage,
-  sources~ : ScoreSources,
+  sources~ : MiniSources,
   scale~ : Double = 1.0,
   section? : String,
   anchors? : @score.SourceAnchors,
@@ -138,7 +77,7 @@ fn append_expr_shares(
 fn blame_expr(
   expr : @score.PatternExpr,
   width : Double,
-  sources : ScoreSources,
+  sources : MiniSources,
   section? : String,
   window? : @time.Span,
   anchors? : @score.SourceAnchors,
@@ -155,7 +94,7 @@ fn blame_expr(
       section?,
       anchors?,
     )
-    @song.Blame::{ heaviest: top_heaviest(shares), window, }
+    @song.Blame::{ heaviest: @song.top_heaviest(shares), window, }
   }
 }
 
@@ -192,7 +131,7 @@ fn query_spendings(
 /// lowering. Only a live query has to fit the audio callback's deadline.
 fn check_expr_compilable(
   expr : @score.PatternExpr,
-  sources : ScoreSources,
+  sources : MiniSources,
   anchors? : @score.SourceAnchors,
 ) -> Unit raise SourceProblem {
   refuse_over(
@@ -433,20 +372,7 @@ fn magnitude_limit_error(
   used? : Double,
   source? : @song.BudgetSource,
 ) -> SourceProblem {
-  let usage = match used {
-    Some(value) => @song.BudgetUsage::from_double(value)
-    None => Overflow
-  }
-  OverLimit(
-    Budget(
-      @song.BudgetUse(
-        budget=TimePrecision,
-        usage~,
-        limit=playback_magnitude_limit,
-        heaviest=single_share(usage, source),
-      ),
-    ),
-  )
+  SourceProblem::from_song(@song.magnitude_limit_error(used?, source?))
 }
 
 ///|
@@ -537,7 +463,7 @@ fn arrangement_shares(
       )
     }
   }
-  top_heaviest(shares)
+  @song.top_heaviest(shares)
 }
 
 ///|
@@ -559,7 +485,7 @@ fn placement_spending(grid : Int64, part : PartOutline) -> @song.Spending {
     grid.to_double(),
     playback_magnitude_limit,
     (_, usage) => {
-      heaviest: single_share(usage, Some(Section(name=part.section))),
+      heaviest: @song.single_share(usage, Some(Section(name=part.section))),
       window: Some(part.span),
     },
   )

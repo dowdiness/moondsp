@@ -77,7 +77,7 @@ pub fn parse_song(
   let live = p.played(body)
   let graph = build_pattern_expr_graph(p.expressions[:], live)
   let nodes = graph.nodes
-  let sources = Mini(MiniSources(catalog, None, p, graph, body, parsed.outline))
+  let sources = MiniSources(catalog, None, p, graph, body, parsed.outline)
   let checked : Set[@score.PatternExpr] = Set([])
   for occurrence in parsed.song.occurrences() {
     for layer in occurrence.section.layers() {
