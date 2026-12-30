@@ -83,29 +83,23 @@ test "an edge is as wide as the read position moves" {
 
 ///|
 test "a sample with no position leaves the edges as they were" {
-  let plain = @dsp.Oscillator()
-  let spoilt = @dsp.Oscillator()
   let step = units_step(1 << 28)
-  for osc in [plain, spoilt] {
-    ignore(
-      osc.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=0.25),
-    )
-  }
   for bad in [@float.not_a_number, @float.infinity, @float.neg_infinity] {
-    ignore(
-      plain.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=0.25),
-    )
-    assert_true(
-      spoilt
-      .tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=bad)
-      .is_nan(),
-    )
-  }
-  for _ in 0..<32 {
-    assert_eq(
-      spoilt.tick_waveform(waveform=Saw, step~),
-      plain.tick_waveform(waveform=Saw, step~),
-    )
+    let play = (second : Float) => {
+      let osc = @dsp.Oscillator()
+      let read = (offset : Float) => {
+        osc.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns=offset)
+      }
+      ignore(read(0.25))
+      let sample = read(second)
+      // At phase 2/16, coming 3/16 from the offset of 1/4: within reach of the
+      // edge, as it is not for the step of 1/16 alone.
+      (sample, read(0.0))
+    }
+    let (spoilt, next) = play(bad)
+    assert_true(spoilt.is_nan())
+    assert_eq(next, play(0.25).1)
+    assert_true(next > -0.75)
   }
 }
 

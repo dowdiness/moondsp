@@ -16,8 +16,8 @@ pub(all) enum Waveform {
 /// A saw, a square and a pulse jump, and a jump read only at whole samples
 /// makes tones that belong to no pitch. So each of their edges is rounded
 /// (PolyBLEP) over the distance the read position moves in a sample, whether
-/// the step or an offset moves it. An edge that is not passed, as at a step
-/// of 0, stays sharp.
+/// the step or an offset moves it. A position that stands still reads sharp
+/// edges.
 ///
 /// An offset that is noise, new at every sample, is not smooth movement:
 /// rounding gains nothing there.

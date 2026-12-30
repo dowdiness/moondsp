@@ -35,5 +35,5 @@ fastest of 4 rounds on a shared and busy machine:
 | square | 2.22 | 3.26 | 2.05 | 2.45 |
 | sine | 2.60 | 3.06 | 2.05 | 2.48 |
 
-A block lasts 2,667 µs, so a voice takes at most 0.04% more of it. A sine called directly
+A block lasts 2,667 µs, so a voice takes at most 0.04% more of it. The sine of a graph costs 0.4 µs more too, though it has no edges; one called directly
 (`Oscillator::tick_sine`) costs the same as before, about 2.7 ns a sample on both sides.

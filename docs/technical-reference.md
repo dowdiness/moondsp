@@ -178,21 +178,21 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Triangle, and Saw away from its edge, round once to `Float`, within 2⁻²⁵, and Square between its edges is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN. `BandLimitedOscillator` has the same phase, step and offset reads.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Triangle, and Saw away from its edge, round once to `Float`, within 2⁻²⁵, and Square between its edges is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN.
 
-The waveform is a function of `phase ∈ [0, 1)`:
+The waveform is a function of `phase ∈ [0, 1)`, here with sharp edges:
 
 | Waveform | Formula | Range |
 |----------|---------|-------|
 | Sine | `sin(phase * 2π)` | [-1, 1] |
 | Saw | `2 * phase - 1` | [-1, 1] |
-| Square | `if phase < 0.5 then 1 else -1` | {-1, 1} |
+| Square | `if phase < 0.5 then 1 else -1` | [-1, 1] |
 | Triangle | `4 * phase - 1 if phase < 0.5 else 3 - 4 * phase` | [-1, 1] |
-| Pulse | `if phase < pulse_width then 1 else -1` | {-1, 1} |
+| Pulse | `if phase < pulse_width then 1 else -1` | [-1, 1] |
 
 A saw, a square and a pulse jump, and a jump read only at whole samples makes tones that belong to no pitch. So `Oscillator` rounds each of their edges with **PolyBLEP** (polynomial band-limited step), a small correction around the edge. `Oscillator::tick_pulse` plays the pulse at a `PulseWidth`, truncated to whole units of 2⁻³² turn and kept at least 0.01.
 
-The correction is as wide as the read position moves in one sample: `moved = |step + the change of the offset|`. So it follows a pitch that glides, a phase that another wave bends, and both at once, and an edge at which the position stands still stays sharp. A new or reset oscillator starts from phase 0 with no offset. An offset that is noise, new at every sample, gains nothing from rounding, and a pulse width that moves about as fast as the phase leaves some wrong tones, because it moves the falling edge too.
+The correction is as wide as the read position moves in one sample: `moved = |step + the change of the offset|`. So it follows a pitch that glides, a phase that another wave bends, and both at once, and a position that stands still reads sharp edges. A new or reset oscillator starts from phase 0 with no offset. An offset that is noise, new at every sample, gains nothing from rounding, and a pulse width that moves about as fast as the phase leaves some wrong tones, because it moves the falling edge too.
 
 #### PolyBLEP Correction
 
