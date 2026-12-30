@@ -4,34 +4,24 @@
 /// here, every sample, in `Float`: `freq_hz · period` turns, `period` being
 /// the sample period. A frequency that is not finite gives 0.0 and leaves
 /// the phase unchanged.
-fn tick_frequency_signal(
-  osc : @dsp.Oscillator,
-  waveform : @dsp.Waveform,
-  freq_hz : Float,
-  period : Float,
-) -> Float {
+fn tick_frequency_signal(wave : Wave, freq_hz : Float, period : Float) -> Float {
   guard freq_hz.is_finite() else { return 0.0 }
-  osc.tick_waveform(
-    waveform~,
-    step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
-  )
+  wave.tick(@dsp.PhaseStep::from_float_turns(freq_hz * period))
 }
 
 ///|
 /// As `tick_frequency_signal`, read `phase_offset_turns` away from the
 /// phase. An offset that is not finite gives 0.0; the phase still advances.
 fn tick_phase_signal(
-  osc : @dsp.Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   freq_hz : Float,
   phase_offset_turns : Float,
   period : Float,
 ) -> Float {
   guard freq_hz.is_finite() else { return 0.0 }
-  let sample = osc.tick_waveform_offset(
-    waveform~,
-    step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
-    phase_offset_turns~,
+  let sample = wave.tick_offset(
+    @dsp.PhaseStep::from_float_turns(freq_hz * period),
+    phase_offset_turns,
   )
   if phase_offset_turns.is_finite() {
     sample
@@ -107,8 +97,7 @@ fn CompiledNode::run(
       freq_node~,
       phase~,
       pitch_mod~,
-      waveform~,
-      osc~,
+      wave~,
       ..
     ) as node => {
       // Every block runs its nodes from sample 0, all at once or, in a
@@ -133,8 +122,7 @@ fn CompiledNode::run(
         match (phase, pitch_mod) {
           (None, Some(pm)) if !pm.is_unity() =>
             control_modulated_run(
-              osc,
-              waveform,
+              wave,
               node.base_turns,
               lanes[pm.lane],
               output,
@@ -143,8 +131,7 @@ fn CompiledNode::run(
             )
           (Some(phase), Some(pm)) if !pm.is_unity() =>
             control_phase_modulated_run(
-              osc,
-              waveform,
+              wave,
               node.base_turns,
               lanes[pm.lane],
               lanes[phase],
@@ -152,12 +139,10 @@ fn CompiledNode::run(
               from,
               until,
             )
-          (None, _) =>
-            oscillator_run(osc, waveform, node.step, output, from, until)
+          (None, _) => oscillator_run(wave, node.step, output, from, until)
           (Some(phase), _) =>
             control_phase_run(
-              osc,
-              waveform,
+              wave,
               node.step,
               lanes[phase],
               output,
@@ -167,19 +152,11 @@ fn CompiledNode::run(
         }
       }
     }
-    SignalFrequencyOscillator(
-      input~,
-      phase~,
-      pitch_mod~,
-      period~,
-      waveform~,
-      osc~,
-    ) =>
+    SignalFrequencyOscillator(input~, phase~, pitch_mod~, period~, wave~) =>
       match (phase, pitch_mod) {
         (None, Some(pm)) if !pm.is_unity() =>
           frequency_signal_modulated_run(
-            osc,
-            waveform,
+            wave,
             lanes[input],
             lanes[pm.lane],
             lanes[out],
@@ -189,8 +166,7 @@ fn CompiledNode::run(
           )
         (Some(phase), Some(pm)) if !pm.is_unity() =>
           phase_signal_modulated_run(
-            osc,
-            waveform,
+            wave,
             lanes[input],
             lanes[pm.lane],
             lanes[phase],
@@ -201,8 +177,7 @@ fn CompiledNode::run(
           )
         (None, _) =>
           frequency_signal_run(
-            osc,
-            waveform,
+            wave,
             lanes[input],
             lanes[out],
             from,
@@ -211,8 +186,7 @@ fn CompiledNode::run(
           )
         (Some(phase), _) =>
           phase_signal_run(
-            osc,
-            waveform,
+            wave,
             lanes[input],
             lanes[phase],
             lanes[out],
@@ -394,15 +368,14 @@ fn constant_run(
 
 ///|
 fn oscillator_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   step : @dsp.PhaseStep,
   output : AudioBuffer,
   from : Int32,
   until : Int32,
 ) -> Unit {
   for i in from..<until {
-    output.set(i, osc.tick_waveform(waveform~, step~))
+    output.set(i, wave.tick(step))
   }
 }
 
@@ -411,8 +384,7 @@ fn oscillator_run(
 /// step, and the offset read every sample. An offset that is not finite
 /// gives 0.0 for its sample.
 fn control_phase_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   step : @dsp.PhaseStep,
   offsets : AudioBuffer,
   output : AudioBuffer,
@@ -421,15 +393,14 @@ fn control_phase_run(
 ) -> Unit {
   for i in from..<until {
     let phase_offset_turns = offsets.get(i)
-    let sample = osc.tick_waveform_offset(waveform~, step~, phase_offset_turns~)
+    let sample = wave.tick_offset(step, phase_offset_turns)
     output.set(i, if phase_offset_turns.is_finite() { sample } else { 0.0 })
   }
 }
 
 ///|
 fn frequency_signal_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   frequencies : AudioBuffer,
   output : AudioBuffer,
   from : Int32,
@@ -437,17 +408,13 @@ fn frequency_signal_run(
   period : Float,
 ) -> Unit {
   for i in from..<until {
-    output.set(
-      i,
-      tick_frequency_signal(osc, waveform, frequencies.get(i), period),
-    )
+    output.set(i, tick_frequency_signal(wave, frequencies.get(i), period))
   }
 }
 
 ///|
 fn phase_signal_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   frequencies : AudioBuffer,
   offsets : AudioBuffer,
   output : AudioBuffer,
@@ -458,21 +425,14 @@ fn phase_signal_run(
   for i in from..<until {
     output.set(
       i,
-      tick_phase_signal(
-        osc,
-        waveform,
-        frequencies.get(i),
-        offsets.get(i),
-        period,
-      ),
+      tick_phase_signal(wave, frequencies.get(i), offsets.get(i), period),
     )
   }
 }
 
 ///|
 fn control_modulated_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   base_turns : Float,
   ratios : AudioBuffer,
   output : AudioBuffer,
@@ -482,7 +442,7 @@ fn control_modulated_run(
   for i in from..<until {
     let turns = base_turns * ratios.get(i)
     let sample : Float = if turns.is_finite() {
-      osc.tick_waveform(waveform~, step=@dsp.PhaseStep::from_float_turns(turns))
+      wave.tick(@dsp.PhaseStep::from_float_turns(turns))
     } else {
       0.0
     }
@@ -492,8 +452,7 @@ fn control_modulated_run(
 
 ///|
 fn control_phase_modulated_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   base_turns : Float,
   ratios : AudioBuffer,
   offsets : AudioBuffer,
@@ -504,21 +463,14 @@ fn control_phase_modulated_run(
   for i in from..<until {
     output.set(
       i,
-      tick_phase_signal(
-        osc,
-        waveform,
-        base_turns * ratios.get(i),
-        offsets.get(i),
-        1.0,
-      ),
+      tick_phase_signal(wave, base_turns * ratios.get(i), offsets.get(i), 1.0),
     )
   }
 }
 
 ///|
 fn frequency_signal_modulated_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   frequencies : AudioBuffer,
   ratios : AudioBuffer,
   output : AudioBuffer,
@@ -529,20 +481,14 @@ fn frequency_signal_modulated_run(
   for i in from..<until {
     output.set(
       i,
-      tick_frequency_signal(
-        osc,
-        waveform,
-        frequencies.get(i) * ratios.get(i),
-        period,
-      ),
+      tick_frequency_signal(wave, frequencies.get(i) * ratios.get(i), period),
     )
   }
 }
 
 ///|
 fn phase_signal_modulated_run(
-  osc : Oscillator,
-  waveform : @dsp.Waveform,
+  wave : Wave,
   frequencies : AudioBuffer,
   ratios : AudioBuffer,
   offsets : AudioBuffer,
@@ -555,8 +501,7 @@ fn phase_signal_modulated_run(
     output.set(
       i,
       tick_phase_signal(
-        osc,
-        waveform,
+        wave,
         frequencies.get(i) * ratios.get(i),
         offsets.get(i),
         period,

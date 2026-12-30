@@ -190,11 +190,9 @@ The waveform is a function of `phase ∈ [0, 1)`:
 | Triangle | `4 * phase - 1 if phase < 0.5 else 3 - 4 * phase` | [-1, 1] |
 | Pulse | `if phase < pulse_width then 1 else -1` | {-1, 1} |
 
-**Naive waveforms produce aliasing** (audible artifacts above ~5kHz). For production:
-- Use **PolyBLEP** (polynomial bandlimited step) for saw/square — adds a small correction near discontinuities
-- Or use **wavetable** synthesis — pre-compute one cycle at multiple sample rates
+**Naive saws and squares alias:** their edges make tones that belong to no pitch. **PolyBLEP** (polynomial band-limited step) adds a small correction around each edge. A graph plays `Saw` and `Square` with it, and `Sine` and `Triangle` as they are. `dsp`'s `Oscillator` plays all four naively, which costs less.
 
-PolyBLEP anti-aliasing is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated to whole units, and kept at least 0.01). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
+PolyBLEP is implemented in `dsp/` (`BandLimitedOscillator`) for saw, square, and pulse waveforms. Its phase is Q0.32, as `Oscillator`'s is, and so is `PulseWidth` (truncated to whole units, and kept at least 0.01). The distance from the phase to each discontinuity is an exact integer modulo 2³², so the side of an edge is never misread; only the residual's ratio `t / dt` and polynomial run in `Float`.
 
 #### PolyBLEP Correction
 

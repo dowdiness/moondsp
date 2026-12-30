@@ -130,7 +130,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
         return false
       }
       guard compiled is Some(compiled) else { return true }
-      let reference = @dsp.Oscillator()
+      let reference = @dsp.BandLimitedOscillator()
       let mut freq_hz = initial
       let output = compiled.output().left
       let expected = AudioBuffer::filled(SMALL_BLOCK_SIZE)
@@ -190,11 +190,7 @@ test "prop: an oscillator plays its last finite frequency through every write" {
         }
         match step_opt {
           Some(step) => {
-            reference.fill_waveform(
-              expected.mut_view(),
-              waveform=@dsp.Waveform::Saw,
-              step~,
-            )
+            reference.fill_waveform(expected.mut_view(), waveform=Saw, step~)
             for index in 0..<SMALL_BLOCK_SIZE {
               guard output[index] == expected[index] else { return false }
             }

@@ -96,7 +96,10 @@ test "property: static, folded and live two-stage Mix round each sum to binary32
       let render = (live : Bool) => {
         let patch : @graph.Patch[Unit] = try! @graph.Patch::build(p => {
           let small_sig = if live {
-            p.oscillator(p.constant(440.0), waveform=Square).gain(small)
+            // The middle of a square's high half is 1.
+            p
+            .oscillator(440.0, waveform=Square, phase=p.constant(0.25))
+            .gain(small)
           } else {
             p.constant(small)
           }

@@ -36,6 +36,36 @@ fn[K] pm_play(
 }
 
 ///|
+/// The oscillator of `dsp` that a graph plays for a waveform.
+priv struct DirectWave {
+  waveform : @dsp.Waveform
+  smooth : @dsp.Oscillator
+  stepped : @dsp.BandLimitedOscillator
+}
+
+///|
+fn DirectWave::DirectWave(waveform : @dsp.Waveform) -> DirectWave {
+  { waveform, smooth: Oscillator(), stepped: BandLimitedOscillator(), }
+}
+
+///|
+fn DirectWave::tick(
+  self : DirectWave,
+  step : @dsp.PhaseStep,
+  phase_offset_turns : Float,
+) -> Float {
+  let { waveform, smooth, stepped, } = self
+  match waveform {
+    Sine | Triangle =>
+      smooth.tick_waveform_offset(waveform~, step~, phase_offset_turns~)
+    Saw =>
+      stepped.tick_waveform_offset(waveform=Saw, step~, phase_offset_turns~)
+    Square =>
+      stepped.tick_waveform_offset(waveform=Square, step~, phase_offset_turns~)
+  }
+}
+
+///|
 fn pm_blocks(gen : ChannelsGen) -> Array[Int32] {
   Array::makei(1 + gen.next(6), _ => 1 + gen.next(PM_CAPACITY))
 }
@@ -53,7 +83,7 @@ fn pm_total(sizes : Array[Int32]) -> Int32 {
 
 ///|
 /// A 2-operator PM chain (modulator -> depth -> carrier, optionally self-modulated)
-/// matches direct `@dsp.Oscillator` ticking across arbitrary block splits and reset.
+/// matches directly ticked oscillators across arbitrary block splits and reset.
 fn pm_network_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
   let mod_hz = gen.between(-30000.0, 30000.0)
@@ -80,30 +110,20 @@ fn pm_network_holds(seed : Int32) -> Bool raise {
     })
   }
   let wanted = if self_mod {
-    let car = @dsp.Oscillator()
+    let car = DirectWave(car_wf)
     let mut prev = 0.0F
     Array::makei(total, _ => {
-      let sample = car.tick_waveform_offset(
-        waveform=car_wf,
-        step=pm_step(car_hz),
-        phase_offset_turns=prev * Float::from_double(depth),
-      )
+      let sample = car.tick(pm_step(car_hz), prev * Float::from_double(depth))
       prev = sample
       sample.to_double()
     })
   } else {
-    let mod_osc = @dsp.Oscillator()
-    let car = @dsp.Oscillator()
+    let mod_osc = DirectWave(mod_wf)
+    let car = DirectWave(car_wf)
     Array::makei(total, _ => {
-      let offset = mod_osc.tick_waveform(waveform=mod_wf, step=pm_step(mod_hz)) *
+      let offset = mod_osc.tick(pm_step(mod_hz), 0.0) *
         Float::from_double(depth)
-      car
-      .tick_waveform_offset(
-        waveform=car_wf,
-        step=pm_step(car_hz),
-        phase_offset_turns=offset,
-      )
-      .to_double()
+      car.tick(pm_step(car_hz), offset).to_double()
     })
   }
   let dsp = pm_dsp(patch)
@@ -138,21 +158,12 @@ fn audio_rate_frequency_holds(seed : Int32) -> Bool raise {
   })
   let period = Float::from_double(1.0 / pm_rate().hz)
   let lfo = @dsp.Oscillator()
-  let osc = @dsp.Oscillator()
+  let osc = DirectWave(waveform)
   let wanted = Array::makei(total, _ => {
     let freq = lfo.tick_sine(step=pm_step(lfo_hz)) * Float::from_double(span) +
       Float::from_double(centre)
     let step = @dsp.PhaseStep::from_float_turns(freq * period)
-    let sample = match turns {
-      None => osc.tick_waveform(waveform~, step~)
-      Some(turns) =>
-        osc.tick_waveform_offset(
-          waveform~,
-          step~,
-          phase_offset_turns=Float::from_double(turns),
-        )
-    }
-    sample.to_double()
+    osc.tick(step, Float::from_double(turns.unwrap_or(0.0))).to_double()
   })
   pm_play(pm_dsp(patch), sizes) == Some(wanted)
 }
@@ -175,7 +186,7 @@ test "prop: a phase modulation network plays its direct oscillators" {
 
 ///|
 /// A carrier reading a constant phase offset of `turns`: zero plays the
-/// carrier without a phase input exactly; any other offset reads every saw
+/// carrier without a phase input exactly; any other offset reads every triangle
 /// sample that many turns ahead, however long it plays.
 fn pm_offset_holds(seed : Int32) -> Bool raise {
   let gen = ChannelsGen(seed)
@@ -197,8 +208,8 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
   if turns == 0.0 {
     return carrier(waveform, true) == carrier(waveform, false)
   }
-  let plain = carrier(Saw, false)
-  let ahead = carrier(Saw, true)
+  let plain = carrier(Triangle, false)
+  let ahead = carrier(Triangle, true)
   let wrap = (phase : Double) => {
     let remainder = phase - phase.floor()
     if remainder == 1.0 {
@@ -207,13 +218,16 @@ fn pm_offset_holds(seed : Int32) -> Bool raise {
       remainder
     }
   }
+  let triangle = (phase : Double) => {
+    let level = if phase < 0.5 { 4.0 * phase - 1.0 } else { 3.0 - 4.0 * phase }
+    Float::from_double(level).to_double()
+  }
   let offset = Float::from_double(turns).to_double()
   let step = pm_step(freq_hz).turns()
   let mut phase = 0.0
   for i, sample in plain {
-    guard sample == Float::from_double(2.0 * phase - 1.0).to_double() &&
-      ahead[i] ==
-      Float::from_double(2.0 * wrap(phase + offset) - 1.0).to_double() else {
+    guard sample == triangle(phase) &&
+      ahead[i] == triangle(wrap(phase + offset)) else {
       return false
     }
     phase = wrap(phase + step)
@@ -247,7 +261,7 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
   let level = () => {
     [0.0, gen.between(-1.0e-30, 1.0e-30), 1.0e10, -1.0e10][gen.next(4)]
   }
-  let reference = @dsp.Oscillator()
+  let reference = DirectWave(waveform)
   for size in pm_blocks(gen) {
     let (a, b) = (level(), level())
     guard dsp.set(Ctl::Param("a", Value), a) is Applied &&
@@ -257,11 +271,7 @@ fn pm_invalid_offset_holds(seed : Int32) -> Bool raise {
     let offset = Float::from_double(a) * 1.0e30F +
       Float::from_double(b) * 1.0e30F
     let wanted = Array::makei(size, _ => {
-      let sample = reference.tick_waveform_offset(
-        waveform~,
-        step=pm_step(freq_hz),
-        phase_offset_turns=offset,
-      )
+      let sample = reference.tick(pm_step(freq_hz), offset)
       if offset.is_finite() {
         sample.to_double()
       } else {
@@ -299,7 +309,7 @@ fn pm_invalid_frequency_holds(seed : Int32) -> Bool raise {
   let level = () => {
     [0.0, gen.between(-3.0e-26, 3.0e-26), 1.0e10, -1.0e10][gen.next(4)]
   }
-  let reference = @dsp.Oscillator()
+  let reference = DirectWave(waveform)
   let offset = Float::from_double(turns)
   for size in pm_blocks(gen) {
     let (a, b) = (level(), level())
@@ -310,13 +320,7 @@ fn pm_invalid_frequency_holds(seed : Int32) -> Bool raise {
     let freq = Float::from_double(a) * 1.0e30F + Float::from_double(b) * 1.0e30F
     let wanted = Array::makei(size, _ => {
       guard freq.is_finite() else { 0.0 }
-      reference
-      .tick_waveform_offset(
-        waveform~,
-        step=pm_step(freq.to_double()),
-        phase_offset_turns=offset,
-      )
-      .to_double()
+      reference.tick(pm_step(freq.to_double()), offset).to_double()
     })
     guard pm_play(dsp, [size]) == Some(wanted) else { return false }
   }

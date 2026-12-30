@@ -600,12 +600,12 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
     param: Value,
     domain: Finite,
   }
-  let lone = @dsp.Oscillator()
+  let lone = Wave(waveform)
   let renders = (freq_hz : Double) => {
     graph.process()
     let step = @dsp.PhaseStep::assume_valid_hz(freq_hz, rate)
     for i in 0..<size {
-      guard same_sample(graph.left.get(i), lone.tick_waveform(waveform~, step~)) else {
+      guard same_sample(graph.left.get(i), lone.tick(step)) else {
         return false
       }
     }
