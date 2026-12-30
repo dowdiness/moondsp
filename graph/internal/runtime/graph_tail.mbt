@@ -120,7 +120,15 @@ pub fn tail(
   let growth = LoopGrowth(loops, nodes, order, feedback_edges, values)
   let growing = growth.growing()
   let { most, .. } = growth
-  let all_values = values
+  // Of the numbers that a node can give, or 0 if it moves by itself.
+  let lowest = (index : Int32) => {
+    let numbers = match nodes[index] {
+      Constant(value~) => [value]
+      Param(default~) => values(index, Value, default)
+      _ => [0.0]
+    }
+    numbers.iter().fold(init=never, (x, y) => x.min(y))
+  }
   let heard = FixedArray::make(nodes.length(), Heard::until(0.0))
   // Each `Ago` of a loop that is closed, in that order.
   let closed : Array[Int32] = []
@@ -157,14 +165,11 @@ pub fn tail(
       }
       Filter(input~, cutoff~, q~, mode~) => {
         let resonances = values(Q, q)
-        let cutoffs = match nodes[cutoff] {
-          Constant(value~) => [value]
-          Param(default~) => all_values(cutoff, Value, default)
-          _ => [0.0]
-        }
         heard[input].then(
           loudest_pitch(mode, resonances),
-          greatest(resonances.map(slowness)) * @dsp.FALL / lowest_turn(cutoffs),
+          greatest(resonances.map(slowness)) *
+          @dsp.FALL /
+          turn_of(lowest(cutoff)),
         )
       }
       Delay(input~, delay_time~, feedback~, ..) => {
@@ -199,6 +204,12 @@ pub fn tail(
       Mix(left~, right~) => heard[left].plus(heard[right])
       Waveshape(input~, curve~, amount~) =>
         heard[input].then(curve.most_gain(most[amount]), 0.0)
+      // The last value is held until the next moment.
+      SampleHold(input~, rate~) =>
+        heard[input].then(
+          1.0,
+          1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ.to_double()),
+        )
       Clip(input~, ..)
       | Output(input~)
       | Pan(input~, ..)
@@ -248,8 +259,7 @@ fn slowness(q : Double) -> Double {
 }
 
 ///|
-/// 2 pi times the lowest cutoff that a filter has with any of these.
-fn lowest_turn(cutoffs : Array[Double]) -> Double {
-  let lowest = cutoffs.iter().fold(init=never, (x, y) => x.min(y))
-  2.0 * @math.PI * lowest.max(@dsp.MIN_SIGNAL_CUTOFF_HZ.to_double())
+/// 2 pi times the cutoff that a filter has if it is given this one.
+fn turn_of(cutoff : Double) -> Double {
+  2.0 * @math.PI * cutoff.max(@dsp.MIN_SIGNAL_CUTOFF_HZ.to_double())
 }

@@ -149,6 +149,8 @@ the other methods for samples do nothing.
 | `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
 | `.warm(amount)` | what stands before the dot, with what is loud in it rounded. More is rounder and louder |
 | `.fold(amount)` | what stands before the dot, with what is loud in it turned back, again and again |
+| `.crush(bits)` | what stands before the dot, rounded to steps of loudness. Fewer bits are rougher |
+| `.rate(hertz)` | what stands before the dot, taken so many times a second, each value held until the next |
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -197,6 +199,43 @@ stack(note("c2 c2 eb2 g1").s("bass").drive("1 4"), note("g4 ~ c5 ~").s("bell"))
   and at 1760 Hz 31.
 - High notes with a large amount still have some tones that belong to no pitch. Take
   less for them, or a filter before it.
+
+## Crush and rate
+
+An old sampler or game console has few bits and a low rate. Each is a word of its own:
+
+```text
+sound chip(pitch, bits = 4) {
+  output 0.25 * tri(pitch).crush(bits) * decay(0.4);
+}
+
+sound radio(pitch, hertz = 6000) {
+  output 0.3 * (saw(pitch) + saw(pitch * 1.005)).lpf(3000).rate(hertz) * attack(0.01).release(0.2);
+}
+
+sound robot(pitch) {
+  output 0.2 * square(pitch).lpf(1200 + 1000 * noise().rate(8), 4) * decay(1);
+}
+
+stack(
+  note("a4 c5 e5 g5").s("chip").bits("3 5"),
+  note("a2 e2").s("radio").hertz("9000 2500"),
+  note("a3").s("robot")
+)
+```
+
+- **`crush` has `2 ^ (bits - 1)` steps between 0 and 1**: 8 with 4 bits, 32 with 6. What is below half a step
+  is silent, so a fall ends early. Put the shape after it to keep its end, as `chip` does.
+- Bits go from 1 to 24, need not be whole and can move. **More bits are cleaner**, and a written 24 does nothing at all.
+- **`rate` adds tones around its hertz and their multiples**, a pitch above and a pitch below each. Those below
+  move against the pitch, as of a radio that is badly tuned. A `.lpf` before it makes them fewer, and one after it softens the steps.
+- A rate goes from 0.1 to the sample rate, need not divide it, and can move.
+- **A slow rate makes steps of anything**: `noise().rate(8)` is a new random value eight times a second, for a
+  cutoff or a pitch, as in `robot`. The first is there when the note starts.
+- **In a loop, steps can hold on to the end of an echo.** What is half a step becomes a whole one, so with more than
+  0.5, as in `0.6 * self.ago(0.3).crush(4)`, the last steps can stay until the note is over, and
+  then fade. A loop with a `rate` and a filter fades after the note too.
+- Like `warm`, both come half a sample later, and `crush` loses 2 dB at 10 kHz.
 
 ## The past
 

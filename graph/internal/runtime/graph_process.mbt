@@ -357,6 +357,15 @@ fn CompiledNode::run(
         from,
         until,
       )
+    SampleHold(input~, rate~, holder~) =>
+      sample_hold_run(
+        holder,
+        lanes[input],
+        lanes[rate],
+        lanes[out],
+        from,
+        until,
+      )
     Output(input~, channels~) => {
       active[out] = active[input]
       copy_run(lanes[input], lanes[out], from, until)
@@ -703,6 +712,20 @@ fn mix_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, left.get(i) + right.get(i))
+  }
+}
+
+///|
+fn sample_hold_run(
+  holder : @dsp.SampleHold,
+  input : AudioBuffer,
+  rates : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(i, holder.tick(input.get(i), rate=rates.get(i)))
   }
 }
 

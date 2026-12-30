@@ -68,6 +68,8 @@ test "a mistake about an amount is told at its place" {
       it("sine(pitch).warm()"),
       it("sine(pitch).fold(1, 2)"),
       it("warm(sine(pitch), 2)"),
+      it("sine(pitch).crush()"),
+      it("sine(pitch).rate()"),
     ]
     .map(mistake)
     .join("\n"),
@@ -75,6 +77,8 @@ test "a mistake about an amount is told at its place" {
       #|'warm' needs 'amount' | warm(); }
       #|'fold' takes no more than 1 values | 2); }
       #|'warm' works on a sound, which is written before it: x.warm(amount) | warm(sine(pi
+      #|'crush' needs 'bits' | crush(); }
+      #|'rate' needs 'hertz' | rate(); }
     ),
   )
 }
@@ -112,12 +116,61 @@ test "a loop that a bend makes louder goes on at one level" {
 test "a bent sound is the same on every target" {
   let samples = note_of(
     it(
-      "saw(pitch).warm(1 + 5 * decay(0.05)) + sine(pitch).fold(3 + 2 * sine(7)) + 0.3 * self.ago(0.01).warm(2)",
+      "saw(pitch).warm(1 + 5 * decay(0.05)) + sine(pitch).fold(3 + 2 * sine(7)) + sine(pitch).crush(3.5 + sine(5)).rate(6000 + 3000 * sine(3)) + 0.3 * self.ago(0.01).warm(2)",
     ),
   )
   let mut hash = 17U
   for sample in samples {
     hash = (hash * 16777619) ^ sample.reinterpret_as_uint()
   }
-  inspect(hash, content="3806471592")
+  inspect(hash, content="1873878878")
+}
+
+///|
+test "crush and rate make steps in level and in time" {
+  let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
+    p.decay(gate=p.gate(Gate), time=0.05)
+  }
+  plays_like(it("sine(pitch).crush(3) * decay(0.05)"), p => {
+    p.sine(pitch(p)).crush(3.0) * time(p)
+  })
+  plays_like(it("sine(pitch).rate(2000 + 1000 * sine(7)) * decay(0.05)"), p => {
+    p.sine(pitch(p)).rate(p.constant(2000.0) + p.sine(7.0).gain(1000.0)) *
+    time(p)
+  })
+  // The note ends with its shape.
+  plays_like(it("(sine(pitch) * decay(0.05)).rate(6000).crush(4)"), p => {
+    (p.sine(pitch(p)) * time(p)).rate(6000.0).crush(4.0)
+  })
+  // A number by chance, eight times a second.
+  plays_like(it("sine(300 + 200 * noise().rate(8)) * decay(0.3)"), p => {
+    p.sine(p.constant(300.0) + p.noise(seed=1).rate(8.0).gain(200.0)) *
+    p.decay(gate=p.gate(Gate), time=0.3)
+  })
+}
+
+///|
+test "24 written bits leave the sound as it was, to the last bit" {
+  let plain = note_of(it("saw(pitch) * decay(0.1)"))
+  assert_eq(note_of(it("saw(pitch).crush(24) * decay(0.1)")), plain)
+  assert_true(note_of(it("saw(pitch).crush(12) * decay(0.1)")) != plain)
+}
+
+///|
+/// A held wave goes no farther than the wave, and a crushed one half a step
+/// farther: 0.05 + 0.02 * 1.3.
+test "steps say how far a time with them can go" {
+  plays_like(it("noise().ago(0.05 + 0.05 * sine(20).rate(90)) * decay(0.3)"), p => {
+    let time = p.sine(20.0).rate(90.0).gain(0.05) + p.constant(0.05)
+    p.noise(seed=1).ago(time, longest_s=0.1) *
+    p.decay(gate=p.gate(Gate), time=0.3)
+  })
+  plays_like(
+    it("noise().ago(0.05 + 0.02 * (0.8 * sine(20)).crush(1)) * decay(0.3)"),
+    p => {
+      let time = p.sine(20.0).gain(0.8).crush(1.0).gain(0.02) + p.constant(0.05)
+      p.noise(seed=1).ago(time, longest_s=0.076) *
+      p.decay(gate=p.gate(Gate), time=0.3)
+    },
+  )
 }
