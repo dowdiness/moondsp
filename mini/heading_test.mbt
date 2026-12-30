@@ -96,18 +96,10 @@ test "a draft that begins with a mistake above its score goes on in the same epo
   assert_true(draft.prepare_playback() is Err(_))
   edit_draft(draft, 4, 5, "")
   guard draft.prepare_playback() is Ok(input) &&
-    @json.parse(input.encode_wire())
-    is {
-      "draft": {
-        "version": [first, ..],
-        "sourceMap": { "epoch": epoch, .. },
-        ..
-      },
-      ..
-    } else {
+    draft.state().version().to_json() is [first, ..] else {
     fail("no score")
   }
-  assert_eq(epoch, first)
+  assert_eq(Json(input.identities()[0].to_double()), first)
 }
 
 ///|

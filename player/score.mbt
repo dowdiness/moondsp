@@ -22,7 +22,7 @@ pub impl Show for CompileError with fn output(self, logger) {
 
 ///|
 /// What a score can name with `sounds`, with the samples that the player has.
-pub fn Player::catalog_with(
+fn Player::catalog_with(
   self : Player,
   sounds : @sound_bank.Sounds,
 ) -> @palette.Catalog raise CompileError {

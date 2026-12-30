@@ -140,12 +140,12 @@ export class RingWriter {
     return ((from + this.lead - this.frame) | 0) > 0;
   }
 
-  /** Write a block, whose samples `left` and `right` give by their index. */
+  /** Write a block. */
   write(left, right) {
     let at = 2 * (this.frame & this.mask);
     for (let i = 0; i < BLOCK_FRAMES; i++) {
-      this.samples[at++] = left(i);
-      this.samples[at++] = right(i);
+      this.samples[at++] = left[i];
+      this.samples[at++] = right[i];
     }
     this.frame = (this.frame + BLOCK_FRAMES) | 0;
     if (this.coming) {

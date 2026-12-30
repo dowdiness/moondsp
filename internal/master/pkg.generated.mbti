@@ -6,7 +6,6 @@ import {
 }
 
 // Values
-pub const DEFAULT_GAIN : Float = 0.5
 
 // Errors
 

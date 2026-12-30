@@ -371,7 +371,7 @@ async function loadScoreTools(): Promise<void> {
       dom.sounds.browser,
       view,
       parseSoundCatalog(shown),
-      new SoundAuditioner("/moonbit_dsp.wasm", name => samples.recording(name), () => draft.state().sounds),
+      new SoundAuditioner("/moonbit_dsp.wasm", samples, () => draft.state().sounds),
     ));
     const showNames = () => {
       const vocabulary = draft.vocabulary();

@@ -1,12 +1,12 @@
 import { instantiateMoonBitWasm, wasmFunction } from "../../moonbit-wasm.js";
+import { pushText } from "../../sample-loader.js";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
-import type { PlaybackInput, SourceProblem } from "./authoring";
+import type { SourceProblem } from "./authoring";
 import type { PlayerSnapshot, Refusal } from "./playback-protocol";
 
 type ProgramExports = WebAssembly.Exports & {
   sample_store_init(sampleRate: number): number;
   player_init(blockSize: number): number;
-  player_set_gain(gain: number): number;
   player_process(): number;
   player_left_sample(index: number): number;
   player_right_sample(index: number): number;
@@ -26,13 +26,13 @@ type ProgramExports = WebAssembly.Exports & {
   player_signal_count(): number;
   player_signal_field(index: number, field: number): number;
   player_signal_clear(): void;
-  score_text_clear(): void;
-  score_text_push(unit: number): void;
+  text_clear(): void;
+  text_push(unit: number): void;
+  score_identity_push(number: number): void;
   score_words_expect(count: number): void;
   score_word_push(word: number): void;
   score_word_count(): number;
   score_word(index: number): number;
-  score_sounds(): number;
   score_compile(): number;
   score_take(restart: number, between: WebAssembly.ExportValue): number;
   score_restart(between: WebAssembly.ExportValue): number;
@@ -43,17 +43,20 @@ const STATES = ["Empty", "Ready", "Playing", "Paused", "Ended", "Fault"] as cons
 const MODES = ["none", "pattern", "song"] as const;
 const ACCEPTED = 0, RESTART_REQUIRED = 2, PROBLEM = 3;
 
-/** A score to compile, and the text of the sounds that it can name beside the built-in ones. */
-export type ScoreText = Pick<PlaybackInput, "wire" | "sounds">;
-/** What becomes of it. */
-export type CompiledScore = Readonly<{ words: Int32Array<ArrayBuffer>; sounds: string }>;
+/** A text to compile, with the identities of its parts if it is a document (`PlaybackInput`). */
+export type ScoreText = Readonly<{ text: string; identities?: readonly number[] }>;
+/** The text of a document. */
+export type DocumentText = Required<ScoreText>;
+/** What becomes of it. The sounds in the text are read again where it is played. */
+export type CompiledScore = Readonly<{ words: Int32Array<ArrayBuffer>; text: string }>;
 
 /** The WebAssembly program that reads, compiles and plays scores, with a player in it. */
 export class ScoreProgram {
   readonly wasm: ProgramExports;
+  /** The block that was rendered last. */
+  readonly left = new Float32Array(BLOCK_FRAMES);
+  readonly right = new Float32Array(BLOCK_FRAMES);
   private readonly between: WebAssembly.ExportValue;
-  /** The sounds that were read last. */
-  private sounds = "";
 
   /** `between` runs after each piece of work that `take` and `restart` do. It may render. */
   constructor(module: WebAssembly.Module, sampleRate: number, between: () => void) {
@@ -63,38 +66,23 @@ export class ScoreProgram {
     if (!this.wasm.player_init(BLOCK_FRAMES)) throw new Error(`Nothing can be played at ${sampleRate} Hz`);
   }
 
-  private push(text: string): void {
-    this.wasm.score_text_clear();
-    for (let i = 0; i < text.length; i++) this.wasm.score_text_push(text.charCodeAt(i));
-  }
-
-  private read(sounds: string): Refusal | null {
-    if (sounds === this.sounds) return null;
-    this.push(sounds);
-    const refusal = this.refusal(this.wasm.score_sounds());
-    if (!refusal) this.sounds = sounds;
-    return refusal;
-  }
-
-  compile({ wire, sounds }: ScoreText): CompiledScore | SourceProblem | Refusal {
+  compile({ text, identities }: ScoreText): CompiledScore | SourceProblem | Refusal {
     const { wasm } = this;
-    const unread = this.read(sounds);
-    if (unread) return unread;
-    this.push(wire);
+    pushText(wasm, text);
+    for (const number of identities ?? []) wasm.score_identity_push(number);
     const answer = wasm.score_compile();
     if (answer === PROBLEM) return JSON.parse(this.message()) as SourceProblem;
     const refusal = this.refusal(answer);
     if (refusal) return refusal;
     const words = new Int32Array(wasm.score_word_count());
     for (let i = 0; i < words.length; i++) words[i] = wasm.score_word(i);
-    return { words, sounds };
+    return { words, text };
   }
 
   /** Play a score from its beginning, or let it go on from where the old one is. */
-  take({ words, sounds }: CompiledScore, from: "beginning" | "here"): Refusal | null {
+  take({ words, text }: CompiledScore, from: "beginning" | "here"): Refusal | null {
     const { wasm } = this;
-    const unread = this.read(sounds);
-    if (unread) return unread;
+    pushText(wasm, text);
     wasm.score_words_expect(words.length);
     for (const word of words) wasm.score_word_push(word);
     return this.refusal(wasm.score_take(from === "beginning" ? 1 : 0, this.between));
@@ -107,7 +95,12 @@ export class ScoreProgram {
 
   /** Render the next block. */
   process(): void {
-    if (!this.wasm.player_process()) throw new Error(this.message());
+    const { wasm, left, right } = this;
+    if (!wasm.player_process()) throw new Error(this.message());
+    for (let i = 0; i < BLOCK_FRAMES; i++) {
+      left[i] = wasm.player_left_sample(i);
+      right[i] = wasm.player_right_sample(i);
+    }
   }
 
   snapshot(): PlayerSnapshot {

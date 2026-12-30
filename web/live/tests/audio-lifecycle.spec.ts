@@ -85,7 +85,7 @@ test("Pause overtakes compilation, and a text that Stop left behind is never hea
     const until = async (ready: () => boolean) => {
       while (!ready()) await new Promise(resolve => setTimeout(resolve, 5));
     };
-    const score = (bpm: number) => ({ wire: JSON.stringify({ schema: 2, text: `bpm(${bpm}); note("60")` }), sounds: "" } as import("../src/authoring").PlaybackInput);
+    const score = (bpm: number) => ({ text: `bpm(${bpm}); note("60")` } as import("../src/authoring").PlaybackInput);
     const session = await open();
     session.restart(1, score(120));
     await until(() => trace.length === 1);
@@ -205,7 +205,7 @@ test("immediate reopen cannot replay the old score or continue it on Update", as
   await page.locator(".cm-content").click();
   const result = await page.evaluate(async () => {
     const engine = window.__moondspEngine!;
-    const score = { wire: JSON.stringify({ schema: 2, text: 'note("60").room(0.7).release(1)' }), sounds: "" } as import("../src/authoring").PlaybackInput;
+    const score = { text: 'note("60").room(0.7).release(1)' } as import("../src/authoring").PlaybackInput;
     const replies: string[] = [];
     let state = "";
     let next = Promise.withResolvers<void>();

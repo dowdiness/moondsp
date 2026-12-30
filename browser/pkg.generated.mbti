@@ -70,8 +70,6 @@ pub fn player_right_sample(Int32) -> Double
 
 pub fn player_sample_position() -> Double
 
-pub fn player_set_gain(Double) -> Bool
-
 pub fn player_signal_clear() -> Unit
 
 pub fn player_signal_count() -> Int32
@@ -90,8 +88,6 @@ pub fn sample_bank_name_char(Int32, Int32) -> Int32
 
 pub fn sample_bank_name_length(Int32) -> Int32
 
-pub fn sample_clear_name() -> Unit
-
 pub fn sample_layout_commit(Int32) -> Bool
 
 pub fn sample_layout_stage(Int32, Double) -> Bool
@@ -102,23 +98,17 @@ pub fn sample_load_begin(Int32, Int32, Int32) -> Int32
 
 pub fn sample_load_commit() -> Bool
 
-pub fn sample_push_char(Int32) -> Unit
-
 pub fn sample_reserve(Int32, Int32, Int32) -> Int32
 
 pub fn sample_store_init(Double) -> Bool
 
 pub fn score_compile() -> ScoreAnswer
 
+pub fn score_identity_push(Double) -> Unit
+
 pub fn score_restart(FuncRef[() -> Unit]) -> ScoreAnswer
 
-pub fn score_sounds() -> ScoreAnswer
-
 pub fn score_take(Bool, FuncRef[() -> Unit]) -> ScoreAnswer
-
-pub fn score_text_clear() -> Unit
-
-pub fn score_text_push(Int32) -> Unit
 
 pub fn score_word(Int32) -> Int32
 
@@ -127,6 +117,10 @@ pub fn score_word_count() -> Int32
 pub fn score_word_push(Int32) -> Unit
 
 pub fn score_words_expect(Int32) -> Unit
+
+pub fn text_clear() -> Unit
+
+pub fn text_push(Int32) -> Unit
 
 // Errors
 

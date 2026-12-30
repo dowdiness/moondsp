@@ -4,28 +4,32 @@ import { defineConfig, normalizePath } from "vite";
 import type { Plugin } from "vite";
 import { lezer } from "@lezer/generator/rollup";
 
-const referencePath = fileURLToPath(new URL("../../docs/mini-notation.md", import.meta.url));
-const referencePlaceholder = "<!-- MINI_SYNTAX_REFERENCE -->";
+const doc = (name: string) => fileURLToPath(new URL(`../../docs/${name}.md`, import.meta.url));
 
-const syntaxReference: Plugin = {
-  name: "mini-syntax-reference",
+/** What Help shows of the documentation: the block of that name, in place of the comment with it. */
+const HELP_BLOCKS = {
+  SYNTAX_REFERENCE: doc("mini-notation"),
+  SHAPES: doc("sound-notation"),
+  PARTS: doc("sound-notation"),
+};
+
+const helpFromDocs: Plugin = {
+  name: "help-from-docs",
   buildStart() {
-    this.addWatchFile(referencePath);
+    for (const path of Object.values(HELP_BLOCKS)) this.addWatchFile(path);
   },
   transformIndexHtml(html) {
-    const reference = readFileSync(referencePath, "utf8");
-    const match = reference.match(/<!-- LIVE_SYNTAX_REFERENCE_START -->([\s\S]*?)<!-- LIVE_SYNTAX_REFERENCE_END -->/);
-    if (!match?.[1].trim()) {
-      throw new Error("docs/mini-notation.md is missing its live syntax reference block");
+    for (const [name, path] of Object.entries(HELP_BLOCKS)) {
+      const block = readFileSync(path, "utf8").split(`<!-- LIVE_${name}_START -->`)[1]?.split(`<!-- LIVE_${name}_END -->`);
+      if (block?.length !== 2 || !block[0].trim()) throw new Error(`${path} has no block LIVE_${name}`);
+      const parts = html.split(`<!-- LIVE_${name} -->`);
+      if (parts.length !== 2) throw new Error(`index.html must have one place for LIVE_${name}`);
+      html = parts[0] + block[0].trim() + parts[1];
     }
-    const parts = html.split(referencePlaceholder);
-    if (parts.length !== 2) {
-      throw new Error("index.html must contain exactly one MINI_SYNTAX_REFERENCE placeholder");
-    }
-    return parts[0] + match[1].trim() + parts[1];
+    return html;
   },
   handleHotUpdate({ file, server }) {
-    if (normalizePath(file) === normalizePath(referencePath)) {
+    if (Object.values(HELP_BLOCKS).some(path => normalizePath(path) === normalizePath(file))) {
       server.ws.send({ type: "full-reload" });
       return [];
     }
@@ -39,7 +43,7 @@ const isolationHeaders = {
 };
 
 export default defineConfig({
-  plugins: [lezer(), syntaxReference, {
+  plugins: [lezer(), helpFromDocs, {
     name: "isolated-worker-revalidation",
     configurePreviewServer(server) {
       // Vite's static server skips preview.headers on 304. WebKit checks

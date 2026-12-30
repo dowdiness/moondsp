@@ -124,5 +124,12 @@ jobs:
           python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
           scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
           python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Compare the editor's engine with the command line
+        run: |
+          node web/live/scripts/sync-assets.mjs
+          node web/live/scripts/compare-with-command-line.mjs _build/native/release/build/cmd/main/main.exe
       - name: Play and write a score with the wasm command line
         run: moon run cmd/main --target wasm --release -- tests/cram/fixtures/two-layers.mini -o song.wav

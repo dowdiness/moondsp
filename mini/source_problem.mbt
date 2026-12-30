@@ -126,3 +126,19 @@ pub impl Show for SourceWarning with fn output(self, logger) {
 
 ///|
 pub extend SourceWarning with Show::{to_string}
+
+///|
+/// The problem as a page shows it: what kind it is, and where it is, if one place
+/// is to blame.
+pub fn SourceProblem::wire_json(self : SourceProblem) -> Json {
+  let kind = match self {
+    Mistake(_) | Answered(_) => "mistake"
+    OverLimit(_) => "over-limit"
+    Internal(_) => "internal"
+  }
+  let at = match self.at() {
+    Some(at) => Json(at)
+    None => Json::null()
+  }
+  { "kind": Json(kind), "at": at, "message": Json(self.message()) }
+}

@@ -1,8 +1,11 @@
 // Functional core for Help's music: the starting sounds and the examples, each
 // of which replaces the score and plays it at once. Help draws its cards and
 // buttons from these lists, so each entry is written once.
+import beep from "../../../examples/instruments/beep.mini?raw";
+import echoes from "../../../examples/instruments/echoes.mini?raw";
 import envelopeComparison from "../../../examples/envelope-comparison.mini?raw";
 import extendedHarmonyStudy from "../../../examples/extended-harmony-study.mini?raw";
+import five from "../../../examples/instruments/five.mini?raw";
 import iterAndPly from "../../../examples/iter-and-ply.mini?raw";
 import kalimbaGarden from "../../../examples/kalimba-garden.mini?raw";
 import lightOrbit from "../../../examples/light-orbit.mini?raw";
@@ -64,6 +67,12 @@ $: note("E5 ~ C5 D5 ~ B4 G4 A4").slow(2).gain(0.16).lpf(3200)` },
 ];
 
 export const EXAMPLES: readonly Example[] = [
+  { label: "Your own sounds: a beep and an echo", note: "The score is one line, and the two sounds stand above it. Change saw to square, or 0.3 to 0.2, while it plays.",
+    source: beep },
+  { label: "Five sounds: drum, tick, reed, bell and wind", note: "Each is a few lines above the score. Copy one into yours.",
+    source: five },
+  { label: "Sounds after a phrase: echo, sway and crunch", note: "All notes of a phrase go through them together, and their inputs move with the beat.",
+    source: echoes },
   { label: "Random slots: scramble", note: ".scramble(n, p?, seed?) picks random slots (with replacement) in lockstep across bass and lead with matching (4, 0.5), while .scramble(8, 0.6).loopCycle(4) pins a scrambled hat variation.",
     source: scramble },
   { label: "Locked bars: loopCycle", note: ".loopCycle(start, cycles?) pins a degraded hat groove to cycle 3, loops two bars of bass, and locks the lead onto its second bar every 4 cycles (cycles 0, 4, 8...) with .every(4, loopCycle(1)).",

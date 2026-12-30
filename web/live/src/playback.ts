@@ -422,7 +422,7 @@ export class Player {
     if (pending.input !== undefined) {
       const version = pending.input.draftVersion;
       if (receipt.kind === "accepted") {
-        this.currentSource = pending.input.source;
+        this.currentSource = pending.input.text;
         this.acceptedVersion = version;
       }
       if (sameDraftVersion(version, this.draftState.version)) {

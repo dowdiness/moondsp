@@ -111,25 +111,45 @@ test "the player refuses at init a store rate its scheduler cannot run" {
 }
 
 ///|
-fn compile_wire_for_test(wire : String) -> ScoreAnswer {
-  score_text_clear()
-  for unit in wire {
-    score_text_push(unit.to_int())
+fn push_for_test(text : String) -> Unit {
+  text_clear()
+  for unit in text {
+    text_push(unit.to_int())
+  }
+}
+
+///|
+/// Compile `text` as the instance that never plays does.
+fn compile_for_test(
+  text : String,
+  identities~ : ArrayView[Int64] = [],
+) -> ScoreAnswer {
+  push_for_test(text)
+  for number in identities {
+    score_identity_push(number.to_double())
   }
   score_compile()
 }
 
 ///|
-fn submit_wire_for_test(wire : String, restart~ : Bool) -> ScoreAnswer {
-  match compile_wire_for_test(wire) {
+fn submit_for_test(
+  text : String,
+  identities? : ArrayView[Int64],
+  restart~ : Bool = true,
+) -> ScoreAnswer {
+  match compile_for_test(text, identities?) {
     Accepted => take_score(restart~, () => ())
     refusal => refusal
   }
 }
 
 ///|
-fn submit_for_test(text : String, restart~ : Bool = true) -> ScoreAnswer {
-  submit_wire_for_test(wire_of(text), restart~)
+/// The identities of `text` in a draft.
+fn identities_for_test(text : String) -> Array[Int64] raise {
+  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
+    fail("expected tracked input")
+  }
+  input.identities()
 }
 
 ///|

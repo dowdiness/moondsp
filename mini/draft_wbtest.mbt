@@ -21,7 +21,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
   let draft = Draft(text)
   let origin = wb_draft_origin(draft)
   let frozen = draft.prepare_playback().unwrap()
-  let original = frozen.encode_wire()
+  let original = frozen.identities()
   let frame = draft.sources.literals[0].id
   let signal = draft.sources.atoms[1].id
   let end = text.length()
@@ -45,12 +45,15 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
     )
   }
   assert_eq(draft.at.revision, before.revision + 2L)
-  assert_eq(frozen.encode_wire(), original)
+  assert_eq(frozen.identities(), original)
   assert_true(frozen.catalog.find("rain") is None)
-  let wire = draft.prepare_playback().unwrap().encode_wire()
-  assert_true(
-    PlaybackInput::decode_wire(wire, catalog=draft.catalog()) is Ok(_),
+  let now = draft.prepare_playback().unwrap()
+  let there = PlaybackInput::identified(
+    draft.input,
+    now.identities(),
+    catalog=draft.catalog(),
   )
+  assert_eq(there.identities(), now.identities())
   assert_true(
     draft.edit(EditTransaction(base=before, edits=[])) is Err(WrongBase),
   )

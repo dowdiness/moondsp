@@ -1,0 +1,13 @@
+// Two sounds, and a score that plays them. Change saw to square, or 0.3 to 0.2, while it plays.
+
+// It is computed for each note. The score sets open.
+sound beep(pitch, open = 2000) {
+  output 0.4 * saw(pitch).lpf(open) * decay(0.4);
+}
+
+// It stands after a phrase, and hears what it gave itself, a little darker each time.
+sound echo(signal, time) {
+  output signal + 0.6 * self.ago(time).lpf(1500);
+}
+
+note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)

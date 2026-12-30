@@ -3,7 +3,7 @@
 A score can define its own sounds. They are written above it, in the same text,
 and in the way that Mini is written. Then the score plays them by name:
 
-```text
+```mini
 sound beep(pitch) {
   output 0.4 * sine(pitch) * decay(0.4);
 }
@@ -44,7 +44,7 @@ Most of the built-in sounds are written this way too. Copy one from
 An input has a name, and may have a value of its own. The score gives another one
 with a method of that name, as a number, a pattern or a signal:
 
-```text
+```mini
 sound pluck_bass(pitch, open = 900, fall = 0.3) {
   output 0.4 * saw(pitch).lpf(open) * decay(fall);
 }
@@ -81,13 +81,15 @@ its own. The others are parts for other sounds.
 A shape says how a value moves within a note. Its parts are written one after
 another, each at most once:
 
-| Part | |
-|---|---|
-| `attack(seconds)` | the time in which it rises to 1. Without it, it starts at 1 |
-| `hold(seconds)` | how long it stays at 1 |
-| `decay(seconds)` | the time of the fall, fast and then slower, as of a struck thing |
-| `sustain(level)` | where the fall ends, from 0 to 1. Without it, that is 0. Without a `decay`, where it rises to |
-| `release(seconds)` | the time in which it goes to 0 when the note is over |
+<!-- LIVE_SHAPES_START -->
+<dl>
+  <dt>attack(seconds)</dt><dd>the time in which it rises to 1. Without it, it starts at 1</dd>
+  <dt>hold(seconds)</dt><dd>how long it stays at 1</dd>
+  <dt>decay(seconds)</dt><dd>the time of the fall, fast and then slower, as of a struck thing</dd>
+  <dt>sustain(level)</dt><dd>where the fall ends, from 0 to 1. Without it, that is 0. Without a <code>decay</code>, where it rises to</dd>
+  <dt>release(seconds)</dt><dd>the time in which it goes to 0 when the note is over</dd>
+</dl>
+<!-- LIVE_SHAPES_END -->
 
 ```text
 attack(0.01).decay(0.2).sustain(0.5).release(0.6)   // keys
@@ -108,7 +110,7 @@ is let go within 5 ms, so that it does not click. That is also so for
 With an input `envelope`, a sound says what shape it has by itself, and the score can
 change each part of it, with the same words:
 
-```text
+```mini
 sound keys(pitch, envelope = attack(0.005).decay(0.3).sustain(0.4).release(0.2)) {
   output 0.3 * saw(pitch).lpf(300 + 3000 * envelope) * envelope;
 }
@@ -140,17 +142,19 @@ the other methods for samples do nothing.
 
 ## Ready parts
 
-| Part | Gives |
-|---|---|
-| `sine(pitch, bend = 0)`, also `saw`, `square` and `tri` | a wave from -1 to 1. `bend` shifts its place, in turns, so another wave can bend it |
-| `noise()` | noise from -1 to 1. Every note has the same, and two in one sound differ |
-| `.lpf(cutoff, q = 0.707)`, also `.hpf` and `.bpf` | what stands before the dot, through a filter |
-| `.gain(amount)` | what stands before the dot, times `amount` |
-| `.ago(time)` | what stands before the dot, as it was `time` seconds ago |
-| `.warm(amount)` | what stands before the dot, with what is loud in it rounded. More is rounder and louder |
-| `.fold(amount)` | what stands before the dot, with what is loud in it turned back, again and again |
-| `.crush(bits)` | what stands before the dot, rounded to steps of loudness. Fewer bits are rougher |
-| `.rate(hertz)` | what stands before the dot, taken so many times a second, each value held until the next |
+<!-- LIVE_PARTS_START -->
+<dl>
+  <dt>sine(pitch, bend = 0), also saw, square and tri</dt><dd>a wave from -1 to 1. <code>bend</code> shifts its place, in turns, so another wave can bend it</dd>
+  <dt>noise()</dt><dd>noise from -1 to 1. Every note has the same, and two in one sound differ</dd>
+  <dt>.lpf(cutoff, q = 0.707), also .hpf and .bpf</dt><dd>what stands before the dot, through a filter</dd>
+  <dt>.gain(amount)</dt><dd>what stands before the dot, times <code>amount</code></dd>
+  <dt>.ago(time)</dt><dd>what stands before the dot, as it was <code>time</code> seconds ago</dd>
+  <dt>.warm(amount)</dt><dd>what stands before the dot, with what is loud in it rounded. More is rounder and louder</dd>
+  <dt>.fold(amount)</dt><dd>what stands before the dot, with what is loud in it turned back, again and again</dd>
+  <dt>.crush(bits)</dt><dd>what stands before the dot, rounded to steps of loudness. Fewer bits are rougher</dd>
+  <dt>.rate(hertz)</dt><dd>what stands before the dot, taken so many times a second, each value held until the next</dd>
+</dl>
+<!-- LIVE_PARTS_END -->
 
 `sawtooth` and `triangle` are other names of `saw` and `tri`.
 
@@ -169,7 +173,7 @@ Numbers are written as in Mini, also `.5`. `+ - * /` and brackets calculate. Not
 Both bend a wave, which gives it overtones that it did not have. `warm` is a tube or a tape,
 and `fold` rings like metal:
 
-```text
+```mini
 sound bass(pitch, drive = 2) {
   output 0.4 * sine(pitch).warm(drive) * decay(0.6);
 }
@@ -269,7 +273,7 @@ after the phrase.
 A sound with an input `signal` can stand after a phrase, as a method. All notes of
 the phrase, chords too, go through it together:
 
-```text
+```mini
 sound echo(signal, time, level = 0.6) {
   output signal + level * self.ago(time).lpf(1500);
 }

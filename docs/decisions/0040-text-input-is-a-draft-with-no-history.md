@@ -38,8 +38,9 @@ structure for both kinds (ADR-0031).
    text epochs count down from 2^53 - 1, so origins of text the player
    prepared never resolve in a Draft — not in the receiver's instance, and not
    in a sender's that counts from 1, such as the browser's authoring module.
-3. **The wire is unchanged.** `kind: "text"` decodes to the same input, and
-   receipts still report a null `draftVersion` for it: the sender has no Draft.
+3. **Another instance is given the text.** With `PlaybackInput::identities` it makes
+   the input of the sender's Draft, and without them this one (changed 2026-12-30; it
+   was a wire with witnesses).
 4. **Compiling has one path.** `CompiledMaterial` is `Pattern` or `Song`, both
    tracked. `parse_untracked_source`, the untracked material variants and the
    optional arguments of the player-source parser are removed.

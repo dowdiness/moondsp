@@ -18,7 +18,7 @@ export class RingWriter {
   readonly lead: number;
   start(run: number): void;
   isDue(): boolean;
-  write(left: (index: number) => number, right: (index: number) => number): void;
+  write(left: Float32Array, right: Float32Array): void;
   learn(): void;
   isSilent(): boolean;
   mail(): number;

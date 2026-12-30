@@ -1,4 +1,9 @@
 ///|
+/// The output gain of every player that is not told another one. It is written nowhere
+/// else, so a score is as loud in the editor as in a file.
+const OUTPUT_GAIN : Float = 0.3
+
+///|
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// worker of a page and an offline renderer drive it the same way.
@@ -78,7 +83,7 @@ pub fn Player::Player(
     missing_samples,
     context: ctx,
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@meter.DEFAULT_BPM)),
-    gain: @master.DEFAULT_GAIN,
+    gain: OUTPUT_GAIN,
     session: Empty,
     end: @scheduler.EndPosition(),
     last_sanitized_count: 0,
@@ -683,6 +688,12 @@ pub fn Player::set_tempo(
       }
     }
   }
+}
+
+///|
+/// The output gain. All that is mixed is multiplied by it, before the score's `master`.
+pub fn Player::gain(self : Player) -> Double {
+  self.gain.to_double()
 }
 
 ///|

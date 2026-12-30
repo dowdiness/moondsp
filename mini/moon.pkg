@@ -12,7 +12,6 @@ import {
   "dowdiness/moondsp/timeline",
   "dowdiness/moondsp/time",
   "moonbitlang/core/bench",
-  "moonbitlang/core/json",
   "moonbitlang/core/list",
   "moonbitlang/core/set",
   "moonbitlang/core/string",

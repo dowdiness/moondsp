@@ -1,10 +1,10 @@
 ///|
 /// Restart the player on the tracked draft `text`.
 fn restart_tracked_for_test(text : String) -> Unit raise {
-  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
-    fail("expected tracked input")
-  }
-  assert_eq(submit_wire_for_test(input.encode_wire(), restart=true), Accepted)
+  assert_eq(
+    submit_for_test(text, identities=identities_for_test(text)),
+    Accepted,
+  )
 }
 
 ///|

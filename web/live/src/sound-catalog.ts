@@ -3,17 +3,13 @@ import { isDrum } from "./drums";
 
 export type SoundCategory = "instrument" | "sample" | "drum";
 
-/**
- * Parsed, self-contained playback instructions for a sound entry.
- * Once constructed, the audition engine needs no knowledge of vocabulary
- * categories or sample-bank lookup rules.
- */
+/** A score that lets a sound be heard as it is in a score, and what the engine needs for it. */
 export type AuditionPlan =
-  | Readonly<{ kind: "local"; name: string }>
-  | Readonly<{ kind: "recorded"; name: string }>
   | Readonly<{ kind: "synthesized"; score: string }>
-  /** The same below the sounds of the text, as they are when it is heard. */
-  | Readonly<{ kind: "written"; score: string }>;
+  /** Below the sounds of the text, as they are when it is heard. */
+  | Readonly<{ kind: "written"; score: string }>
+  /** With the data of the sample of that name. */
+  | Readonly<{ kind: "recorded" | "local"; name: string; score: string }>;
 
 export type CatalogSound = Readonly<{
   category: SoundCategory;
@@ -28,12 +24,13 @@ export type SoundCatalog = Readonly<{
 }>;
 
 function auditionOf({ name, source }: SoundTerm): AuditionPlan {
+  const note = `bpm(120); s("${name}")`;
   switch (source) {
-    case "instrument": return { kind: "synthesized", score: `bpm(120); s("${name}").gate(0.5)` };
-    case "written": return { kind: "written", score: `bpm(120); s("${name}").gate(0.5)` };
-    case "generated": return { kind: "synthesized", score: `bpm(120); s("${name}")` };
-    case "recorded": return { kind: "recorded", name };
-    case "local": return { kind: "local", name };
+    case "instrument": return { kind: "synthesized", score: `${note}.gate(0.5)` };
+    case "written": return { kind: "written", score: `${note}.gate(0.5)` };
+    case "generated": return { kind: "synthesized", score: note };
+    // One note that is longer than any recording.
+    case "recorded": case "local": return { kind: source, name, score: `${note}.slow(64)` };
   }
 }
 

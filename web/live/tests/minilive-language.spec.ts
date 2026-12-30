@@ -25,7 +25,7 @@ for (const [name, source] of [
   test(`source and editor agree on ${name}`, async ({ page }) => {
     const draft = new Draft(source);
     expect(draft.state().problem).toBeNull();
-    expect(draft.prepare().source).toBe(source);
+    expect(draft.prepare().text).toBe(source);
     const numbers: string[] = [];
     parser.parse(source).iterate({ enter(node) {
       if (node.name === "Number" && node.node.parent?.parent?.name === "MemberCall") numbers.push(source.slice(node.from, node.to));

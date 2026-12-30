@@ -94,7 +94,7 @@ test("parseSoundCatalog resolves audition plans from vocabulary", () => {
 
   expect(catalog.defaultSound).toBe("triangle");
   const byName = new Map(catalog.sounds.map(s => [s.name, s]));
-  expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath" });
+  expect(byName.get("breath")?.audition).toEqual({ kind: "local", name: "breath", score: 'bpm(120); s("breath").slow(64)' });
   expect(byName.get("beep")).toMatchObject({
     category: "instrument",
     audition: { kind: "written", score: 'bpm(120); s("beep").gate(0.5)' },
@@ -106,7 +106,7 @@ test("parseSoundCatalog resolves audition plans from vocabulary", () => {
     audition: { kind: "synthesized", score: 'bpm(120); s("bass").gate(0.5)' },
   });
   expect(byName.get("piano_c4")).toMatchObject({
-    audition: { kind: "recorded", name: "piano_c4" },
+    audition: { kind: "recorded", name: "piano_c4", score: 'bpm(120); s("piano_c4").slow(64)' },
   });
   expect(byName.get("ping")).toMatchObject({
     audition: { kind: "synthesized", score: 'bpm(120); s("ping")' },
