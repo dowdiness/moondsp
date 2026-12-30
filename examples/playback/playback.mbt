@@ -26,10 +26,7 @@ pub fn build_timeline_song() -> @song.Song raise {
   )
   let lift = @timeline.section(
     "lift",
-    @score.sequence([
-      @score.play(@palette.pluck, pitch=g4),
-      @score.sound("sd"),
-    ]),
+    @score.sequence([@score.play(@palette.pluck, pitch=g4), @score.sound("sd")]),
     cycles=1,
   )
   let arranged = @timeline.arrange([intro, lift], bpm=110.0)

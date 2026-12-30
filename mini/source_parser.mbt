@@ -91,31 +91,10 @@ fn Parser::parse_delay_args(
     }
   }
   self.expect_close_paren(open_at)
-  guard left_beats > 0.0 else {
-    raise Mistake(
-      start,
-      "delay() requires a finite positive left_beats, got \{left_beats}",
-    )
+  @song.DelayConfig(left_beats~, right_beats~, feedback~, damping~) catch {
+    Invalid(_, message) => raise Mistake(start, message)
+    err => raise SourceProblem::from_song(err)
   }
-  guard right_beats > 0.0 else {
-    raise Mistake(
-      start,
-      "delay() requires a finite positive right_beats, got \{right_beats}",
-    )
-  }
-  guard feedback >= 0.0 && feedback <= 0.95 else {
-    raise Mistake(
-      start,
-      "delay() requires feedback between 0 and 0.95, got \{feedback}",
-    )
-  }
-  guard damping >= 0.0 && damping <= 0.95 else {
-    raise Mistake(
-      start,
-      "delay() requires damping between 0 and 0.95, got \{damping}",
-    )
-  }
-  @song.DelayConfig(left_beats~, right_beats~, feedback~, damping~)
 }
 
 ///|
@@ -150,19 +129,10 @@ fn Parser::parse_master_args(
     self.skip_whitespace()
   }
   self.expect_close_paren(open_at)
-  guard drive >= 0.0 && drive <= 1.0 else {
-    raise Mistake(
-      start,
-      "master() requires drive between 0 and 1, got \{drive}",
-    )
+  @song.MasterConfig(drive~, compression~) catch {
+    Invalid(_, message) => raise Mistake(start, message)
+    err => raise SourceProblem::from_song(err)
   }
-  guard compression >= 0.0 && compression <= 1.0 else {
-    raise Mistake(
-      start,
-      "master() requires compression between 0 and 1, got \{compression}",
-    )
-  }
-  @song.MasterConfig(drive~, compression~)
 }
 
 ///|

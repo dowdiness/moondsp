@@ -1,6 +1,6 @@
 # From a score to stereo audio
 
-Import `"dowdiness/moondsp/render"` in `moon.pkg`. A single call gives
+Import `"dowdiness/moondsp/render"` (plus `"dowdiness/moondsp/mini"` for Mini text, or `"dowdiness/moondsp/song"` and `"dowdiness/moondsp/score"` for MoonBit music) in `moon.pkg`. A single call gives
 you a recording you can play in a host, analyze, or save as a WAV file.
 The standard sound bank includes the recordings. You don't need a player,
 an audio device, or a directory of samples.
@@ -28,7 +28,7 @@ right order. `wav()` returns bytes in 16-bit PCM by default. Use
 
 ## Write music in MoonBit
 
-Add `"dowdiness/moondsp/score"` to build a pattern. `note` takes a
+Add `"dowdiness/moondsp/score"` and `"dowdiness/moondsp/song"` to build and lower a pattern. `note` takes a
 MIDI pitch, `sound` plays a drum, an instrument or a recording by name, and
 `rest` holds a place in a sequence.
 `sequence` divides a cycle evenly. Use `+` for layers or `stack` for an
@@ -131,8 +131,8 @@ pitch, as a drum does. For a named knob that a score turns with
 
 `@mini.parse` and the `@score` constructors give you the same type,
 `@score.Pattern`. Patterns keep their changing controls when you combine
-them. For this example add `"dowdiness/moondsp/mini"` and
-`"dowdiness/moondsp/timeline"` alongside `render` and `score`.
+them. For this example add `"dowdiness/moondsp/mini"`, `"dowdiness/moondsp/timeline"`,
+and `"dowdiness/moondsp/song"` alongside `render` and `score`.
 
 ```mbt check
 ///|
@@ -164,9 +164,9 @@ From the repository root, run `moon run examples/compose --target native --relea
 Open `phrase.wav` to hear the four sections. An optional argument after
 `--` sets the output path.
 
-To read a finite arrangement from Mini, pass `@mini.parse_song(text)`
-directly to `audio`. The written tempo stays with the song. Set `bpm` when
-rendering to try another tempo. Use `@render.audio(text)` for a full score
+To read a finite arrangement from Mini, pass `@song.from_timeline(@mini.parse_song(text))`
+to `audio`. The written tempo stays with the song. Set `bpm` when
+rendering to try another tempo. Use `@render.audio(@mini.compile(text))` for a full score
 with a master mix or playback directives.
 
 ```mbt check

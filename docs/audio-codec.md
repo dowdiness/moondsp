@@ -62,12 +62,12 @@ last frame are ignored. `decode` does not check STREAMINFO's MD5.
 ## Rendering a score to a file (`render`)
 
 [`@render.audio`](../render/README.mbt.md) produces an
-independent stereo recording from Mini text, a frozen draft, or MoonBit music.
+independent stereo recording from a `@song.Song` (built from Mini text via `@mini.compile`, a frozen draft, or MoonBit music via `@song.from_pattern` / `@song.from_timeline`).
 It provides standard instruments, drums, generated sounds and recordings and renders
 at 48 kHz unless you pass `sample_rate`.
 
 ```moonbit
-let take = @render.audio("note(\"60 [64 67]\").s(\"piano_c4\")")
+let take = @render.audio(@mini.compile("note(\"60 [64 67]\").s(\"piano_c4\")"))
 let wav = take.wav(format=PcmI24)
 ```
 

@@ -134,7 +134,7 @@ pub struct DelayConfig {
   feedback : Double
   damping : Double
 }
-pub fn DelayConfig::DelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self
+pub fn DelayConfig::DelayConfig(left_beats? : Double, right_beats? : Double, feedback? : Double, damping? : Double) -> Self raise SongProblem
 pub fn DelayConfig::default() -> Self
 
 pub(all) struct LoweredText {
@@ -155,7 +155,7 @@ pub struct MasterConfig {
   drive : Double
   compression : Double
 }
-pub fn MasterConfig::MasterConfig(drive? : Double, compression? : Double) -> Self
+pub fn MasterConfig::MasterConfig(drive? : Double, compression? : Double) -> Self raise SongProblem
 pub fn MasterConfig::default() -> Self
 pub fn MasterConfig::is_transparent(Self) -> Bool
 

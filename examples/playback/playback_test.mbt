@@ -27,3 +27,19 @@ test "timeline song plays via Player cue, replaces cleanly, and renders to WAV" 
   assert_eq(player.process(), None)
   assert_true(player.state() is Playing)
 }
+
+///|
+test "invalid mix configs fail with typed SongProblem before playback" {
+  assert_true(
+    (Ok(@song.DelayConfig(feedback=2.0)) catch { e => Err(e) })
+    is Err(@song.SongProblem::Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(@song.DelayConfig(left_beats=0.0)) catch { e => Err(e) })
+    is Err(@song.SongProblem::Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(@song.MasterConfig(drive=2.0)) catch { e => Err(e) })
+    is Err(@song.SongProblem::Invalid(None, _)),
+  )
+}

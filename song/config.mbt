@@ -27,7 +27,31 @@ pub fn DelayConfig::DelayConfig(
   right_beats~ : Double = DEFAULT_DELAY_RIGHT_BEATS,
   feedback~ : Double = DEFAULT_DELAY_FEEDBACK,
   damping~ : Double = DEFAULT_DELAY_DAMPING,
-) -> DelayConfig {
+) -> DelayConfig raise SongProblem {
+  guard !left_beats.is_nan() && !left_beats.is_inf() && left_beats > 0.0 else {
+    raise Invalid(
+      None,
+      "delay() requires a finite positive left_beats, got \{left_beats}",
+    )
+  }
+  guard !right_beats.is_nan() && !right_beats.is_inf() && right_beats > 0.0 else {
+    raise Invalid(
+      None,
+      "delay() requires a finite positive right_beats, got \{right_beats}",
+    )
+  }
+  guard feedback >= 0.0 && feedback <= 0.95 else {
+    raise Invalid(
+      None,
+      "delay() requires feedback between 0 and 0.95, got \{feedback}",
+    )
+  }
+  guard damping >= 0.0 && damping <= 0.95 else {
+    raise Invalid(
+      None,
+      "delay() requires damping between 0 and 0.95, got \{damping}",
+    )
+  }
   { left_beats, right_beats, feedback, damping, }
 }
 
@@ -60,7 +84,16 @@ pub struct MasterConfig {
 pub fn MasterConfig::MasterConfig(
   drive~ : Double = DEFAULT_MASTER_DRIVE,
   compression~ : Double = DEFAULT_MASTER_COMPRESSION,
-) -> MasterConfig {
+) -> MasterConfig raise SongProblem {
+  guard drive >= 0.0 && drive <= 1.0 else {
+    raise Invalid(None, "master() requires drive between 0 and 1, got \{drive}")
+  }
+  guard compression >= 0.0 && compression <= 1.0 else {
+    raise Invalid(
+      None,
+      "master() requires compression between 0 and 1, got \{compression}",
+    )
+  }
   { drive, compression, }
 }
 

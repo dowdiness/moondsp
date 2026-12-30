@@ -112,3 +112,93 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating occurrences, a
   )
   assert_eq(endless.events.value, 1.0 / 0.0)
 }
+
+///|
+test "DelayConfig and MasterConfig reject out-of-range and non-finite values" {
+  let nan = 0.0 / 0.0
+  let inf = 1.0 / 0.0
+  assert_true(
+    (Ok(DelayConfig(left_beats=0.0)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(left_beats=-1.0)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(left_beats=nan)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(left_beats=inf)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(right_beats=0.0)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(right_beats=nan)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(feedback=-0.1)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(feedback=0.96)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(feedback=2.0)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(feedback=nan)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(damping=-0.1)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(damping=0.96)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(DelayConfig(damping=nan)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(drive=-0.1)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(drive=2.0)) catch { e => Err(e) }) is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(drive=nan)) catch { e => Err(e) }) is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(compression=-0.1)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(compression=1.1)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  assert_true(
+    (Ok(MasterConfig(compression=inf)) catch { e => Err(e) })
+    is Err(Invalid(None, _)),
+  )
+  // Valid boundary values succeed
+  let d = DelayConfig(
+    left_beats=0.5,
+    right_beats=1.5,
+    feedback=0.95,
+    damping=0.95,
+  )
+  assert_eq(d.feedback, 0.95)
+  let m = MasterConfig(drive=1.0, compression=1.0)
+  assert_eq(m.drive, 1.0)
+}

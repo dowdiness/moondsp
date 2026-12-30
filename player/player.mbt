@@ -432,7 +432,7 @@ fn apply_mix(
     damping=config.damping,
   ) catch {
     _ =>
-      abort("mini DelayConfig invariant guarantees a valid StereoDelayConfig")
+      abort("song DelayConfig invariant guarantees a valid StereoDelayConfig")
   }
   bus.delay.configure(delay_config, bpm=@moondsp.Bpm::assume_valid(tempo.bpm()))
   let config = score.master()
@@ -442,7 +442,7 @@ fn apply_mix(
   ) catch {
     _ =>
       abort(
-        "mini MasterConfig invariant guarantees a valid MasterDynamicsConfig",
+        "song MasterConfig invariant guarantees a valid MasterDynamicsConfig",
       )
   }
   bus.dynamics.configure(dynamics_config)
