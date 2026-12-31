@@ -117,7 +117,7 @@ fn RenderGen::shape_time(self : RenderGen) -> Double {
 /// A node reading no input.
 fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
   match self.next(6) {
-    0 => DspNode::constant(self.level())
+    0 => DspNode::Constant(value=self.level())
     1 =>
       DspNode::Param(
         default=if self.next(3) == 0 {
@@ -126,14 +126,16 @@ fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
           self.between(20.0, 4000.0)
         },
       )
-    2 => DspNode::noise(self.next(1000).reinterpret_as_uint())
+    2 => DspNode::Noise(seed=self.next(1000).reinterpret_as_uint())
     3 =>
-      DspNode::sample_player(
+      DspNode::SamplePlayer(
         number=self.next(2).to_double(),
         pitch=self.between(48.0, 72.0),
         speed=self.between(-2.0, 2.0),
         begin=self.between(0.0, 0.5),
         end=self.between(0.5, 1.0),
+        loop_samples=0.0,
+        pitch_mod=None,
       )
     4 =>
       Shape(
@@ -145,7 +147,7 @@ fn RenderGen::source(self : RenderGen) -> DspNode[Int32] {
         ends_with_note=self.next(2) == 0,
       )
     _ =>
-      DspNode::adsr(
+      DspNode::Adsr(
         attack=self.stage_time(),
         decay=self.stage_time(),
         sustain=self.between(0.0, 1.0),
@@ -163,7 +165,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   let stereo = [false]
   if nodes[0] is SamplePlayer(_) {
     stereo[0] = true
-    nodes.push(DspNode::stereo_mixdown(0))
+    nodes.push(DspNode::StereoMixDown(input=0))
     stereo.push(false)
   }
   for _ in 0..<self.next(12) {
@@ -179,11 +181,20 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
     let mono = () => latest(monos)
     let any = () => latest(Array::makei(nodes.length(), i => i))
     let (node, is_stereo) = match self.next(14) {
-      0 => (DspNode::oscillator(mono(), self.waveform()), false)
+      0 =>
+        (
+          DspNode::Oscillator(
+            input=mono(),
+            waveform=self.waveform(),
+            phase=None,
+            pitch_mod=None,
+          ),
+          false,
+        )
       1 | 2 => {
         let input = any()
         (
-          DspNode::filter(
+          DspNode::Filter(
             input~,
             mode=match self.next(3) {
               0 => LowPass
@@ -200,29 +211,36 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
         let input = any()
         let max_delay = (1 + self.next(24)).to_double() / 48000.0
         (
-          DspNode::delay(
+          DspNode::Delay(
             input~,
             max_delay~,
-            delay=if self.next(3) == 0 {
+            feedback=self.between(-0.99, 0.99),
+            delay_time=if self.next(3) == 0 {
               0.0
             } else {
               max_delay * self.between(0.0, 1.0)
             },
-            feedback=self.between(-0.99, 0.99),
           ),
           stereo[input],
         )
       }
       4 | 5 => {
         let input = any()
-        (DspNode::gain(input, self.param_value(FiniteSignal)), stereo[input])
+        (
+          DspNode::Gain(
+            input~,
+            amount=self.param_value(FiniteSignal),
+            envelope=None,
+          ),
+          stereo[input],
+        )
       }
       6 => {
         let input = any()
         (
-          DspNode::clip(
-            input,
-            if self.next(6) == 0 {
+          DspNode::Clip(
+            input~,
+            threshold=if self.next(6) == 0 {
               3.4e38
             } else {
               self.between(0.1, 1.5)
@@ -233,26 +251,33 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       }
       7 =>
         (
-          DspNode::envelope_gain(
+          DspNode::Gain(
             input=mono(),
-            envelope=mono(),
-            level=self.param_value(FiniteSignal),
+            envelope=Some(mono()),
+            amount=self.param_value(FiniteSignal),
           ),
           false,
         )
-      8 => (DspNode::calculate(mono(), Multiply, mono()), false)
-      9 => (DspNode::mix(mono(), mono()), false)
+      8 =>
+        (
+          DspNode::Calculate(left=mono(), calculation=Multiply, right=mono()),
+          false,
+        )
+      9 => (DspNode::Mix(left=mono(), right=mono()), false)
       10 => {
         let calculation : @dsp.Calculation = match self.next(3) {
           0 => Divide
           1 => Max
           _ => Min
         }
-        (DspNode::calculate(mono(), calculation, mono()), false)
+        (DspNode::Calculate(left=mono(), calculation~, right=mono()), false)
       }
-      11 => (DspNode::pan(mono(), self.pan_position()), true)
+      11 => (DspNode::Pan(input=mono(), position=self.pan_position()), true)
       12 if !stereos.is_empty() =>
-        (DspNode::stereo_mixdown(stereos[self.next(stereos.length())]), false)
+        (
+          DspNode::StereoMixDown(input=stereos[self.next(stereos.length())]),
+          false,
+        )
       _ => {
         let source = self.source()
         (source, source is SamplePlayer(_))
@@ -287,7 +312,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
       kept.push(@model.map_node_inputs(node, input => position[input]))
     }
   }
-  kept.push(DspNode::output(position[out]))
+  kept.push(DspNode::Output(input=position[out]))
   (kept, out_stereo)
 }
 
@@ -453,10 +478,14 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
   let gen = RenderGen(seed)
   let (nodes, _) = gen.acyclic_graph()
   let count = nodes.length()
-  nodes.push(DspNode::mix(gen.next(count), gen.next(count)))
+  nodes.push(DspNode::Mix(left=gen.next(count), right=gen.next(count)))
   for calculation in [@dsp.Calculation::Multiply, Divide, Max, Min] {
     nodes.push(
-      DspNode::calculate(gen.next(count), calculation, gen.next(count)),
+      DspNode::Calculate(
+        left=gen.next(count),
+        calculation~,
+        right=gen.next(count),
+      ),
     )
   }
   let constants = Array::makei(nodes.length(), _ => {
@@ -500,22 +529,26 @@ test "prop: fold_constant folds exactly a Mix or Calculate of two constants" {
 fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   guard self.next(2) == 0 else { return self.acyclic_graph() }
   let other = if self.next(2) == 0 {
-    DspNode::constant(self.level())
+    DspNode::Constant(value=self.level())
   } else {
-    DspNode::noise(self.next(1000).reinterpret_as_uint())
+    DspNode::Noise(seed=self.next(1000).reinterpret_as_uint())
   }
   let combined = if self.next(2) == 0 {
-    DspNode::calculate(0, Multiply, 1)
+    DspNode::Calculate(left=0, calculation=Multiply, right=1)
   } else {
-    DspNode::mix(0, 1)
+    DspNode::Mix(left=0, right=1)
   }
   (
     [
-      DspNode::constant(self.level()),
+      DspNode::Constant(value=self.level()),
       other,
       combined,
-      DspNode::gain(2, self.param_value(FiniteSignal)),
-      DspNode::output(3),
+      DspNode::Gain(
+        input=2,
+        amount=self.param_value(FiniteSignal),
+        envelope=None,
+      ),
+      DspNode::Output(input=3),
     ],
     false,
   )
@@ -599,8 +632,8 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   let graph = build_graph_program(
     [
       DspNode::Param(default=compiled_at),
-      DspNode::oscillator(0, waveform),
-      DspNode::output(1),
+      DspNode::Oscillator(input=0, waveform~, phase=None, pitch_mod=None),
+      DspNode::Output(input=1),
     ],
     context,
     is_set=_ => false,
@@ -731,6 +764,6 @@ test "prop: with_param, assign and reset agree with param_value and compile" {
 
 ///|
 test "panic with_param aborts on a parameter its node does not have" {
-  let node : DspNode[Int32] = DspNode::constant(1.0)
+  let node : DspNode[Int32] = DspNode::Constant(value=1.0)
   ignore(@model.with_param(node, Q, 1.0))
 }

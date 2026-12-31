@@ -24,8 +24,8 @@ pub fn CompiledGraph::assign(
 
 ///|
 /// Open or close the gate of the envelope at optimized position `live`.
-/// Closing it releases an `Adsr`, or a `Shape` that has a release, and leaves a
-/// `Decay` falling. It also releases the loops.
+/// Closing it releases an `Adsr`, or a `Shape` that has a release, and leaves another
+/// `Shape` falling. It also releases the loops.
 pub fn CompiledGraph::gate(
   self : CompiledGraph,
   live : Int32,
@@ -33,7 +33,6 @@ pub fn CompiledGraph::gate(
 ) -> Unit {
   match self.nodes[self.compiled_of[live]] {
     Adsr(env~) => if open { env.gate_on() } else { env.gate_off() }
-    Decay(decay~) => if open { decay.start() }
     Shape(shape~) => if open { shape.gate_on() } else { shape.gate_off() }
     _ => ()
   }
@@ -94,7 +93,6 @@ pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
   for node in self.nodes {
     match node {
       Adsr(env~) if !(env.stage() is EnvStage::Idle) => return false
-      Decay(decay~) if !decay.is_idle() => return false
       Shape(shape~) if !shape.is_idle() => return false
       // A wave can go on in it that an envelope has long silenced.
       Ago(ago~, ..) if !ago.is_silent() && self.quiet_frames < self.patience =>

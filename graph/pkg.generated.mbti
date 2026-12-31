@@ -140,7 +140,6 @@ type PatchBuilder[K]
 pub fn[K] PatchBuilder::adsr(Self[K], gate? : GateSignal[K], attack? : &SettingInput, decay? : &SettingInput, sustain? : &SettingInput, release? : &SettingInput) -> Signal[K]
 pub fn[K] PatchBuilder::bind(Self[K], K, default? : Double, unit? : ControlUnit, scale? : Double) -> BoundParam
 pub fn[K] PatchBuilder::constant(Self[K], Double) -> Signal[K]
-pub fn[K] PatchBuilder::decay(Self[K], gate? : GateSignal[K], time~ : &SettingInput) -> Signal[K]
 pub fn[K] PatchBuilder::feedback(Self[K], (Signal[K]) -> Signal[K]) -> Signal[K]
 pub fn[K] PatchBuilder::gate(Self[K], K) -> GateSignal[K]
 pub fn[K] PatchBuilder::input(Self[K]) -> Signal[K]

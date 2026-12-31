@@ -165,7 +165,8 @@ the other methods for samples do nothing.
 
 Any pitch, `bend`, `cutoff` and `amount` can move. Each part of a shape and `q`
 is a number or an input as it is, not something that is calculated from one. Times
-are from 0 to an hour and `q` from 0.0001 to 1000. A cutoff outside 10 Hz to 0.49 of the sample rate plays at the nearest end. A filter
+are from 0 to an hour and `q` from 0.0001 to 1000. A number that a part cannot take is refused: a cutoff is 10 or more, and an
+amount of `warm` from 0 to 100. What moves is held at the nearest end, and so is a cutoff above 0.49 of the sample rate. A filter
 goes on after the shapes have ended, for longer the higher its `q` is, and the
 voice stays in use until it is quiet.
 
@@ -184,7 +185,7 @@ What is divided by its own loudness is always about as loud:
 
 ```mini
 sound even(signal) {
-  let loudness = max(signal, -signal).lpf(5);
+  let loudness = max(signal, -signal).lpf(10);
   output 0.3 * signal / max(loudness, 0.25);
 }
 
@@ -227,7 +228,8 @@ stack(note("c2 c2 eb2 g1").s("bass").drive("1 4"), note("g4 ~ c5 ~").s("bell"))
   2.2 times with 2, and 10 times with 10.
 - **`fold` has full scale at the top with 1, back at 0 with 2, and at -1 with 3**, and so on. What is quiet
   gets louder by up to 1.57 times the amount, from an amount of 1 on.
-- An amount can move at every sample, from 0 to 100. What is outside counts as the nearest of them. A written 0 does nothing at all.
+- An amount goes from 0 to 100 and can move at every sample. One that moves out of that counts as the nearest end. A written 0
+  does nothing at all.
 - A sum bends as a whole: `(sine(pitch) + sine(pitch * 1.5)).warm(3)` has tones that
   neither has alone. Bend each apart to keep a chord clean.
 - `sine` and `tri` get brighter. A `saw` is bright already, and gets fuller instead.

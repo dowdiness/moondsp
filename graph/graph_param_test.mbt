@@ -6,7 +6,6 @@ priv enum ParamNodeShape {
   PEnvelopeGain
   PPan
   PAdsr
-  PDecay
   PShape
   PSamplePlayer
   PMix
@@ -125,13 +124,6 @@ fn param_cases() -> Array[ParamCase] {
       gated: false,
       params: [(Position, -1.0, 1.0)],
       shape: PPan,
-    },
-    {
-      kind: Decay,
-      stereo: false,
-      gated: true,
-      params: [(Decay, 0.0, 0.05)],
-      shape: PDecay,
     },
     {
       kind: Adsr,
@@ -304,7 +296,6 @@ fn[K] build_mono_param_node(
     PMonoGain => src.gain(s(Gain))
     PMonoClip => src.clip(s(Threshold))
     PMonoFilter => src.lowpass(cutoff_hz=1000.0, q=s(Q))
-    PDecay => p.decay(gate?, time=s(Decay))
     PMonoDelay(max_delay) =>
       src.delay(
         max_delay_s=max_delay,

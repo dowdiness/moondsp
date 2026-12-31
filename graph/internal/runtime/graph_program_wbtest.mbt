@@ -24,9 +24,14 @@ test "program instances own parameters reset and oscillator history" {
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=128)
   let program = build_graph_program(
     [
-      DspNode::constant(440.0),
-      DspNode::oscillator(0, @dsp.Waveform::Sine),
-      DspNode::output(1),
+      DspNode::Constant(value=440.0),
+      DspNode::Oscillator(
+        input=0,
+        waveform=@dsp.Waveform::Sine,
+        phase=None,
+        pitch_mod=None,
+      ),
+      DspNode::Output(input=1),
     ],
     context,
     is_set=_ => false,
@@ -59,17 +64,17 @@ test "program instances own parameters reset and oscillator history" {
 test "a graph compiled at block size 0 holds and renders no samples" {
   let context = DspContext(sample_rate=SampleRate(48000.0), block_size=0)
   let sources = [
-    [DspNode::constant(0.5), DspNode::output(0)],
+    [DspNode::Constant(value=0.5), DspNode::Output(input=0)],
     [
-      DspNode::noise(42U),
-      DspNode::mix(0, 2),
-      DspNode::delay(
+      DspNode::Noise(seed=42U),
+      DspNode::Mix(left=0, right=2),
+      DspNode::Delay(
         input=1,
         max_delay=512.0 / 48000.0,
-        delay=200.0 / 48000.0,
         feedback=0.4,
+        delay_time=200.0 / 48000.0,
       ),
-      DspNode::output(2),
+      DspNode::Output(input=2),
     ],
   ]
   for nodes in sources {
@@ -93,11 +98,18 @@ test "a feedback edge out of the output names the input slot it closes" {
     }
   }
   assert_true(
-    refusal([DspNode::gain(1, 0.5), DspNode::output(0)])
+    refusal([
+      DspNode::Gain(input=1, amount=0.5, envelope=None),
+      DspNode::Output(input=0),
+    ])
     is Some(InvalidFeedbackEdge(from=1, to=0, slot=Input0)),
   )
   assert_true(
-    refusal([DspNode::noise(42U), DspNode::mix(0, 2), DspNode::output(1)])
+    refusal([
+      DspNode::Noise(seed=42U),
+      DspNode::Mix(left=0, right=2),
+      DspNode::Output(input=1),
+    ])
     is Some(InvalidFeedbackEdge(from=2, to=1, slot=Input1)),
   )
 }
@@ -110,19 +122,25 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
   let count = 2 + self.next(10)
   let any = () => self.next(count - 1)
   Array::makei(count, index => {
-    guard index < count - 1 else { return DspNode::output(any()) }
+    guard index < count - 1 else { return DspNode::Output(input=any()) }
     match self.next(6) {
-      0 => DspNode::noise(42U)
-      1 => DspNode::mix(any(), any())
-      2 => DspNode::calculate(any(), Multiply, any())
-      3 => DspNode::envelope_gain(input=any(), envelope=any(), level=0.5)
-      4 => DspNode::oscillator(any(), @dsp.Waveform::Sine, phase=any())
+      0 => DspNode::Noise(seed=42U)
+      1 => DspNode::Mix(left=any(), right=any())
+      2 => DspNode::Calculate(left=any(), calculation=Multiply, right=any())
+      3 => DspNode::Gain(input=any(), envelope=Some(any()), amount=0.5)
+      4 =>
+        DspNode::Oscillator(
+          input=any(),
+          waveform=@dsp.Waveform::Sine,
+          phase=Some(any()),
+          pitch_mod=None,
+        )
       _ =>
-        DspNode::delay(
+        DspNode::Delay(
           input=any(),
           max_delay=64.0 / 48000.0,
-          delay=8.0 / 48000.0,
           feedback=0.5,
+          delay_time=8.0 / 48000.0,
         )
     }
   })

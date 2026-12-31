@@ -26,7 +26,7 @@ fn fold_constants(
   for node in nodes {
     if @model.fold_constant(node, constant_of) is Some(result) &&
       result.is_finite() {
-      folded.push(@model.DspNode::constant(result.to_double()))
+      folded.push(@model.DspNode::Constant(value=result.to_double()))
       changed = true
     } else {
       folded.push(node)

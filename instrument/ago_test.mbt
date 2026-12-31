@@ -1,7 +1,7 @@
 ///|
 test "self is what the sound gives, and ago when it was" {
   let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    p.decay(gate=p.gate(Gate), time=0.05)
+    p.shape(gate=p.gate(Gate), decay=0.05)
   }
   plays_like(it("sine(pitch) * decay(0.05) + 0.6 * self.ago(0.1).lpf(1500)"), p => {
     let struck = p.sine(pitch(p)) * time(p)
@@ -29,7 +29,7 @@ test "each sound has its own self, wherever it is used" {
   plays_like(
     echo + it("(\{struck}).echo(0.1).echo(0.03) + 0.3 * self.ago(0.07)"),
     p => {
-      let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+      let struck = p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.05)
       p.feedback(outer => {
         let first = p.feedback(past => {
           struck + past.ago(0.1, longest_s=0.1).gain(0.5)
@@ -43,7 +43,7 @@ test "each sound has its own self, wherever it is used" {
   )
   // What stands in the brackets of another sound still is about this one.
   plays_like(echo + it("(\{struck} + 0.4 * self.ago(0.05)).echo(0.1)"), p => {
-    let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+    let struck = p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.05)
     p.feedback(past => {
       struck +
       past.ago(0.05, longest_s=0.05).gain(0.4) +
@@ -54,7 +54,7 @@ test "each sound has its own self, wherever it is used" {
   plays_like(
     "sound it(pitch) { let late = 0.5 * self.ago(0.1); let idle = self.ago(1); output \{struck} + late; }",
     p => {
-      let struck = p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+      let struck = p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.05)
       p.feedback(past => struck + past.ago(0.1, longest_s=0.1).gain(0.5))
     },
   )

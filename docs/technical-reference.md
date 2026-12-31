@@ -644,7 +644,7 @@ The current repository already implements:
   - unreachable nodes
   - a node given the wrong channel count (`WrongChannels`)
   - a feedback edge into or out of the output node (`InvalidFeedbackEdge`)
-  - an `Adsr` or `Decay` time longer than 2³¹ − 1 samples at the compile rate,
+  - an `Adsr` time longer than 2³¹ − 1 samples at the compile rate,
     or a `Delay` whose line would hold more than 2^24 samples at the compile
     rate (`InvalidParamValue`); `Patch::build` / `Patch::build_stereo`
     already reject every other value outside its domain (the table below),
@@ -670,7 +670,7 @@ Current graph node support:
 - `Noise`
 - `SamplePlayer`
 - `Adsr`
-- `Decay`: `PatchBuilder::decay(gate?, time~)` starts at 1 when its gate opens, falls 60 dB in `time` seconds and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
+- `Shape`: `PatchBuilder::shape(gate?, ...)`, how a value moves within a note. With only a `decay` it starts at 1 when its gate opens, falls 60 dB in that time and is 0 from there on. Closing the gate does not change it. A voice is finished only once it has ended
 - `Filter`: `lowpass`, `highpass`, `bandpass` and `filter` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 10 Hz to 0.49 of the sample rate (23,520 Hz at 48 kHz) plays at the nearest end
 - `Delay`
 - `Gain`
@@ -688,7 +688,7 @@ Current runtime control support:
 - Controls are addressed by key during `Patch::build` / `Patch::build_stereo`:
   `PatchBuilder::param(key, default~, unit?, scale?)` creates a controllable
   scalar signal, `PatchBuilder::gate(key)` creates a typed `GateSignal[K]` for
-  `PatchBuilder::adsr` and `PatchBuilder::decay`, and `PatchBuilder::bind(key, default?)` arguments
+  `PatchBuilder::adsr` and `PatchBuilder::shape`, and `PatchBuilder::bind(key, default?)` arguments
   bind individual node parameters. Patch construction validates
   bindings in order and raises `PatchError` for invalid declarations:
   `OrphanBinding` (a bound node was eliminated as dead code), `InvalidScale`, or
@@ -796,7 +796,6 @@ Current settable-parameter matrix:
 | `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
 | `Shape` | `Attack`, `Hold`, `Decay`, `Sustain`, `Release` | `Attack` and `Sustain` as in `Adsr`. The other times are in seconds, finite and nonnegative. From 86400 on, or with more than 2³¹ − 1 samples, such a time never ends, which means that the shape does not have that part. A change keeps the level, and a time that has passed counts |
-| `Decay` | `Decay` | Seconds, with the domain of an `Adsr` stage time. A change keeps the level and falls at the new pace |
 | `Filter` | `Q` | From 0.0001 to 1000. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Filter` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |

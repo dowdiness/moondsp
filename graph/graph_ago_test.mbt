@@ -262,7 +262,7 @@ test "an effect is not finished when a sound just went into it after a long sile
 ///|
 test "a voice is finished though a wave goes on in the past" {
   let patch = @graph.Patch::build(p => {
-    let env = p.decay(gate=p.gate(Ctl::Gate("gate")), time=1.0)
+    let env = p.shape(gate=p.gate(Ctl::Gate("gate")), decay=1.0)
     p.saw(50.0).ago(0.3, longest_s=0.3).shaped_by(env)
   })
   let ctx = DspContext(sample_rate=SampleRate(1000.0), block_size=50)

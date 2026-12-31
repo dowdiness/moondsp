@@ -161,7 +161,7 @@ fn shape_end(
     longest(values(Hold, hold)) +
     longest(decay) +
     longest(release) +
-    @dsp.EDGE_SECONDS
+    (if ends_with_note { @dsp.EDGE_SECONDS } else { 0.0 })
   } else {
     never
   }
@@ -234,7 +234,6 @@ pub fn tail(
       Oscillator(_) | Noise(_) | Vibrato(_) | SamplePlayer(_) =>
         Heard::until(never)
       Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
-      Decay(time~) => Heard::until(greatest(values(Decay, time)))
       Shape(_) => Heard::until(shape_end(node, values))
       Filter(input~, cutoff~, q~, mode~) => {
         let resonances = values(Q, q)
@@ -305,10 +304,7 @@ pub fn tail(
         heard[input].then(curve.most_gain(ranges[amount].most), 0.0)
       // The last value is held until the next moment.
       SampleHold(input~, rate~) =>
-        heard[input].then(
-          1.0,
-          1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ.to_double()),
-        )
+        heard[input].then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
       Output(input~) => heard[input]
       Clip(input~, ..) | Pan(input~, ..) | StereoMixDown(input~) =>
         heard[input].then(1.0, 0.0)

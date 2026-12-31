@@ -13,7 +13,8 @@
 /// - Without a `release` the end of the note changes nothing. Only a level that
 ///   `ends_with_note` and would stay above 0 is let go in 5 ms.
 ///
-/// A struck `Decay` is a shape with only a `decay`.
+/// With only a `decay` it is a struck level, which takes its whole time however short the
+/// note is.
 struct Shape {
   mut attack : StageTime
   mut hold : ShapeTime
@@ -29,7 +30,8 @@ struct Shape {
   mut held : Int32
   /// The level that it is held at.
   mut peak : Float
-  /// What is left of the fall, from 1. `Double`: see `Decay`.
+  /// What is left of the fall, from 1. `Double`: a share this close to 1 rounds to 1 in
+  /// `Float` for a long fall, which then never ends.
   mut left : Double
   mut keep : Double
   mut level : Float
@@ -124,8 +126,19 @@ pub fn Shape::Shape(
 }
 
 ///|
+/// How far a fall goes: 60 dB.
+const SHAPE_FALL : Double = 0.001
+
+///|
+/// Where a fall ends: at its bottom, or above it by less than the rounding of the longest
+/// one.
+const SHAPE_FALL_END : Double = 0.001000000001
+
+///|
+/// What is left after one sample of a fall that takes this time.
 fn ShapeTime::kept(self : ShapeTime) -> Double {
-  kept_each_sample({ samples: self.samples.max(0), })
+  guard self.samples > 0 else { return 0.0 }
+  @math.pow(SHAPE_FALL, 1.0 / self.samples.to_double())
 }
 
 ///|
@@ -315,7 +328,7 @@ pub fn Shape::tick(self : Shape) -> Float {
       let low = self.sustain.level
       self.level = low + (1.0 - low) * Float::from_double(self.left)
       let next = self.left * self.keep
-      if next > DECAY_END {
+      if next > SHAPE_FALL_END {
         self.left = next
       } else if low == 0.0 {
         // The last sample of the fall is heard before the silence.
