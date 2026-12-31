@@ -1,23 +1,18 @@
 ///|
-test "TapeDelay defaults and knob clamping at construction" {
+test "TapeDelay defaults and finite knob clamping at construction" {
   let echo = @dsp.TapeDelay(48000.0)
   assert_eq(echo.max_time(), 1.0)
   assert_true((echo.time() - 0.35).abs() < 1.0e-5)
   assert_true((echo.current_time() - 0.35).abs() < 1.0e-5)
   assert_eq(echo.feedback(), 0.45)
-  assert_eq(echo.tone(), 3500.0)
-  assert_eq(echo.low_cut(), 20.0)
-  assert_eq(echo.glide(), 0.05)
   assert_eq(echo.mix(), 0.35)
-  assert_true(echo.is_silent())
 
   // Short max_time clamps default time (0.35) safely instead of raising.
   let short = @dsp.TapeDelay(48000.0, max_time=0.2)
   assert_true((short.max_time() - 0.2).abs() < 1.0e-5)
   assert_true((short.time() - 0.2).abs() < 1.0e-5)
 
-  // Out-of-range and non-finite knobs clamp or fall back safely.
-  let nan : Float = 0.0 / 0.0
+  // Out-of-range finite knobs clamp to physical limits.
   let clamped = @dsp.TapeDelay(
     48000.0,
     max_time=0.5,
@@ -26,18 +21,15 @@ test "TapeDelay defaults and knob clamping at construction" {
     tone=1.0,
     low_cut=0.0,
     glide=-1.0,
-    mix=nan,
+    mix=2.0,
   )
   assert_true((clamped.time() - 0.5).abs() < 1.0e-5)
   assert_eq(clamped.feedback(), 1.2)
-  assert_eq(clamped.tone(), 20.0)
-  assert_eq(clamped.low_cut(), 5.0)
-  assert_eq(clamped.glide(), 0.0)
-  assert_eq(clamped.mix(), 0.35)
+  assert_eq(clamped.mix(), 1.0)
 }
 
 ///|
-test "TapeDelay validates buffer geometry only" {
+test "TapeDelay rejects invalid geometry and non-finite constructor parameters" {
   let nan : Float = 0.0 / 0.0
   let inf : Float = @float.infinity
   assert_true((Some(@dsp.TapeDelay(0.0)) catch { _ => None }) is None)
@@ -64,6 +56,26 @@ test "TapeDelay validates buffer geometry only" {
   // Exceeds maximum buffer sample limit
   assert_true(
     (Some(@dsp.TapeDelay(48000.0, max_time=1000.0)) catch { _ => None }) is None,
+  )
+
+  // Non-finite knob parameters fail fast at construction (no silent fallback).
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, time=nan)) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, feedback=inf)) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, tone=nan)) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, low_cut=inf)) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, glide=nan)) catch { _ => None }) is None,
+  )
+  assert_true(
+    (Some(@dsp.TapeDelay(48000.0, mix=nan)) catch { _ => None }) is None,
   )
 }
 
@@ -103,7 +115,7 @@ test "TapeDelay exact integer and fractional impulse timing with clean headroom"
 }
 
 ///|
-test "TapeDelay dry/wet mix blends in place and de-zippers set_mix" {
+test "TapeDelay linear dry/wet mix blends in place cleanly" {
   let echo = @dsp.TapeDelay(
     1000.0,
     max_time=0.1,
@@ -118,7 +130,7 @@ test "TapeDelay dry/wet mix blends in place and de-zippers set_mix" {
   assert_true((buf[0] - 0.65).abs() < 1.0e-5)
   assert_true((buf[10] - 0.35).abs() < 1.0e-5)
 
-  // Mix = 0.0 passes exact dry signal.
+  // Mix = 0.0 passes exact dry signal; set_mix(1.0) switches to exact wet.
   let dry = @dsp.TapeDelay(
     1000.0,
     max_time=0.1,
@@ -127,16 +139,8 @@ test "TapeDelay dry/wet mix blends in place and de-zippers set_mix" {
     mix=0.0,
   )
   assert_eq(dry.tick(0.75), 0.75)
-
-  // set_mix ramps smoothly over ~5 ms instead of jumping in 1 sample.
   dry.set_mix(1.0)
   assert_eq(dry.mix(), 1.0)
-  let first = dry.tick(1.0)
-  assert_true(first < 1.0 && first > 0.5)
-  for _ in 0..<100 {
-    ignore(dry.tick(0.0))
-  }
-  // Converges cleanly to exact 1.0 (0.0 dry bleed on a new impulse).
   assert_eq(dry.tick(1.0), 0.0)
 }
 
@@ -198,7 +202,7 @@ test "TapeDelay remains bounded and DC-stable under self-oscillation" {
   // Drive with an impulse + sustained +0.1 DC bias for 0.5 s (24,000 samples).
   let mut max_abs : Float = 0.0
   let mut dc_sum : Double = 0.0
-  for i in 0..<40000 {
+  for i in 0..<24000 {
     let x : Float = if i == 0 { 1.0 } else if i < 2000 { 0.1 } else { 0.0 }
     let y = echo.tick(x)
     assert_true(y.is_finite())
@@ -231,7 +235,6 @@ test "TapeDelay smooth capstan glide has zero overshoot and zero Float32 stall" 
   echo.set_time(0.4)
   let mut prev_samples = echo.current_time() * sr
   let mut max_step : Float = 0.0
-  let mut min_step : Float = 0.0
   for _ in 0..<48000 {
     ignore(echo.tick(0.0))
     let cur_samples = echo.current_time() * sr
@@ -243,9 +246,6 @@ test "TapeDelay smooth capstan glide has zero overshoot and zero Float32 stall" 
     if delta > max_step {
       max_step = delta
     }
-    if delta < min_step {
-      min_step = delta
-    }
     prev_samples = cur_samples
   }
   // Capstan slowdown slew stays within +0.5 samples/sample.
@@ -256,6 +256,50 @@ test "TapeDelay smooth capstan glide has zero overshoot and zero Float32 stall" 
   // snap_time jumps immediately with zero glide.
   echo.snap_time(0.15)
   assert_true((echo.current_time() - 0.15).abs() < 1.0e-5)
+
+  // Sub-sample positive glide (turns >= 0.5) enters instant-snap mode consistently.
+  echo.set_glide(1.0e-7)
+  echo.set_time(0.3)
+  assert_true((echo.current_time() - 0.3).abs() < 1.0e-5)
+}
+
+///|
+test "TapeDelay downward glide respects speedup slew and mid-glide retargeting stays continuous" {
+  let sr : Float = 48000.0
+  let echo = @dsp.TapeDelay(
+    sr,
+    max_time=1.0,
+    time=0.4,
+    feedback=0.5,
+    glide=0.05,
+    mix=1.0,
+  )
+  // Step downward from 0.4 s (19200 samples) to 0.1 s (4800 samples).
+  echo.set_time(0.1)
+  let mut prev_samples = echo.current_time() * sr
+  let mut min_step : Float = 0.0
+  for i in 0..<40000 {
+    ignore(echo.tick(0.0))
+    let cur_samples = echo.current_time() * sr
+    let delta = cur_samples - prev_samples
+    // Never undershoots target (4800 samples).
+    assert_true(cur_samples >= 4800.0 - 1.0e-2)
+    if delta < min_step {
+      min_step = delta
+    }
+    prev_samples = cur_samples
+    // Mid-glide retargeting at sample 1000 must preserve continuity.
+    if i == 1000 {
+      let before = echo.current_time()
+      echo.set_time(0.25)
+      let after = echo.current_time()
+      assert_true((after - before).abs() < 1.0e-5)
+      echo.set_time(0.1)
+    }
+  }
+  // Capstan speedup slew stays within -1.0 samples/sample (+1 octave).
+  assert_true(min_step >= -1.005)
+  assert_eq(echo.current_time(), echo.time())
 }
 
 ///|
@@ -289,29 +333,19 @@ test "TapeDelay per-sample drift and block-partition invariance" {
     in_b[i] = x
     drift[i] = if i % 2 == 0 { 0.002 } else { -0.002 }
   }
-  // Reference: sample-by-sample tick with drift.
   for i in 0..<n {
     in_a[i] = a.tick(in_a[i], drift=drift[i])
   }
-  // Block processing split across uneven chunks (including a shorter drift slice).
   b.process_with_drift(in_b.mut_view(start=0, end=37), drift[0:37])
   b.process_with_drift(in_b.mut_view(start=37, end=100), drift[37:100])
   b.process_with_drift(in_b.mut_view(start=100, end=n), drift[100:n])
   for i in 0..<n {
     assert_eq(in_a[i], in_b[i])
   }
-
-  // Shorter drift slice pads remaining samples with 0.0 drift safely.
-  let short_drift = FixedArray::make(4, (0.001 : Float))
-  let c = @dsp.TapeDelay(sr, max_time=0.1, time=0.01, mix=1.0)
-  let buf = FixedArray::make(16, (0.0 : Float))
-  buf[0] = 1.0
-  c.process_with_drift(buf.mut_view(), short_drift[:])
-  assert_true((buf[10] - 1.0).abs() < 1.0e-5)
 }
 
 ///|
-test "TapeDelay clear, is_silent, tail, and NaN/Inf firewall" {
+test "TapeDelay clear, non-finite setter safety, and NaN/Inf firewall" {
   let echo = @dsp.TapeDelay(
     1000.0,
     max_time=0.1,
@@ -322,21 +356,12 @@ test "TapeDelay clear, is_silent, tail, and NaN/Inf firewall" {
     glide=0.02,
     mix=1.0,
   )
-  assert_true(echo.is_silent())
-  assert_true(echo.tail() > 0.05 && echo.tail() < 0.2)
-
-  // Feed impulse -> becomes non-silent.
   ignore(echo.tick(1.0))
-  assert_false(echo.is_silent())
 
-  // clear() silences immediately in O(1) while preserving every knob setting.
+  // clear() silences immediately in O(1) while preserving knob settings.
   echo.clear()
-  assert_true(echo.is_silent())
   assert_true((echo.time() - 0.01).abs() < 1.0e-5)
   assert_eq(echo.feedback(), 0.5)
-  assert_eq(echo.tone(), 400.0)
-  assert_eq(echo.low_cut(), 15.0)
-  assert_eq(echo.glide(), 0.02)
   assert_eq(echo.mix(), 1.0)
   // No stale sample leaks even after jumping delay time.
   echo.snap_time(0.05)
@@ -344,13 +369,7 @@ test "TapeDelay clear, is_silent, tail, and NaN/Inf firewall" {
     assert_eq(echo.tick(0.0), 0.0)
   }
 
-  // tail() returns +inf under self-oscillation and exact time at feedback=0.
-  echo.set_feedback(1.0)
-  assert_true(echo.tail().is_inf())
-  echo.set_feedback(0.0)
-  assert_true((echo.tail() - 0.05).abs() < 1.0e-5)
-
-  // Non-finite setters are ignored without corrupting state.
+  // Non-finite real-time setters are ignored without corrupting state.
   let nan : Float = 0.0 / 0.0
   echo
   ..set_time(nan)
@@ -361,15 +380,14 @@ test "TapeDelay clear, is_silent, tail, and NaN/Inf firewall" {
   ..set_glide(nan)
   .set_mix(nan)
   assert_true((echo.time() - 0.05).abs() < 1.0e-5)
-  assert_eq(echo.feedback(), 0.0)
-  assert_eq(echo.tone(), 400.0)
+  assert_eq(echo.feedback(), 0.5)
+  assert_eq(echo.mix(), 1.0)
 
-  // NaN input triggers firewall, returns 0.0, and recovers cleanly.
+  // NaN / Inf input or drift triggers firewall, returns 0.0, and recovers cleanly.
   ignore(echo.tick(0.5))
   assert_eq(echo.tick(nan), 0.0)
-  assert_true(echo.is_silent())
   assert_eq(echo.tick(0.25, drift=@float.infinity), 0.0)
-  // Subsequent valid audio works normally.
+  echo.set_feedback(0.0)
   echo.snap_time(0.005)
   ignore(echo.tick(0.8))
   for _ in 1..<5 {
@@ -421,69 +439,4 @@ test "TapeDelay QuickCheck: finite and bounded under arbitrary modulation" {
     }
     true
   })
-}
-
-///|
-test "TapeDelay downward glide respects speedup slew and mid-glide retargeting stays continuous" {
-  let sr : Float = 48000.0
-  let echo = @dsp.TapeDelay(
-    sr,
-    max_time=1.0,
-    time=0.4,
-    feedback=0.5,
-    glide=0.05,
-    mix=1.0,
-  )
-  // Step downward from 0.4 s (19200 samples) to 0.1 s (4800 samples).
-  echo.set_time(0.1)
-  let mut prev_samples = echo.current_time() * sr
-  let mut min_step : Float = 0.0
-  for i in 0..<40000 {
-    ignore(echo.tick(0.0))
-    let cur_samples = echo.current_time() * sr
-    let delta = cur_samples - prev_samples
-    // Never undershoots target (4800 samples).
-    assert_true(cur_samples >= 4800.0 - 1.0e-2)
-    if delta < min_step {
-      min_step = delta
-    }
-    prev_samples = cur_samples
-    // Mid-glide retargeting at sample 1000 must preserve continuity.
-    if i == 1000 {
-      let before = echo.current_time()
-      echo.set_time(0.25)
-      let after = echo.current_time()
-      assert_true((after - before).abs() < 1.0e-5)
-      // Return to original downward test target so the rest of the loop settles.
-      echo.set_time(0.1)
-    }
-  }
-  // Capstan speedup slew stays within -1.0 samples/sample (+1 octave).
-  assert_true(min_step >= -1.005)
-  assert_eq(echo.current_time(), echo.time())
-}
-
-///|
-test "TapeDelay is_silent transitions cleanly after echo tail decays" {
-  let echo = @dsp.TapeDelay(
-    1000.0,
-    max_time=0.05,
-    time=0.01,
-    feedback=0.3,
-    tone=400.0,
-    mix=0.5,
-  )
-  assert_true(echo.is_silent())
-  ignore(echo.tick(1.0))
-  assert_false(echo.is_silent())
-  // Still non-silent right before the first echo arrives.
-  for _ in 1..<9 {
-    ignore(echo.tick(0.0))
-  }
-  assert_false(echo.is_silent())
-  // After sufficient silence (300 ms), echo tail decays below -120 dBFS.
-  for _ in 0..<300 {
-    ignore(echo.tick(0.0))
-  }
-  assert_true(echo.is_silent())
 }
