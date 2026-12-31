@@ -34,6 +34,7 @@ pub(all) enum InputSlot {
   Input0
   Input1
   Input2
+  Input3
 }
 
 #derive(Eq, @debug.Debug)
@@ -47,6 +48,7 @@ pub(all) enum NodeKind {
   Filter
   Delay
   Ago
+  Comb
   Gain
   Mix
   Calculate

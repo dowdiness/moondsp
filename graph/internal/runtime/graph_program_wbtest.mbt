@@ -29,6 +29,7 @@ test "program instances own parameters reset and oscillator history" {
         input=0,
         waveform=@dsp.Waveform::Sine,
         phase=None,
+        feedback=None,
         pitch_mod=None,
       ),
       DspNode::Output(input=1),
@@ -133,6 +134,7 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
           input=any(),
           waveform=@dsp.Waveform::Sine,
           phase=Some(any()),
+          feedback=None,
           pitch_mod=None,
         )
       _ =>

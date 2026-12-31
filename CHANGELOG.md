@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for one that counts, as `signal.rate(3)`. The notes before the range were missing in it.
 - **Breaking:** `Patch::forgets_after` takes the place of `Patch::moves`: the seconds after which what went into a patch
   makes no difference to what it gives.
+- `Patch::tail` and `Patch::forgets_after` know that what is multiplied with 0 is silent. With `+ 0 * noise()` in a sound,
+  `--cycles` played all of the score before the range, as nothing said that the sound ends.
 
 ### Rests before a sound after a phrase
 
