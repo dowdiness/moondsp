@@ -151,12 +151,12 @@ fn test_player(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
   )
-  let samples : SampleSupply = match (catalog, samples) {
-    (None, None) => Loaded(_ => None)
-    (Some(catalog), _) => Host(catalog)
-    (None, Some(_)) => Host(@palette.Catalog::standard())
+  let samples : SampleSupply? = match (catalog, samples) {
+    (None, None) => None
+    (Some(catalog), _) => Some(Host(catalog))
+    (None, Some(_)) => Some(Host(@palette.Catalog::standard()))
   }
-  Player(ctx, sounds, samples~)
+  Player(ctx, sounds, samples?)
 }
 
 ///|
