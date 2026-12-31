@@ -347,7 +347,7 @@ fn seconds_until(
         let p = ranges[pitch].most.max(@dsp.COMB_MIN_PITCH_HZ)
         let share = @dsp.Comb::loop_gain(p, dec)
         // 75 dB fall is 1.25 * T60 (60 dB).
-        heard[input].then(sum_of_turns(share), dec * 1.25)
+        heard(input).then(sum_of_turns(share), dec * 1.25)
       }
       SampleHold(input~, rate~) =>
         heard(input).then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
