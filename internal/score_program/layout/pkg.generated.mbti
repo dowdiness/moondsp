@@ -55,6 +55,7 @@ pub fn Address::size(Self, ScoreImage) -> Int32
 pub(all) enum ClockStands {
   Operation(Node)
   PlainBranch(Node)
+  Step(Node, Int32)
 }
 
 #derive(Eq, Hash)
@@ -63,6 +64,7 @@ pub fn ClockStep::exists(Self) -> Bool
 pub fn ClockStep::is_plain_branch(Self, ScoreImage) -> Bool
 pub fn ClockStep::node(Self, ScoreImage) -> Node
 pub fn ClockStep::outward(Self, ScoreImage) -> Self
+pub fn ClockStep::step(Self, ScoreImage) -> Int32
 
 pub(all) enum ControlKeys {
   OfNoNote
@@ -293,6 +295,7 @@ pub fn Route::branch(Self, ScoreImage, Int32) -> Self
 pub fn Route::branch_slot(Self, Int32) -> Int32
 pub fn Route::chain(RouteStep) -> Self
 pub fn Route::innermost(Self) -> RouteStep
+pub fn Route::is_table(Self) -> Bool
 pub fn Route::table(Int32) -> Self
 
 #derive(Eq, Hash)

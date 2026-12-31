@@ -79,8 +79,8 @@ pub fn next_part(reader : EffectReader) -> Int32? {
 }
 
 ///|
-/// The first of `marks` that plays in this part. Only one branch of an `.every` plays at a
-/// time, and what was written first comes first.
+/// The first of `marks` that plays in this part. Only one branch of an `.every` and one step
+/// of a sequence plays at a time, and what was written first comes first.
 pub fn sounding_mark(
   reader : EffectReader,
   marks : ReadOnlyArray[Int32],
@@ -90,7 +90,7 @@ pub fn sounding_mark(
     reader.time.copy_from(time)
     reader.side = After
     let clock = RouteStep(mark).clock(image)
-    if reader.enter_clock(image, clock, is_one_shot=false) {
+    if reader.enter_clock(image, clock, is_one_shot=false, rings_on=false) {
       return Some(mark)
     }
   }

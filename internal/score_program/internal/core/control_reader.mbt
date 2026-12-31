@@ -5,8 +5,11 @@ struct ControlReader {
   /// The moment on the clock that is entered last, and which side of a boundary it is on.
   time : Position
   mut side : BoundarySide
-  /// How long ago the note started, or the member of the pattern that it is in. Its own
-  /// clock goes at `age_rate_num / age_rate_den`.
+  /// The same for when the note started, or the member of the pattern that it is in. Only a
+  /// control that runs once has it.
+  entry : Position
+  mut entry_side : BoundarySide
+  /// How long ago that was. Its own clock goes at `age_rate_num / age_rate_den`.
   age : Position
   mut age_rate_num : Int64
   mut age_rate_den : Int64
@@ -19,6 +22,8 @@ pub fn control_reader() -> ControlReader {
   {
     time: Position(),
     side: After,
+    entry: Position(),
+    entry_side: After,
     age: Position(),
     age_rate_num: 1L,
     age_rate_den: 1L,
@@ -58,37 +63,158 @@ fn ControlReader::ramp_progress(
 
 ///|
 /// Go from the clock outside of `clock` to the one that a control in it is read on. False if
-/// that is in a branch of an `.every` that does not play now. Mirrors and branches do not
-/// change an age.
+/// that is in a branch of an `.every` that does not play now, or in a step of a sequence
+/// that does not, unless it `rings_on`. Mirrors and branches do not change an age.
+///
+/// A note can sound for longer than its step. For it the clock of the step goes on past the
+/// end, into the cycle that comes next there: the note is changed as it would be if the step
+/// played alone. So a value that is fixed never changes, and nothing jumps when the step
+/// ends. An `.every` is not like this. Its branches play the same cycles of one clock, and so
+/// a control in one has no value for a note that sounds on in the other.
 fn ControlReader::enter_clock(
   self : ControlReader,
   image : ScoreImage,
   clock : ClockStep,
   is_one_shot~ : Bool,
+  rings_on~ : Bool,
 ) -> Bool {
   if !clock.exists() {
     return true
   }
   self.visits += 1
-  guard self.enter_clock(image, clock.outward(image), is_one_shot~) else {
+  guard self.enter_clock(image, clock.outward(image), is_one_shot~, rings_on~) else {
     return false
   }
-  let { time, .. } = self
+  let { time, side, entry, .. } = self
   let node = clock.node(image)
   match node.operation(image) {
-    Fast => self.enter_rate(image, node, is_one_shot~)
-    Rev => self.enter_mirror()
-    Shift => {
-      let num = node.shift_num(image)
-      let den = node.shift_den(image)
-      subtract(time, num, den)
+    Every => {
+      let branch = if clock.is_plain_branch(image) { 0 } else { 1 }
+      return node.branch_in_cycle(image, time.cycle_at(side)) == branch
+    }
+    Sequence | Weighted | Euclid => {
+      let step = clock.step(image)
+      guard rings_on || node.step_at(image, time, side) == step else {
+        return false
+      }
+      let start = node.last_start(image, step, time, side)
+      node.enter_step(image, step, time, cycle=start)
       if is_one_shot {
-        subtract(self.age, num, den)
+        // What has gone by is what the step itself has played since the entry.
+        self.enter_step_at_entry(image, node, step)
+        self.age.set_cycle(time.cycle - entry.cycle, time.num, time.den)
+        subtract(self.age, entry.num, entry.den)
+        self.age_rate_num = 1L
+        self.age_rate_den = 1L
       }
     }
+    operation => {
+      self.side = node.enter_operation(image, time, side)
+      if is_one_shot {
+        self.entry_side = node.enter_operation(image, entry, self.entry_side)
+        match operation {
+          Fast => self.age_at_rate(image, node)
+          Shift =>
+            subtract(self.age, node.shift_num(image), node.shift_den(image))
+          _ => ()
+        }
+      }
+    }
+  }
+  true
+}
+
+///|
+/// Take `entry` to the clock of the step. Outside of the step nothing goes by there.
+fn ControlReader::enter_step_at_entry(
+  self : ControlReader,
+  image : ScoreImage,
+  node : Node,
+  step : Int32,
+) -> Unit {
+  let { entry, entry_side: side, .. } = self
+  let cycle = entry.cycle_at(side)
+  let playing = node.step_at(image, entry, side)
+  if playing == step {
+    node.enter_step(image, step, entry, cycle~)
+  } else {
+    entry.set_cycle(if playing < step { cycle } else { cycle + 1L }, 0L, 1L)
+  }
+}
+
+///|
+/// The step that `time` is in.
+fn @layout.Node::step_at(
+  self : @layout.Node,
+  image : ScoreImage,
+  time : Position,
+  side : BoundarySide,
+) -> Int32 {
+  step_at(time, image, self.step_ends(image), self.step_count(image), side)
+}
+
+///|
+/// The last cycle in which `step` has started by `time`: that of `time` or the one before.
+fn @layout.Node::last_start(
+  self : @layout.Node,
+  image : ScoreImage,
+  step : Int32,
+  time : Position,
+  side : BoundarySide,
+) -> Int64 {
+  let cycle = time.cycle_at(side)
+  if self.step_at(image, time, side) < step {
+    cycle - 1L
+  } else {
+    cycle
+  }
+}
+
+///|
+/// Take `time` to the clock of the child in `step`, which plays one cycle in it. It is the
+/// step in `cycle` that counts, also for a time after it.
+fn @layout.Node::enter_step(
+  self : @layout.Node,
+  image : ScoreImage,
+  step : Int32,
+  time : Position,
+  cycle~ : Int64,
+) -> Unit {
+  let ends = self.step_ends(image)
+  let start = ends.start(image, step)
+  change_rate(
+    time,
+    rate_num=ends.end(image, self.step_count(image) - 1).to_int64(),
+    rate_den=(ends.end(image, step) - start).to_int64(),
+    offset=-start.to_int64(),
+    anchor=cycle,
+  )
+}
+
+///|
+/// Take `time` to the clock of the child, and give the side of a boundary that it is on
+/// there.
+fn @layout.Node::enter_operation(
+  self : @layout.Node,
+  image : ScoreImage,
+  time : Position,
+  side : BoundarySide,
+) -> BoundarySide {
+  match self.operation(image) {
+    Fast =>
+      change_rate(
+        time,
+        rate_num=self.rate_num(image),
+        rate_den=self.rate_den(image),
+      )
+    Rev => {
+      mirror(time, anchor=time.cycle_at(side))
+      return side.flipped()
+    }
+    Shift => subtract(time, self.shift_num(image), self.shift_den(image))
     Iter => {
-      let cycle = time.cycle_at(self.side)
-      let pieces = node.iter_pieces(image)
+      let cycle = time.cycle_at(side)
+      let pieces = self.iter_pieces(image)
       change_rate(
         time,
         rate_num=pieces,
@@ -98,60 +224,44 @@ fn ControlReader::enter_clock(
       )
     }
     LoopCycle => {
-      let cycle = time.cycle_at(self.side)
+      let cycle = time.cycle_at(side)
       change_rate(
         time,
         rate_num=1L,
         rate_den=1L,
         offset=loop_offset(
           cycle,
-          node.loop_start(image),
-          node.loop_length(image),
+          self.loop_start(image),
+          self.loop_length(image),
         ),
         anchor=cycle,
       )
     }
     Scramble => {
-      let cycle = time.cycle_at(self.side)
-      let slots = node.scramble_slots(image)
-      let slot = uniform_slot_index(time, slots, self.side)
+      let cycle = time.cycle_at(side)
+      let slots = self.scramble_slots(image)
+      let slot = uniform_slot_index(time, slots, side)
       change_rate(
         time,
         rate_num=slots.to_int64(),
         rate_den=slots.to_int64(),
-        offset=node.scramble_offset(image, cycle, slot),
+        offset=self.scramble_offset(image, cycle, slot),
         anchor=cycle,
       )
     }
-    Every => {
-      let branch = if clock.is_plain_branch(image) { 0 } else { 1 }
-      return node.branch_in_cycle(image, time.cycle_at(self.side)) == branch
-    }
     _ => abort("not an operation on time")
   }
-  true
+  side
 }
 
 ///|
-fn ControlReader::enter_rate(
+fn ControlReader::age_at_rate(
   self : ControlReader,
   image : ScoreImage,
   node : Node,
-  is_one_shot~ : Bool,
 ) -> Unit {
-  let rate_num = node.rate_num(image)
-  let rate_den = node.rate_den(image)
-  change_rate(self.time, rate_num~, rate_den~)
-  if is_one_shot {
-    self.age_rate_num *= rate_num
-    self.age_rate_den *= rate_den
-  }
-}
-
-///|
-fn ControlReader::enter_mirror(self : ControlReader) -> Unit {
-  mirror(self.time, anchor=self.time.cycle_at(self.side))
-  self.side = self.side.flipped()
+  self.age_rate_num *= node.rate_num(image)
+  self.age_rate_den *= node.rate_den(image)
 }
 
 ///|
@@ -239,28 +349,22 @@ fn ControlReader::value_of(
         return @control.ControlValue::absent()
       }
       Sequence | Weighted | Euclid => {
-        let ends = node.step_ends(image)
-        let count = node.step_count(image)
-        let step = step_at(time, image, ends, count, self.side)
+        let step = node.step_at(image, time, self.side)
         guard node.child_at_step(image, step) is Some(child) else {
           return @control.ControlValue::absent()
         }
-        let start = ends.start(image, step)
-        change_rate(
-          time,
-          rate_num=ends.end(image, count - 1).to_int64(),
-          rate_den=(ends.end(image, step) - start).to_int64(),
-          offset=-start.to_int64(),
-          anchor=time.cycle_at(self.side),
-        )
+        node.enter_step(image, step, time, cycle=time.cycle_at(self.side))
         continue child
       }
       Fast => {
-        self.enter_rate(image, node, is_one_shot~)
+        self.side = node.enter_operation(image, time, self.side)
+        if is_one_shot {
+          self.age_at_rate(image, node)
+        }
         continue node.child(image, 0)
       }
       Rev => {
-        self.enter_mirror()
+        self.side = node.enter_operation(image, time, self.side)
         continue node.child(image, 0)
       }
       _ => abort("not a pattern of values")
@@ -286,13 +390,15 @@ fn ControlReader::read_control(
   if is_one_shot {
     // In a song the moment is already since the start of the section, and the tick is 0.
     self.age.copy_from(moment)
+    self.entry.from_tick(entry_tick, ticks)
+    self.entry_side = After
     if entry_tick != 0L {
       subtract(self.age, entry_tick, ticks)
     }
     self.age_rate_num = 1L
     self.age_rate_den = 1L
   }
-  guard self.enter_clock(image, clock, is_one_shot~) else {
+  guard self.enter_clock(image, clock, is_one_shot~, rings_on=true) else {
     return @control.ControlValue::absent()
   }
   if control.has_provider(image) {

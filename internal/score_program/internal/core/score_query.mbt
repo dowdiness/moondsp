@@ -309,7 +309,7 @@ fn ScoreQuery::find_steps(
         image,
         child,
         in_step,
-        route,
+        route.branch(image, step),
         every_layer,
         depth + 2,
         rate_num=total,

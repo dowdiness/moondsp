@@ -22,6 +22,8 @@ priv enum Side {
   Branch(Int32, Int32)
   /// A side of this `.jux`.
   Ear(@layout.Node, Int32)
+  /// A step of a sequence.
+  Step(Int32)
 }
 
 ///|

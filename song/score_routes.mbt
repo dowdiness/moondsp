@@ -10,6 +10,8 @@ priv enum RoutePlan {
   Layers(@layout.Node, Array[WrittenNode], Int32?)
   Alternating(@layout.Node, RoutePlan, RoutePlan)
   Stereo(@layout.Node, RoutePlan, RoutePlan)
+  /// What plays in each step of a sequence, or `None` in an empty one.
+  Steps(@layout.Node, Array[WrittenNode?])
   Sliced(@layout.Node, RoutePlan)
   /// All that is in it goes through an effect. The array has what reads each value in its
   /// brackets.
@@ -27,9 +29,30 @@ fn RoutePlan::has_effect(self : RoutePlan) -> Bool {
     Plain => false
     ThroughEffect(_) => true
     Layers(_, children, _) => children.any(child => child.has_effect)
+    Steps(_, steps) => steps.any(step => step is Some({ has_effect: true, .. }))
     Controlled(_, _, child) | Retimed(_, child) | Sliced(_, child) =>
       child.has_effect()
     Alternating(_, a, b) | Stereo(_, a, b) => a.has_effect() || b.has_effect()
+  }
+}
+
+///|
+/// Whether anything in it asks what time it is. A fixed value does not. Without a clock of
+/// its own, a pattern that is played in many places has its routes once.
+fn RoutePlan::reads_clock(self : RoutePlan, image : @layout.ScoreImage) -> Bool {
+  match self {
+    Plain => false
+    Controlled(node, _, child) =>
+      node.has_provider(image) || child.reads_clock(image)
+    Retimed(_, child) | Sliced(_, child) => child.reads_clock(image)
+    Layers(_, children, _) =>
+      children.any(child => child.routes.reads_clock(image))
+    Steps(_, steps) =>
+      steps.any(step => {
+        step is Some({ routes, .. }) && routes.reads_clock(image)
+      })
+    Stereo(_, a, b) => a.reads_clock(image) || b.reads_clock(image)
+    Alternating(_) | ThroughEffect(_) => true
   }
 }
 
@@ -50,6 +73,20 @@ fn Instruction::route_plan(
       } else {
         Plain
       }
+    Sequence(children) => steps_plan(node, children.map(child => Some(child)))
+    Weighted(slots) =>
+      steps_plan(node, slots.members().map(child => Some(child)))
+    Euclid(child, rhythm) =>
+      steps_plan(
+        node,
+        Array::makei(rhythm.steps(), i => {
+          if rhythm[i] {
+            Some(child)
+          } else {
+            None
+          }
+        }),
+      )
     Every(a, b, _) =>
       if a.routes is Plain && b.routes is Plain {
         Plain
@@ -82,9 +119,6 @@ fn Instruction::route_plan(
     | Instruments(c, _)
     | Given(c, _) => c.routes
     Frame(_, _)
-    | Sequence(_)
-    | Weighted(_)
-    | Euclid(_, _)
     | Silence(_)
     | Note(_, _, _)
     | Chord(_, _, _, _)
@@ -92,6 +126,16 @@ fn Instruction::route_plan(
     | Number(_, _)
     | Trigger(_)
     | Signal(_, _, _) => Plain
+  }
+}
+
+///|
+/// Notation in quotes sets no control, so that most sequences need no routes of their own.
+fn steps_plan(node : @layout.Node, steps : Array[WrittenNode?]) -> RoutePlan {
+  if steps.all(step => step is (None | Some({ routes: Plain, .. }))) {
+    Plain
+  } else {
+    Steps(node, steps)
   }
 }
 
@@ -132,7 +176,7 @@ priv struct RouteVisit {
 }
 
 ///|
-/// Positive routes fork alongside stack/every/jux. A nonpositive route
+/// Positive routes fork alongside stack/every/jux and the steps of a sequence. A nonpositive route
 /// applies to the entire subtree: zero means no controls, -p names a chain
 /// of providers from inner to outer. The chain captures the clock *at* each
 /// merge, never the transforms inside its event operand.
@@ -183,7 +227,8 @@ fn ScoreWriter::write_routes(
       | Layers(op, _, _)
       | Sliced(op, _)
       | Alternating(op, _, _)
-      | Stereo(op, _, _)) {
+      | Stereo(op, _, _)
+      | Steps(op, _)) {
       // What it plays into is in the steps around it.
       let state = (op, clock, outer_step, fixed_slice, context)
       if seen.get(state) is Some(previous) {
@@ -199,6 +244,17 @@ fn ScoreWriter::write_routes(
         raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
       }
       ClockStep(self.append(@layout.clock_words(by, outward=clock), at))
+    }
+    /// The clock and the depth of `child`, which stands in `by`.
+    fn inside(
+      by : @layout.ClockStands,
+      child : RoutePlan,
+    ) -> (@layout.ClockStep, Int32) raise SongProblem {
+      if child.reads_clock(self.image()) {
+        (retimed(by), depth + 1)
+      } else {
+        (clock, depth)
+      }
     }
     fn stands(
       what : @layout.StepStands,
@@ -219,13 +275,10 @@ fn ScoreWriter::write_routes(
       Plain => self.words[destination] = @layout.Route::chain(outer_step).0
       Sliced(_, child) =>
         pending.push({ ..visit, plan: child, fixed_slice: true, })
-      Retimed(op, child) =>
-        pending.push({
-          ..visit,
-          plan: child,
-          clock: retimed(Operation(op)),
-          depth: depth + 1,
-        })
+      Retimed(op, child) => {
+        let (clock, depth) = inside(Operation(op), child)
+        pending.push({ ..visit, plan: child, clock, depth, })
+      }
       Controlled(op, key, child) => {
         if fixed_slice && key is Common(Begin | End) {
           pending.push({ ..visit, plan: child, })
@@ -266,6 +319,35 @@ fn ScoreWriter::write_routes(
             destination: table.branch_slot(i),
             context,
           })
+        }
+      }
+      Steps(op, steps) => {
+        let table = table(steps.length())
+        for i, step in steps {
+          let destination = table.branch_slot(i)
+          match step {
+            None | Some({ routes: Plain, .. }) =>
+              pending.push({ ..visit, plan: Plain, destination, })
+            Some({ routes, has_effect, .. }) => {
+              // The steps that play one pattern share its effects, as one plays at a time.
+              let first = steps.search_by(other => {
+                other is Some(other) && physical_equal(other.routes, routes)
+              })
+              let (clock, depth) = inside(Step(op, i), routes)
+              pending.push({
+                ..visit,
+                plan: routes,
+                destination,
+                clock,
+                depth,
+                context: if has_effect {
+                  Some(effects.side(context, Step(first.unwrap_or(i))))
+                } else {
+                  None
+                },
+              })
+            }
+          }
         }
       }
       Alternating(_, plain, changed) | Stereo(_, plain, changed) => {

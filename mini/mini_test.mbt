@@ -59,21 +59,15 @@ test "relative durations distribute exact sequence timing" {
 }
 
 ///|
-test "relative duration weights reject invalid values and excessive sums" {
+test "relative duration weights reject invalid values, and have no limit together" {
   for
     source in [
       "note(\"C4@0\")", "note(\"C4@-1\")", "note(\"C4@17\")", "note(\"C4@999999999999999999999999999999999999\")",
     ] {
     assert_true(try_parse(source) is Err(_))
   }
-  // The sum is a rule of the language: the step that goes over is a mistake.
-  let sixteen_full_steps = "note(\"C4@16 D4@16 E4@16 F4@16 G4@16 A4@16 B4@16 C5@16 D5@16 E5@16 F5@16 G5@16 A5@16 B5@16 C6@16 D6@16 "
-  let source = sixteen_full_steps + "E6@16\")"
-  guard compile_text(source) is Err(Mistake(at, _)) else {
-    fail("expected a mistake")
-  }
-  assert_eq(at, sixteen_full_steps.length())
-  assert_true(try_parse(source) is Err(_))
+  let many = " C4".repeat(299)
+  assert_true(try_parse("note(\"\{many} C4@2\")") is Ok(_))
 }
 
 ///|

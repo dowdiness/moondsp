@@ -415,6 +415,45 @@ fn TimeBounds::of_child(
 }
 
 ///|
+/// Those of the clock of step `i` of `node`, for a note that sounds after the step. By the
+/// time that the step comes again, the clock is as many cycles further as the step goes into
+/// two cycles of `node`.
+fn TimeBounds::ringing_on(
+  self : TimeBounds,
+  image : @layout.ScoreImage,
+  node : @layout.Node,
+  i : Int32,
+) -> TimeBounds raise CostError {
+  let ends = node.step_ends(image)
+  let total = ends.end(image, node.step_count(image) - 1).to_int64()
+  let weight = (ends.end(image, i) - ends.start(image, i)).to_int64()
+  let further = 2L * total / weight + 1L
+  guard self.farthest_cycle <= @clock_grid.MAX_TIME - further else {
+    raise MagnitudeLimit(None)
+  }
+  self.on_grid(self.grid, farthest_cycle=self.farthest_cycle + further)
+}
+
+///|
+/// The route of child `i` of a sequence. A `Euclid` has one child for all of its pulses,
+/// and their routes cost the same.
+fn @layout.Route::of_step_child(
+  self : @layout.Route,
+  image : @layout.ScoreImage,
+  node : @layout.Node,
+  i : Int32,
+) -> @layout.Route {
+  if node.operation(image) is Euclid {
+    for step in 0..<node.step_count(image) {
+      if node.child_at_step(image, step) is Some(_) {
+        return self.branch(image, step)
+      }
+    }
+  }
+  self.branch(image, i)
+}
+
+///|
 let one_cycle : @time.Rational = @time.Rational::from_int(1)
 
 ///|
@@ -694,13 +733,18 @@ fn CostAnalyzer::cost_of_steps(
   let mut sum = empty_cost
   // A `Euclid` has one child for all of its steps.
   for i in 0..<node.child_count(image) {
+    let time = asked.time.of_child(image, node, i)
     let cost = self.cost_of_notes(node.child(image, i), {
       width: step,
       is_in_one_cycle: true,
       layers: @layout.every_layer,
-      route: asked.route,
+      route: asked.route.of_step_child(image, node, i),
       depth: asked.depth + 2,
-      time: asked.time.of_child(image, node, i),
+      time: if asked.route.is_table() {
+        time.ringing_on(image, node, i)
+      } else {
+        time
+      },
     })
     dearest = dearest.max(cost)
     sum = sum + cost
