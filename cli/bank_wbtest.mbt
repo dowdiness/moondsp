@@ -7,7 +7,9 @@ async test "the built-in bank holds exactly the recordings the live workspace se
       on_disk[name.to_owned()] = @fs.read_binary("\{dir}/\{file}")
     }
   }
-  guard @bank.files() == on_disk else {
-    fail("cli/bank differs from \{dir}: run scripts/gen-cli-bank.py")
+  guard @recordings.files() == on_disk else {
+    fail(
+      "presets/recordings differs from \{dir}: run scripts/gen-recordings.py",
+    )
   }
 }

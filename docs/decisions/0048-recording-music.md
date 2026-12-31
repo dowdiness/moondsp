@@ -1,6 +1,6 @@
 # ADR-0048 — Record music without constructing a player
 
-Accepted 2026-12-17
+Accepted 2026-12-17, amended 2026-12-31: a host can make an export block by block.
 
 ## Decision
 
@@ -37,19 +37,26 @@ An extension in cycles uses the fractional frame left by the phrase.
 The CLI uses this same window for the main mix, event stream and layers.
 Part reports end at the onset limit.
 
-The [window](../../internal/cuts/window.mbt) determines the next block
+The [window](../../render/window.mbt) determines the next block
 from the frames already written and the available capacity. Only the
 first block of a nonempty tail detaches the score. An onset that rounded
 up to that frame is still pending and is discarded. Sounding voices keep
 their gates and control sources. The clock, control update positions,
 ducking, delay and room continue until the output limit.
 
-The [player recording loop](../../internal/take/player.mbt) takes either
+The [player recording loop](../../render/take.mbt) takes either
 a capture span or an export window. Only a capture commits a fractional
 cut, as soon as the last block is copied and before notifying the host.
 Its next attack stays pending for the next take. Only an export can
 detach a score. The cursor and score operations are separate internal
 traits. The PCM buffer owns neither the clock nor the performance.
+
+A host that watches an export, as the CLI does to measure it, makes a
+`@render.Take` one block at a time. `Take::start` takes a cue and starts it,
+so the performance that it ends is its own. No public function makes a take
+of a player that already plays. This came with
+[#825](https://github.com/dowdiness/moondsp/issues/825), which keeps hosts off
+`internal/`.
 
 ## How a score carries its origin
 

@@ -5,8 +5,6 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/song",
@@ -35,6 +33,10 @@ pub suberror CaptureError {
   RejectedNotes(Int32)
 }
 pub impl Show for CaptureError
+
+pub suberror InvalidWindow {
+  InvalidWindow
+}
 
 pub suberror RecordingError {
   MissingRecording
@@ -70,6 +72,11 @@ pub suberror ReplayError {
 }
 pub impl Show for ReplayError
 
+pub suberror TakeError {
+  Faulted(@player.FaultReason)
+  RejectedNotes(Int32)
+}
+
 // Types and methods
 pub struct Audio {
   sample_rate : Int32
@@ -90,7 +97,6 @@ pub(all) enum Ending {
   LetRing(Length)
   KeepPlaying(Length)
 }
-pub impl @cuts.Ending for Ending
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Length {
@@ -98,6 +104,20 @@ pub(all) enum Length {
   Seconds(Double)
   Frames(Int64)
 }
+
+type Take
+pub fn Take::finish(Self, frames? : Int32) -> ArrayView[Float] raise TakeError
+pub fn Take::next_block(Self, max_frames? : Int32) -> Bool raise TakeError
+pub fn Take::start(@player.Cue, @song.Song, from~ : Int64, Window) -> (Self, @player.Lead) raise @player.StartError
+pub fn Take::written(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct Window {
+  onsets_until : Int32
+  frames : Int32
+}
+pub fn Window::Window(frames~ : Int64, onsets_until? : Int64) -> Self raise InvalidWindow
+pub fn Window::tail_frames(Self) -> Int32
 
 // Type aliases
 

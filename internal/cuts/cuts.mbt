@@ -57,3 +57,9 @@ pub fn measure(
   let excess = frames * tempo.milli_bpm().to_int64() - due
   { frames: frames.to_int(), excess, }
 }
+
+///|
+/// Stop admitting attacks while existing voices and effects keep sounding.
+pub(open) trait Performance {
+  fn finish_score(Self) -> Unit
+}

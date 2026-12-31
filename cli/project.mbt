@@ -8,7 +8,7 @@ priv struct Project {
 ///|
 priv struct Manifest {
   path : String
-  entries : Array[@sample_assets.Entry]
+  entries : Array[@sample_files.Entry]
 }
 
 ///|
@@ -26,16 +26,16 @@ async fn Project::beside(path : String) -> Project raise UsageError {
   let bytes = read_limited(
     path,
     "'\{path}'",
-    limit_mib=@sample_assets.MAX_MANIFEST_MIB,
+    limit_mib=@sample_files.MAX_MANIFEST_MIB,
   )
-  match @sample_assets.parse_manifest(bytes) {
+  match @sample_files.parse_manifest(bytes) {
     Ok(entries) => { manifest: Some({ path, entries, }), }
     Err(message) => raise UsageError("\{path}: \{message}")
   }
 }
 
 ///|
-fn Project::entries(self : Project) -> ArrayView[@sample_assets.Entry] {
+fn Project::entries(self : Project) -> ArrayView[@sample_files.Entry] {
   self.manifest.map(manifest => manifest.entries[:]).unwrap_or([][:])
 }
 
@@ -51,7 +51,7 @@ fn Project::explain(self : Project, error : @check.CheckError) -> UsageError {
 
 ///|
 /// A recording's file, which the manifest names from where it is.
-fn Manifest::file(self : Manifest, entry : @sample_assets.Entry) -> String {
+fn Manifest::file(self : Manifest, entry : @sample_files.Entry) -> String {
   let recording = @path.Path(entry.file.0)
   if recording.is_absolute() {
     entry.file.0
@@ -88,7 +88,7 @@ async fn Project::inputs(
 async fn Project::read_sample(
   self : Project,
   name : String,
-) -> (Bytes, @sample_assets.ChannelPolicy)? raise UsageError {
+) -> (Bytes, @sample_files.ChannelPolicy)? raise UsageError {
   if self.manifest is Some(manifest) &&
     manifest.entries.iter().find_first(entry => entry.name == name)
     is Some(entry) {
@@ -96,7 +96,7 @@ async fn Project::read_sample(
     let bytes = read_limited(file, "sample '\{name}' ('\{file}')", limit_mib=32)
     Some((bytes, entry.channels))
   } else {
-    @bank.file(name).map(bytes => (bytes, Preserve))
+    @recordings.file(name).map(bytes => (bytes, Preserve))
   }
 }
 

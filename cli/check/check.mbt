@@ -96,10 +96,10 @@ pub fn CheckError::message(self : CheckError) -> String {
 /// Add the samples of a project to `catalog`.
 pub fn add_samples(
   catalog : @palette.Catalog,
-  samples : ArrayView[@sample_assets.Entry],
+  samples : ArrayView[@sample_files.Entry],
 ) -> @palette.Catalog raise CheckError {
   for entry in samples; catalog = catalog {
-    match @sample_assets.declare_sample(catalog, entry.name, entry.root) {
+    match @sample_files.declare_sample(catalog, entry.name, entry.root) {
       Ok(next) => continue next
       Err(message) => raise UnusableSample(message)
     }
@@ -113,7 +113,7 @@ pub fn add_samples(
 /// project, and ask a player to accept it. Opens no recording.
 pub fn check(
   text : String,
-  samples~ : ArrayView[@sample_assets.Entry] = [],
+  samples~ : ArrayView[@sample_files.Entry] = [],
 ) -> Verdict raise CheckError {
   let bank = @presets.standard()
   let samples = add_samples(bank.catalog(), samples)

@@ -32,6 +32,7 @@ PUBLIC_MBTI_FILES = [
     "engine/pkg.generated.mbti",
     "sound_bank/pkg.generated.mbti",
     "presets/pkg.generated.mbti",
+    "presets/recordings/pkg.generated.mbti",
     "instrument/pkg.generated.mbti",
     "palette/pkg.generated.mbti",
     "pitch/pkg.generated.mbti",
@@ -49,6 +50,7 @@ PUBLIC_MBTI_FILES = [
     "scheduler/pkg.generated.mbti",
     "player/pkg.generated.mbti",
     "render/pkg.generated.mbti",
+    "sample_files/pkg.generated.mbti",
     "mini/pkg.generated.mbti",
 ]
 

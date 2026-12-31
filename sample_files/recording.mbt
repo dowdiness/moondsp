@@ -1,13 +1,13 @@
 ///|
 #derive(Debug)
-pub suberror RecordingError {
+pub suberror DecodeError {
   InvalidFlac(@flac.FlacError)
   InvalidRecording(String)
   TooManyFrames(Int32)
 }
 
 ///|
-pub impl Show for RecordingError with fn output(self, logger) {
+pub impl Show for DecodeError with fn output(self, logger) {
   match self {
     InvalidFlac(error) => logger <+ "invalid FLAC: \{Repr(error)}"
     InvalidRecording(reason) => logger.write_string(reason)
@@ -26,12 +26,12 @@ const MAX_RECORDING_SAMPLES = 8_388_608
 /// Offline only. Fresh, interleaved PCM for registration or worker transfer.
 /// Safety ceilings: 32 MiB encoded, 8 Mi scalars each decoded and converted.
 /// The host's frame limit applies to the rounded destination timeline only.
-pub fn prepare_pcm(
+pub fn decode(
   bytes : Bytes,
   rate : @moondsp.SampleRate,
   channels~ : ChannelPolicy = Preserve,
   max_frames? : @moondsp.FrameCount,
-) -> (FixedArray[Float], @moondsp.PcmLayout) raise RecordingError {
+) -> (FixedArray[Float], @moondsp.PcmLayout) raise DecodeError {
   guard bytes.length() <= MAX_RECORDING_BYTES else {
     raise InvalidRecording("recording exceeds 32 MiB")
   }
@@ -93,7 +93,7 @@ pub fn prepare_pcm(
 }
 
 ///|
-fn finite_float(value : Double) -> Float raise RecordingError {
+fn finite_float(value : Double) -> Float raise DecodeError {
   let x = Float::from_double(value)
   guard !x.is_inf() && !x.is_nan() else {
     raise InvalidRecording("recording contains a non-finite Float sample")
@@ -116,7 +116,7 @@ fn resample(
   width : Int32,
   ratio : Double,
   length : Int32,
-) -> FixedArray[Float] raise RecordingError {
+) -> FixedArray[Float] raise DecodeError {
   let table = FixedArray::makei(RADIUS * PHASES + 1, i => {
     let x = @math.PI * i.to_double() / PHASES.to_double()
     let w = x / RADIUS.to_double()

@@ -2,9 +2,9 @@
 package "dowdiness/moondsp/cli/render/internal/plan"
 
 import {
-  "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/render",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
 }
@@ -57,7 +57,7 @@ pub struct RenderSpec {
   extent : Extent
   range : @time.Span?
   from : Int64
-  window : @cuts.Window
+  window : @render.Window
   parts : ArrayView[PartRun]
   part_count : Int32
   layers : ArrayView[@mini.ScoreLayer]

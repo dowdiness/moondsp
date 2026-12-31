@@ -10,37 +10,25 @@ pub struct Window {
 }
 
 ///|
-pub(all) suberror WindowError {
-  InvalidExtension
-  TooLong
-}
-
-///|
-/// Only recording clients need to turn a musical ending into sample limits.
-pub(open) trait Ending {
-  fn window(Self, Span, @meter.SampleRate, @meter.Tempo) -> Window raise WindowError
-}
-
-///|
-/// Stop admitting attacks while existing voices and effects keep sounding.
-pub(open) trait Performance {
-  fn finish_score(Self) -> Unit
+/// A window holds no more than `MAX_FRAMES`, and the score ends inside it.
+pub suberror InvalidWindow {
+  InvalidWindow
 }
 
 ///|
 /// A measured span already fits one stereo buffer. Continuous takes use
 /// this window so a following attack always stays with the next take.
-pub fn Span::window(self : Span) -> Window {
-  { onsets_until: self.frames, frames: self.frames, }
+fn Window::of_span(span : @cuts.Span) -> Window {
+  { onsets_until: span.frames, frames: span.frames, }
 }
 
 ///|
 pub fn Window::Window(
   frames~ : Int64,
   onsets_until~ : Int64 = frames,
-) -> Window raise WindowError {
+) -> Window raise InvalidWindow {
   guard 0L <= onsets_until && onsets_until <= frames && frames <= MAX_FRAMES else {
-    raise TooLong
+    raise InvalidWindow
   }
   { onsets_until: onsets_until.to_int(), frames: frames.to_int(), }
 }
@@ -53,8 +41,7 @@ pub fn Window::tail_frames(self : Window) -> Int32 {
 ///|
 /// The first block of a tail is the only transition that retires the score.
 #valtype
-#derive(Eq, Debug)
-pub(all) enum Step {
+priv enum Step {
   Done
   Render(Int32)
   BeginTail(Int32)
@@ -62,7 +49,7 @@ pub(all) enum Step {
 
 ///|
 /// No block crosses the last allowed attack or the end of the output.
-pub fn Window::next(self : Window, written : Int32, capacity : Int32) -> Step {
+fn Window::next(self : Window, written : Int32, capacity : Int32) -> Step {
   guard written < self.frames else { return Done }
   if written < self.onsets_until {
     return Render((self.onsets_until - written).min(capacity))
@@ -76,7 +63,7 @@ pub fn Window::next(self : Window, written : Int32, capacity : Int32) -> Step {
 }
 
 ///|
-pub fn[P : Performance] Window::next_block(
+fn[P : @cuts.Performance] Window::next_block(
   self : Window,
   performance : P,
   written : Int32,

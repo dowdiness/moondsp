@@ -56,7 +56,7 @@ pub fn Repeating::loop_span(
   }
   fn frame_at(cycle : @time.Rational) -> Int32 raise LoopTooLong {
     match (spec.frame_at)(cycle) {
-      Some(frame) if frame <= @cuts.MAX_FRAMES => frame.to_int()
+      Some(frame) if frame <= @render.MAX_FRAMES => frame.to_int()
       _ => raise LoopTooLong
     }
   }

@@ -58,7 +58,7 @@ fn load_sample(
       guard @recordings.file(sample.sound.name()) is Some(bytes) else {
         raise MissingRecording
       }
-      let (pcm, layout) = @sample_assets.prepare_pcm(bytes, rate) catch {
+      let (pcm, layout) = @sample_files.decode(bytes, rate) catch {
         InvalidFlac(error) => raise error
         InvalidRecording(message) =>
           raise RecordingError::InvalidRecording(message)

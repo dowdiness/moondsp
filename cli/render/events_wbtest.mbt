@@ -41,16 +41,16 @@ fn rows_of(text : String) -> Array[String] raise {
 
 ///|
 #cfg(target="native")
-fn factory_sources() -> Map[String, (Bytes, @sample_assets.ChannelPolicy)] {
-  Map([ for name, bytes in @bank.files() => (name, (bytes, Mono)) ])
+fn factory_sources() -> Map[String, (Bytes, @sample_files.ChannelPolicy)] {
+  Map([ for name, bytes in @recordings.files() => (name, (bytes, Mono)) ])
 }
 
 ///|
 #cfg(target="native")
 async fn played(
   text : String,
-  read : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
-  samples~ : ArrayView[@sample_assets.Entry] = [],
+  read : async (String) -> (Bytes, @sample_files.ChannelPolicy)?,
+  samples~ : ArrayView[@sample_files.Entry] = [],
 ) -> Rendering {
   let job = Job(accepted(text, samples~))
   ignore(job.load(read))
@@ -59,8 +59,8 @@ async fn played(
 
 ///|
 #cfg(target="native")
-fn project_sample(name : String) -> @sample_assets.Entry {
-  let file = @sample_assets.FileName::parse("\{name}.flac").unwrap()
+fn project_sample(name : String) -> @sample_files.Entry {
+  let file = @sample_files.FileName::parse("\{name}.flac").unwrap()
   { name, file, root: "C4", channels: Mono, }
 }
 

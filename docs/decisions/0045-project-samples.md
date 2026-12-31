@@ -69,7 +69,7 @@ score and recordings. Each manifest is a regular UTF-8 JSON file of at most
 1 MiB. Both hosts pass the original bytes to the same strict decoder and
 the original root spelling to Mini before trimming for display. The limit
 applies to a file, not a project. Live writes the compact UTF-8 bytes that
-`internal/sample_assets` checked against the same path and byte limits.
+`sample_files` checked against the same path and byte limits.
 Combining valid imports may exceed 1 MiB. In that case Live keeps the
 project intact and explains why it cannot download a single manifest.
 The command line reads the `samples.json` beside the score, and only the
@@ -98,7 +98,7 @@ drops its queue. No recording retains a UI callback. Both factory and local
 PCM transfers use resolved slots. Only the layout, status and receipts need
 names. Reopening a manifest resolves slots again.
 
-`internal/sample_assets` owns manifest decoding (including duplicate JSON
+`sample_files` owns manifest decoding (including duplicate JSON
 keys), declaration from Mini spellings and offline WAV/FLAC preparation.
 The CLI resolves one file or embedded source per recording before rendering.
 It uses the player's catalog for checking. The Live worker uses the same
@@ -120,7 +120,7 @@ at most 32 MiB, with at most 8,388,608 decoded channel values and as many
 converted channel values before store admission. The store allows 1,440,000
 frames per waveform and 8,388,608 floats total (32 MiB), including pending
 and retired PCM. A replacement needs contiguous space beside the old wave.
-`internal/sample_bank` supplies the default store limits to both hosts without
+`presets` supplies the default store limits to both hosts without
 adding a codec dependency to playback. Live's build decodes the factory FLACs
 and combines their durations and widths with the generated waveform definitions. The
 page budgets those scalars at the output rate (2,342,400 at 48 kHz) and the

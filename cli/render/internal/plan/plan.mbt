@@ -38,7 +38,7 @@ pub struct RenderSpec {
   /// The frame of the score where it starts. All other frames count from it.
   from : Int64
   /// Its frames are the most the render may take, its tail the most it may ring.
-  window : @cuts.Window
+  window : @render.Window
   /// The parts that are played, as a song plays them once. A pattern has none.
   parts : ArrayView[PartRun]
   /// How many parts the score declares, also those shorter than a frame.
@@ -77,7 +77,7 @@ pub fn RenderSpec::RenderSpec(
   } else {
     0L
   }
-  let window = @cuts.Window(
+  let window = @render.Window(
     frames=until - from + ring,
     onsets_until=until - from,
   ) catch {

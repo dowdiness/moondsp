@@ -1,22 +1,17 @@
 ///|
 /// Write each stereo frame once. Only a completed buffer can be read.
-struct Recorder {
+priv struct Recorder {
   pcm : FixedArray[Float]
   mut written : Int32
 }
 
 ///|
-pub fn Recorder::Recorder(window : @cuts.Window) -> Recorder {
+fn Recorder::Recorder(window : Window) -> Recorder {
   { pcm: FixedArray::make(window.frames * 2, 0.0), written: 0, }
 }
 
 ///|
-pub fn Recorder::written(self : Recorder) -> Int32 {
-  self.written
-}
-
-///|
-pub fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
+fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
   let left = block.left
   let right = block.right
   let count = block.length()
@@ -28,7 +23,7 @@ pub fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
 }
 
 ///|
-pub fn Recorder::finish(self : Recorder, frames : Int32) -> ArrayView[Float] {
+fn Recorder::finish(self : Recorder, frames : Int32) -> ArrayView[Float] {
   guard frames <= self.written else { abort("incomplete stereo recording") }
   self.pcm[:frames * 2]
 }

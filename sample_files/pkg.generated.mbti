@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/internal/sample_assets"
+package "dowdiness/moondsp/sample_files"
 
 import {
   "dowdiness/moondsp/codec/flac",
@@ -16,20 +16,20 @@ pub const MAX_MANIFEST_MIB : Int32 = 1
 
 pub fn declare_sample(@palette.Catalog, String, String) -> Result[@palette.Catalog, String]
 
+pub fn decode(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError
+
 pub fn encode_manifest(Array[Entry]) -> Result[Bytes, String]
 
 pub fn parse_manifest(Bytes) -> Result[Array[Entry], String]
 
-pub fn prepare_pcm(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise RecordingError
-
 // Errors
 #derive(@debug.Debug)
-pub suberror RecordingError {
+pub suberror DecodeError {
   InvalidFlac(@flac.FlacError)
   InvalidRecording(String)
   TooManyFrames(Int32)
 }
-pub impl Show for RecordingError
+pub impl Show for DecodeError
 
 // Types and methods
 pub(all) enum ChannelPolicy {

@@ -39,7 +39,7 @@ pub fn Audio::wav(
 }
 
 ///|
-fn CaptureError::from_take(error : @take.TakeError) -> CaptureError {
+fn CaptureError::from_take(error : TakeError) -> CaptureError {
   match error {
     Faulted(reason) => Faulted(reason)
     RejectedNotes(n) => RejectedNotes(n)
@@ -69,7 +69,7 @@ pub fn capture(
   length : Length,
 ) -> Audio raise CaptureError {
   let cut = capture_interval(player, length)
-  let pcm = @take.record(player, Capture(cut)) catch {
+  let pcm = record(player, Capture(cut)) catch {
     error => raise CaptureError::from_take(error)
   }
   { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
@@ -85,8 +85,8 @@ pub async fn capture_with_blocks(
   after_block : async () -> Unit,
 ) -> Audio {
   let cut = capture_interval(player, length)
-  let pcm = @take.record_with_blocks(player, Capture(cut), after_block) catch {
-    @take.TakeError::_ as error => raise CaptureError::from_take(error)
+  let pcm = record_with_blocks(player, Capture(cut), after_block) catch {
+    TakeError::_ as error => raise CaptureError::from_take(error)
     error => raise error
   }
   { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
@@ -157,7 +157,7 @@ pub fn replay(
     guard f < frames else { raise EventOutOfRange(i, f, frames) }
     prev_frame = f
   }
-  let take = @take.Take(player, Capture(cut))
+  let take = Take(player, Capture(cut))
   let mut ev_idx = 0
   while take.written() < frames {
     let cursor = take.written()

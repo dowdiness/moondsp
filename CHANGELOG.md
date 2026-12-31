@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A host needs only public packages
+
+- `sample_files` reads and writes the manifest of a project's samples, and decodes WAV and FLAC files to PCM. The CLI
+  and the browser editor used it as an internal package.
+- `presets/recordings` has the built-in recordings as FLAC files.
+- `@render.Take` records a cue one block at a time, for a host that watches what it renders. `@render.Window` says when
+  the score ends and how long it may ring.
+- **Breaking:** `@render.Ending` no longer implements a trait of an internal package.
+- The package no longer depends on `dowdiness/incr`, which nothing in it used.
+
 ### A room and a delay before a sound
 
 - `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:

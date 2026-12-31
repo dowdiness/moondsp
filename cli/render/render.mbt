@@ -106,7 +106,7 @@ pub impl Show for RenderFailure with fn to_string(self) {
 }
 
 ///|
-fn RenderFailure::from_take(error : @take.TakeError) -> RenderFailure {
+fn RenderFailure::from_take(error : @offline.TakeError) -> RenderFailure {
   match error {
     Faulted(reason) => Unplayable(reason)
     RejectedNotes(n) => RejectedNotes(n)
@@ -151,7 +151,7 @@ fn Job::planned(
 /// them. `read_sample` gives the file of a recording by name.
 pub async fn Job::load(
   self : Job,
-  read_sample : async (String) -> (Bytes, @sample_assets.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @sample_files.ChannelPolicy)?,
 ) -> Array[(@palette.Sample, Profile)] {
   let { cue, store, .. } = self.accepted
   let loaded = []
@@ -182,7 +182,7 @@ pub fn Job::play(
 /// Everything reported is measured from this one time through the score.
 priv struct Performance {
   job : Job
-  take : @take.Take
+  take : @offline.Take
   onsets : OnsetCounts
   log : OnsetLog?
   /// The notes of each layer, kept to compare them.
@@ -210,7 +210,7 @@ fn Job::start(
   }
   let notes = if notes { Some(LayerNotes(spec)) } else { None }
   let meter = Meter(spec, player.gain())
-  let lead = self.start_cue(spec.from)
+  let (take, lead) = self.start_take()
   let frame_of = (at : Int64) => (at - spec.from).to_int()
   player.observe_onsets(
     Some((at, onset) => {
@@ -234,7 +234,7 @@ fn Job::start(
   )
   {
     job: self,
-    take: @take.Take(player, Export(spec.window)),
+    take,
     onsets,
     log,
     notes,
@@ -246,15 +246,22 @@ fn Job::start(
 }
 
 ///|
-/// Play what comes before the frame `at`, as far as it is still heard there.
-fn Job::start_cue(self : Job, at : Int64) -> @player.Lead raise RenderFailure {
+/// Start the take, after what comes before it, as far as that is still heard.
+fn Job::start_take(
+  self : Job,
+) -> (@offline.Take, @player.Lead) raise RenderFailure {
   let { player, cue, song, .. } = self.accepted
-  let lead = cue.start_at(song, at) catch {
+  let started = @offline.Take::start(
+    cue,
+    song,
+    from=self.spec.from,
+    self.spec.window,
+  ) catch {
     error => raise RenderFailure::Start(error)
   }
   let dropped = player.rejected_notes()
   guard dropped == 0 else { raise RejectedNotes(dropped) }
-  lead
+  started
 }
 
 ///|

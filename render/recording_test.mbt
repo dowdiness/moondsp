@@ -237,3 +237,52 @@ async test "block observation keeps the same cuts and reports the take's rejecti
   }
   assert_eq(p.sample_position(), 188853.0)
 }
+
+///|
+/// A take of one cycle that may ring for half a second.
+fn ringing_take(
+  cue : @player.Cue,
+  song : @song.Song,
+  from~ : Int64,
+) -> @render.Take raise {
+  let (take, _) = @render.Take::start(
+    cue,
+    song,
+    from~,
+    @render.Window(frames=120000L, onsets_until=96000L),
+  )
+  take
+}
+
+///|
+fn finished(take : @render.Take) -> Array[Float] raise {
+  while take.next_block() {
+    ()
+  }
+  assert_eq(take.written(), 120000)
+  take.finish().to_owned()
+}
+
+///|
+test "a take by blocks is the recording that one call makes" {
+  let song = @mini.compile("note(\"60 64\").s(\"pluck\").room(0.4)")
+  let whole = @render.audio(song, ending=LetRing(Seconds(0.5)), bpm=120)
+  let player = @render.player()
+  let cue = player.compile(song)
+  let take = finished(ringing_take(cue, song, from=0L))
+  assert_true(take == whole.samples.to_owned())
+  assert_true(take.iter().any(x => x != 0.0))
+}
+
+///|
+test "a take starts the cue again, whatever the player was doing" {
+  let song = @mini.compile("note(\"60 64\").s(\"pluck\")")
+  let player = @render.player()
+  let cue = player.compile(song)
+  let fresh = finished(ringing_take(cue, song, from=0L))
+  cue.start()
+  for _ in 0..<100 {
+    assert_true(player.process() is None)
+  }
+  assert_true(finished(ringing_take(cue, song, from=0L)) == fresh)
+}

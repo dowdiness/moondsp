@@ -83,7 +83,7 @@ fn Request::window(
   tempo : @meter.Tempo,
   song : @time.Rational?,
   ending : Ending,
-) -> @cuts.Window raise RenderError {
+) -> Window raise RenderError {
   let body = match self.end_ {
     Some(endpoint) =>
       endpoint.measure(self.rate, tempo) catch {
@@ -98,10 +98,7 @@ fn Request::window(
       }
     }
   }
-  @cuts.Ending::window(ending, body, self.rate, tempo) catch {
-    InvalidExtension => raise InvalidEnding(ending)
-    TooLong => raise TooLong
-  }
+  ending.window(body, self.rate, tempo)
 }
 
 ///|
@@ -197,7 +194,7 @@ pub fn audio(
     PlaybackChanged => raise TransportExhausted
     Sample(error) => raise Sample(error)
   }
-  let pcm = @take.record(player, Export(window)) catch {
+  let pcm = record(player, Export(window)) catch {
     error => raise RenderError::from_capture(CaptureError::from_take(error))
   }
   { sample_rate: request.rate.hz().to_int(), samples: pcm, }
