@@ -327,7 +327,7 @@ pub struct Cue {
   priv selection : Selection
   /// What was compiled, for `Cue::words`.
   priv compiled : @local.Score
-  /// Only a locally compiled cue knows the ranges needed for a short lead.
+  /// `None` for a cue from words. `Cue::start_at` asks it for the ranges of its controls.
   priv song : @song.Song?
 }
 

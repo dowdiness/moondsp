@@ -9,9 +9,8 @@ pub struct Lead {
 
 ///|
 /// Start this cue and play it up to the sample `at`, from so early that it then sounds as
-/// if it had been played from the beginning. A cue received as words lacks
-/// the bounds for skipping earlier notes, so it plays from zero. `until`
-/// is as in `Cue::start`. Not for the audio thread.
+/// if it had been played from the beginning. `until` is as in `Cue::start`. Not for the
+/// audio thread, and not for a cue from `Player::cue_from_words`, which has no song.
 pub fn Cue::start_at(
   self : Cue,
   at : Int64,
@@ -44,7 +43,7 @@ pub fn Cue::start_at(
 /// An effect that never forgets is as it is because of all that it played. That began with
 /// its section.
 fn Cue::start_for(self : Cue, at : Int64) -> (Int64, Array[String]) {
-  guard self.song is Some(song) else { return (0L, []) }
+  guard self.song is Some(song) else { abort("a cue from words has no song") }
   let { player, selection: { playback, score, .. }, compiled, .. } = self
   let rate = player.context.sample_rate.hz
   let most = key => song.range_of(key).map_or(0.0, range => range.1)

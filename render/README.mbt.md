@@ -56,24 +56,28 @@ test "a recording of your own with a drum and a piano" {
 }
 ```
 
-A player takes another one while it plays. Start from the catalog of the
-player, which has all samples that it knows:
+A player takes another one while it plays:
 
 ```mbt check
 ///|
 test "add a recording while a score plays" {
   let player = @render.player()
   player.compile(@mini.compile("s(\"bd\")")).start()
-  let sounds = player.catalog().add_recording("breath", breath(), root="A4")
+  let sounds = @palette.Catalog::standard().add_recording(
+    "breath",
+    breath(),
+    root="A4",
+  )
   player.compile(@mini.compile("s(\"bd breath\")", catalog=sounds)).replace()
   assert_true(player.state() is Playing)
 }
 ```
 
 A file is decoded when a score that plays it starts, or replaces another. A
-broken one raises `Sample(LoadFailed(sample, cause))`. A player keeps every
-sample of the scores that it compiled, 64 with the 11 built-in ones. It cannot
-take another file for a name that it has: use another name, or another player.
+broken one raises `Sample(LoadFailed(sample, cause))`. A score plays the files
+that it was read with. Another one can have another file with the same name, and
+the notes that sound still end with their own. The player keeps what the score
+that plays needs, and frees the rest when it loads the next one.
 
 For many recordings at once, see [the samples of a project](../sample_files/README.mbt.md).
 

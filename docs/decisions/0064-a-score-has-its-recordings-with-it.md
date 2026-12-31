@@ -19,26 +19,32 @@ its sound, and the drums and the built-in recordings were missing.
    gets the values later.
 3. **The catalog has the bytes of the file, not its values.** The rate is known only to a player, which decodes a file when a score
    that plays it starts.
-4. **A player with a loader learns its samples from the scores that it compiles.** It refuses a score that has another sample
-   in a slot that is taken. A player with a catalog of its host learns nothing.
-5. **The store of `@render` grows as it loads.** It starts empty, and `make_room` gives it larger memory between two blocks. Voices
+4. **A player knows a recording by itself, not by its number.** The number of a sample is its place in one catalog. A player
+   that loads its samples remembers the sample in each entry of its store, and gives a cue the entry for each number when the
+   cue starts or replaces another. So scores need no common catalog. Each note takes its entry when it is read.
+5. **The loader only returns a waveform.** The player finds room for it, writes it, and frees what neither the score that plays nor
+   the next one needs. What was in use at the same frame stays, as one of its notes can wait for the next block.
+6. **The page writes to the store itself**, while the score plays. There a player gets the catalog of its host, an entry has the
+   number of its sample, and a note without its waveform is silent.
+7. **The store grows as a player loads.** It starts empty, and `make_room` gives it larger memory between two blocks. Voices
    read the memory anew in each block, so those that sound go on. In the page the store keeps its fixed size, as
    it would grow on the audio thread.
-6. **`Cue::start_at` knows its song.** A cue that came as words has none, and plays from the beginning up to there.
-   That sounds the same and takes longer.
+8. **`Cue::start_at` knows its song.** A cue that came as words has none, so it has no `start_at`.
 
 ## Alternatives considered
 
-Each was built, with the same six programs as tests.
+The first two were built, with the same six programs as tests. Both had the fixed store.
 
 - **The player asks a function for a recording by its name.** A name is written twice, once for the catalog and once in the function.
   Neither the command line, which reads files asynchronously, nor the page could use it.
 - **One object has the catalog, the store and the player.** Recording with it ends what it plays, and the two hosts cannot use it.
 - **`audio(song, samples=)`.** What a song was read with has to be passed a second time, and can be another one.
 - **A fixed store of 32 MiB**, as the page has. Each `audio` with a recording of 0.1 seconds would take it.
+- **A player learns the numbers of the scores that it compiles.** This was built too. It refused another file with a name that it
+  had, the same files in another order, and the 65th sample, also if the others were never played.
 
 ## Consequences
 
-- A player keeps the slots of every score that it compiled, also of one that never played. There are 64.
-- A player that has a recording cannot take another file with its name.
+- A score that is played again after others can have to load its samples again.
+- The command line has no limit for all samples together any more. One is at most 30 seconds long, as in the page.
 - `@sample_files.load` reads all files of a manifest.

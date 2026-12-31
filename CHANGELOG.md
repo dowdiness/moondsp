@@ -14,9 +14,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([how](render/README.mbt.md#play-your-own-recording)). `@sample_files.load` does it for all recordings of a manifest.
 - `@render` takes only the memory that the samples of a score need, and more when another score needs more
   (`SampleStore::make_room`).
-- **Breaking:** `Cue::start_at(at)` no longer takes the song. A cue that came as words can do it too.
+- A player plays any score with the recordings that it was read with: another file with the same name, the same files in
+  another order, and more than 64 over time. Before, it refused a score whose samples were not those of its own catalog.
+- **Breaking:** `Player(ctx, sounds, samples=Loaded(load))` takes the place of `catalog=` and `missing_samples=`. `load`
+  returns the waveform, a `Pcm`, or `None`, and the player writes it to its store. A host that writes to the store itself passes
+  `samples=Host(catalog)`, and its notes are silent until it did. `PlayError::MissingSample` is gone, and
+  `SampleError::NotInstalled` is `Refused`, with what the store said.
+- **Breaking:** `@pcm.decode` and `@presets.generate` give a `Pcm`, and `@presets.register_pcm` takes one. `load_generated`
+  always writes the standard ones. `SampleRefused` has the `SampleRegistrationError`.
+- **Breaking:** `Cue::start_at(at)` no longer takes the song.
 - **Breaking:** `SampleSource::Recorded` is `Bundled`, `External` or `File`. `ChannelPolicy` is in `palette`, and
-  `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.declare_sample(name, root=pitch)`.
+  `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.add_sample(name, root=pitch)`, whose root is a text now.
 - **Breaking:** `presets.Recording`, `presets.generated_frames`, `presets.SampleRefused::OtherRate`, `@recordings.capacity` and
   `RenderError::Store` are gone, as nothing uses them.
 
@@ -51,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can record a phrase with its tail by calling `process`, as `@render.audio` does.
 - `Player::effects_sound` is public, and `StereoView::interleave` copies a block to a stereo recording.
 - **Breaking:** `@render.Ending` no longer implements a trait of an internal package, and `@render.RecordingError` is
-  `MissingRecording`. What a decoder raises is passed on as it is.
+  gone. What a decoder raises is passed on as it is.
 - **Breaking:** `StartError::StartFaulted` is `StartError::Faulted`, as in the other errors of a player.
 - The package no longer depends on `dowdiness/incr`, which nothing in it used.
 
@@ -263,8 +271,7 @@ Sound and timing are as before
   pools, and makes the voices itself.
 - `Cue::start` and `Cue::replace` take `between?`, which they call after each sound and
   each effect that they had to make. A host that renders ahead can go on in it.
-- **Breaking:** `Player(..., missing_samples=Loaded(load))` replaces `load_sample=load`.
-  With `Silent`, a score plays without the waveforms that are still on their way.
+- A score plays without the waveforms that are still on their way to the page.
 - `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
   `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
   `PatchRuntime` and a `VoicePool` would.

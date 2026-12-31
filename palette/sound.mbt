@@ -17,8 +17,7 @@ pub struct Sound {
   /// The pitch it plays at where the score writes none (ADR-0050).
   mut root : @pitch.RootPitch
   kind : Kind
-  /// Its place among the instruments or the samples of the catalog. A
-  /// `SampleStore` holds the waveform of a sample under the same number.
+  /// Its place among the instruments or the samples of the catalog.
   slot : Int32
 }
 

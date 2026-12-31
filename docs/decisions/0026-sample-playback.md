@@ -167,7 +167,7 @@ check what the text decides, such as an unknown sample name, as a
 
 ### 6. The store has fixed limits and allocates once
 
-Outside of an audio thread, a store can grow since
+Outside of an audio thread, a store can grow, and the player chooses the entries, since
 [ADR-0064](0064-a-score-has-its-recordings-with-it.md).
 
 When the host creates the engine, the store allocates its sample memory
