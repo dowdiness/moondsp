@@ -267,3 +267,77 @@ test "capture hears the controls of parts and steps as the player does" {
     }
   }
 }
+
+///|
+/// The graph of the one signal in `text`, sampled once for each eighth of a cycle.
+fn graphed(text : String, cycles : Int32) -> Array[Double?] raise {
+  let draft = Draft(text)
+  let buckets = cycles * 8
+  let graph = draft.signal_graphs(buckets~)[0]
+  assert_eq(graph.window(), @time.Rational::from_int(cycles))
+  graph.curves()[0].lows().iter().map(value => value.get()).collect()
+}
+
+///|
+test "the graph of a fade in a part shows what is played" {
+  let text = "cat(note(\"C4*8\").gain(ramp.slow(4)), 2, note(\"D4*8\"))"
+  let shown = graphed(text, 12)
+  let score = finish_score(PlaybackInput::text(text))
+  let played = Array::makei(12, cycle => gains_in(score, cycle.to_int64()))
+    .iter()
+    .flat_map(gains => gains.iter())
+    .collect()
+  assert_eq(shown, played)
+}
+
+///|
+test "a fade in a step goes forward when the steps are mirrored" {
+  let gains = (pattern : @score.Pattern) => {
+    let (score, _) = compile_prepared_to_score(@song.from_pattern(pattern))
+    let program = pattern.compile()
+    let vm = @score.ScoreVM()
+    Array::makei(3, cycle => {
+      let cycle = cycle.to_int64()
+      let start = @time.Rational::from_int64(cycle)
+      let span = @time.Span(start, start + @time.Rational::one())
+      let captured = vm
+        .events(program, during=span)
+        .map(event => event.value.controls.get(Gain))
+      let played = gains_in(score, cycle)
+      let sorted = (gains : Array[Double?]) => {
+        let gains = gains.filter_map(gain => gain)
+        gains.sort()
+        gains
+      }
+      assert_eq(sorted(captured), sorted(played))
+      sorted(played)
+    })
+  }
+  let fading = @score.note(60.0).gain(@score.ramp().slow(2))
+  let pair = @score.sequence([fading, @score.note(62.0)])
+  assert_eq(gains(pair), [[0.0], [0.5], [1.0]])
+  assert_eq(gains(pair.reverse()), [[0.0], [0.5], [1.0]])
+  let other = @score.sequence([@score.note(62.0), fading])
+  assert_eq(gains(other.reverse()), [[0.0], [0.5], [1.0]])
+  // Two notes in the step: the later one is further on, also in the mirror.
+  let two = @score.sequence([@score.note(60.0), @score.note(64.0)]).gain(
+    @score.ramp().slow(2),
+  )
+  let pair = @score.sequence([two, @score.note(62.0)])
+  assert_eq(gains(pair), gains(pair.reverse()))
+}
+
+///|
+test "a fade starts as much later as its pattern does, at any speed" {
+  let gains = text => {
+    let score = finish_score(PlaybackInput::text(text))
+    Array::makei(4, cycle => gains_in(score, cycle.to_int64()))
+  }
+  // Twice as fast, half a cycle late: at 1.5 the pattern is in its cycle 2.
+  assert_eq(gains("note(\"C4\").fadeIn(8).late(1).fast(2)"), [
+    [Some(0.0), Some(0.0)],
+    [Some(0.125), Some(0.25)],
+    [Some(0.375), Some(0.5)],
+    [Some(0.625), Some(0.75)],
+  ])
+}

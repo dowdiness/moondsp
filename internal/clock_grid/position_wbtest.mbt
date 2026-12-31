@@ -122,3 +122,31 @@ test "reflection is an involution across negative and positive cycles" {
     }
   }
 }
+
+///|
+test "the cycles since an earlier position are exact on any two grids" {
+  let at = (cycle, num, den) => {
+    let position = Position()
+    position.set_cycle(cycle, num, den)
+    position
+  }
+  assert_eq(at(3L, 1L, 4L).since(at(1L, 0L, 1L)), 2.25)
+  assert_eq(at(3L, 1L, 4L).since(at(1L, 3L, 4L)), 1.5)
+  assert_eq(at(3L, 1L, 4L).since(at(3L, 1L, 4L)), 0.0)
+  assert_eq(at(3L, 1L, 4L).since(at(3L, 1L, 2L)), 0.0)
+  assert_eq(at(-1L, 1L, 2L).since(at(-3L, 3L, 4L)), 1.75)
+  // The common grid of these two, near 8.5e37, is far more than an `Int64` holds, and they
+  // are 1 of it apart.
+  let den = 9223372036854775807L
+  let elapsed = at(0L, 1L, den - 1L).since(at(0L, 1L, den))
+  assert_true((elapsed * 8.507059173023462e37 - 1.0).abs() < 1.0e-15)
+}
+
+///|
+test "a part counts the cycles of its own turns" {
+  // The cycles 3 and 4 of each 6.
+  let turn = Turn::{ start: 3L, end: 5L, lap: 6L, }
+  let own = [ for cycle in -3L..<12L => turn.own_cycle(cycle) ]
+  // Between its turns it counts on, as for a note that still sounds.
+  assert_eq(own, [-2, -1, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 2, 3, 4])
+}

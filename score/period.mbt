@@ -112,6 +112,19 @@ fn EntryPeriod::scaled_by(
 }
 
 ///|
+fn EntryPeriod::in_turn(
+  self : EntryPeriod,
+  cycles : @time.CycleCount,
+  lap~ : @time.CycleCount,
+) -> EntryPeriod {
+  match self {
+    Silent => Silent
+    Irregular => Irregular
+    Every(period) => EntryPeriod::from_option(period.in_turn(cycles, lap~))
+  }
+}
+
+///|
 fn EntryPeriod::to_period(self : EntryPeriod) -> @pattern.Period? {
   match self {
     Silent => Some(@pattern.Period::one())
@@ -144,7 +157,10 @@ fn structure_entry_period(
       }
     }
     Turns(turns) =>
-      structure_entry_period(turns.as_steps(structure_entry_period))
+      combine_all(
+        turns.with_cycles((part, cycles) => part.in_turn(cycles, lap=turns.lap)),
+        empty=Silent,
+      )
     Reverse(child) => child.aligned_to(@pattern.Period::one())
     Fast(child, scale) => child.scaled_by(scale)
     Slow(child, scale) => child.scaled_by(scale.inverse())
@@ -261,7 +277,13 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
     Sequence(children) => fit_to_cycle_slots(children[:])
     Stack(children) => combine_all(children[:], empty=Silent)
     Weighted(slots) => fit_to_cycle_slots(slots.members()[:])
-    Turns(turns) => structure_repetition(turns.as_steps(structure_repetition))
+    Turns(turns) =>
+      combine_all(
+        turns.with_cycles((part, cycles) => {
+          part.map(r => r.in_turn(cycles, lap=turns.lap))
+        }),
+        empty=Silent,
+      )
     Reverse(child) => child.map(r => r.aligned_to(@pattern.Period::one()))
     Fast(child, scale) => child.map(r => r.scaled_by(scale))
     Slow(child, scale) => child.map(r => r.scaled_by(scale.inverse()))
@@ -377,6 +399,7 @@ priv enum LoopClockMap {
   Scale(@pattern.TimeScale)
   WholeCycles(Int32)
   FixedCycles(Int32)
+  InTurn(@time.CycleCount, lap~ : @time.CycleCount)
 }
 
 ///|
@@ -389,6 +412,12 @@ fn LoopClockMap::apply(
     (_, None) => None
     (Scale(rate), Some(p)) =>
       Some(p.div_checked(rate.factor)) catch {
+        _ => None
+      }
+    (InTurn(cycles, lap~), Some(p)) =>
+      Some(@pattern.Period(p))
+      .bind(p => p.in_turn(cycles, lap~))
+      .map(p => p.cycles) catch {
         _ => None
       }
     (WholeCycles(n), Some(p)) =>
@@ -495,7 +524,13 @@ fn structure_loop_summary(
       }
     }
     Turns(turns) =>
-      structure_loop_summary(turns.as_steps(structure_loop_summary))
+      turns
+      .with_cycles((part, cycles) => {
+        LoopClockMap::InTurn(cycles, lap=turns.lap).apply(part.whole)
+      })
+      .iter()
+      .fold(init=Some(@time.Rational::one()), common_loop_period)
+      |> LoopSummary::single
     Reverse(child) =>
       if child.members.is_empty() {
         child

@@ -29,8 +29,6 @@ pub const PROGRAM_WORDS : Int32 = 24576
 
 pub const READ_LIMIT : Int32 = 8192
 
-pub fn age(ControlReader) -> @clock_grid.Position
-
 pub fn begin_block(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
 pub fn compare_member_keys(@layout.ScoreImage, @layout.MemberKey, @layout.ScoreImage, @layout.MemberKey) -> Int32

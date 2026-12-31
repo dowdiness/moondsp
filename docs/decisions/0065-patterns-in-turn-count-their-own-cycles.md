@@ -21,11 +21,11 @@ gains, had to be refused.
    its own cycles as they say.
 2. **A number before a part is how many cycles its turn lasts**, `cat(3, beat, fill)`. It does not stretch the part, as `@3` in
    `<a@3 b>` does.
-3. **`cat` and `<…>` are one operation in a score**, which goes by whole cycles. What it means is still defined by the slowed sequence.
+3. **`cat` and `<…>` are one operation in a score**, which goes by whole cycles. `<a@3 b>` stretches a by 3 and gives it 3 cycles.
 4. **A note that sounds on after its turn is changed as if its part played alone**, until the turn comes again. So a fixed gain stays what
    it is. From then on the note is changed as the part is in that turn, since a part has one clock. A note longer than a lap can jump there.
-5. **A fade in a part goes forward**, also under a `.rev`, `.loopCycle` or `.scramble` of the whole. They change the order in which the
-   parts are heard, not how much of one has gone by.
+5. **A fade in a part goes by how far the part has come.** What only changes the order of time, as `.rev` or `.loopCycle` of the whole
+   does, does not turn it back: each cycle outside counts once. So a loop that is not as long as some laps can count a turn twice.
 
 ## Alternatives considered
 

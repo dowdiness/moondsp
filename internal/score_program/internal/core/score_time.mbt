@@ -154,50 +154,30 @@ fn @layout.Node::step_playing(
 }
 
 ///|
-/// How often all the steps have played before `cycle`. Only those of a `Turns` need more
-/// than one cycle for it.
-fn @layout.Node::lap_of(
+fn @layout.Node::turn(
   self : @layout.Node,
   image : ScoreImage,
+  step : Int32,
+) -> @clock_grid.Turn {
+  let ends = self.step_ends(image)
+  {
+    start: ends.start(image, step).to_int64(),
+    end: ends.end(image, step).to_int64(),
+    lap: ends.end(image, self.step_count(image) - 1).to_int64(),
+  }
+}
+
+///|
+/// The cycle that the child in `step` plays in `cycle`.
+fn @layout.Node::cycle_in_step(
+  self : @layout.Node,
+  image : ScoreImage,
+  step : Int32,
   cycle : Int64,
 ) -> Int64 {
   if self.operation(image) is Turns {
-    let ends = self.step_ends(image)
-    let total = ends.end(image, self.step_count(image) - 1).to_int64()
-    (cycle - rotation(cycle, total)) / total
+    self.turn(image, step).own_cycle(cycle)
   } else {
     cycle
   }
-}
-
-///|
-/// How many cycles of its own the child in `step` plays in each lap.
-fn @layout.Node::cycles_in_step(
-  self : @layout.Node,
-  image : ScoreImage,
-  step : Int32,
-) -> Int64 {
-  if self.operation(image) is Turns {
-    let ends = self.step_ends(image)
-    (ends.end(image, step) - ends.start(image, step)).to_int64()
-  } else {
-    1L
-  }
-}
-
-///|
-/// How much further than the clock of a `Turns` that of its child in `step` is in `lap`.
-fn @layout.Node::turn_offset(
-  self : @layout.Node,
-  image : ScoreImage,
-  step : Int32,
-  lap : Int64,
-) -> Int64 {
-  let ends = self.step_ends(image)
-  @clock_grid.turn_offset(
-    lap,
-    start=ends.start(image, step).to_int64(),
-    end=ends.end(image, step).to_int64(),
-    total=ends.end(image, self.step_count(image) - 1).to_int64(),
-  )
 }

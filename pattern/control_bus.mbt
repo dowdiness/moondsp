@@ -98,12 +98,26 @@ fn BusSignal::eval_at(
       let segment = map.segment_at(cycle, slot)
       let child = t.copy()
       segment.convert_position(child, to=Local)
-      let elapsed = if map is Affine(_) {
-        let next = age.copy()
-        segment.convert_position(next, to=Local)
-        next
-      } else {
-        age
+      let elapsed = match map {
+        Affine(_) => {
+          let next = age.copy()
+          segment.convert_position(next, to=Local)
+          next
+        }
+        Slots(_) | Turns(..) => {
+          // In each cycle outside the child comes as far as is heard, whichever cycle that
+          // is of. In a mirrored cycle it still goes forward.
+          let own_cycle = map.cycle_in_slot(slot, cycle)
+          let next = child.copy()
+          if side != age_side && !next.try_mirror(anchor=own_cycle) {
+            raise TimeOverflow
+          }
+          let further = map.cycle_in_slot(slot, cycle_at(age, age_side)) -
+            own_cycle
+          next.set_cycle(next.cycle + further, next.num, next.den)
+          next
+        }
+        _ => age
       }
       children[map.child_index(slot)].eval_at(
         child,
@@ -160,7 +174,7 @@ fn BusSignal::repeat(self : BusSignal) -> Repeat {
       { settles: Already, then: Continuation::of(period), }
     Once(_, end) => { settles: end.map_or(Never, e => At(e)), then: Steady, }
     Mapped(map, children) =>
-      map.repeat(Repeat::all(children.iter().map(child => child.repeat())))
+      map.repeat_of(children.iter().map(child => child.repeat()))
     Every(n, plain, transformed) =>
       Repeat::every(Period::whole(n)) & plain.repeat() & transformed.repeat()
     Stack(children) => Repeat::all(children.iter().map(c => c.repeat()))
@@ -421,6 +435,15 @@ pub fn ControlSignal::weighted(
 
 ///|
 #internal(score_compilation)
+pub fn ControlSignal::in_turn(
+  children : Array[ControlSignal],
+  cycles : Array[@time.CycleCount],
+) -> ControlSignal {
+  { signal: Mapped(TimeMap::turns(cycles), children.map(c => c.signal)), }
+}
+
+///|
+#internal(score_compilation)
 pub fn ControlSignal::stack(
   children : ArrayView[ControlSignal],
 ) -> ControlSignal {
@@ -453,6 +476,22 @@ pub fn ControlSignal::weighted_slot(
     signal: Mapped(
       TimeMap::weighted(weights),
       slot_signals(weights.length(), index, signal.signal),
+    ),
+  }
+}
+
+///|
+/// `signal` for the turns of the part `index`.
+#internal(score_compilation)
+pub fn ControlSignal::one_turn(
+  cycles : Array[@time.CycleCount],
+  index : Int32,
+  signal : ControlSignal,
+) -> ControlSignal {
+  {
+    signal: Mapped(
+      TimeMap::turns(cycles),
+      slot_signals(cycles.length(), index, signal.signal),
     ),
   }
 }

@@ -504,81 +504,90 @@ fn find_weighted_slot_ge(
 }
 
 ///|
-/// Which lap of the step `point` counts for: the last one in which the step has started.
-fn StepBounds::lap_at(
-  self : StepBounds,
-  point : @time.Rational,
-  kind : QueryKind,
-) -> Int64 raise VmQueryError {
-  let cycle = cycle_containing(point, kind)
-  if self.turns {
-    let since = cycle - self.start
-    return (since - @clock_grid.rotation(since, self.total)) / self.total
-  }
-  let slots = checked_mul(
-    checked_sub(point, @time.Rational::from_int64(cycle)),
-    @time.Rational::from_int64(self.total),
-  )
-  let start = @time.Rational::from_int64(self.start)
-  if slots > start || (slots == start && !kind.is_before()) {
-    cycle
-  } else {
-    cycle - 1L
-  }
-}
-
-///|
-/// The clock of the child of the step, from the clock outside. The step goes on past its end
-/// as if it played alone.
+/// The clocks of the child of this step, from `time` and `age` outside it, as they are at the
+/// output time `at`, or just `before` it. After its end the step goes on as if it played
+/// alone, until it starts again.
+///
+/// An age is how far the pattern has come. In each cycle outside, the step comes as far as is
+/// heard there, whichever cycle that is of. In a mirrored cycle the steps come in the other
+/// order, each one mirrored, and so it still goes forward.
 fn StepBounds::enter(
   self : StepBounds,
-  clock : Affine,
-  lap~ : Int64,
-) -> Affine raise VmQueryError {
-  let { start, end, total, turns, } = self
-  if turns {
-    let offset = @clock_grid.turn_offset(lap, start~, end~, total~)
-    clock.shifted_by(@time.Rational::from_int64(offset))
+  time : Affine,
+  age : Affine,
+  at~ : @time.Rational,
+  before~ : Bool,
+) -> ResolvedClock raise VmQueryError {
+  let is_mirrored = time.is_reversed()
+  let side = QueryKind::from_point_direction(before)
+  let cycle = cycle_containing(
+    time.to_local(at),
+    QueryKind::from_point_direction(before != is_mirrored),
+  )
+  let forward = if is_mirrored {
+    time.reflected_around(@time.Rational::from_int64(2L * cycle + 1L))
   } else {
-    let cycle_start = @time.Rational::from_int64(lap)
-    clock.within_slot(
-      cycle_start,
-      checked_add(cycle_start, checked_ratio(start, total)),
-      checked_ratio(end - start, total),
+    time
+  }
+  let own_cycle = self.own_cycle(cycle)
+  let forward = if self.turns {
+    forward.shifted_by(@time.Rational::from_int64(own_cycle - cycle))
+  } else {
+    let { start, end, total, .. } = self
+    let start = checked_ratio(
+      if is_mirrored {
+        total - end
+      } else {
+        start
+      },
+      total,
+    )
+    let cycle_start = @time.Rational::from_int64(cycle)
+    let slot_start = checked_add(cycle_start, start)
+    let now = forward.to_local(at)
+    // Before the step starts in this cycle, the one of the last cycle can sound.
+    let back = if now < slot_start || (now == slot_start && before) {
+      @time.Rational::one()
+    } else {
+      @time.Rational::zero()
+    }
+    forward.within_slot(
+      checked_sub(cycle_start, back),
+      checked_sub(slot_start, back),
+      checked_ratio(end - self.start, total),
     )
   }
-}
-
-///|
-/// The clock of the child in the lap that counts at `at`, on the clock of the output.
-fn StepBounds::enter_at(
-  self : StepBounds,
-  clock : Affine,
-  at : @time.Rational,
-) -> Affine raise VmQueryError {
-  let kind = QueryKind::from_point_direction(clock.is_reversed())
-  self.enter(clock, lap=self.lap_at(clock.to_local(at), kind))
+  let further = self.own_cycle(cycle_containing(age.to_local(at), side)) -
+    own_cycle
+  {
+    time: if is_mirrored {
+      let cycle = cycle_containing(forward.to_local(at), side)
+      forward.reflected_around(@time.Rational::from_int64(2L * cycle + 1L))
+    } else {
+      forward
+    },
+    age: forward.shifted_by(@time.Rational::from_int64(further)),
+    active: true,
+  }
 }
 
 ///|
 /// `frame` on the clocks of the child of `step`, for the `piece` of its query that lies in
-/// `lap` of the step. What an operation outside does to the order of
-/// time does not count for an age: it goes by how often the step would have played without.
+/// the step.
 fn ScoreVM::enter_step(
   self : ScoreVM,
   frame : EvalFrame,
   step : StepBounds,
   index~ : Int32,
-  lap~ : Int64,
   piece~ : @time.Span,
 ) -> EvalFrame raise VmQueryError {
-  let time = step.enter(frame.time, lap~)
-  let age = if !frame.steps_have_age {
-    frame.age
-  } else {
-    let from = frame.time.map_span(piece).start
-    step.enter_at(frame.age, from)
-  }
+  let { time, age, .. } = step.enter(
+    frame.time,
+    frame.age,
+    at=frame.time.map_span(piece).start,
+    before=frame.kind.is_before() != frame.time.is_reversed() &&
+      frame.kind.is_point(),
+  )
   let clocks = if frame.kind.is_point() && !frame.clocks.is_empty() {
     self.clock_trail.push({ node: frame.node, branch: index, })
     frame.clocks.with_end(self.clock_trail.length)
@@ -632,7 +641,7 @@ fn ScoreVM::push_step(
       ),
     )
   }
-  let entered = self.enter_step(frame, step, index~, lap=cycle, piece~)
+  let entered = self.enter_step(frame, step, index~, piece~)
   self.frames.push({ ..entered, node: child, query, })
 }
 
@@ -672,22 +681,11 @@ fn ScoreVM::run_point_query(
   kind~ : QueryKind,
   time~ : Affine,
   age~ : Affine,
-  steps_have_age~ : Bool = true,
   into~ : EventBuffer,
 ) -> Unit raise VmQueryError {
   let saved_frame_depth = self.frames.length
   let marks = self.save_marks()
-  self.frames.push(
-    EvalFrame::point(
-      node=root,
-      at~,
-      kind~,
-      time~,
-      age~,
-      marks~,
-      steps_have_age~,
-    ),
-  )
+  self.frames.push(EvalFrame::point(node=root, at~, kind~, time~, age~, marks~))
   self.eval_stack(program, saved_frame_depth, into)
   self.restore_marks(marks)
 }
@@ -772,13 +770,15 @@ fn ScoreVM::resolve_control_clock(
       }
       Sequence(count~, ..) => {
         let bounds = StepBounds::equal(step.branch, count)
-        time = bounds.enter_at(time, at)
-        age = bounds.enter_at(age, at)
+        let entered = bounds.enter(time, age, at~, before=false)
+        time = entered.time
+        age = entered.age
       }
       Euclid(rhythm~, ..) => {
         let bounds = StepBounds::equal(step.branch, rhythm.steps())
-        time = bounds.enter_at(time, at)
-        age = bounds.enter_at(age, at)
+        let entered = bounds.enter(time, age, at~, before=false)
+        time = entered.time
+        age = entered.age
       }
       Weighted(weight_start~, total_weight~, ..) => {
         let bounds = program.weighted_bounds(
@@ -787,8 +787,9 @@ fn ScoreVM::resolve_control_clock(
           total_weight,
           turns=false,
         )
-        time = bounds.enter_at(time, at)
-        age = bounds.enter_at(age, at)
+        let entered = bounds.enter(time, age, at~, before=false)
+        time = entered.time
+        age = entered.age
       }
       Turns(weight_start~, lap~, ..) => {
         let bounds = program.weighted_bounds(
@@ -797,8 +798,9 @@ fn ScoreVM::resolve_control_clock(
           lap,
           turns=true,
         )
-        time = bounds.enter_at(time, at)
-        age = bounds.enter_at(age, at)
+        let entered = bounds.enter(time, age, at~, before=false)
+        time = entered.time
+        age = entered.age
       }
       _ => ()
     }
@@ -858,7 +860,6 @@ fn ScoreVM::apply_control_layer(
         kind=point_kind,
         time=resolved_time,
         age=resolved_age,
-        steps_have_age=false,
         into~,
       )
       // Within a single ModulateControl layer, simultaneous matches on the same
@@ -1613,9 +1614,10 @@ fn ScoreVM::step_instruction(
         @clock_grid.rotation(cycle, lap.to_int64()),
       )
       let step = program.weighted_bounds(weight_start, index, lap, turns=true)
-      let lap = step.lap_at(frame.query.start, frame.kind)
-      let end = lap * step.total + step.end
-      self.push_remaining_cycles(frame, end)
+      let turn_starts = cycle -
+        (@clock_grid.rotation(cycle, step.total) - step.start)
+      let turn_ends = turn_starts + (step.end - step.start)
+      self.push_remaining_cycles(frame, turn_ends)
       let child = program.children[start + index]
       if program.instructions[child.0] is Silence {
         return
@@ -1624,19 +1626,16 @@ fn ScoreVM::step_instruction(
         frame.query
       } else {
         let turn = @time.Span(
-          @time.Rational::from_int64(lap * step.total + step.start),
-          @time.Rational::from_int64(end),
+          @time.Rational::from_int64(turn_starts),
+          @time.Rational::from_int64(turn_ends),
         )
         intersect_spans(frame.query, turn)
       }
-      let entered = self.enter_step(frame, step, index~, lap~, piece~)
-      let offset = @clock_grid.turn_offset(
-        lap,
-        start=step.start,
-        end=step.end,
-        total=step.total,
+      let entered = self.enter_step(frame, step, index~, piece~)
+      let query = shift_span(
+        piece,
+        @time.Rational::from_int64(step.own_cycle(cycle) - cycle),
       )
-      let query = shift_span(piece, @time.Rational::from_int64(offset))
       self.frames.push({ ..entered, node: child, query, })
     }
     Reverse(child~) =>

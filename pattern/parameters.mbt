@@ -186,14 +186,6 @@ pub fn SlotWeight::SlotWeight(
 }
 
 ///|
-/// So many cycles of a sequence whose slots are whole cycles. What has them did not come
-/// from an `@n`, and so its limit does not hold.
-#internal(score_compilation)
-pub fn SlotWeight::of_cycles(cycles : @time.CycleCount) -> SlotWeight {
-  { value: cycles.count, }
-}
-
-///|
 /// The weight of a slot written without one.
 pub fn SlotWeight::one() -> SlotWeight {
   { value: 1, }

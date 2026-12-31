@@ -330,15 +330,55 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
-/// Where a step that is `start..end` of each `total` cycles is in its own cycles: add this to
-/// the cycle outside. It has played `lap` times before, and goes on where it stopped.
-pub fn turn_offset(
-  lap : Int64,
-  start~ : Int64,
-  end~ : Int64,
-  total~ : Int64,
-) -> Int64 {
-  lap * (end - start - total) - start
+/// One of some parts that play in turn: it plays the cycles `start..end` of each `lap`.
+#valtype
+pub(all) struct Turn {
+  start : Int64
+  end : Int64
+  lap : Int64
+}
+
+///|
+/// How often the turn has come before the one of `cycle`. After the end of a turn it is
+/// still that one, until the next starts.
+pub fn Turn::count(self : Turn, cycle : Int64) -> Int64 {
+  let since = cycle - self.start
+  (since - rotation(since, self.lap)) / self.lap
+}
+
+///|
+/// The part counts only the cycles of its turns, and goes on where it stopped: this is the
+/// one that it plays in `cycle`. After the end of a turn it counts on.
+pub fn Turn::own_cycle(self : Turn, cycle : Int64) -> Int64 {
+  let { start, end, lap, } = self
+  cycle - start - self.count(cycle) * (lap - (end - start))
+}
+
+///|
+/// The cycles from `earlier` to this one, or 0.0 before it. The phases can have any grids:
+/// their difference is formed in 128 bits, and is exact until it becomes a `Double`.
+pub fn Position::since(self : Position, earlier : Position) -> Double {
+  let mut whole = self.cycle - earlier.cycle
+  // The phases on the grid `self.den * earlier.den`.
+  let mut high = wide_high(self.num, earlier.den)
+  let mut low = (self.num * earlier.den).reinterpret_as_uint64()
+  let less_high = wide_high(earlier.num, self.den)
+  let less_low = (earlier.num * self.den).reinterpret_as_uint64()
+  let grid_high = wide_high(self.den, earlier.den)
+  let grid_low = (self.den * earlier.den).reinterpret_as_uint64()
+  if high < less_high || (high == less_high && low < less_low) {
+    whole -= 1L
+    let sum = low + grid_low
+    high = high + grid_high + (if sum < low { 1UL } else { 0UL })
+    low = sum
+  }
+  guard whole >= 0L else { return 0.0 }
+  high = high - less_high - (if low < less_low { 1UL } else { 0UL })
+  low = low - less_low
+  let two_to_64 = 18446744073709551616.0
+  let phase = high.to_double() * two_to_64 + low.to_double()
+  let grid = grid_high.to_double() * two_to_64 + grid_low.to_double()
+  (whole.to_double() * grid + phase) / grid
 }
 
 ///|

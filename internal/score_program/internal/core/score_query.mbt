@@ -454,7 +454,7 @@ fn ScoreQuery::find_turns(
       depth + 2,
       rate_num=1L,
       rate_den=1L,
-      offset=turns.turn_offset(image, step, turns.lap_of(image, cycle)),
+      offset=turns.cycle_in_step(image, step, cycle) - cycle,
       anchor=0L,
     )
   }

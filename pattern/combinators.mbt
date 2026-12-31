@@ -4,13 +4,18 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
   if n == 0 {
     return Pat::silence()
   }
+  mapped(TimeMap::sequence(n), pats)
+}
+
+///|
+/// What `map` makes of `pats`, one for each of its slots.
+fn[A] mapped(map : TimeMap, pats : Array[Pat[A]]) -> Pat[A] {
   let pats = pats.copy()
-  let map = TimeMap::sequence(n)
   make_pat(
     (arc, out) => map.query_into(pats, arc, out),
-    map.period(periods_lcm(pats.iter().map(pat => pat.period))),
+    map.period_of(pats.iter().map(pat => pat.period)),
     Query,
-    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.repeat))),
+    repeat=map.repeat_of(pats.iter().map(pat => pat.repeat)),
   )
 }
 
@@ -18,23 +23,17 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
 /// Sequence patterns whose weights determine their cycle shares.
 /// In cycle c each child plays its own cycle c over its entire slot.
 pub fn[A] sequence_weighted(slots : WeightedSlots[Pat[A]]) -> Pat[A] {
-  sequence_weighted_known(slots.members, slots.weights)
+  mapped(TimeMap::weighted(slots.weights), slots.members)
 }
 
 ///|
-/// `sequence_weighted` of weights `WeightedSlots` already bounds.
-fn[A] sequence_weighted_known(
+/// Patterns in turn, each for so many of its own cycles.
+#internal(score_compilation)
+pub fn[A] in_turn(
   pats : Array[Pat[A]],
-  weights : Array[Int32],
+  cycles : Array[@time.CycleCount],
 ) -> Pat[A] {
-  let pats = pats.copy()
-  let map = TimeMap::weighted(weights)
-  make_pat(
-    (arc, out) => map.query_into(pats, arc, out),
-    map.period(periods_lcm(pats.iter().map(pat => pat.period))),
-    Query,
-    repeat=map.repeat(Repeat::all(pats.iter().map(pat => pat.repeat))),
-  )
+  mapped(TimeMap::turns(cycles), pats)
 }
 
 ///|

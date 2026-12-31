@@ -42,22 +42,10 @@ pub fn[A] Turns::lengths(self : Turns[A]) -> String {
 }
 
 ///|
-/// What they mean in terms of the other structures: a sequence slowed to the length of a
-/// lap, with each part as much faster as its turn is longer.
-fn[N] Turns::as_steps(
-  self : Turns[N],
-  combine : (PatternStructure[N]) -> N raise?,
-) -> PatternStructure[N] raise? {
-  let slots : Array[(N, @pattern.SlotWeight)] = []
-  for i, part in self.parts {
-    let cycles = self.cycles[i]
-    let part = if cycles == @time.CycleCount::one() {
-      part
-    } else {
-      combine(Fast(part, @pattern.TimeScale::whole(cycles)))
-    }
-    slots.push((part, @pattern.SlotWeight::of_cycles(cycles)))
-  }
-  let steps = @pattern.WeightedSlots::of(slots[0], slots[1:])
-  Slow(combine(Weighted(steps)), @pattern.TimeScale::whole(self.lap))
+/// Each part with the cycles of its turn.
+fn[A, B] Turns::with_cycles(
+  self : Turns[A],
+  f : (A, @time.CycleCount) -> B,
+) -> Array[B] {
+  Array::makei(self.parts.length(), i => f(self.parts[i], self.cycles[i]))
 }

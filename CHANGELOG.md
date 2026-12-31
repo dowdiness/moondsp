@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([how it works](docs/mini-notation.md#combine-patterns), #840).
 - The parts of a `@score.sequence` keep their controls and effects, which were dropped without a word. A fade in a part lasts for the
   cycles of that part, in `capture_pattern` too.
+- A fade that starts late starts as late as its pattern, also at another speed. `.fadeIn(8).late(1).fast(2)` started half a cycle
+  after the pattern did.
 - The weights in quotes have no limit together (#878). A long pattern with one `@2` was refused, and the same without it was not.
 - `<a b c>` is played by whole cycles, as `cat` is, and so patterns with more of them in one another fit the limits. `<a b>?` leaves out
   other steps than before.

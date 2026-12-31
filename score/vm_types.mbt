@@ -350,6 +350,17 @@ fn StepBounds::equal(index : Int32, total : Int32) -> StepBounds {
 }
 
 ///|
+/// The cycle that the child plays in `cycle`.
+fn StepBounds::own_cycle(self : StepBounds, cycle : Int64) -> Int64 {
+  let { start, end, total, turns, } = self
+  if turns {
+    @clock_grid.Turn::{ start, end, lap: total, }.own_cycle(cycle)
+  } else {
+    cycle
+  }
+}
+
+///|
 fn Affine::is_reversed(self : Affine) -> Bool {
   self.scale.is_negative()
 }
@@ -1063,8 +1074,6 @@ priv struct EvalFrame {
   voices : TrailRange
   references : TrailRange
   clocks : TrailRange
-  /// In a pattern of values no step has an age of its own.
-  steps_have_age : Bool
   retrigger : RetriggerId
   retrigger_end : Int32
   kind : QueryKind
@@ -1092,7 +1101,6 @@ fn EvalFrame::interval(
     voices: empty,
     references: empty,
     clocks: empty,
-    steps_have_age: true,
     retrigger: RetriggerId::none(),
     retrigger_end: 0,
     kind: Interval,
@@ -1107,7 +1115,6 @@ fn EvalFrame::point(
   time~ : Affine,
   age~ : Affine,
   marks~ : TrailMarks,
-  steps_have_age~ : Bool,
 ) -> EvalFrame {
   {
     node,
@@ -1123,7 +1130,6 @@ fn EvalFrame::point(
     voices: TrailRange::at(marks.voices),
     references: TrailRange::at(marks.references),
     clocks: TrailRange::at(marks.clocks),
-    steps_have_age,
     retrigger: RetriggerId::none(),
     retrigger_end: marks.retriggers,
     kind,
