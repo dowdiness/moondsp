@@ -37,6 +37,10 @@ const MAX_VM_CONTROL_DEPTH : Int32 = 64
 const MAX_VM_REFERENCE_DEPTH : Int32 = 64
 
 ///|
+/// How many changes of the clock can lie between the root and a note or a control.
+const MAX_VM_CLOCK_DEPTH : Int32 = 128
+
+///|
 const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
@@ -61,10 +65,13 @@ const BODY_CONTROL_POOL_CAPACITY : Int32 = 512
 const BODY_REFERENCE_POOL_CAPACITY : Int32 = 256
 
 ///|
-const CLOCK_TRAIL_CAPACITY : Int32 = 2048
+/// For the way to an event, the one to a body or a control that it asks for, and the one to a
+/// voice or a trigger that a body asks for.
+const CLOCK_TRAIL_CAPACITY : Int32 = 3 * MAX_VM_CLOCK_DEPTH
 
 ///|
-const BODY_CLOCK_POOL_CAPACITY : Int32 = 2048
+const BODY_CLOCK_POOL_CAPACITY : Int32 = MAX_VM_POINT_MATCHES *
+  MAX_VM_CLOCK_DEPTH
 
 ///|
 /// Zero-cost unboxed index newtypes for bytecode and program tables.
@@ -445,6 +452,7 @@ pub(all) suberror VmCompileError {
   ControlDepthExceeded(Int32)
   ReferenceDepthExceeded(Int32)
   StackDepthExceeded(Int32)
+  ClockDepthExceeded(Int32)
 }
 
 ///|
@@ -462,6 +470,8 @@ pub impl Show for VmCompileError with fn output(self, logger) {
       logger.write_string("VM reference nesting limit exceeded (\{n})")
     StackDepthExceeded(n) =>
       logger.write_string("VM frame stack depth exceeded (\{n})")
+    ClockDepthExceeded(n) =>
+      logger.write_string("VM clock nesting limit exceeded (\{n})")
   }
 }
 

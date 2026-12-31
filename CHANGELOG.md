@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other steps than before.
 - **Breaking:** `@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT`, `InvalidWeightedSlots::TotalWeightExceeded` and `WeightedSlots::then` are
   gone. `WeightedSlots::of(first, rest)` takes all slots at once.
+- **Breaking:** `@score.VmCompileError` has a `ClockDepthExceeded`: `ScoreProgram` takes at most 128 changes of time in one another.
 
 ### One error for a score that does not compile
 

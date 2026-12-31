@@ -643,13 +643,20 @@ priv struct NodeBudget {
   voices : Int32
   controls : Int32
   references : Int32
+  clocks : Int32
   stack : Int32
 }
 
 ///|
 /// A node with nothing below it.
 fn NodeBudget::leaf() -> NodeBudget {
-  { degrades: 0, voices: 0, controls: 0, references: 0, stack: 1, }
+  { degrades: 0, voices: 0, controls: 0, references: 0, clocks: 0, stack: 1, }
+}
+
+///|
+/// Those of a node that changes the clock of its child.
+fn NodeBudget::on_own_clock(self : NodeBudget) -> NodeBudget {
+  { ..self, clocks: 1 + self.clocks, }
 }
 
 ///|
@@ -660,6 +667,7 @@ fn NodeBudget::widest(self : NodeBudget, other : NodeBudget) -> NodeBudget {
     voices: self.voices.max(other.voices),
     controls: self.controls.max(other.controls),
     references: self.references.max(other.references),
+    clocks: self.clocks.max(other.clocks),
     stack: self.stack.max(other.stack),
   }
 }
@@ -694,28 +702,29 @@ fn ScoreCompiler::verify_and_cost(
       Stack(start~, count~) => widest_child(start, count, count - 1)
       // A sequence also keeps a frame to continue over more than one cycle.
       Sequence(start~, count~) | Weighted(start~, count~, ..) =>
-        widest_child(start, count, count)
+        widest_child(start, count, count).on_own_clock()
       Turns(start~, count~, ..) => {
-        let child_budget = widest_child(start, count, 0)
+        let child_budget = widest_child(start, count, 0).on_own_clock()
         { ..child_budget, stack: 1 + child_budget.stack, }
       }
-      Affine(child~, ..) | Ply(child~, ..) => verify(child)
+      Affine(child~, ..) => verify(child).on_own_clock()
+      Ply(child~, ..) => verify(child)
       Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
-        let child_budget = verify(child)
+        let child_budget = verify(child).on_own_clock()
         { ..child_budget, stack: 1 + child_budget.stack, }
       }
       Scramble(child~, slots~, ..) => {
-        let child_budget = verify(child)
+        let child_budget = verify(child).on_own_clock()
         { ..child_budget, stack: slots.to_int() + child_budget.stack, }
       }
       Euclid(child~, rhythm~) => {
-        let child_budget = verify(child)
+        let child_budget = verify(child).on_own_clock()
         let pulses = rhythm.pulses()
         let extra_siblings = if pulses > 1 { pulses - 1 } else { 0 }
         { ..child_budget, stack: 1 + extra_siblings + child_budget.stack, }
       }
       Every(base~, alternate~, ..) => {
-        let either = verify(base).widest(verify(alternate))
+        let either = verify(base).widest(verify(alternate)).on_own_clock()
         { ..either, stack: 1 + either.stack, }
       }
       Degrade(child~, ..) => {
@@ -736,6 +745,7 @@ fn ScoreCompiler::verify_and_cost(
         {
           ..child_budget,
           voices: child_budget.voices + 1,
+          clocks: child_budget.clocks.max(voice_budget.clocks),
           stack: child_budget.stack + voice_budget.stack,
         }
       }
@@ -745,6 +755,7 @@ fn ScoreCompiler::verify_and_cost(
         {
           ..child_budget,
           controls: child_budget.controls + 1,
+          clocks: child_budget.clocks.max(control_budget.clocks),
           stack: child_budget.stack + control_budget.stack,
         }
       }
@@ -759,6 +770,7 @@ fn ScoreCompiler::verify_and_cost(
           trigger_budget.controls +
           body_budget.controls,
           references: trigger_budget.references + body_budget.references,
+          clocks: trigger_budget.clocks.max(body_budget.clocks),
           stack: trigger_budget.stack + body_budget.stack,
         }
       }
@@ -777,6 +789,9 @@ fn ScoreCompiler::verify_and_cost(
     }
     if budget.stack > MAX_VM_FRAMES {
       raise StackDepthExceeded(budget.stack)
+    }
+    if budget.clocks > MAX_VM_CLOCK_DEPTH {
+      raise ClockDepthExceeded(budget.clocks)
     }
     budget_memo[node.0] = Some(budget)
     budget

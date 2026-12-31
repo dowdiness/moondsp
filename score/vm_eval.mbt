@@ -690,7 +690,7 @@ fn EventBuffer::apply_controls(
 }
 
 ///|
-/// Evaluate one `ControlLayer` at exact musical time `at` and fold into `into[event_index]`.
+/// Evaluate one `ControlLayer` at `self.sampled_at` and fold into `into[event_index]`.
 fn ScoreVM::apply_control_layer(
   self : ScoreVM,
   program : ScoreProgram,

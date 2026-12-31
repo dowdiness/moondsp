@@ -291,3 +291,33 @@ test "ScoreVM: a choice between two patterns adds one frame to the deeper" {
   inspect(every(wide(MAX_VM_FRAMES - 1), note), content="0")
   inspect(every(wide(MAX_VM_FRAMES), note), content="2049")
 }
+
+///|
+test "ScoreVM: the longest way to a clock fits for as many notes as can match" {
+  let mirrored = (expr : PatternExpr, times : Int32) => {
+    for _ in 0..<times; expr = expr {
+      continue PatternExpr(Combine(Reverse(expr)))
+    } nobreak {
+      expr
+    }
+  }
+  let steps = PatternTree::Combine(
+    Sequence([Leaf(Value(0.5)), Leaf(Value(0.8))]),
+  )
+  let gated = notes => {
+    let note = PatternExpr(Control(vm_play("bd"), Common(Gain), steps))
+    let chord = vm_stack(Array::make(notes, note))
+    PatternExpr(Retrigger(chord, Struct(Leaf(()))))
+  }
+  // The steps of the control are the last change of the clock.
+  let longest = MAX_VM_CLOCK_DEPTH - 1
+  let program = ScoreProgram::compile_expr(
+    mirrored(gated(MAX_VM_POINT_MATCHES), longest),
+  )
+  let events = ScoreVM().events(program, during=span_cycles(0, 1))
+  assert_eq(events.length(), MAX_VM_POINT_MATCHES)
+  let problem = Ok(ScoreProgram::compile_expr(mirrored(gated(1), longest + 1))) catch {
+    problem => Err(problem)
+  }
+  assert_true(problem is Err(ClockDepthExceeded(129)))
+}

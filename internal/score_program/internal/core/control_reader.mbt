@@ -46,35 +46,33 @@ fn ControlReader::enter_clock(
       let branch = if clock.is_plain_branch(image) { 0 } else { 1 }
       return node.branch_in_cycle(image, moment.cycle()) == branch
     }
-    Sequence | Weighted | Turns | Euclid => {
-      let step = clock.step(image)
-      guard rings_on || node.step_playing(image, moment) == step else {
-        return false
-      }
-      self.enter_step(image, node, step)
-    }
+    Sequence | Weighted | Turns | Euclid =>
+      return self.enter_step(image, node, clock.step(image), rings_on~)
     _ => self.enter_operation(image, node)
   }
   true
 }
 
 ///|
-/// Go to the clock of the child in `step`.
+/// Go to the clock of the child in `step`. False if that does not play, unless it `rings_on`.
 fn ControlReader::enter_step(
   self : ControlReader,
   image : ScoreImage,
   node : Node,
   step : Int32,
-) -> Unit {
+  rings_on~ : Bool,
+) -> Bool {
+  let { moment, .. } = self
   let ends = node.step_ends(image)
-  admitted(
-    self.moment.try_enter_step(
-      start=ends.start(image, step).to_int64(),
-      end=ends.end(image, step).to_int64(),
-      total=ends.end(image, node.step_count(image) - 1).to_int64(),
-      by_cycles=node.operation(image) is Turns,
-    ),
-  )
+  let start = ends.start(image, step).to_int64()
+  let end = ends.end(image, step).to_int64()
+  let total = ends.end(image, node.step_count(image) - 1).to_int64()
+  let by_cycles = node.operation(image) is Turns
+  guard rings_on || moment.is_in_step(start~, end~, total~, by_cycles~) else {
+    return false
+  }
+  admitted(moment.try_enter_step(start~, end~, total~, by_cycles~))
+  true
 }
 
 ///|
@@ -209,7 +207,7 @@ fn ControlReader::value_of(
         guard node.child_at_step(image, step) is Some(child) else {
           return @control.ControlValue::absent()
         }
-        self.enter_step(image, node, step)
+        ignore(self.enter_step(image, node, step, rings_on=true))
         continue child
       }
       Fast | Rev => {
@@ -233,9 +231,12 @@ fn ControlReader::read_control(
   entry_tick : Int64,
   ticks : Int64,
 ) -> @control.ControlValue {
-  self.moment.start(moment, After, has_progress=control.is_one_shot(image))
-  // In a song the moment is already since the start of the section, and the tick is 0.
-  self.moment.entry.from_tick(entry_tick, ticks)
+  let is_one_shot = control.is_one_shot(image)
+  self.moment.start(moment, After, has_progress=is_one_shot)
+  if is_one_shot {
+    // In a song the moment is already since the start of the section, and the tick is 0.
+    self.moment.entry.from_tick(entry_tick, ticks)
+  }
   guard self.enter_clock(image, clock, rings_on=true) else {
     return @control.ControlValue::absent()
   }

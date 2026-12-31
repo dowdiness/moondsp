@@ -33,6 +33,7 @@ pub(all) suberror VmCompileError {
   ControlDepthExceeded(Int32)
   ReferenceDepthExceeded(Int32)
   StackDepthExceeded(Int32)
+  ClockDepthExceeded(Int32)
 }
 pub impl Show for VmCompileError
 

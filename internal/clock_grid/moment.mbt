@@ -34,7 +34,10 @@ fn Position::try_enter_step(
   stops~ : Bool,
 ) -> Bool {
   let last_cycle = if by_cycles {
-    guard can_sub(time.cycle, start) && can_add(time.cycle - start, total) else {
+    // The turn before and the one after fit too, and so all between them does.
+    guard can_sub(time.cycle, start) &&
+      can_sub(time.cycle - start, total) &&
+      can_add(time.cycle - start, total) else {
       return false
     }
     let last_cycle = (turn_count(time.cycle, start, total) + 1L) * (end - start) -

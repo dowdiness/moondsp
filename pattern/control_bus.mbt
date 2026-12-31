@@ -79,6 +79,12 @@ fn BusSignal::eval(
 }
 
 ///|
+/// Nothing comes before it, so it has no cycle on that side.
+let first_position : @clock_grid.Position = position(
+  @time.Rational::from_int64(-9223372036854775808L),
+)
+
+///|
 /// A branch owns only its transformed clocks, so `moment` is as it was.
 fn BusSignal::eval_at(
   self : BusSignal,
@@ -92,6 +98,8 @@ fn BusSignal::eval_at(
       @control.ControlValue(f(signal_time(time, side)))
     }
     Once(f, _) => @control.ControlValue(f(signal_time(moment.progress, After)))
+    Mapped(_) | Every(_) if moment.side is Before &&
+      moment.time.is_at(first_position) => raise TimeOverflow
     Mapped(map, children) => {
       let slot = map.slot_at(moment.time, moment.side)
       let entered = moment.copy()

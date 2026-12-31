@@ -117,6 +117,10 @@ test "what does not fit is reported" {
   time.set_cycle(MIN_TIME, 0L, 1L)
   assert_false(quarter.enter(time, stops=true))
   assert_false(turn.enter(time, stops=true))
+  let first = { ..turn, start: 0L, end: 1L, total: 3L, }
+  assert_false(first.enter(time, stops=true))
+  time.set_cycle(MIN_TIME + 4L, 0L, 1L)
+  assert_false(turn.enter(time, stops=true))
   time.set_cycle(MAX_TIME, 0L, 1L)
   assert_false(quarter.enter(time, stops=true))
   assert_false(turn.enter(time, stops=true))
