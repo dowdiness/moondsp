@@ -306,3 +306,15 @@ test "samples of the host are told apart by their names" {
   player.compile(@mini.compile("s(\"[a,b]\")", catalog~)).start()
   assert_eq(heard_level(player), 96.0)
 }
+
+///|
+test "a player with a loader needs a store" {
+  let { context: { sample_rate, block_size, .. }, sounds, .. } = level_player([])
+  let ctx = @moondsp.DspContext(sample_rate~, block_size~)
+  let refused = raised(() => {
+    ignore(Player(ctx, sounds, samples=Loaded(_ => None)))
+  })
+  assert_true(refused is Some(SetupError::NoSampleStore))
+  assert_true("\{refused.unwrap()}".contains("sample_store()"))
+  ignore(Player(ctx, sounds))
+}

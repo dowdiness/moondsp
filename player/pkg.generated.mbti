@@ -67,6 +67,7 @@ pub impl Show for ReplaceError
 pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   InvalidInstrument(@palette.Sound, @voice.VoicePoolError)
+  NoSampleStore
   InvalidSampler(@voice.VoicePoolError)
   IncompatibleCatalog
 }

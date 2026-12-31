@@ -36,12 +36,16 @@ struct Player {
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : @sound_bank.Sounds,
-  samples~ : SampleSupply = Loaded(_ => None),
+  samples? : SampleSupply,
 ) -> Player raise SetupError {
   let samples : Samples = match samples {
-    Loaded(load) =>
-      Own({ load, entries: FixedArray::make(ctx.samples.entries(), None), })
-    Host(reader) => {
+    None => Own({ load: _ => None, entries: [], })
+    Some(Loaded(load)) => {
+      let entries = ctx.samples.entries()
+      guard entries > 0 else { raise NoSampleStore }
+      Own({ load, entries: FixedArray::make(entries, None), })
+    }
+    Some(Host(reader)) => {
       // Every instrument needs a voice, so the catalog can add only samples.
       let (given, own) = (reader.snapshot(), sounds.catalog())
       guard given.extends_layout(own) &&
@@ -197,6 +201,8 @@ pub suberror SetupError {
   Scheduler(@scheduler.SetupError)
   /// An instrument's patch makes no voice pool for this context.
   InvalidInstrument(@palette.Sound, @moondsp.VoicePoolError)
+  /// The context has no store for what `Loaded` gives. Make it with `sample_store()`.
+  NoSampleStore
   /// The sampler's patch makes no voice pool for this context.
   InvalidSampler(@moondsp.VoicePoolError)
   /// The supplied catalog reader does not match this sound bank's instruments.
@@ -210,6 +216,10 @@ pub impl Show for SetupError with fn output(self, logger) {
     InvalidInstrument(instrument, error) =>
       logger.write_string(
         "the \{instrument.name()} instrument makes no voice pool: \{error}",
+      )
+    NoSampleStore =>
+      logger.write_string(
+        "samples that are loaded need a store: make the context with samples=@player.sample_store()",
       )
     InvalidSampler(error) =>
       logger.write_string("the sampler makes no voice pool: \{error}")

@@ -19,9 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `Player(ctx, sounds, samples=Loaded(load))` takes the place of `catalog=` and `missing_samples=`. `load`
   returns the waveform, a `Pcm`, or `None`, and the player writes it to its store. A host that writes to the store itself passes
   `samples=Host(catalog)`, and its notes are silent until it did. `PlayError::MissingSample` is gone, and
-  `SampleError::NotInstalled` is `Refused`, with what the store said.
+  `SampleError::NotInstalled` is `Refused`, with what the store said. The store of a player with a loader comes from
+  `@player.sample_store()`, and without one the player raises `NoSampleStore`.
 - **Breaking:** `@pcm.decode` and `@presets.generate` give a `Pcm`, and `@presets.register_pcm` takes one. `load_generated`
   always writes the standard ones. `SampleRefused` has the `SampleRegistrationError`.
+- `Cue::start` raises `PlaybackChanged` if `between` paused the player or set its tempo. It undid that before.
+- `SampleStore::check` says what is wrong with a waveform before it takes any memory.
 - **Breaking:** `Cue::start_at(at)` no longer takes the song.
 - **Breaking:** `SampleSource::Recorded` is `Bundled`, `External` or `File`. `ChannelPolicy` is in `palette`, and
   `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.add_sample(name, root=pitch)`, whose root is a text now.

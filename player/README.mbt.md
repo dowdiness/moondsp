@@ -132,7 +132,8 @@ pub fn player_with(
 
 `sample.waveform` says what it is: generated, bundled, a file, or external, which only
 the host knows. The function can raise an error of its own. Call `start` and `replace`
-outside the audio callback, as they call it. The player alone writes to its store. It
+outside the audio callback, as they call it. The player alone writes to its store. Without
+`sample_store()`, making the player raises `NoSampleStore`. It
 knows a waveform by the name, the root and the file of its sample.
 
 A host that gets its samples later passes `samples=Host(catalog)`, with a catalog or a
