@@ -97,6 +97,36 @@ and square brackets subdivide a step. The expression language adds named
 bindings, `+` overlays, and methods such as `.fast()`, `.slow()`, `.rev()`,
 `.every()`, and `.jux()`.
 
+## Derive arpeggios and basslines from chords
+
+A single `chord(...)` progression can feed chords, arpeggios, and a bassline
+while staying in sync across voice leading and transposition:
+
+- `.rootless()` omits the chord root from upper voicings on 4+ tone chords
+  (triads stay intact, and slash basses like `C/B` are left to the bass part).
+- `.arp()` arpeggiates each resolved voicing in ascending order; `.arp("0 1 2 3")`
+  indexes into the voicing with Euclidean octave wrapping (`-1` wraps an octave
+  below `0`).
+- `.bassline()` / `.bassline("E1 G2")` projects a smooth root/slash bassline
+  in the requested register. Use `.bass("root")` when you want to constrain the
+  lowest note *inside* the chord voicing itself, and `.bassline(...)` when you
+  want a separate bass part.
+- `.transpose(n)` keeps the progression in harmony state so every derived role
+  shifts by the exact same semitones.
+
+```mbt check
+///|
+test "share one voice-led progression across pad, arp, and bassline" {
+  let src =
+    #|let prog = chord("Cm9 Bmaj9").range("E3 G4").rootless().voiceLead().transpose(2);
+    #|$: prog.s("pad")
+    #|$: prog.arp("0 1 2 3").s("epiano")
+    #|$: prog.bassline("E1 G2").s("bass")
+  let events = @mini.parse(src).events()
+  assert_true(events.length() > 0)
+}
+```
+
 ## Handle errors
 
 Parse errors include a source position when one is available. Do not replace a

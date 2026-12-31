@@ -359,3 +359,11 @@ test "mini arp & bassline: methods_after and invalid combinations" {
   assert_true(mini_compile_error("chord(\"C\").arp(\"0 99\")") is Some(_))
   assert_true(mini_compile_error("chord(\"C\").bassline(\"E1 F1\")") is Some(_))
 }
+
+///|
+test "mini bass(): suggests .bassline() when given a two-pitch register" {
+  guard mini_compile_error("chord(\"C Am\").bass(\"E1 G2\")") is Some(msg) else {
+    fail("expected compile error for .bass(\"E1 G2\")")
+  }
+  assert_true(msg.contains(".bassline(\"E1 G2\")"), msg~)
+}

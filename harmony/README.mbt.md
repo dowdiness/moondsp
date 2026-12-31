@@ -218,3 +218,54 @@ test "four strategies for C Am F G7" {
   ])
 }
 ```
+
+## Arpeggio indexing, basslines, and rootless voicings
+
+- `Voicing::at_wrapped(index)` indexes into an ascending voicing with Euclidean
+  octave wrapping: `0..len-1` selects directly, indices `>= len` wrap upward by
+  octaves, and negative indices wrap downward (`-1` is the highest voice one
+  octave below, preserving strict monotonicity and `at_wrapped(k + len) ==
+  at_wrapped(k) + 12`).
+- `plan_bassline(steps, range~)` places each step's effective bass
+  (slash bass > chord root > explicit lowest pitch) in `range` (default
+  `E1..G2`) by greedy nearest-octave selection. Non-chord-tone slash clichés
+  such as `C/B` resolve directly without conflicting with upper-voicing rules.
+- `BassConstraint::Rootless` omits the chord root from upper voicings when four
+  or more chord tones are present, protects triads from collapsing, and drops
+  slash-bass tones from the upper structure so a dedicated bass part carries
+  them.
+
+```mbt check
+///|
+test "rootless upper voicings, wrapped arp indexing, and slash bassline" {
+  let steps : Array[@harmony.HarmonicStep] = [
+    Named(@harmony.Chord::parse("Cm9")),
+    Named(@harmony.Chord::parse("C/B")),
+    Named(@harmony.Chord::parse("Am")),
+    Named(@harmony.Chord::parse("Am/G")),
+  ]
+  let upper_range = @harmony.PitchRange(
+    @pitch.MidiNote(52),
+    @pitch.MidiNote(76),
+  )
+  let (voicings, _) = @harmony.plan_progression(
+    steps,
+    @harmony.VoicingConstraints(range=upper_range, bass=Rootless),
+    Nearest,
+  )
+  // Cm9 drops root C (4 tones); C/B keeps upper C triad (3 tones).
+  assert_eq(voicings[0].pitches().length(), 4)
+  assert_eq(voicings[1].pitches().length(), 3)
+
+  // Euclidean wrapping: -1 wraps an octave down from the top voice, 3 wraps an octave up.
+  let c_triad = @harmony.Voicing([60, 64, 67].map(p => @pitch.MidiNote(p)))
+  @debug.assert_eq(
+    [-1, 0, 1, 2, 3].map(i => c_triad.at_wrapped(i).unwrap().number),
+    [55, 60, 64, 67, 72],
+  )
+
+  // Smooth bassline in default E1..G2 register.
+  let bass = @harmony.plan_bassline(steps)
+  @debug.assert_eq(bass.map(n => n.number), [36, 35, 33, 31])
+}
+```

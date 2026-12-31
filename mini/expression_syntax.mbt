@@ -977,11 +977,24 @@ fn Parser::parse_chord_op_body(
         _ =>
           match @harmony.PitchClass::parse(trimmed) {
             Some(pc) => Constraint(Bass(Class(pc)))
-            None =>
+            None => {
+              let parts = trimmed
+                .split(" ")
+                .filter(part => !part.is_empty())
+                .collect()
+              if parts is [low_str, high_str] &&
+                @pitch.MidiNote::parse(low_str) is Some(_) &&
+                @pitch.MidiNote::parse(high_str) is Some(_) {
+                raise Mistake(
+                  at,
+                  "bass() constrains the lowest chord tone (\"root\" or a pitch class like \"G\"); to project a bassline in a register, use .bassline(\"\{trimmed}\")",
+                )
+              }
               raise Mistake(
                 at,
                 "bass() expects \"root\" or a pitch class (e.g. \"G\"), got '\{text}'",
               )
+            }
           }
       }
     }
