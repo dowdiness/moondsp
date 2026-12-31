@@ -31,8 +31,6 @@ pub fn envelope_gain_sample(Float, Float, Float) -> Float
 
 pub fn fast_exp2_f(Float) -> Float
 
-pub fn hz_to_midi(Double) -> Double
-
 pub fn is_audible(Float) -> Bool
 
 pub fn is_finite(Double) -> Bool
@@ -42,8 +40,6 @@ pub fn is_finite_positive(Double) -> Bool
 pub fn[T : ArithSym] map_bipolar(T, min~ : Double, max~ : Double) -> T
 
 pub fn[T : ArithSym] map_unit(T, min~ : Double, max~ : Double) -> T
-
-pub fn midi_to_hz(Double) -> Double
 
 pub fn mixdown_sample(Float, Float) -> Float
 
@@ -288,7 +284,6 @@ pub(all) struct FrameCount(Int32)
 #derive(Compare, Eq, @debug.Debug)
 type FrequencyRatio
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
-pub fn FrequencyRatio::from_cents(Double) -> Self raise DspValueError
 
 type MasterDynamics
 pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self

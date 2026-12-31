@@ -161,7 +161,7 @@ check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|i
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/compiled_score|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(internal/clock_grid|internal/compiled_score|internal/score_program/(build|fixture|layout|read)|transport))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
+check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
@@ -199,12 +199,13 @@ check_manifest \
 check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|palette|sound_bank))$'
 # Sounds written above a score (ADR-0053, ADR-0056). It gives the sound bank
 # patches, and names `control` for the range of a resonance, `palette` for
-# the inputs that a score sets, and `dsp` for a time without an end and the note
-# number of a pitch in hertz. Mini and player are not in production imports.
+# the inputs that a score sets, `dsp` for a time without an end, and `pitch`
+# for the note number of a pitch in hertz. Mini and player are not in
+# production imports.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|sound_bank))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|player|presets|render|sound_bank))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|pitch|sound_bank))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|pitch|player|presets|render|sound_bank))$'
 # Reads such a text for Mini. All hosts share it.
 check_manifest \
   "instrument/text/moon.pkg" \

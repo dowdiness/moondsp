@@ -49,24 +49,8 @@ pub fn hz_to_midi(hz : Double) -> Double {
 }
 
 ///|
-/// The step of a note: of `midi_to_hz(note.number)` Hz, as `from_hz` gives
-/// it. It allocates nothing and calls no `pow`, so a render can ask for the
-/// step of a note that it has just chosen.
-///
-/// ```mbt check
-/// test {
-///   let rate = @dsp.SampleRate(48000.0)
-///   let a4 = @dsp.PhaseStep::from_midi(@pitch.MidiNote(69), rate)
-///   assert_eq(a4, @dsp.PhaseStep::from_hz(440.0, rate))
-///   // Seven cents sharp, for a second oscillator.
-///   let sharp = a4.scale(@dsp.FrequencyRatio::from_cents(7.0))
-///   assert_true(sharp > a4)
-/// }
-/// ```
-pub fn PhaseStep::from_midi(
-  note : @pitch.MidiNote,
-  sample_rate : SampleRate,
-) -> PhaseStep {
-  let hz = semitone_hz(note.number % 12, note.number / 12)
-  step_of_turns(hz / sample_rate.hz)
+/// The frequency of this note, as `midi_to_hz` of its number. It takes no
+/// `pow` and allocates nothing.
+pub fn MidiNote::hz(self : MidiNote) -> Double {
+  semitone_hz(self.number % 12, self.number / 12)
 }

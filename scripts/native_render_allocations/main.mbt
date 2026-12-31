@@ -688,7 +688,9 @@ fn probe_note_changes() -> Double {
   let line : FixedArray[Int32] = [
     -30, -24, 0, 11, 12, 23, 24, 45, 102, 103, 200,
   ]
-  let detune = @dsp.FrequencyRatio::from_cents(7.0) catch {
+  // Seven cents: a pitch between two notes takes a `pow`, here before the
+  // render.
+  let detune = @dsp.FrequencyRatio(@pitch.midi_to_hz(69.07) / 440.0) catch {
     _ => abort("ratio")
   }
   let envelope = @dsp.Adsr(
