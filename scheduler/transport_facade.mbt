@@ -100,11 +100,12 @@ fn PatternScheduler::retime(
   self.clock.set_tempo(tempo)
   for pool in self.compiled.pools {
     for row in pool.notes {
-      if row.gated && !row.held {
-        row.retime(self.clock)
+      if row.note.is_held {
+        row.note.retime(self.clock)
       }
     }
   }
+  self.mix.effects.retime(self.clock)
 }
 
 ///|

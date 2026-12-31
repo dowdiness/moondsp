@@ -90,7 +90,7 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   for pool in self.pools {
     for row in pool.notes {
       @read.retire(row.binding)
-      row.gated = false
+      row.note.is_held = false
     }
   }
 }
@@ -444,7 +444,7 @@ fn PatternScheduler::tap_voices(self : PatternScheduler) -> Unit {
 ///|
 priv struct NoteRow {
   onset : Onset
-  span : @read.Span
+  note : HeldNote
   binding : @read.Follower
   /// Onset control snapshot indexed by `@control.Control`.
   mut controls : @read.Controls
@@ -452,14 +452,8 @@ priv struct NoteRow {
   mut serials : FixedArray[Int64]
   mut pool : Int32
   /// The effect that it plays into, if that is not the mix.
-  mut plays_into : @moondsp.EffectFeed?
+  mut plays_into : Effect?
   mut handle : @moondsp.VoiceHandle
-  mut deadline : Int64
-  /// The note does not end before this, as its hold goes on until then.
-  mut earliest : Int64
-  mut gated : Bool
-  mut held : Bool
-  mut ratio : Double
   mut observing : Bool
 }
 
@@ -467,18 +461,13 @@ priv struct NoteRow {
 fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
   {
     onset: Onset(),
-    span: @read.span(),
+    note: HeldNote(),
     binding: @read.follower(),
     controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
     pool: 0,
     plays_into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
-    deadline: 0L,
-    earliest: 0L,
-    gated: false,
-    held: false,
-    ratio: 1.0,
     observing: false,
   }
 }

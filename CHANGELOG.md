@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Shapes in a sound after a phrase
+
+- A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:
+  `sound pump(signal) { output signal * attack(0.2); }`
+  ([how it works](docs/sound-notation.md#after-a-phrase)). It was refused.
+- With them, `PatchRuntime` has `start_shapes` and `end_shapes`, and `Patch` has `has_shapes`.
+
+### The notes before a range
+
+- `--cycles` starts early enough for an effect that brings back what it silenced, as `signal.ago(0.5) * signal` does, and
+  for one that counts, as `signal.rate(3)`. The notes before the range were missing in it.
+- **Breaking:** `Patch::forgets_after` takes the place of `Patch::moves`: the seconds after which what went into a patch
+  makes no difference to what it gives.
+
+### Rests before a sound after a phrase
+
+- While a section plays, how long a rest in it was does not change what an effect does to the next note. After a long one
+  the past of an effect was silent, also where it is not, as in `signal * (1 - signal).ago(0.3)`: the note was heard only
+  after 0.3 seconds.
+
 ### A host needs only public packages
 
 - `sample_files` reads and writes the manifest of a project's samples, and `codec/pcm` decodes WAV and FLAC files to PCM

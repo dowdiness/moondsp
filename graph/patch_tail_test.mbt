@@ -423,3 +423,148 @@ test "nothing is known of a number that a clip or a mixdown changes" {
     None,
   )
 }
+
+///|
+/// The seconds after which it forgets what went into it, as `tail_of`.
+fn forgets_after(
+  build : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl],
+  set? : (Ctl, Double, Double),
+) -> Double? raise {
+  @graph.Patch::build(build).forgets_after(key => {
+    match set {
+      Some((name, least, most)) if name == key => Some((least, most))
+      _ => None
+    }
+  })
+}
+
+///|
+/// `signal` with what half of it gave 0.1 s ago, and so on: 1.4 s, as above.
+fn echo_of(
+  p : @graph.PatchBuilder[Ctl],
+  signal : @graph.Signal[Ctl],
+  share~ : Double = 0.5,
+) -> @graph.Signal[Ctl] {
+  p.feedback(past => signal + past.ago(0.1, longest_s=0.1).gain(share))
+}
+
+///|
+test "a product forgets no sooner than its factors, as the next note can bring them back" {
+  let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => {
+    p.shape(decay=time)
+  }
+  let late = (p : @graph.PatchBuilder[Ctl]) => p.input().ago(0.5, longest_s=0.5)
+  assert_near(forgets_after(p => late(p) * fall(p, 0.3)), 0.5)
+  assert_near(forgets_after(p => p.input() * fall(p, 0.3)), 0.3)
+  assert_near(forgets_after(p => p.input() * late(p)), 0.5)
+  assert_near(forgets_after(p => p.input() * echo_of(p, p.input())), 1.4)
+  assert_near(forgets_after(p => p.input().shaped_by(late(p))), 0.5)
+  // Also where a factor comes to rest at a number that is not 0.
+  let left = (p : @graph.PatchBuilder[Ctl]) => p.constant(1.0) - p.input()
+  assert_near(
+    forgets_after(p => p.input() * left(p).ago(0.5, longest_s=0.5)),
+    0.5,
+  )
+  assert_near(
+    forgets_after(p => {
+      p.input() * (p.constant(1.0) - fall(p, 0.3)).ago(0.5, longest_s=0.5)
+    }),
+    0.8,
+  )
+  assert_near(
+    forgets_after(p => p.input() * left(p).lowpass(cutoff_hz=2.0, q=1.0)),
+    ring_of(1.0, 10.0),
+  )
+  // What the score sets was set as long ago as it is heard.
+  let level = Ctl::Param("level", Value)
+  assert_near(
+    forgets_after(p => {
+      p.input() * p.param(level, default=1.0).ago(0.5, longest_s=0.5)
+    }),
+    0.5,
+  )
+  assert_near(
+    forgets_after(p => {
+      late(p) / p.param(level, default=1.0).max(p.constant(0.1))
+    }),
+    0.5,
+  )
+}
+
+///|
+test "what sounds for ever can forget at once" {
+  assert_near(forgets_after(p => p.input() + p.constant(0.1)), 0.0)
+  assert_near(forgets_after(p => p.input().crush(4.0)), 0.0)
+}
+
+///|
+test "a past that sets something else than a level counts too" {
+  let late = (p : @graph.PatchBuilder[Ctl]) => p.input().ago(0.5, longest_s=0.5)
+  // The filter still rings with what it was at another cutoff.
+  assert_near(
+    forgets_after(p => p.input().lowpass(cutoff_hz=late(p), q=1.0)),
+    0.5 + ring_of(1.0, 10.0),
+  )
+  assert_near(forgets_after(p => p.input().warm(late(p))), 0.5)
+  // A time that the score sets.
+  let time = Ctl::Param("time", Value)
+  let set = (p : @graph.PatchBuilder[Ctl]) => p.param(time, default=0.05)
+  assert_near(forgets_after(p => p.input().ago(set(p), longest_s=0.2)), 0.2)
+  assert_near(
+    forgets_after(p => {
+      p.feedback(past => p.input() + past.ago(set(p), longest_s=0.1).gain(0.5))
+    }),
+    1.4,
+  )
+}
+
+///|
+test "what counts on from when it started forgets nothing" {
+  let cases : Array[(@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl]] = [
+    p => p.input() * p.sine(1.0),
+    p => p.input() + p.noise(),
+    p => p.input().lowpass(cutoff_hz=p.sine(1.0), q=1.0),
+    p => p.input().ago(p.sine(1.0), longest_s=0.1),
+    p => {
+      p.feedback(past => {
+        p.input() + past.ago(p.sine(1.0), longest_s=0.1).gain(0.5)
+      })
+    },
+    p => p.input().rate(3.0),
+    // Times that can be too fast to follow.
+    p => p.input().ago(p.input(), longest_s=0.2),
+    p => p.input().ago(p.shape(decay=0.1), longest_s=0.2),
+    p => p.input().ago(p.adsr(), longest_s=0.2),
+    p => {
+      let late = p.input().ago(0.5, longest_s=0.5)
+      p.feedback(past => p.input() + past.ago(late, longest_s=0.1).gain(0.5))
+    },
+    // A shape that stays where the last note left it.
+    p => p.input() * p.shape(attack=0.2),
+    // Loops that do not get weaker, wherever they are.
+    p => p.input() * echo_of(p, p.input(), share=1.0),
+    p => p.input() * echo_of(p, p.constant(1.0) - p.input(), share=1.2),
+    p => p.input().lowpass(cutoff_hz=echo_of(p, p.input(), share=1.0), q=1.0),
+    // Nobody knows what a loop does that sets its own filter.
+    p => {
+      p.feedback(past => {
+        p.input().lowpass(cutoff_hz=past.ago(0.1, longest_s=0.1), q=1.0)
+      })
+    },
+    // The least difference can become a step, at every turn.
+    p => {
+      p.feedback(past => {
+        p.input() + past.ago(0.1, longest_s=0.1).crush(4.0).gain(0.1)
+      })
+    },
+  ]
+  for i, build in cases {
+    assert_eq(forgets_after(build), None, msg=i.to_string())
+  }
+  let level = Ctl::Param("level", Sustain)
+  let sustained = (p : @graph.PatchBuilder[Ctl]) => {
+    p.input() * p.shape(decay=0.2, sustain=p.bind(level, default=0.0))
+  }
+  assert_near(forgets_after(sustained), 0.2)
+  assert_eq(forgets_after(sustained, set=(level, 0.0, 0.5)), None)
+}

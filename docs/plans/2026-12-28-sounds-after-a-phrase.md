@@ -1,6 +1,6 @@
 # Sounds after a phrase
 
-- **Status:** Design. Reviewed twice and changed. Steps 1 to 4 are built
+- **Status:** Design. Reviewed twice and changed. All five steps are built
 - **Date:** 2026-12-28
 - **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
   [Sound notation](../sound-notation.md)
@@ -221,9 +221,9 @@ the shared one, which runs into its input. Those settings and the tempo belong t
 them. For an effect that only adds and scales nobody hears the order,
 but it is what the text says, and it costs only where it is written (about 16 µs a block in a trial).
 
-**Sleep.** A place sleeps when its input, its output and its lines are silent. It is reset then, and wakes with the first
-input. While asleep it costs a comparison. An effect with a wave or noise of its own does not sleep, since it would go on
-from another moment. It starts and stops with its section, on a grid of 128 samples, and fades in 5 ms.
+**Sleep.** A place sleeps once its section is over and nothing can be heard of it any more. It is reset then, and wakes with
+its section or the first input. While asleep it costs a comparison. It does not sleep in a rest of its section: a past that is no silence,
+as `(1 - signal).ago(0.3)`, would be gone at the next note. One with a wave or noise of its own starts and stops with its section, on a grid of 128 samples, and fades in 5 ms.
 
 ### How the score speaks to a place
 
@@ -300,8 +300,11 @@ stream of scores as numbers cannot carry.
 
 A shape in an effect restarts at each note that goes through it, and its note is over when no note
 that goes through it is held. Notes that start at the same moment, as in a chord, restart it once. So
-`sound pump(signal) { output signal * attack(0.2); }` can be written. This comes after the first goal; until then
-such a sound is refused after a phrase, with that reason.
+`sound pump(signal) { output signal * attack(0.2); }` can be written.
+
+It starts from 0 and not from where it is, or an `attack` alone would do nothing after the first note. A note is
+as long as it is written. When its voice falls silent or is taken by another note depends on what else
+plays, and does not end it.
 
 `pitch` in an effect is refused. A chord has several and there is no reason to prefer one.
 
@@ -313,7 +316,7 @@ A line cannot grow on the audio thread, so its length is decided with the text.
   largest time follows by calculating with ranges. A time whose range has no end is refused.
 - **In a note**, an input can be set by a score that is not known yet. A time that depends on one may be at
   most 2 seconds. An input that is itself such a time takes no more than that from a score, which refuses a larger value, as for
-  the parts of a shape. A time that is calculated from inputs stays at 2 seconds where it would be longer. A time of
+  the parts of a shape. A time that is calculated from inputs is refused if nothing limits it. A time of
   numbers only may be as long as it is.
 
 ### Limits, and why
@@ -377,7 +380,7 @@ Expected values are worked out by hand. Rates are round where that makes countin
 - 64 places with four numbers each: admitted, with as many notes as without them. With patterns in all of them the reads are counted, and
   a score that has too many is refused with what costs most.
 - Blocks of a host of 1, 64, 100 and 128 samples: the same samples.
-- Sleep: a place that wakes and one that never slept differ by less than 2e-5. An effect with a wave of its own does not sleep.
+- Sleep: how long a rest was does not change what a place does to the next note.
 - A voice that is stolen while it plays into a place, and an instrument that plays into two.
 - No place in the text: every existing render is equal bit for bit.
 

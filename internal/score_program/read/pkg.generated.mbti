@@ -26,6 +26,8 @@ pub fn copy_bindings(@core.ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn copy_signals(@core.Follower, FixedArray[Int64]) -> Unit
 
+pub fn copy_span(@core.Span, to~ : @core.Span) -> Unit
+
 pub fn current(@core.Performance) -> @core.Program?
 
 pub fn effect_of(@core.ScoreQuery, Int32) -> Int32?

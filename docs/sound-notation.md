@@ -133,7 +133,7 @@ note("e4 g4 a4 b4").s("keys").decay("0.1 0.1 0.1 0.6").release(1)
   `.gate(0)`, which is silent without one. Without a `decay` it ends after them, however
   long its gate is.
 
-The `envelope` of a sound is made of numbers, without inputs.
+The `envelope` of a sound that a note plays is made of numbers, without inputs.
 
 They do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
 and `acid`. On samples and on the other built-in sounds that have an envelope, `.hold`
@@ -373,6 +373,14 @@ be left out from the end, and has that value while a pattern rests.
 - **Both sides of `.jux`, and a copy that sounds different, have an effect of their own.** In
   `x.echo(0.3).off(1/8, transpose(7))` the copy is more notes for the same echo. In
   `x.echo(0.3).off(1/8, gain(0.4))` it is another sound as a whole, so there are two echoes.
+- **A shape starts again from 0 with each note** that goes through the effect, once for a chord, and
+  its note is over when the last of them is. So `signal * attack(0.2)` swells with each note, and
+  cuts what still sounds of the notes before, which can click. With
+  `sound dip(signal) { output signal * (1 - attack(0.005).decay(0.3)); }` it dips instead, and does not click
+  if the next note comes after the dip. A silent note counts too: in
+  `stack(note("[e3,b3]").s("strings"), s("hh*4").gain(0)).dip()`, the hi-hat is not heard and makes the
+  chord dip four times. An echo of a note starts nothing. `.attack` and the like are for the notes, and do
+  not change a shape of the effect, also if that is called `envelope`.
 - **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps
   fades to its new place in 10 ms. `.duck` after an effect turns the whole down, also a `bd` in it.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends
@@ -383,9 +391,7 @@ A sound with the name of a method, such as `gain`, comes before the method. Only
 methods about time, `.every`, `.jux`, `.off`, `.superimpose`, `.s` and `.param` keep their names: a
 score that uses one of them cannot have a sound with a `signal` that is called so.
 
-What is not possible yet is refused, with the reason:
-
-- A shape or an input `pitch` in a sound that stands after a phrase.
+A sound with an input `pitch` cannot stand after a phrase, since the notes before it can have several.
 
 ## Parts of your own
 
