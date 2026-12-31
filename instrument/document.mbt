@@ -135,7 +135,7 @@ fn Sound::root(self : Sound) -> @moondsp.RootPitch? raise Mistake {
       guard kind is Number(hertz) && hertz > 0.0 else {
         raise Mistake(at, "a pitch by itself is a number of hertz above 0")
       }
-      return Some(@moondsp.RootPitch(@dsp.hz_to_midi(hertz))) catch {
+      return Some(@moondsp.RootPitch(@pitch.hz_to_midi(hertz))) catch {
         _ => raise Mistake(at, "nothing can be played at \{hertz} hertz")
       }
     }

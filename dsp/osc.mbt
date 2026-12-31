@@ -95,6 +95,28 @@ pub fn PhaseStep::assume_valid_hz(
 }
 
 ///|
+/// The step of a note: of `note.hz()` Hz, as `from_hz` gives it. It allocates
+/// nothing and calls no `pow`, so a render can ask for the step of a note
+/// that it has just chosen.
+///
+/// ```mbt check
+/// test {
+///   let rate = @dsp.SampleRate(48000.0)
+///   let a4 = @dsp.PhaseStep::from_midi(@pitch.MidiNote(69), rate)
+///   assert_eq(a4, @dsp.PhaseStep::from_hz(440.0, rate))
+///   // A fifth above, for a second oscillator.
+///   let fifth = a4.scale(@dsp.FrequencyRatio(1.5))
+///   assert_true(fifth > a4)
+/// }
+/// ```
+pub fn PhaseStep::from_midi(
+  note : @pitch.MidiNote,
+  sample_rate : SampleRate,
+) -> PhaseStep {
+  step_of_turns(note.hz() / sample_rate.hz)
+}
+
+///|
 /// The step of `turns` per sample computed on the audio path in `Float`
 /// (a frequency that is a signal), by the same rule. NaN or an infinity is
 /// a zero step, so the phase holds.
