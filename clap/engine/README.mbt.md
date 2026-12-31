@@ -26,9 +26,9 @@ and the DSP graph / voice subsystem:
 
 - **Upstream consumers**: [`clap/host/`](../host/) wraps this engine in
   a flat integer-handle C ABI for use by `moondsp_clap.c` / `clap/plugin/`.
-- **Downstream dependencies**: [`voice/`](../voice/) manages polyphony and
-  voice stealing; [`graph/`](../graph/) compiles and runs the default stereo
-  synth template; [`dsp/`](../dsp/) executes sample-level DSP operations.
+- **Downstream dependencies**: [`voice/`](../../voice/) manages polyphony and
+  voice stealing; [`graph/`](../../graph/) compiles and runs the default stereo
+  synth template; [`dsp/`](../../dsp/) executes sample-level DSP operations.
 
 ## API quick reference
 

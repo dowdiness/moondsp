@@ -1,6 +1,6 @@
 # Browser facade and worklet ABI contract
 
-The `dowdiness/moondsp/browser` package has two reviewed public surfaces:
+The `dowdiness/moondsp-browser` package has two reviewed public surfaces:
 
 - the MoonBit source facade generated in
   [`browser/pkg.generated.mbti`](../browser/pkg.generated.mbti); and
@@ -1522,8 +1522,6 @@ they serve different hosts:
   Hosts call exported names with positional primitive values.
 - A public MoonBit function is not a worklet export unless it appears in the
   target's `exports` list in `browser/moon.pkg`.
-- A type or helper exposed by `browser/internal/*` is not part of either public
-  contract, even if it is `pub` inside that internal package.
 
 The JS and wasm-gc export lists should stay in lockstep unless a PR documents a
 target-specific reason to diverge.
@@ -1532,7 +1530,6 @@ target-specific reason to diverge.
 
 The following packages and concepts are outside the public API:
 
-- `dowdiness/moondsp/browser/internal/playback_host`
 - instrument selectors, instrument pools, demo template shapes, temporary
   output buffers, and scheduler-owned transport state
 

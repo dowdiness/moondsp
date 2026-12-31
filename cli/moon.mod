@@ -9,6 +9,8 @@ import {
 
 repository = "https://github.com/dowdiness/moondsp"
 
+preferred_target = "native"
+
 license = "Apache-2.0"
 
 description = "Command line of moondsp"

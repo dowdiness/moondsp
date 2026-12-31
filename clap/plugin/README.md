@@ -89,6 +89,6 @@ _build/windows/release/clap/moondsp-synth.clap # Windows x86_64 PE DLL
 
 ## Host compatibility & real-time safety
 
-- **Host validation**: The Windows build has loaded and rendered in Bitwig Studio 6.0.6; see [`docs/development/2026-06-06-clap-bitwig-windows-host-load.md`](../docs/development/2026-06-06-clap-bitwig-windows-host-load.md).
+- **Host validation**: The Windows build has loaded and rendered in Bitwig Studio 6.0.6; see [`docs/development/2026-06-06-clap-bitwig-windows-host-load.md`](../../docs/development/2026-06-06-clap-bitwig-windows-host-load.md).
 - **Audio-thread safety**: Plugin activation (`moondsp_plugin_activate`) initializes runtime resources and allocates the engine handle. During the steady-state `process` callback, scalar sample accessors (`engine_left_sample`, `engine_right_sample`) read directly from preallocated buffers without heap allocations. Before production use, a whole-thread allocation audit remains a required gate.
 

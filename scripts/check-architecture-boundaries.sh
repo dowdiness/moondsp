@@ -328,6 +328,24 @@ for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.gen
   done < <(grep -E '^pub (async )?fn.*(@cuts\.|finish_score)' "$api")
 done
 
+# The programs outside the library's module use what it marks `#internal` only to send a
+# compiled score from one of their instances to another, which has no public form.
+internal_uses=$(git grep -n --untracked -o -E 'alert_[a-z_]+' -- cli browser clap examples ':!*.md' \
+  | sed -E 's/:[0-9]+:/ /' | sort -u)
+expected_uses='browser/authoring/authoring.mbt alert_two_instances
+browser/authoring/authoring_wbtest.mbt alert_score_compilation
+browser/authoring/authoring_wbtest.mbt alert_two_instances
+browser/authoring/heading.mbt alert_sound_bank
+browser/playback_host_wbtest.mbt alert_two_instances
+browser/score_host.mbt alert_two_instances'
+# `comm` and not `diff`, whose status for a difference would end this script unheard.
+while IFS= read -r use; do
+  [[ -z "$use" ]] || violations+=("${use% *} allows itself ${use##* }: use the public API, or list it here")
+done < <(comm -13 <(echo "$expected_uses" | LC_ALL=C sort) <(echo "$internal_uses" | LC_ALL=C sort))
+while IFS= read -r use; do
+  [[ -z "$use" ]] || violations+=("${use% *} no longer has ${use##* }: take it off the list")
+done < <(comm -23 <(echo "$expected_uses" | LC_ALL=C sort) <(echo "$internal_uses" | LC_ALL=C sort))
+
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,
 # traits, or helper functions. The root dowdiness/moondsp facade remains the

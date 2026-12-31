@@ -154,7 +154,8 @@ Shared authoring identity:
 | [`palette/`](../palette/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Sound`, `Kind`, `Note`, `Catalog` |
 | [`score/`](../score/) | Composes playable patterns from notes, sounds played by name, and rests | `Pattern`, `note`, `sound`, `play`, `rest`, `sequence`, `stack`, `ScoreEvent` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `Draft`, `PlaybackInput` |
-| [`song/`](../song/README.mbt.md) | Places layered sections on a timeline and lists their playback entries | `section`, `arrange`, `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
+| [`timeline/`](../timeline/README.mbt.md) | Places layered sections on a timeline | `section`, `arrange`, `Section`, `Timeline` |
+| [`song/`](../song/) | A pattern or a timeline with its tempo, effects and sounds, checked against the playback budgets | `Song`, `from_pattern`, `from_timeline`, `SongInfo`, `SongProblem` |
 | [`meter/`](../meter/) | Pure immutable musical time coordinates and exact sample/cycle grid conversions (zero mutable clock state) | `SampleRate`, `Tempo`, `BlockFrames`, `TickGrid`, `InvalidSampleRate`, `InvalidBlockSize`, `TempoOutOfRange` |
 | [`transport/`](../transport/README.mbt.md) | One musical clock, exact sample and position conversions, and independent step loops with live edits | `Clock`, `Reachable`, `StepRate`, `StepLayout`, `Steps[T]`, `Track[T]`, `Playhead[T]`, `Cue[T]`, `StepView[T]`, `NextStep[T]`, `LoopView[T]`, `Sequencer[T]`, `StepLayoutError`, `LoopLengthChange`, `ClockStatus`, `BlockStatus` |
 | [`step_score/`](../step_score/) | Step grids of up to 64 slots, each a sound or a rest, with equal subdivisions in each cycle, for embedded playback | `GridShape`, `GridError`, `StepScore` |
