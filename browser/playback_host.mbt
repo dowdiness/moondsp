@@ -82,8 +82,7 @@ fn player_init_with_sounds(
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size~, samples~),
     sounds,
-    catalog=layout,
-    missing_samples=Silent,
+    samples=Host(layout),
   ) catch {
     _ => return false
   }

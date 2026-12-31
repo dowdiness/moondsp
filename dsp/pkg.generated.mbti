@@ -9,7 +9,7 @@ import {
 // Values
 pub const COMB_MAX_DECAY_S : Double = 30.0
 
-pub const COMB_MIN_PITCH_HZ : Double = 50.0
+pub const COMB_MIN_PITCH_HZ : Double = 20.0
 
 pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
@@ -20,8 +20,6 @@ pub const FALL : Double = 8.634694098727671
 pub const FOREVER : Double = 86400.0
 
 pub const LEAST_DIVISOR : Double = 0.001
-
-pub const MAX_OSC_FEEDBACK : Double = 1.0
 
 pub const MIN_HOLD_RATE_HZ : Double = 0.1
 
@@ -176,7 +174,6 @@ type Comb
 pub fn Comb::Comb(SampleRate) -> Self
 pub fn Comb::is_silent(Self) -> Bool
 pub fn Comb::loop_gain(Double, Double) -> Double
-pub fn Comb::max_delay_samples(Self) -> Int32
 pub fn Comb::reset(Self) -> Unit
 pub fn Comb::tick(Self, Float, pitch_hz~ : Float, decay_s~ : Float, damp~ : Float) -> Float
 
@@ -353,7 +350,6 @@ pub fn Oscillator::tick_pulse(Self, step~ : PhaseStep, width~ : PulseWidth) -> F
 pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
 pub fn Oscillator::tick_sine_offset(Self, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
 pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep) -> Float
-pub fn Oscillator::tick_waveform_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, feedback_turns~ : Float, phase_offset_turns? : Float) -> Float
 pub fn Oscillator::tick_waveform_offset(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
 
 type PanPosition
@@ -362,6 +358,11 @@ pub fn PanPosition::assume_valid(Double) -> Self
 pub fn PanPosition::balance(Self) -> StereoGains
 pub fn PanPosition::gains(Self) -> StereoGains
 pub fn PanPosition::is_valid(Double) -> Bool
+
+pub(all) struct Pcm {
+  values : FixedArray[Float]
+  layout : PcmLayout
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PcmLayout {
@@ -467,16 +468,19 @@ pub(all) enum SampleRegistrationError {
   Limit(SampleLimit)
   NotFinite
 }
+pub impl Show for SampleRegistrationError
 
 type SampleStore
 pub fn SampleStore::SampleStore(max_entries~ : Int32, max_frames~ : FrameCount, capacity~ : ScalarCount) -> Self raise StoreConfigError
 pub fn SampleStore::abandon(Self) -> Unit
 pub fn SampleStore::append(Self, Float) -> SampleAppendError?
 pub fn SampleStore::begin(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32, root_pitch~ : @pitch.RootPitch) -> SampleLimit?
+pub fn SampleStore::check(Self, FixedArray[Float], layout~ : PcmLayout) -> SampleRegistrationError?
 pub fn SampleStore::clear(Self, id~ : Int32) -> Unit
 pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
+pub fn SampleStore::make_room(Self, ScalarCount) -> Unit
 pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], layout~ : PcmLayout, root_pitch~ : @pitch.RootPitch) -> SampleRegistrationError?
 pub fn SampleStore::reserve(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32) -> SampleLimit?
 pub fn SampleStore::scalar_capacity(Self) -> ScalarCount

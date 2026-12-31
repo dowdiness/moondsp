@@ -16,7 +16,8 @@ Sounds of your own go above the score, in the
 In the live app, open **Help** and select an example; it plays at once:
 
 - [A beep and an echo](../examples/instruments/beep.mini),
-  [five sounds](../examples/instruments/five.mini) and
+  [five sounds](../examples/instruments/five.mini),
+  [a guitar and a kalimba](../examples/instruments/plucked.mini) and
   [sounds after a phrase](../examples/instruments/echoes.mini) define their own
   sounds above the score, in the [sound notation](sound-notation.md).
 - [Rotating ratchets](../examples/iter-and-ply.mini) pairs `.iter(4)` cyclic
@@ -252,7 +253,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
 <p><code>note("C4 E4 G4").late(1/8)</code></p>
 <p><code>chord("C Am F G").struct("t ~ t [t ~]")</code></p>
 <p><code>note("C4 E4 G4 B4").struct("t(3,8)")</code></p>
-<p class="cheat-note"><code>.struct("rhythm")</code> retriggers a pattern on each hit of <code>rhythm</code>: at every hit onset it samples whatever is sounding in the base pattern at that moment and gives it the hit's duration (so steps of the base pattern without a hit are skipped — e.g. <code>note("C4 E4 G4 B4").struct("t(3,8)")</code> plays C4, E4, B4). Trigger steps are <code>t</code>, <code>true</code>, <code>1</code>, or <code>x</code>; rests are <code>~</code>, <code>f</code>, <code>false</code>, or <code>0</code>; and <code>-</code> ties (extends) the preceding plain step by one slot (so <code>"t - - t - - t -"</code> is a sustained tresillo). A <code>-</code> cannot start a layer or follow a group (<code>[...]</code>), a modifier (<code>(3,8)</code>, <code>*2</code>, <code>/2</code>, <code>?</code>), or a weight (<code>@n</code>); use <code>@n</code> to stretch a group or modified step. All mini-notation rhythm syntax works inside <code>.struct()</code>, including Euclidean rhythms (<code>t(3,8)</code>), subdivisions, repeats, weights, stacks, and <code>?</code>.</p>
+<p class="cheat-note"><code>.struct("rhythm")</code> retriggers a pattern on each hit of <code>rhythm</code>: at every hit onset it samples whatever is sounding in the base pattern at that moment and gives it the hit's duration (so steps of the base pattern without a hit are skipped — e.g. <code>note("C4 E4 G4 B4").struct("t(3,8)")</code> plays C4, E4, B4). Trigger steps are <code>t</code>, <code>true</code>, <code>1</code>, or <code>x</code>; rests are <code>~</code>, <code>f</code>, <code>false</code>, or <code>0</code>; and <code>-</code> ties (extends) the preceding plain step by one slot (so <code>"t - - t - - t -"</code> is a sustained tresillo). A <code>-</code> cannot start a layer or follow a group (<code>[...]</code> or <code>&lt;...&gt;</code>), a modifier (<code>(3,8)</code>, <code>*2</code>, <code>/2</code>, <code>?</code>), or a weight (<code>@n</code>); use <code>@n</code> to stretch a group or modified step. All mini-notation rhythm syntax works inside <code>.struct()</code>, including Euclidean rhythms (<code>t(3,8)</code>), subdivisions, repeats, weights, stacks, and <code>?</code>.</p>
 <p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
 <p class="cheat-note"><code>.scramble(n, p?, seed?)</code> picks each of <code>n</code> slots independently with replacement, so a slot can repeat or be skipped. Without one, the seed is 0. Jumping into the middle of a sustaining note produces silence (only notes whose attack starts inside the picked slot are heard). Because the jump sequence depends only on <code>(n, p, seed)</code> and not on the pattern's content, separate layers with the same arguments jump together in lockstep.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>
@@ -262,6 +263,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
   <dt>bd sd</dt><dd>one after the other: the steps share the cycle evenly</dd>
   <dt>~</dt><dd>a rest</dd>
   <dt>[bd sd]</dt><dd>several steps in the time of one</dd>
+  <dt>&lt;bd sd&gt;</dt><dd>one step per cycle, in turn</dd>
   <dt>bd, hh*4</dt><dd>at the same time</dd>
   <dt>bd*2</dt><dd>play it 2 times within its step</dd>
   <dt>bd/2</dt><dd>stretch it over 2 cycles</dd>
@@ -272,6 +274,8 @@ Change its words there, then run `moon test --target native cli/check --update`.
 </dl>
 <p><code>$: s("bd ~ sd ~")<br>$: note("C3 ~ Eb3 ~").gate(0.35)</code></p>
 <p class="cheat-note">New lines separate steps as spaces do. With <code>/2</code>, a step plays its next part each cycle.</p>
+<p class="cheat-note"><code>&lt;C4 E4 G4&gt;</code> plays one step per cycle: C4, then E4, then G4, then C4 again. Inside it, <code>@n</code> is a number of cycles, so <code>&lt;C4@3 E4&gt;</code> holds C4 for three cycles and lasts four. A group with <code>@3</code> is stretched over three cycles, not played three times. A step that is itself in <code>&lt;…&gt;</code> counts its own turns: <code>&lt;C4 &lt;E4 G4&gt;&gt;</code> plays C4 E4 C4 G4. With commas, each part takes turns at its own length.</p>
+<p><code>s("bd &lt;sd [sd sd]&gt; bd &lt;sd cp&gt;")<br>chord("&lt;C Am F G7&gt;").voiceLead().s("pad")</code></p>
 <p class="cheat-note">An unweighted <code>~</code> occupies the same share of the cycle as an unweighted sounding atom; duration weights make either share proportional to its weight. Replacing an atom with a rest preserves onsets. Changing its weight can move subsequent onsets; gate shortens only the sounding part without moving them. Hear rests and gates in <strong>Space in the groove</strong>.</p>
 <p class="cheat-note"><code>@n</code> gives an atom, rest, chord, or group a relative integer duration; omitted weights count as 1. For example, <code>note("C4@2 Eb4 F4")</code> divides one cycle into four units: C4 lasts 1/2, Eb4 1/4, and F4 1/4. Weights must be 1–16 and a sequence containing a weight may total at most 256 units, keeping exact rational event boundaries bounded. Unweighted sequences retain their existing equal-slot timing.</p>
 

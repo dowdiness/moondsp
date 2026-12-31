@@ -54,7 +54,7 @@ fn end_block(fresh : Int, carry : Int, reads : Int) -> Unit = "work" "end"
   let mut sum = @read.onset_reads(program).to_int64()
   for i, pool in self.pools {
     reserve(i, @read.reserved_reads(pool.reservation))`);
-  hook('scheduler/exchange', '  exchange.install()\n', '  exchange.install()\n  installed(false)\n');
+  hook('scheduler/exchange', '  exchange.install(entries)\n', '  exchange.install(entries)\n  installed(false)\n');
   hook('scheduler/transport_facade', '  @session.restart(self.source)\n', `  @session.restart(self.source)
   let program = @session.program(self.source)
   @read.report_limits(program)

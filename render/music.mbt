@@ -11,7 +11,6 @@ pub(all) suberror RenderError {
   Refused(@player.AdmissionError)
   InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
-  Store(@moondsp.StoreConfigError)
   Sample(@scheduler.SampleError)
   TransportExhausted
   RejectedNotes(Int32)
@@ -35,8 +34,6 @@ pub impl Show for RenderError with fn output(self, logger) {
     Refused(error) => Show::output(error, logger)
     InvalidMusic(problem) => Show::output(problem, logger)
     Setup(problem) => Show::output(problem, logger)
-    Store(_) =>
-      logger.write_string("the sound bank exceeds the sample store's capacity")
     Sample(problem) => Show::output(problem, logger)
     TransportExhausted =>
       logger.write_string("the render exceeds the transport's range")
@@ -109,11 +106,11 @@ pub fn player(
   block_size~ : Int32 = BLOCK,
   sounds~ : @sound_bank.Sounds = @presets.standard(),
 ) -> @player.Player raise RenderError {
-  let ctx = standard_context(standard_rate(sample_rate), block_size~)
+  let ctx = standard_context(standard_rate(sample_rate), block_size)
   @player.Player(
     ctx,
     sounds,
-    missing_samples=Loaded(sample => load_sample(ctx, sample)),
+    samples=Loaded(sample => load_sample(sample, ctx.sample_rate)),
   ) catch {
     error => raise Setup(error)
   }

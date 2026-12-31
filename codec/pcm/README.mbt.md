@@ -11,11 +11,11 @@ test "a stereo file at the rate of the player" {
     0.5, -0.5, 0.5, -0.5, 0.5, -0.5,
   ])
   let rate = @dsp.SampleRate(48000)
-  let (samples, layout) = @pcm.decode(file, rate)
+  let { values: samples, layout, } = @pcm.decode(file, rate)
   // Left and right in turn, twice as many frames as in the file.
   assert_true(layout is Stereo)
   assert_eq(samples.length(), 12)
-  let (mono, layout) = @pcm.decode(file, rate, channels=Mono)
+  let { values: mono, layout, } = @pcm.decode(file, rate, channels=Mono)
   assert_true(layout is Mono)
   assert_eq(mono.length(), 6)
 }

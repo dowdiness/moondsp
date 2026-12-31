@@ -55,7 +55,7 @@ fn it(output : String) -> String {
 fn pitch(
   p : @moondsp.PatchBuilder[@moondsp.PatchControl],
 ) -> @moondsp.Signal[@moondsp.PatchControl] {
-  p.param(Note, default=440.0, unit=MidiToHz)
+  p.param(Note, default=440.0, unit=MidiToHz) * p.vibrato()
 }
 
 ///|

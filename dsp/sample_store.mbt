@@ -33,6 +33,18 @@ pub(all) enum SampleRegistrationError {
 }
 
 ///|
+pub impl Show for SampleRegistrationError with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Limit(Entries) => "exceeds the store's sample numbers"
+      Limit(Length) => "exceeds the store's waveform length"
+      Limit(Memory) => "exceeds the store's memory"
+      NotFinite => "has a non-finite sample"
+    },
+  )
+}
+
+///|
 priv struct BlockId(Int32)
 
 ///|
@@ -85,9 +97,8 @@ priv struct SampleTransaction {
 
 ///|
 /// Recorded waveforms by sample number, at the engine's sample rate, as 32-bit
-/// floats (ADR-0026). The store allocates its memory once, when it is made;
-/// registering copies into that memory and allocates nothing, and the
-/// renderer only reads it.
+/// floats (ADR-0026). Only `make_room` allocates after the store
+/// is made: registering copies into its memory, and the renderer only reads it.
 ///
 /// `register` accepts complete non-empty mono or stereo recordings. For chunked
 /// loads use `begin`, `append` for each scalar, then `commit`. Use `clear` to
@@ -113,7 +124,7 @@ priv struct SampleTransaction {
 /// Only occupied intervals have descriptors. A registration needs both a
 /// spare descriptor and a contiguous gap large enough for all its scalars.
 struct SampleStore {
-  memory : FixedArray[Float]
+  mut memory : FixedArray[Float]
   max_frames : FrameCount
   slot_kind : FixedArray[SlotKind]
   slot_block : FixedArray[BlockId]
@@ -138,6 +149,13 @@ pub fn PcmLayout::width(self : PcmLayout) -> Int32 {
     Mono => 1
     Stereo => 2
   }
+}
+
+///|
+/// A waveform at the rate of the engine. Stereo has left and right in turn.
+pub(all) struct Pcm {
+  values : FixedArray[Float]
+  layout : PcmLayout
 }
 
 ///|
@@ -319,6 +337,26 @@ fn SampleStore::allocate_block(self : SampleStore, length : Int32) -> Int32 {
 }
 
 ///|
+/// Have a free gap for a waveform of `length` values, in larger memory if there is none.
+/// Voices read the memory anew in each block, so those that sound go on. Allocates, so not
+/// on the audio thread. What no memory can hold gets none, so `register` refuses it.
+pub fn SampleStore::make_room(self : SampleStore, length : ScalarCount) -> Unit {
+  let end = for at in 0..<self.used; start = 0 {
+    let b = self.blocks[self.order[at].0]
+    guard b.start - start < length.0 else { return }
+    continue b.start + b.capacity
+  } nobreak {
+    start
+  }
+  guard self.memory.length() - end < length.0 && length.0 <= 2147483647 - end else {
+    return
+  }
+  let memory = FixedArray::make(end + length.0, 0.0F)
+  self.memory.blit_to(memory, len=end)
+  self.memory = memory
+}
+
+///|
 /// Non-empty scalar count for `(layout, frames)`, or `-1` if out of bounds.
 fn SampleStore::scalar_length(
   self : SampleStore,
@@ -433,6 +471,24 @@ pub fn SampleStore::commit(self : SampleStore) -> Bool {
 }
 
 ///|
+/// What keeps the waveform out of any entry, also if there were enough memory.
+pub fn SampleStore::check(
+  self : SampleStore,
+  data : FixedArray[Float],
+  layout~ : PcmLayout,
+) -> SampleRegistrationError? {
+  let width = layout.width()
+  guard data.length() % width == 0 &&
+    self.scalar_length(layout, FrameCount(data.length() / width)) > 0 else {
+    return Some(Limit(Length))
+  }
+  if data.iter().any(sample => sample.is_nan() || sample.is_inf()) {
+    return Some(NotFinite)
+  }
+  None
+}
+
+///|
 /// Copy one non-empty waveform atomically. Stereo data must contain complete
 /// L/R pairs. A refused registration leaves the registered waveforms unchanged
 /// and nothing pending.
@@ -443,25 +499,17 @@ pub fn SampleStore::register(
   layout~ : PcmLayout,
   root_pitch~ : @pitch.RootPitch,
 ) -> SampleRegistrationError? {
-  let width = layout.width()
-  guard data.length() > 0 && data.length() % width == 0 else {
+  if self.check(data, layout~) is Some(error) {
     self.abandon()
-    return Some(Limit(Length))
+    return Some(error)
   }
-  if self.begin(
-      layout~,
-      frames=FrameCount(data.length() / width),
-      id~,
-      root_pitch~,
-    )
-    is Some(limit) {
+  let frames = FrameCount(data.length() / layout.width())
+  if self.begin(layout~, frames~, id~, root_pitch~) is Some(limit) {
     return Some(Limit(limit))
   }
-  for sample in data {
-    if self.append(sample) is Some(_) {
-      return Some(NotFinite)
-    }
-  }
+  let tx = self.transaction
+  data.blit_to(self.memory, len=data.length(), dst_offset=tx.next)
+  tx.next = tx.until
   ignore(self.commit())
   None
 }

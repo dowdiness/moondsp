@@ -2,52 +2,65 @@
 let notation_drop : @pattern.Probability = try! Probability(0.5)
 
 ///|
+/// These one after another, slowed to the cycles that `slot` gives them. The
+/// cycle number an entry sees counts the turns of the whole (ADR-0024).
+fn[N] Slots::in_turn(
+  self : Slots[N],
+  slot : SlotLength,
+  combine : (@score.PatternStructure[N]) -> N,
+) -> N {
+  let turn = match self {
+    Equal([only]) => only
+    Equal(members) => combine(Sequence(ReadOnlyArray::from_array(members)))
+    Relative(slots) => combine(Weighted(slots))
+  }
+  let cycles = slot.cycles_of(self)
+  guard cycles > 1 else { return turn }
+  let cycles = @time.CycleCount(cycles) catch {
+    @time.NonPositiveCycleCount => abort("more than one cycle")
+  }
+  combine(Slow(turn, @pattern.TimeScale::whole(cycles)))
+}
+
+///|
 fn[W, N] fold_notation(
   syntax : NotationSyntax[W],
   rest~ : (MiniSpan) -> N,
   word~ : (W, MiniSpan) -> N raise?,
   combine~ : (@score.PatternStructure[N], MiniSpan) -> N,
 ) -> N raise? {
-  fn layers(items : Array[NotationLayer[W]]) -> N raise? {
-    fn step(s : NotationStep[W]) -> N raise? {
-      fn lower(count : Int32) -> N raise? {
-        if count == 0 {
-          return match s.body {
-            Rest(span) => rest(span)
-            Word(w, span) => word(w, span)
-            Group(group, _) => layers(group)
-          }
+  fn step(s : NotationStep[W]) -> N raise? {
+    fn lower(count : Int32) -> N raise? {
+      if count == 0 {
+        return match s.body {
+          Rest(span) => rest(span)
+          Word(w, span) => word(w, span)
+          Group(inner) => fold_notation(inner, rest~, word~, combine~)
         }
-        let modifier = s.modifiers[count - 1]
-        let structure : @score.PatternStructure[N] = match modifier.kind {
-          Euclid(Some(rhythm), ..) => Euclid(lower(count - 1), rhythm)
-          Euclid(None, ..) => Silence
-          Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
-          Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
-          Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
-        }
-        combine(structure, modifier.span)
       }
-      lower(s.modifiers.length())
-    }
-    let nodes = items.map(layer => {
-      match layer.steps {
-        EqualSlots([only]) => step(only)
-        EqualSlots(steps) =>
-          combine(
-            Sequence(ReadOnlyArray::from_array(steps.map(step))),
-            layer.span,
-          )
-        RelativeDurations(slots) =>
-          combine(Weighted(slots.map(step)), layer.span)
+      let modifier = s.modifiers[count - 1]
+      let structure : @score.PatternStructure[N] = match modifier.kind {
+        Euclid(Some(rhythm), ..) => Euclid(lower(count - 1), rhythm)
+        Euclid(None, ..) => Silence
+        Repeat(n) => Fast(lower(count - 1), @pattern.TimeScale::whole(n))
+        Slow(n) => Slow(lower(count - 1), @pattern.TimeScale::whole(n))
+        Degrade(draw~) => Degrade(lower(count - 1), notation_drop, Some(draw))
       }
-    })
-    match nodes {
-      [only] => only
-      _ => combine(Stack(ReadOnlyArray::from_array(nodes)), items[0].span)
+      combine(structure, modifier.span)
     }
+
+    lower(s.modifiers.length())
   }
-  layers(syntax.layers)
+
+  let nodes = syntax.layers.map(fn(layer) raise? {
+    layer.steps
+    .map(step)
+    .in_turn(syntax.slot, structure => combine(structure, layer.span))
+  })
+  match nodes {
+    [only] => only
+    _ => combine(Stack(ReadOnlyArray::from_array(nodes)), syntax.layers[0].span)
+  }
 }
 
 ///|
@@ -186,7 +199,7 @@ fn build_pattern_expr_graph(
           let pitch = sound.root.midi + delta.to_double()
           record_leaf(@score.PatternExpr(Play({ sound, pitch, })), span)
         })
-        record_frame(literal, syntax.content)
+        record_frame(literal, syntax.span)
         literal
       }
       Notes(syntax) => {
@@ -200,7 +213,7 @@ fn build_pattern_expr_graph(
             span,
           )
         })
-        record_frame(literal, syntax.content)
+        record_frame(literal, syntax.span)
         literal
       }
       Chords(syntax) => {
@@ -218,7 +231,7 @@ fn build_pattern_expr_graph(
           }
           record_leaf(@score.PatternExpr(Chord(expr.sounds[0], notes)), span)
         })
-        record_frame(literal, syntax.content)
+        record_frame(literal, syntax.span)
         literal
       }
       Stack([], ..) => @score.PatternExpr(Combine(Silence))

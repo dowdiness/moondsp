@@ -17,8 +17,7 @@ pub struct Sound {
   /// The pitch it plays at where the score writes none (ADR-0050).
   mut root : @pitch.RootPitch
   kind : Kind
-  /// Its place among the instruments or the samples of the catalog. A
-  /// `SampleStore` holds the waveform of a sample under the same number.
+  /// Its place among the instruments or the samples of the catalog.
   slot : Int32
 }
 
@@ -46,7 +45,12 @@ pub enum Generator {
 #derive(Eq, Debug)
 pub enum SampleSource {
   Generated(Generator)
-  Recorded
+  /// Supplied by the standard bank.
+  Bundled
+  /// Supplied by the host, possibly after playback starts.
+  External
+  /// Supplied by the score.
+  File(Recording)
 }
 
 ///|
@@ -165,15 +169,15 @@ fn built_in_sample(
 let standard_samples : Array[Sample] = [
   built_in_sample(0, "ping", 69, "decaying sine ping", Generated(Ping)),
   built_in_sample(1, "burst", 60, "short noise burst", Generated(Burst)),
-  built_in_sample(2, "piano_c2", 36, "grand piano, C2", Recorded),
-  built_in_sample(3, "piano_c4", 60, "grand piano, C4", Recorded),
-  built_in_sample(4, "piano_c6", 84, "grand piano, C6", Recorded),
-  built_in_sample(5, "upright_a4", 69, "upright piano, A4", Recorded),
-  built_in_sample(6, "mbira_e3", 52, "mbira, E3", Recorded),
-  built_in_sample(7, "mbira_b4", 71, "mbira, B4", Recorded),
-  built_in_sample(8, "mbira_fs5", 78, "mbira, F#5", Recorded),
-  built_in_sample(9, "kalimba_cs5", 73, "kalimba, C#5", Recorded),
-  built_in_sample(10, "kalimba_g5", 79, "kalimba, G5", Recorded),
+  built_in_sample(2, "piano_c2", 36, "grand piano, C2", Bundled),
+  built_in_sample(3, "piano_c4", 60, "grand piano, C4", Bundled),
+  built_in_sample(4, "piano_c6", 84, "grand piano, C6", Bundled),
+  built_in_sample(5, "upright_a4", 69, "upright piano, A4", Bundled),
+  built_in_sample(6, "mbira_e3", 52, "mbira, E3", Bundled),
+  built_in_sample(7, "mbira_b4", 71, "mbira, B4", Bundled),
+  built_in_sample(8, "mbira_fs5", 78, "mbira, F#5", Bundled),
+  built_in_sample(9, "kalimba_cs5", 73, "kalimba, C#5", Bundled),
+  built_in_sample(10, "kalimba_g5", 79, "kalimba, G5", Bundled),
 ]
 
 ///|
@@ -181,12 +185,9 @@ fn recording(
   slot : Int32,
   codes : Array[Int32],
   root : @pitch.RootPitch,
+  waveform : SampleSource,
 ) -> Sample {
-  {
-    sound: { codes, root, kind: Sample, slot, },
-    description: None,
-    waveform: Recorded,
-  }
+  { sound: { codes, root, kind: Sample, slot, }, description: None, waveform, }
 }
 
 ///|

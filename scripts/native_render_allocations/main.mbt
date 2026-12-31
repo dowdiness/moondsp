@@ -435,24 +435,6 @@ fn probe_waveshaper() -> Double {
       comb.reset()
     }
   }
-  let fb_osc = @dsp.Oscillator()
-  let step = @dsp.PhaseStep::assume_valid_hz(220.0, sample_rate)
-  for i in 0..<400 {
-    sum += fb_osc
-      .tick_waveform_feedback(waveform=Sine, step~, feedback_turns=0.4)
-      .to_double()
-    sum += fb_osc
-      .tick_waveform_feedback(
-        waveform=Sine,
-        step~,
-        feedback_turns=0.3,
-        phase_offset_turns=0.1,
-      )
-      .to_double()
-    if i == 200 {
-      fb_osc.reset()
-    }
-  }
   sum
 }
 

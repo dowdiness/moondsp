@@ -14,6 +14,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `t`, `true`, `1`, or `x`; rests accept `~`, `f`, `false`, or `0`; and `-` ties the preceding plain step by one slot
   (`"t - - t - - t -"`).
 
+### Play your own recording
+
+- `catalog.add_recording("breath", file, root="A4")` adds a WAV or FLAC file as a sample. A song that is read with this
+  catalog has the file with it, so `@render.audio(song)` and `@render.player()` play it beside the built-in sounds
+  ([how](render/README.mbt.md#play-your-own-recording)). `@sample_files.load` does it for all recordings of a manifest.
+- `@render` takes only the memory that the samples of a score need, and more when another score needs more
+  (`SampleStore::make_room`).
+- A player plays any score with the recordings that it was read with: another file with the same name, the same files in
+  another order, and more than 64 over time. Before, it refused a score whose samples were not those of its own catalog.
+- **Breaking:** `Player(ctx, sounds, samples=Loaded(load))` takes the place of `catalog=` and `missing_samples=`. `load`
+  returns the waveform, a `Pcm`, or `None`, and the player writes it to its store. A host that writes to the store itself passes
+  `samples=Host(catalog)`, and its notes are silent until it did. `PlayError::MissingSample` is gone, and
+  `SampleError::NotInstalled` is `Refused`, with what the store said. The store of a player with a loader comes from
+  `@player.sample_store()`, and without one the player raises `NoSampleStore`.
+- **Breaking:** `@pcm.decode` and `@presets.generate` give a `Pcm`, and `@presets.register_pcm` takes one. `load_generated`
+  always writes the standard ones. `SampleRefused` has the `SampleRegistrationError`.
+- `Cue::start` raises `PlaybackChanged` if `between` paused the player or set its tempo. It undid that before.
+- `SampleStore::check` says what is wrong with a waveform before it takes any memory.
+- **Breaking:** `Cue::start_at(at)` no longer takes the song.
+- **Breaking:** `SampleSource::Recorded` is `Bundled`, `External` or `File`. `ChannelPolicy` is in `palette`, and
+  `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.add_sample(name, root=pitch)`, whose root is a text now.
+- **Breaking:** `presets.Recording`, `presets.generated_frames`, `presets.SampleRefused::OtherRate`, `@recordings.capacity` and
+  `RenderError::Store` are gone, as nothing uses them.
+
+### Strings and boxes in a sound
+
+- `.comb(pitch, decay = 1, damp = 0.5)` gives back what goes in after each turn of a pitch, as a string or a wooden box does
+  ([how it works](docs/sound-notation.md#strings-and-boxes)). In MoonBit it is `Signal::comb`, and `Comb` in `dsp`.
+  It goes down to 20 Hz, and neighbouring notes ring alike.
+- [`plucked.mini`](examples/instruments/plucked.mini) has a steel guitar and a kalimba made with it.
+- `.vib` moves the `pitch` of a written sound itself, and so all that is made of it: a `.comb`, a time as in
+  `self.ago(1 / max(pitch, 20))` and a cutoff as in `.lpf(pitch * 4)`. It moved only the waves.
+
+### One step per cycle
+
+- `<a b c>` inside the quotes plays one step per cycle, in turn: `chord("<C Am F G7>")`, `s("bd <sd cp>")`. It lasts as
+  many cycles as it has steps, or as their weights add up to, so nobody counts them for `.slow(4)` or `/4`
+  ([how it works](docs/mini-notation.md#inside-quoted-notation), #839). It was refused.
+- A bracket that does not fit the one before it is told with both ways to mend it.
+- The editor moves the weights in `<...>` by whole cycles, and refuses a change after which it could no longer show the
+  pattern. For any pattern of more than 16 cycles it says that this is the reason.
+
 ### Shapes in a sound after a phrase
 
 - A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:
@@ -27,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for one that counts, as `signal.rate(3)`. The notes before the range were missing in it.
 - **Breaking:** `Patch::forgets_after` takes the place of `Patch::moves`: the seconds after which what went into a patch
   makes no difference to what it gives.
+- `Patch::tail` and `Patch::forgets_after` know that what is multiplied with 0 is silent. With `+ 0 * noise()` in a sound,
+  `--cycles` played all of the score before the range, as nothing said that the sound ends.
 
 ### Rests before a sound after a phrase
 
@@ -43,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can record a phrase with its tail by calling `process`, as `@render.audio` does.
 - `Player::effects_sound` is public, and `StereoView::interleave` copies a block to a stereo recording.
 - **Breaking:** `@render.Ending` no longer implements a trait of an internal package, and `@render.RecordingError` is
-  `MissingRecording`. What a decoder raises is passed on as it is.
+  gone. What a decoder raises is passed on as it is.
 - **Breaking:** `StartError::StartFaulted` is `StartError::Faulted`, as in the other errors of a player.
 - The package no longer depends on `dowdiness/incr`, which nothing in it used.
 
@@ -255,8 +299,7 @@ Sound and timing are as before
   pools, and makes the voices itself.
 - `Cue::start` and `Cue::replace` take `between?`, which they call after each sound and
   each effect that they had to make. A host that renders ahead can go on in it.
-- **Breaking:** `Player(..., missing_samples=Loaded(load))` replaces `load_sample=load`.
-  With `Silent`, a score plays without the waveforms that are still on their way.
+- A score plays without the waveforms that are still on their way to the page.
 - `VoicePool::prepare_patch` and `PreparedPatch::install` are the two halves of
   `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
   `PatchRuntime` and a `VoicePool` would.

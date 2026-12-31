@@ -107,6 +107,12 @@ Inside the quotes, `*n` repeats one item and `/n` stretches one item:
 s("bd*4 sd/2")
 ```
 
+Steps in `<...>` take turns, one per cycle:
+
+```mini
+chord("<C Am F G7>").s("pad") + s("bd <sd cp>")
+```
+
 Apply a change every few cycles:
 
 ```mini
@@ -281,7 +287,8 @@ note("e5 ~ b5 g5 ~ ~ ~ ~").s("pluck").echo("0.3 0.15")
 ```
 
 [`five.mini`](../../examples/instruments/five.mini),
-[`echoes.mini`](../../examples/instruments/echoes.mini) and
+[`echoes.mini`](../../examples/instruments/echoes.mini),
+[`plucked.mini`](../../examples/instruments/plucked.mini) and
 [`loudness.mini`](../../examples/instruments/loudness.mini) have more to copy from, and
 [Sound notation](../sound-notation.md) has all of it.
 

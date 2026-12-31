@@ -152,3 +152,15 @@ test "expressions of deeply shared bindings build without copying them" {
   }
   assert_true(result is Ok(_))
 }
+
+///|
+test "expansion counts what is inside a group" {
+  let visits = (content : String) => {
+    NotationSyntax::parse(content, pitches(), at=0).visits(_ => 1)
+  }
+  // The notation, its layer and two notes.
+  assert_eq(visits("60 61"), 4)
+  // In place of one note, a notation with a layer and three notes.
+  assert_eq(visits("60 [61 62 63]"), 8)
+  assert_eq(visits("60 <61 62 63>"), 8)
+}

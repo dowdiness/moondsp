@@ -10,14 +10,14 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   fn append(
     base : @palette.Catalog,
     name : String,
-    midi : Double,
+    midi : String,
   ) -> @palette.Catalog {
-    try! base.add_sample(name[:], root=try! @moondsp.RootPitch(midi))
+    try! base.add_sample(name, root=midi)
   }
   let base = owner.catalog()
-  let catalog = append(base, "air", 69)
+  let catalog = append(base, "air", "69")
   let input = @mini.PlaybackInput::text("s(\"air\")", catalog~)
-  for other in [base, append(base, "wind", 69), append(base, "air", 69.5)] {
+  for other in [base, append(base, "wind", "69"), append(base, "air", "69.5")] {
     let player = test_player(catalog=other)
     try {
       ignore(player.compile(input.to_song()))
@@ -55,13 +55,9 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   assert_true(owner.catalog().find("wind") is Some(_))
   assert_true(first.find("wind") is None)
   let air = first.sample(first.find("air").unwrap()).unwrap()
-  try cue.start() catch {
-    Sample(Missing(sample)) => assert_eq(sample, air)
-    e => raise e
-  } noraise {
-    _ => fail("a catalog entry alone cannot sound")
-  }
-  assert_eq(owner.state(), Empty)
+  // It plays without its waveform, and is heard from the note after it came.
+  cue.start()
+  assert_eq(owner.state(), Playing)
   assert_true(
     store.register(
       id=air.sound.slot,
@@ -74,10 +70,6 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
   cue.start()
   assert_eq(owner.state(), Playing)
   ignore(owner.compile(input.to_song()))
-  owner.pause()
-  store.clear(id=air.sound.slot)
-  assert_true(raised(() => owner.play()) is Some(PlayError::MissingSample(_)))
-  assert_eq(owner.state(), Paused)
 }
 
 ///|
@@ -147,7 +139,7 @@ fn test_voice(_ : @palette.Sound) -> @sound_bank.NoteVoice {
 fn test_player(
   sample_rate~ : Double = 48000.0,
   block_size~ : Int32 = 128,
-  catalog~ : &@palette.CatalogReader = @palette.Catalog::standard(),
+  catalog? : &@palette.CatalogReader,
   samples? : @moondsp.SampleStore,
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
@@ -159,7 +151,12 @@ fn test_player(
     instrument=drums_and(i => test_voice(i).to_patch()),
     sampler=() => default_test_sampler.to_patch(),
   )
-  Player(ctx, sounds, catalog~)
+  let samples : SampleSupply? = match (catalog, samples) {
+    (None, None) => None
+    (Some(catalog), _) => Some(Host(catalog))
+    (None, Some(_)) => Some(Host(@palette.Catalog::standard()))
+  }
+  Player(ctx, sounds, samples?)
 }
 
 ///|
@@ -1549,8 +1546,8 @@ test ".duck() applied to a stack does not self-duck the kick trigger" {
 fn play_with_own_bd(text : String) -> Array[Float] raise {
   let root = @moondsp.RootPitch(60.0)
   let catalog = @palette.Catalog::standard()
-    .add_sample("bd", root~)
-    .add_sample("tone", root~)
+    .add_sample("bd", root="60")
+    .add_sample("tone", root="60")
   let store = @moondsp.SampleStore(
     max_entries=@palette.SAMPLE_ENTRIES,
     max_frames=FrameCount(8192),

@@ -187,7 +187,6 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
             input=mono(),
             waveform=self.waveform(),
             phase=None,
-            feedback=None,
             pitch_mod=None,
           ),
           false,
@@ -633,13 +632,7 @@ fn oscillator_steps_at_its_frequency(seed : Int32) -> Bool raise {
   let graph = build_graph_program(
     [
       DspNode::Param(default=compiled_at),
-      DspNode::Oscillator(
-        input=0,
-        waveform~,
-        phase=None,
-        feedback=None,
-        pitch_mod=None,
-      ),
+      DspNode::Oscillator(input=0, waveform~, phase=None, pitch_mod=None),
       DspNode::Output(input=1),
     ],
     context,

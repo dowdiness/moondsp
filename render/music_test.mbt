@@ -178,7 +178,7 @@ test "Mini and MoonBit share the same mix, delay tempo and kick sidechain" {
 test "a sample of another catalog does not play" {
   let standard = @palette.Catalog::standard().samples()[0].sound
   let other = @palette.Catalog::standard()
-    .add_sample("outside", root=@moondsp.RootPitch(69.0))
+    .add_sample("outside", root="69")
     .find("outside")
     .unwrap()
   let music = @score.play(standard) + @score.play(other)
@@ -494,12 +494,10 @@ test "a host can load the needed samples once, outside audio processing" {
   let p = @player.Player(
     ctx,
     @presets.standard(),
-    missing_samples=Loaded(sample => {
+    samples=Loaded(sample => {
       requested.push(sample.sound.name())
-      if sample.waveform is Recorded {
-        raise HostOffline
-      }
-      @presets.load_generated(store, rate, samples=[sample])
+      guard sample.waveform is Generated(generator) else { raise HostOffline }
+      Some(@presets.generate(generator, rate))
     }),
   )
   let cue = p.compile(@mini.compile("s(\"ping ping\")"))
@@ -523,27 +521,6 @@ test "a host can load the needed samples once, outside audio processing" {
   assert_eq(p.sample_position(), 256.0)
   assert_true(p.state() is Playing)
   assert_eq(requested, ["ping", "piano_c4"])
-}
-
-///|
-test "a loader that skips the requested waveform fails before playback" {
-  let ctx = @moondsp.DspContext(
-    sample_rate=@moondsp.SampleRate(48000),
-    block_size=128,
-  )
-  let p = @player.Player(
-    ctx,
-    @presets.standard(),
-    missing_samples=Loaded(_ => ()),
-  )
-  let cue = p.compile(@mini.compile("s(\"ping\")"))
-  try cue.start() catch {
-    Sample(NotInstalled(sample)) => assert_eq(sample.sound.name(), "ping")
-    e => raise e
-  } noraise {
-    _ => fail("expected an error from the uncommitted load")
-  }
-  assert_true(p.state() is Empty)
 }
 
 ///|
@@ -617,12 +594,10 @@ test "a failed load leaves the performance that was playing" {
   let player = @player.Player(
     ctx,
     @presets.standard(),
-    missing_samples=Loaded(sample => {
+    samples=Loaded(sample => {
       requested.push(sample.sound.name())
-      if sample.waveform is Recorded {
-        raise HostOffline
-      }
-      @presets.load_generated(store, rate, samples=[sample])
+      guard sample.waveform is Generated(generator) else { raise HostOffline }
+      Some(@presets.generate(generator, rate))
     }),
   )
   let source =

@@ -51,7 +51,6 @@ priv struct Part {
   /// Add it to a patch, with a signal for each of `inputs`.
   wire : (Wires, Array[Wire]) -> Wire
   settings : Array[Setting]
-  has_pitch : Bool
 }
 
 ///|
@@ -60,22 +59,6 @@ priv struct Part {
 priv struct Wires {
   patch : @moondsp.PatchBuilder[@moondsp.PatchControl]
   inputs : Array[(@moondsp.PatchControl, Double)?]
-  mut vibrato : Wire?
-}
-
-///|
-fn Wires::vibrato(self : Wires) -> Wire {
-  match self.vibrato {
-    Some(vib) => vib
-    None => {
-      let vib = self.patch.vibrato(
-        rate=self.patch.bind(VibratoRate, default=@moondsp.DEFAULT_VIBRATO_RATE),
-        depth=self.patch.bind(VibratoDepth, default=0.0),
-      )
-      self.vibrato = Some(vib)
-      vib
-    }
-  }
 }
 
 ///|
@@ -116,36 +99,15 @@ priv struct Builder {
 }
 
 ///|
-fn Builder::has_pitch(self : Builder, value : Value) -> Bool {
-  match value {
-    Moving(part) => self.parts[part].has_pitch
-    Fixed(_) | Input(_) | Unknown => false
-  }
-}
-
-///|
 fn Builder::push(
   self : Builder,
   inputs : Array[Value],
   left~ : Float? = None,
   range~ : @dsp.Range = @dsp.Range::anything(),
   settings~ : Array[Setting] = [],
-  has_pitch? : Bool,
   wire : (Wires, Array[Wire]) -> Wire,
 ) -> Value {
-  let pitched = match has_pitch {
-    Some(v) => v
-    None => inputs.iter().any(v => self.has_pitch(v))
-  }
-  self.parts.push({
-    inputs,
-    left,
-    range,
-    closed_by: None,
-    wire,
-    settings,
-    has_pitch: pitched,
-  })
+  self.parts.push({ inputs, left, range, closed_by: None, wire, settings, })
   Moving(self.parts.length() - 1)
 }
 
@@ -382,9 +344,15 @@ fn Sound::as_effect(self : Sound) -> @palette.Effect? {
 }
 
 ///|
+/// The pitch of the note as `.vib` moves it, so all that is made of it moves too.
 fn Builder::note_pitch(self : Builder) -> Value {
-  self.push([], has_pitch=true, (wires, _) => {
-    wires.patch.param(Note, default=440.0, unit=MidiToHz)
+  self.push([], (wires, _) => {
+    let patch = wires.patch
+    patch.param(Note, default=440.0, unit=MidiToHz) *
+    patch.vibrato(
+      rate=patch.bind(VibratoRate, default=@moondsp.DEFAULT_VIBRATO_RATE),
+      depth=patch.bind(VibratoDepth, default=0.0),
+    )
   })
 }
 
@@ -510,7 +478,7 @@ fn Builder::wire(
       Unknown => abort("a sound that is only checked is not wired")
     }
   }
-  let w : Wires = { patch, inputs, vibrato: None, }
+  let w : Wires = { patch, inputs, }
   /// Up to part `until`, without it.
   fn add(until : Int32) -> Unit {
     while wires.length() < until {

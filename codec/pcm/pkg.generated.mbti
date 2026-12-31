@@ -4,11 +4,12 @@ package "dowdiness/moondsp/codec/pcm"
 import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/palette",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn decode(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError
+pub fn decode(Bytes, @dsp.SampleRate, channels? : @palette.ChannelPolicy, max_frames? : @dsp.FrameCount) -> @dsp.Pcm raise DecodeError
 
 // Errors
 #derive(@debug.Debug)
@@ -20,10 +21,6 @@ pub suberror DecodeError {
 pub impl Show for DecodeError
 
 // Types and methods
-pub(all) enum ChannelPolicy {
-  Mono
-  Preserve
-}
 
 // Type aliases
 

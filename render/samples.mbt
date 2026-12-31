@@ -6,11 +6,9 @@ fn standard_rate(hz : Int32) -> @meter.SampleRate raise RenderError {
 }
 
 ///|
-/// The context owns enough space for the standard bank at its actual rate.
-/// No host files, running players or shared sample stores are consulted.
 fn standard_context(
   sample_rate : @meter.SampleRate,
-  block_size~ : Int32 = BLOCK,
+  block_size : Int32,
 ) -> @moondsp.DspContext raise RenderError {
   ignore(
     @meter.BlockFrames(block_size) catch {
@@ -21,42 +19,29 @@ fn standard_context(
   let rate = @moondsp.SampleRate(hz) catch {
     _ => raise InvalidSampleRate(hz.to_int())
   }
-  let capacity = @recordings.capacity(hz) + @presets.generated_frames(rate)
-  let store = @moondsp.SampleStore(
-    max_entries=@palette.Catalog::standard().samples().length(),
-    max_frames=FrameCount(capacity),
-    capacity=ScalarCount(capacity),
+  @moondsp.DspContext(
+    sample_rate=rate,
+    block_size~,
+    samples=@player.sample_store(),
   ) catch {
-    error => raise Store(error)
-  }
-  @moondsp.DspContext(sample_rate=rate, block_size~, samples=store) catch {
     _ => raise InvalidBlockSize(block_size)
   }
 }
 
 ///|
-/// A catalog has a recorded sample that the bundled bank does not.
-pub suberror MissingRecording {
-  MissingRecording
-}
-
-///|
-/// Called only for an absent waveform whose catalog entry was checked
-/// by the player or the offline renderer before consulting the store.
+/// The waveform that comes with a sample.
 fn load_sample(
-  ctx : @moondsp.DspContext,
   sample : @palette.Sample,
-) -> Unit raise {
-  let store = ctx.samples
-  let rate = ctx.sample_rate
+  rate : @moondsp.SampleRate,
+) -> @moondsp.Pcm? raise {
   match sample.waveform {
-    Generated(_) => @presets.load_generated(store, rate, samples=[sample])
-    Recorded => {
-      guard @recordings.file(sample.sound.name()) is Some(bytes) else {
-        raise MissingRecording
+    Generated(generator) => Some(@presets.generate(generator, rate))
+    External => None
+    File({ bytes, channels, }) => Some(@pcm.decode(bytes, rate, channels~))
+    Bundled =>
+      match @recordings.file(sample.sound.name()) {
+        Some(bytes) => Some(@pcm.decode(bytes, rate))
+        None => None
       }
-      let (pcm, layout) = @pcm.decode(bytes, rate)
-      @presets.register_pcm(store, sample, pcm, layout~)
-    }
   }
 }

@@ -26,6 +26,61 @@ right order. `wav()` returns bytes in 16-bit PCM by default. Use
 `audio.wav(format=PcmI24)` for 24-bit output. See
 [render-to-file](../examples/render-to-file/README.md) for file I/O.
 
+## Play your own recording
+
+Give a WAV or FLAC file a name, and the pitch at which it plays unchanged. The
+song has the file with it, so there is nothing else to pass on. The built-in
+sounds can play in the same score.
+
+```mbt check
+///|
+fn breath() -> Bytes raise {
+  // Yours would be read from a file.
+  @wav.encode(
+    format=PcmI16,
+    sample_rate=44100,
+    channels=1,
+    samples=Array::make(4410, 0.5),
+  )
+}
+
+///|
+test "a recording of your own with a drum and a piano" {
+  let sounds = @palette.Catalog::standard().add_recording(
+    "breath",
+    breath(),
+    root="A4",
+  )
+  let song = @mini.compile("s(\"breath bd piano_c4\")", catalog=sounds)
+  assert_true(@render.audio(song).samples.any(sample => sample != 0.0))
+}
+```
+
+A player takes another one while it plays:
+
+```mbt check
+///|
+test "add a recording while a score plays" {
+  let player = @render.player()
+  player.compile(@mini.compile("s(\"bd\")")).start()
+  let sounds = @palette.Catalog::standard().add_recording(
+    "breath",
+    breath(),
+    root="A4",
+  )
+  player.compile(@mini.compile("s(\"bd breath\")", catalog=sounds)).replace()
+  assert_true(player.state() is Playing)
+}
+```
+
+A file is decoded when a score that plays it starts, or replaces another. A
+broken one raises `Sample(LoadFailed(sample, cause))`. A score plays the files
+that it was read with. Another one can have another file with the same name, and
+the notes that sound still end with their own. The player keeps what the score
+that plays needs, and frees the rest when it loads the next one.
+
+For many recordings at once, see [the samples of a project](../sample_files/README.mbt.md).
+
 ## Write music in MoonBit
 
 Add `"dowdiness/moondsp/score"` and `"dowdiness/moondsp/song"` to build and lower a pattern. `note` takes a
@@ -294,10 +349,10 @@ or cycles reports `InvalidLength(length)` for the phrase or
 duration or the sum of two valid lengths exceeds the limit.
 Catch `RenderError` and format it with `"\{error}"` or `Show::to_string(error)` for a
 diagnostic. A `Sample(LoadFailed(sample, cause))` retains the original
-error from the decoder or the sample store. `wav()` can also raise a codec error.
+error from the decoder. `wav()` can also raise a codec error.
 
-A rest is valid audio. If the bank cannot play a requested note, both
-`audio` and `audio` raise `RejectedNotes(count)` after recording the
+A rest is valid audio. If the bank cannot play a requested note,
+`audio` raises `RejectedNotes(count)` after recording the
 requested interval. The count includes every refused note, even when
 other notes played or the song ended on the last frame.
 

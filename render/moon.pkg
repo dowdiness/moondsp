@@ -25,7 +25,6 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
-  "dowdiness/moondsp/pitch",
 } for "test"
 
 #cfg(target="native")
@@ -36,3 +35,7 @@ import {
 options(
   "allow-experimental-packages": [ "moonbitlang/core/async" ],
 )
+
+import {
+  "dowdiness/moondsp/mini",
+} for "wbtest"

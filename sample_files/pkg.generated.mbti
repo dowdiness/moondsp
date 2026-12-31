@@ -2,8 +2,8 @@
 package "dowdiness/moondsp/sample_files"
 
 import {
-  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/palette",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -11,17 +11,24 @@ pub const MAX_MANIFEST_BYTES : Int32 = 1048576
 
 pub const MAX_MANIFEST_MIB : Int32 = 1
 
-pub fn channels_name(@pcm.ChannelPolicy) -> String
-
-pub fn declare_sample(@palette.Catalog, String, String) -> @palette.Catalog raise ManifestError
+pub fn channels_name(@palette.ChannelPolicy) -> String
 
 pub fn encode_manifest(Array[Entry]) -> Bytes raise ManifestError
 
-pub fn parse_channels(String) -> @pcm.ChannelPolicy?
+pub fn load(ArrayView[Entry], (String) -> Bytes raise, catalog? : @palette.Catalog) -> @palette.Catalog raise LoadError
+
+pub fn parse_channels(String) -> @palette.ChannelPolicy?
 
 pub fn parse_manifest(Bytes) -> Array[Entry] raise ManifestError
 
 // Errors
+#derive(@debug.Debug)
+pub suberror LoadError {
+  Unreadable(String, FileName, Error)
+  Rejected(@palette.DeclarationError)
+}
+pub impl Show for LoadError
+
 pub suberror ManifestError {
   ManifestError(String)
 }
@@ -32,9 +39,10 @@ pub(all) struct Entry {
   name : String
   file : FileName
   root : String
-  channels : @pcm.ChannelPolicy
+  channels : @palette.ChannelPolicy
 }
 
+#derive(@debug.Debug)
 pub struct FileName(String)
 pub fn FileName::parse(String) -> Self?
 

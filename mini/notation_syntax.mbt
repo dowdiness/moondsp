@@ -155,8 +155,8 @@ priv enum NotationBody[W] {
   /// `~`
   Rest(MiniSpan)
   Word(W, MiniSpan)
-  /// `[ ... ]`: layers in one step, and the span of the brackets.
-  Group(Array[NotationLayer[W]], MiniSpan)
+  /// `[ ... ]` or `< ... >`: notation in one step.
+  Group(NotationSyntax[W])
 }
 
 ///|
@@ -178,33 +178,90 @@ fn[W] NotationStep::slots(self : NotationStep[W]) -> @pattern.SlotWeight {
 }
 
 ///|
-/// A layer's steps, and how they divide its cycle.
-priv enum LayerSteps[W] {
-  /// Every step takes one slot.
-  EqualSlots(Array[NotationStep[W]])
-  /// Some step takes other than one slot; each takes its `slots()`.
-  RelativeDurations(@pattern.WeightedSlots[NotationStep[W]])
+/// Things that follow one another, each in at least one slot.
+priv enum Slots[T] {
+  /// Each takes one slot.
+  Equal(Array[T])
+  /// Some takes other than one slot.
+  Relative(@pattern.WeightedSlots[T])
 }
 
 ///|
-/// The steps in written order.
-fn[W] LayerSteps::all(self : LayerSteps[W]) -> Array[NotationStep[W]] {
+/// In written order.
+fn[T] Slots::members(self : Slots[T]) -> Array[T] {
   match self {
-    EqualSlots(steps) => steps
-    RelativeDurations(slots) => slots.members()
+    Equal(members) => members
+    Relative(slots) => slots.members()
   }
 }
 
 ///|
-/// Space-separated steps sharing one cycle.
+fn[T] Slots::count(self : Slots[T]) -> Int32 {
+  match self {
+    Equal(members) => members.length()
+    Relative(slots) =>
+      slots.weights().fold(init=0, (sum, weight) => sum + weight)
+  }
+}
+
+///|
+fn[T, U] Slots::map(
+  self : Slots[T],
+  change : (T) -> U raise?,
+) -> Slots[U] raise? {
+  match self {
+    Equal(members) => Equal(members.map(change))
+    Relative(slots) => Relative(slots.map(change))
+  }
+}
+
+///|
+/// How long one slot lasts. The bracket that opens a group says which.
+priv enum SlotLength {
+  /// `[a b]`, and the quoted string itself: the slots share one cycle.
+  CycleShare
+  /// `<a b>`: every slot is a cycle of its own.
+  WholeCycle
+}
+
+///|
+/// The cycles that `slots` last together. Everything that differs in time
+/// between `[a b]` and `<a b>` follows from this number.
+fn[T] SlotLength::cycles_of(self : SlotLength, slots : Slots[T]) -> Int32 {
+  match self {
+    CycleShare => 1
+    WholeCycle => slots.count()
+  }
+}
+
+///|
+/// As written.
+fn SlotLength::brackets(self : SlotLength) -> (Char, Char) {
+  match self {
+    CycleShare => ('[', ']')
+    WholeCycle => ('<', '>')
+  }
+}
+
+///|
+fn SlotLength::other(self : SlotLength) -> SlotLength {
+  match self {
+    CycleShare => WholeCycle
+    WholeCycle => CycleShare
+  }
+}
+
+///|
+/// Space-separated steps, one after another.
 priv struct NotationLayer[W] {
-  steps : LayerSteps[W]
+  steps : Slots[NotationStep[W]]
   /// From the first step through any spaces after the last.
   span : MiniSpan
 }
 
 ///|
-/// Quoted notation as written, with words of one vocabulary. Every rule of
+/// Quoted notation as written, with words of one vocabulary: the whole of a
+/// quoted string, or a group in brackets inside it. Every rule of
 /// the notation language holds in it, so readers turn it into a document,
 /// query work, a projection, or source facts without checking it again.
 /// Parsing refuses a rule broken as a `Mistake`, and nesting deeper than its
@@ -212,8 +269,11 @@ priv struct NotationLayer[W] {
 /// its step limit as `OverLimit(EuclideanSteps)`; what a query may cost is
 /// left to playback admission.
 priv struct NotationSyntax[W] {
-  /// Whole-source span of the quoted content.
-  content : MiniSpan
+  /// Whole-source span: what is between the quotes, or a group with its
+  /// brackets.
+  span : MiniSpan
+  /// How long a slot of each layer lasts.
+  slot : SlotLength
   /// Comma-separated layers played together.
   layers : Array[NotationLayer[W]]
 }
@@ -224,19 +284,35 @@ fn[W] NotationSyntax::each_word(
   self : NotationSyntax[W],
   visit : (W, MiniSpan) -> Unit raise?,
 ) -> Unit raise? {
-  fn walk(layers : Array[NotationLayer[W]]) -> Unit raise? {
-    for layer in layers {
-      for step in layer.steps.all() {
-        match step.body {
-          Rest(_) => ()
-          Word(word, span) => visit(word, span)
-          Group(inner, _) => walk(inner)
-        }
+  for layer in self.layers {
+    for step in layer.steps.members() {
+      match step.body {
+        Rest(_) => ()
+        Word(word, span) => visit(word, span)
+        Group(inner) => inner.each_word(visit)
       }
     }
   }
+}
 
-  walk(self.layers)
+///|
+/// The same notation with every word changed, in source order.
+fn[W, V] NotationSyntax::map_words(
+  self : NotationSyntax[W],
+  change : (W, MiniSpan) -> V raise?,
+) -> NotationSyntax[V] raise? {
+  let layers : Array[NotationLayer[V]] = self.layers.map(fn(layer) raise? {
+    let steps = layer.steps.map(fn(step) raise? {
+      let body : NotationBody[V] = match step.body {
+        Rest(span) => Rest(span)
+        Word(word, span) => Word(change(word, span), span)
+        Group(inner) => Group(inner.map_words(change))
+      }
+      NotationStep::{ body, modifiers: step.modifiers, weight: step.weight, }
+    })
+    { steps, span: layer.span, }
+  })
+  { span: self.span, slot: self.slot, layers, }
 }
 
 ///|
@@ -348,8 +424,8 @@ fn NotationCursor::at_end(self : NotationCursor) -> Bool {
 }
 
 ///|
-fn NotationCursor::next_is(self : NotationCursor, unit : UInt16) -> Bool {
-  !self.at_end() && self.input[self.pos] == unit
+fn NotationCursor::next_is(self : NotationCursor, mark : Char) -> Bool {
+  !self.at_end() && self.input[self.pos].to_int() == mark.to_int()
 }
 
 ///|
@@ -363,12 +439,22 @@ fn NotationCursor::skip_spaces(self : NotationCursor) -> Unit {
 /// Whether the word just read is complete: what follows can only end it, as
 /// a separator or a modifier does, and not continue it.
 fn NotationCursor::ends_word(self : NotationCursor) -> Bool {
-  self.at_end() ||
-  mini_is_space(self.input[self.pos]) ||
+  self.ends_step() ||
   (match self.input[self.pos] {
-    ',' | ']' | '(' | '*' | '/' | '?' | '@' => true
+    '(' | '*' | '/' | '?' | '@' => true
     _ => false
   })
+}
+
+///|
+/// Whether a layer ends here: at a `,`, a closing bracket or the end.
+fn NotationCursor::ends_layer(self : NotationCursor) -> Bool {
+  self.at_end() || self.input[self.pos] is (',' | ']' | '>')
+}
+
+///|
+fn NotationCursor::ends_step(self : NotationCursor) -> Bool {
+  self.ends_layer() || mini_is_space(self.input[self.pos])
 }
 
 ///|
@@ -397,15 +483,63 @@ fn[W] NotationParser::parse(
   }
   let layers = self.parse_layers()
   guard cursor.at_end() else {
-    raise cursor.mistake(cursor.pos, "unexpected ']' without a matching '['")
+    let (open, close) = if cursor.next_is('>') {
+      SlotLength::brackets(WholeCycle)
+    } else {
+      SlotLength::brackets(CycleShare)
+    }
+    raise cursor.mistake(
+      cursor.pos,
+      "This '\{close}' closes no group. Add '\{open}' before the first step of the group, or remove the '\{close}'.",
+    )
   }
   {
-    content: {
-      start: cursor.offset,
-      end: cursor.offset + cursor.input.length(),
-    },
+    span: { start: cursor.offset, end: cursor.offset + cursor.input.length(), },
+    slot: CycleShare,
     layers,
   }
+}
+
+///|
+/// The group whose opening bracket is at the cursor.
+fn[W] NotationParser::parse_group(
+  self : NotationParser[W],
+  slot : SlotLength,
+) -> NotationSyntax[W] raise SourceProblem {
+  let cursor = self.cursor
+  let (open, close) = slot.brackets()
+  let start = cursor.pos
+  cursor.pos += 1
+  cursor.skip_spaces()
+  guard !cursor.at_end() else {
+    raise cursor.mistake(
+      start,
+      "This '\{open}' starts a group. Add a step and close the group with '\{close}'.",
+    )
+  }
+  guard !cursor.next_is(close) else {
+    raise cursor.mistake(
+      start,
+      "This '\{open}' starts a group with no steps. Add a step before '\{close}'; '~' is a rest.",
+    )
+  }
+  let layers = self.parse_layers()
+  guard !cursor.at_end() else {
+    raise cursor.mistake(
+      start,
+      "This '\{open}' starts a group. Add '\{close}' after its last step.",
+    )
+  }
+  guard cursor.next_is(close) else {
+    // `parse_layers` stops at nothing else than the other closing bracket.
+    let (other_open, other_close) = slot.other().brackets()
+    raise cursor.mistake(
+      cursor.pos,
+      "The group here starts with '\{open}', so '\{other_close}' cannot close it. Write '\{close}' after its last step, or start the group with '\{other_open}'.",
+    )
+  }
+  cursor.pos += 1
+  { span: cursor.span_from(start), slot, layers, }
 }
 
 ///|
@@ -445,7 +579,7 @@ fn continue_layer(cursor : NotationCursor) -> Unit raise SourceProblem {
 }
 
 ///|
-/// Space-separated steps up to a `,`, a `]`, or the end.
+/// Space-separated steps up to the end of the layer.
 fn[W] NotationParser::parse_layer(
   self : NotationParser[W],
 ) -> NotationLayer[W] raise SourceProblem {
@@ -455,7 +589,7 @@ fn[W] NotationParser::parse_layer(
   let equal : Array[NotationStep[W]] = []
   // From the first step with a weight other than one.
   let mut weighted : @pattern.WeightedSlots[NotationStep[W]]? = None
-  while !cursor.at_end() && !cursor.next_is(',') && !cursor.next_is(']') {
+  while !cursor.ends_layer() {
     let step_start = cursor.pos
     if self.vocabulary.allow_ties && cursor.next_is('-') {
       raise cursor.mistake(step_start, "a tie '-' must follow a step")
@@ -475,7 +609,7 @@ fn[W] NotationParser::parse_layer(
             tie_start, "cannot combine tie '-' with '@' weight",
           )
         }
-        guard !(step.body is Group(_, _)) && step.modifiers.is_empty() else {
+        guard !(step.body is Group(_)) && step.modifiers.is_empty() else {
           raise cursor.mistake(
             tie_start, "tie '-' cannot follow a group or modifier; use '@n' to stretch a whole step",
           )
@@ -515,10 +649,10 @@ fn[W] NotationParser::parse_layer(
     weighted = Some(next)
   }
   let steps = match weighted {
-    Some(slots) => RelativeDurations(slots)
-    None => EqualSlots(equal)
+    Some(slots) => Slots::Relative(slots)
+    None => Equal(equal)
   }
-  guard !steps.all().is_empty() else {
+  guard steps.count() > 0 else {
     raise cursor.mistake(cursor.pos, "expected at least one element in layer")
   }
   { steps, span: cursor.span_from(start), }
@@ -538,28 +672,22 @@ fn[W] NotationParser::parse_step(
   let start = cursor.pos
   // Levels this step nests, counting from its own bracket depth.
   let mut height = 0
-  let body : NotationBody[W] = if cursor.next_is('[') {
-    cursor.pos += 1
-    cursor.skip_spaces()
-    guard !cursor.at_end() else {
-      raise cursor.mistake(
-        start, "This '[' starts a group. Add a step and close the group with ']'.",
-      )
-    }
+  let group : SlotLength? = if cursor.next_is('[') {
+    Some(CycleShare)
+  } else if cursor.next_is('<') {
+    Some(WholeCycle)
+  } else {
+    None
+  }
+  let body : NotationBody[W] = if group is Some(slot) {
     self.depth += 1
     let outer = self.tallest
     self.tallest = 0
-    let layers = self.parse_layers()
+    let inner = self.parse_group(slot)
     height = self.tallest + 1
     self.tallest = outer
     self.depth -= 1
-    guard cursor.next_is(']') else {
-      raise cursor.mistake(
-        start, "This '[' starts a group. Add ']' after its last step.",
-      )
-    }
-    cursor.pos += 1
-    Group(layers, cursor.span_from(start))
+    Group(inner)
   } else if cursor.next_is('~') {
     cursor.pos += 1
     Rest(cursor.span_from(start))
@@ -642,11 +770,7 @@ fn[W] NotationParser::parse_step(
 fn NotationCursor::require_step_boundary(
   self : NotationCursor,
 ) -> Unit raise SourceProblem {
-  if self.at_end() {
-    return
-  }
-  let c = self.input[self.pos]
-  if mini_is_space(c) || c == ',' || c == ']' {
+  if self.ends_step() {
     return
   }
   raise self.mistake(self.pos, "expected separator between elements")
@@ -997,6 +1121,7 @@ pub fn notation_marks() -> Array[Term] {
     mark("bd sd", "one after the other: the steps share the cycle evenly"),
     mark("~", "a rest"),
     mark("[bd sd]", "several steps in the time of one"),
+    mark("<bd sd>", "one step per cycle, in turn"),
     mark("bd, hh*4", "at the same time"),
     mark("bd*2", "play it 2 times within its step"),
     mark("bd/2", "stretch it over 2 cycles"),

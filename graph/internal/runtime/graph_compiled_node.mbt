@@ -54,7 +54,6 @@ priv enum CompiledNode {
     input~ : Int32,
     freq_node~ : Int32,
     phase~ : Int32?,
-    feedback~ : Int32?,
     pitch_mod~ : PitchMod?,
     mut step~ : @dsp.PhaseStep,
     mut base_turns~ : Float,
@@ -67,7 +66,6 @@ priv enum CompiledNode {
   SignalFrequencyOscillator(
     input~ : Int32,
     phase~ : Int32?,
-    feedback~ : Int32?,
     pitch_mod~ : PitchMod?,
     period~ : Float,
     waveform~ : @dsp.Waveform,
@@ -182,14 +180,12 @@ fn compile_node(
           sample_rate~,
         ),
       )
-    Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~) => {
+    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
       let pitch_mod = resolve_pitch_mod(pitch_mod, lanes[2], compiled)
-      let feedback = feedback.map(_ => lanes[3])
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
           input=lanes[0],
           phase=phase.map(_ => lanes[1]),
-          feedback~,
           pitch_mod~,
           period=Float::from_double(1.0 / sample_rate.hz),
           waveform~,
@@ -200,7 +196,6 @@ fn compile_node(
           input=lanes[0],
           freq_node=input,
           phase=phase.map(_ => lanes[1]),
-          feedback~,
           pitch_mod~,
           step=@dsp.PhaseStep::from_float_turns(0.0),
           base_turns=0.0,

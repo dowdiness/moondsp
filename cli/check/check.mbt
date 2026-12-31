@@ -44,11 +44,10 @@ pub(all) struct Warning {
 /// makes one, so whatever takes it cannot be given a refused score.
 pub struct AcceptedScore {
   player : @player.Player
-  /// The player's waveforms. `check` loads none.
-  store : @moondsp.SampleStore
+  /// The waveforms that the player finds, by the slots of their samples. `check` reads
+  /// none.
+  waveforms : Map[Int32, @moondsp.Pcm]
   cue : @player.Cue
-  /// What the cue was compiled from.
-  song : @song.Song
   info : @mini.ScoreInfo
   text : String
   warnings : Array[Warning]
@@ -99,8 +98,8 @@ pub fn add_samples(
   samples : ArrayView[@sample_files.Entry],
 ) -> @palette.Catalog raise CheckError {
   for entry in samples; catalog = catalog {
-    let next = @sample_files.declare_sample(catalog, entry.name, entry.root) catch {
-      ManifestError(message) => raise UnusableSample(message)
+    let next = catalog.add_sample(entry.name, root=entry.root) catch {
+      error => raise UnusableSample("\{error}")
     }
     continue next
   } nobreak {
@@ -125,16 +124,20 @@ pub fn check(
 
 ///|
 fn player_with(
-  store : @moondsp.SampleStore,
+  waveforms : Map[Int32, @moondsp.Pcm],
   sounds : @sound_bank.Sounds,
 ) -> @player.Player {
   try {
     let context = @moondsp.DspContext(
       sample_rate=@moondsp.SampleRate(RATE.to_double()),
       block_size=BLOCK,
-      samples=store,
+      samples=@player.sample_store(),
     )
-    @player.Player(context, sounds)
+    @player.Player(
+      context,
+      sounds,
+      samples=Loaded(sample => waveforms.get(sample.sound.slot)),
+    )
   } catch {
     error => abort("\{RATE} Hz in \{BLOCK}-frame blocks: \{error}")
   }
@@ -149,12 +152,8 @@ fn admit(
   let draft = @mini.Draft(text, catalog~) catch {
     error => raise UnreadableSource(error)
   }
-  let store = try! @moondsp.SampleStore(
-    max_entries=catalog.samples().length(),
-    max_frames=FrameCount(@presets.DEFAULT_SAMPLE_MAX_FRAMES),
-    capacity=ScalarCount(@presets.DEFAULT_STORE_SCALARS),
-  )
-  let player = player_with(store, sounds)
+  let waveforms = Map([])
+  let player = player_with(waveforms, sounds)
   let { info, spendings, } = match
     draft.check_playback_within(player.query_window()) {
     Ok(playable) => playable
@@ -188,5 +187,5 @@ fn admit(
       message: warning.message,
     })
   let budgets = @song.nearest_limits([..spendings, ..compiled])
-  Accepted({ player, store, cue, song, info, text, warnings, budgets, })
+  Accepted({ player, waveforms, cue, info, text, warnings, budgets, })
 }

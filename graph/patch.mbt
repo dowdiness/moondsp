@@ -646,7 +646,6 @@ pub fn[K] PatchBuilder::oscillator(
   freq : &SignalInput,
   waveform~ : Waveform,
   phase? : Signal[K],
-  feedback? : &SignalInput,
   pitch_mod? : Signal[K],
 ) -> Signal[K] {
   guard self.moving_input(freq, argument="freq") is Some(freq_id) else {
@@ -660,14 +659,6 @@ pub fn[K] PatchBuilder::oscillator(
         _ => return self.fail_signal(CrossBuilderSignal)
       }
   }
-  let feedback_id : Int32? = match feedback {
-    None => None
-    Some(fb) =>
-      match self.moving_input(fb, argument="feedback") {
-        Some(fid) => Some(fid)
-        None => return { builder: self, id: None, }
-      }
-  }
   let pitch_mod_id : Int32? = match pitch_mod {
     None => None
     Some(m) =>
@@ -677,13 +668,7 @@ pub fn[K] PatchBuilder::oscillator(
       }
   }
   self.add_node(
-    Oscillator(
-      input=freq_id,
-      waveform~,
-      phase=phase_id,
-      feedback=feedback_id,
-      pitch_mod=pitch_mod_id,
-    ),
+    Oscillator(input=freq_id, waveform~, phase=phase_id, pitch_mod=pitch_mod_id),
   )
 }
 

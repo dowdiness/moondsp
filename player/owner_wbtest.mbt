@@ -16,10 +16,13 @@ test "binding fixes the scheduler, even between equal formats" {
       ).0
     let before = b.scheduler.bpm()
     let playback = x.at(@meter.Tempo(1000.0), effects=@scheduler.no_effects)
-    playback.exchange().start()
+    playback.exchange().start(entries=[])
     assert_eq(a.scheduler.bpm(), 1000.0)
     assert_eq(b.scheduler.bpm(), before)
-    y.at(@meter.Tempo(900.0), effects=@scheduler.no_effects).exchange().start()
+    y
+    .at(@meter.Tempo(900.0), effects=@scheduler.no_effects)
+    .exchange()
+    .start(entries=[])
     assert_eq(b.scheduler.bpm(), 900.0)
     assert_eq(a.scheduler.bpm(), 1000.0)
   }
@@ -36,7 +39,9 @@ test "panic a score whose sounds were not taken cannot be played again" {
 test "panic a score that plays cannot lose its sounds" {
   let p = test_player()
   p.compile(@mini.compile("note(\"60\")")).start()
-  p.compile(@mini.compile("note(\"62\")")).selection.playback.exchange().take()
+  p.compile(@mini.compile("note(\"62\")")).selection.playback
+  .exchange()
+  .take(entries=[])
 }
 
 ///|
@@ -44,5 +49,5 @@ test "panic what was prepared beside another score cannot be taken" {
   let p = test_player()
   let late = p.compile(@mini.compile("note(\"60\")")).selection.playback.exchange()
   p.compile(@mini.compile("note(\"62\")")).start()
-  late.start()
+  late.start(entries=[])
 }

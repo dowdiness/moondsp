@@ -731,7 +731,6 @@ pub impl ToJson for Vocabulary with fn to_json(self) {
 pub fn vocabulary(
   catalog~ : @palette.Catalog = @palette.Catalog::standard(),
 ) -> Vocabulary {
-  let standard = @palette.Catalog::standard()
   {
     sounds: [
       ..catalog
@@ -758,8 +757,8 @@ pub fn vocabulary(
         description: sample.summary(),
         source: match sample.waveform {
           Generated(_) => Generated
-          Recorded if standard.contains(sample.sound) => Recorded
-          Recorded => Local
+          Bundled => Recorded
+          External | File(_) => Local
         },
       }),
     ],
