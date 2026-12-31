@@ -285,7 +285,7 @@ while IFS= read -r manifest; do
   while IFS= read -r line; do
     violations+=("$manifest (${line%% *}) imports ${line#* }; a host uses only public packages")
   done < <(manifest_imports "$manifest" | grep -E '^[a-z]+ dowdiness/moondsp/internal/')
-done < <(find browser browser_authoring browser_test clap_engine clap_host clap_plugin cli cmd examples -name _build -prune -o -name moon.pkg -print)
+done < <(find browser browser_authoring browser_test clap_engine clap_host clap_plugin cli cmd examples \( -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
 # Outside graph/, the vocabulary is reached only through the graph facade,
 # which re-exports it, so no package outside graph/ may import graph/vocab.
@@ -328,7 +328,7 @@ done < <(find dsp graph voice scheduler transport engine sound_bank player prese
 for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.generated.mbti; do
   while IFS= read -r line; do
     violations+=("$api exposes an internal recording operation: $line")
-  done < <(grep -E '^pub (async )?fn (.*@cuts\.|.*finish_score\(|Take::[A-Za-z_]+\(@player\.Player)' "$api")
+  done < <(grep -E '^pub (async )?fn.*(@cuts\.|finish_score|@player\.Player\b.*\b(Take|Window)\b|\b(Take|Window)\b.*@player\.Player\b)' "$api")
 done
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures

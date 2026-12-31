@@ -24,6 +24,8 @@ struct Player {
   mut last_sanitized_count : Int32
   mut output_frames : Int32
   mut cut_ticks : Int64
+  /// How often a score was selected, or played from the start.
+  mut performances : Int32
 }
 
 ///|
@@ -89,6 +91,7 @@ pub fn Player::Player(
     last_sanitized_count: 0,
     output_frames: ctx.block_size,
     cut_ticks: 0L,
+    performances: 0,
   }
 }
 
@@ -129,6 +132,11 @@ pub impl @cuts.Cursor for Player with fn commit(self, span) {
 ///|
 pub impl @cuts.Performance for Player with fn finish_score(self) {
   @cuts.Performance::finish_score(self.scheduler)
+}
+
+///|
+pub impl @cuts.Performer for Player with fn performance(self) {
+  self.performances
 }
 
 ///|
@@ -491,8 +499,10 @@ fn apply_mix(
 fn Cue::select(self : Cue, phase : Phase) -> Unit {
   let player = self.player
   match player.session {
-    Empty | Selected(..) =>
+    Empty | Selected(..) => {
       player.session = Selected(selection=self.selection, phase~)
+      player.performances += 1
+    }
     Fault(_) => abort("faulted player cannot select a score")
   }
 }
@@ -570,6 +580,7 @@ fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
         selection.playback.restart()
         self.reset_mix(selection.score)
         run.phase = Playing
+        self.performances += 1
       }
       None
     }

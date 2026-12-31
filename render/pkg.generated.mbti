@@ -72,7 +72,9 @@ pub suberror ReplayError {
 }
 pub impl Show for ReplayError
 
+#derive(@debug.Debug)
 pub suberror TakeError {
+  PlaybackChanged
   Faulted(@player.FaultReason)
   RejectedNotes(Int32)
 }
@@ -107,7 +109,7 @@ pub(all) enum Length {
 
 type Take
 pub fn Take::finish(Self, frames? : Int32) -> ArrayView[Float] raise TakeError
-pub fn Take::next_block(Self, max_frames? : Int32) -> Bool raise TakeError
+pub fn Take::next_block(Self) -> Bool raise TakeError
 pub fn Take::start(@player.Cue, @song.Song, from~ : Int64, Window) -> (Self, @player.Lead) raise @player.StartError
 pub fn Take::written(Self) -> Int32
 

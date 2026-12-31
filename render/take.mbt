@@ -15,8 +15,11 @@ fn Recording::window(self : Recording) -> Window {
 }
 
 ///|
-/// Why a take could not go on, or has no sound to give.
+/// Why a take cannot go on, or has no sound to give.
+#derive(Debug)
 pub suberror TakeError {
+  /// The caller had the player play something else, or play again.
+  PlaybackChanged
   Faulted(@player.FaultReason)
   RejectedNotes(Int32)
 }
@@ -27,7 +30,9 @@ struct Take {
   player : @player.Player
   recording : Recording
   recorder : Recorder
+  /// The notes refused before what this take answers for.
   initial_rejections : Int32
+  performance : Int32
 }
 
 ///|
@@ -36,7 +41,12 @@ fn Take::Take(player : @player.Player, recording : Recording) -> Take {
     player,
     recording,
     recorder: Recorder(recording.window()),
-    initial_rejections: player.rejected_notes(),
+    // What an export starts from the beginning is all its own.
+    initial_rejections: match recording {
+      Capture(_) => player.rejected_notes()
+      Export(_) => 0
+    },
+    performance: @cuts.Performer::performance(player),
   }
   // At low sample rates several cycle boundaries can share one sample.
   // The cut is then complete before the first read.
@@ -51,6 +61,7 @@ fn Take::Take(player : @player.Player, recording : Recording) -> Take {
 /// The take ends the score where the window says, so it starts the
 /// performance itself: there is none of the caller's to cut short. Leave the
 /// player alone until the take is finished, except to look at what it plays.
+/// Once the player plays something else, the take raises `PlaybackChanged`.
 pub fn Take::start(
   cue : @player.Cue,
   song : @song.Song,
@@ -75,11 +86,25 @@ fn Take::commit_if_complete(self : Take) -> Unit {
 }
 
 ///|
-/// Record one block, of at most `max_frames`. False once there is no more.
-pub fn Take::next_block(
-  self : Take,
-  max_frames? : Int32,
-) -> Bool raise TakeError {
+/// An export may end only the score that it started. A capture follows
+/// whatever its player plays.
+fn Take::check_performance(self : Take) -> Unit raise TakeError {
+  guard self.recording is Capture(_) ||
+    @cuts.Performer::performance(self.player) == self.performance else {
+    raise PlaybackChanged
+  }
+}
+
+///|
+/// Record one block. False once there is no more.
+pub fn Take::next_block(self : Take) -> Bool raise TakeError {
+  self.record_block()
+}
+
+///|
+/// `max_frames` is positive.
+fn Take::record_block(self : Take, max_frames? : Int32) -> Bool raise TakeError {
+  self.check_performance()
   let window = self.recording.window()
   let capacity = match max_frames {
     Some(limit) => self.player.block_size().min(limit)
@@ -98,11 +123,13 @@ pub fn Take::next_block(
 }
 
 ///|
-/// The first `frames` of what was recorded, no more than `written`.
+/// What was recorded so far, or only its first `frames`, from 0 to `written`.
+/// Notes refused since the start of the cue count, also those before `from`.
 pub fn Take::finish(
   self : Take,
-  frames~ : Int32 = self.recording.window().frames,
+  frames~ : Int32 = self.written(),
 ) -> ArrayView[Float] raise TakeError {
+  self.check_performance()
   let dropped = self.player.rejected_notes() - self.initial_rejections
   guard dropped == 0 else { raise RejectedNotes(dropped) }
   self.recorder.finish(frames)

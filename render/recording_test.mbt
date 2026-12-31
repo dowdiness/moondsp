@@ -286,3 +286,54 @@ test "a take starts the cue again, whatever the player was doing" {
   }
   assert_true(finished(ringing_take(cue, song, from=0L)) == fresh)
 }
+
+///|
+test "a take does not end the score of another performance" {
+  let song = @mini.compile("note(\"60*8\").s(\"pluck\")")
+  let player = @render.player()
+  let cue = player.compile(song)
+  let again : Array[() -> Unit raise] = [
+    () => cue.start(),
+    () => player.compile(song).replace(),
+  ]
+  for change in again {
+    let (take, _) = @render.Take::start(
+      cue,
+      song,
+      from=0L,
+      @render.Window(frames=48000L, onsets_until=0L),
+    )
+    change()
+    try take.next_block() catch {
+      PlaybackChanged => ()
+      error => fail("another reason: \{Repr(error)}")
+    } noraise {
+      _ => fail("the take went on")
+    }
+    try take.finish() catch {
+      PlaybackChanged => ()
+      error => fail("another reason: \{Repr(error)}")
+    } noraise {
+      _ => fail("the take gave its sound")
+    }
+    // The score of the caller still plays its notes.
+    let mut notes = 0
+    player.observe_onsets(Some((_, _) => notes += 1))
+    for _ in 0..<750 {
+      assert_true(player.process() is None)
+    }
+    player.observe_onsets(None)
+    assert_true(notes >= 7)
+  }
+}
+
+///|
+test "a take gives what it has so far" {
+  let song = @mini.compile("note(\"60\").s(\"pluck\")")
+  let player = @render.player()
+  let take = ringing_take(player.compile(song), song, from=0L)
+  assert_eq(take.finish().length(), 0)
+  assert_true(take.next_block())
+  assert_eq(take.finish().length(), take.written() * 2)
+  assert_eq(take.finish(frames=5).length(), 10)
+}

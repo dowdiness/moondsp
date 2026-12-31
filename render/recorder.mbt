@@ -24,6 +24,8 @@ fn Recorder::append(self : Recorder, block : @moondsp.StereoView) -> Unit {
 
 ///|
 fn Recorder::finish(self : Recorder, frames : Int32) -> ArrayView[Float] {
-  guard frames <= self.written else { abort("incomplete stereo recording") }
+  guard 0 <= frames && frames <= self.written else {
+    abort("\{frames} frames of a recording of \{self.written}")
+  }
   self.pcm[:frames * 2]
 }

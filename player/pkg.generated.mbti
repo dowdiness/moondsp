@@ -169,6 +169,7 @@ pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @meter.Tempo
 pub impl @cuts.Cursor for Player
 pub impl @cuts.Performance for Player
+pub impl @cuts.Performer for Player
 
 pub struct Score {
   tempo : @meter.Tempo

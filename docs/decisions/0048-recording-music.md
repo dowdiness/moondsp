@@ -53,8 +53,10 @@ traits. The PCM buffer owns neither the clock nor the performance.
 
 A host that watches an export, as the CLI does to measure it, makes a
 `@render.Take` one block at a time. `Take::start` takes a cue and starts it,
-so the performance that it ends is its own. No public function makes a take
-of a player that already plays. This came with
+so the performance that it ends is its own. If the caller then starts or
+replaces a score on the same player, the take raises `PlaybackChanged` and
+leaves that score alone. No public function makes a take of a player that
+already plays. This came with
 [#825](https://github.com/dowdiness/moondsp/issues/825), which keeps hosts off
 `internal/`.
 

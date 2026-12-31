@@ -110,6 +110,7 @@ fn RenderFailure::from_take(error : @offline.TakeError) -> RenderFailure {
   match error {
     Faulted(reason) => Unplayable(reason)
     RejectedNotes(n) => RejectedNotes(n)
+    PlaybackChanged => abort("a job keeps its player to itself")
   }
 }
 

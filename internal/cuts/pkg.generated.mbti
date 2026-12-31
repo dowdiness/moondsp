@@ -36,3 +36,7 @@ pub(open) trait Cursor {
 pub(open) trait Performance {
   fn finish_score(Self) -> Unit
 }
+
+pub(open) trait Performer {
+  fn performance(Self) -> Int32
+}

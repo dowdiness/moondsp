@@ -63,3 +63,10 @@ pub fn measure(
 pub(open) trait Performance {
   fn finish_score(Self) -> Unit
 }
+
+///|
+/// A player goes from one performance to another at its caller's wish.
+pub(open) trait Performer {
+  /// Another number once it plays another score, or one from the start.
+  fn performance(Self) -> Int32
+}

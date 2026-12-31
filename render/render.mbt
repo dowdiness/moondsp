@@ -43,6 +43,7 @@ fn CaptureError::from_take(error : TakeError) -> CaptureError {
   match error {
     Faulted(reason) => Faulted(reason)
     RejectedNotes(n) => RejectedNotes(n)
+    PlaybackChanged => abort("a capture follows whatever its player plays")
   }
 }
 
@@ -172,7 +173,7 @@ pub fn replay(
     } else {
       None
     }
-    let _ = take.next_block(max_frames?) catch {
+    let _ = take.record_block(max_frames?) catch {
       error => raise Capture(CaptureError::from_take(error))
     }
   }
