@@ -211,3 +211,16 @@ test "a recording of your own can take the name of a built-in one" {
   )
   assert_eq(audio.samples, solo(air()).samples)
 }
+
+///|
+/// A name of a control is one of an instrument, whatever a score plays by that name.
+test "a recording with the name of an instrument leaves its controls alone" {
+  let sampler = @presets.standard().sampler()
+  let patch = struck_plate_patch()
+  let sounds = @sound_bank.Sounds(instrument=_ => patch, sampler=() => sampler)
+  let player = @render.player(sounds~)
+  ignore(player.control(instrument="pluck", name="damping"))
+  let catalog = player.catalog().add_recording("pluck", air(), root="A4")
+  ignore(player.compile(@mini.compile("s(\"pluck\")", catalog~)))
+  ignore(player.control(instrument="pluck", name="damping"))
+}

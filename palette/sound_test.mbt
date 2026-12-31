@@ -432,3 +432,22 @@ test "#803 phase 1: public API admission for sparse raw IDs vs dense ControlTabl
   let finished = builder.finish()
   assert_eq(finished.length(), 128)
 }
+
+///|
+test "one recording too many is told with its name" {
+  let full = for
+    i in @palette.Catalog::standard().samples().length()..<@palette.SAMPLE_ENTRIES
+    catalog = @palette.Catalog::standard() {
+    continue catalog.declare_sample("voice_\{i}", root="C4")
+  } nobreak {
+    catalog
+  }
+  try full.add_recording("one_more", b"", root="A4") catch {
+    error => {
+      assert_true(error is RejectedName("one_more", BankFull(64)))
+      assert_true("\{error}".contains("'one_more'"))
+    }
+  } noraise {
+    _ => fail("added to a full catalog")
+  }
+}

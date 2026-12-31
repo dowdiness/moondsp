@@ -969,7 +969,8 @@ pub fn Player::control(
   instrument~ : StringView,
   name~ : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
-  let catalog = self.catalog()
+  // Not that of the scores, where a sample can have the name of an instrument.
+  let catalog = self.sounds.catalog()
   guard catalog.find(instrument) is Some(sound) &&
     catalog.instrument(sound) is Some(candidate) else {
     raise UnknownInstrument(instrument.to_owned())

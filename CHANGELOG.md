@@ -17,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `Cue::start_at(at)` no longer takes the song. A cue that came as words can do it too.
 - **Breaking:** `SampleSource::Recorded` is `Bundled`, `External` or `File`. `ChannelPolicy` is in `palette`, and
   `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.declare_sample(name, root=pitch)`.
-- **Breaking:** `presets.Recording`, `presets.generated_frames`, `@recordings.capacity` and `RenderError::Store` are gone,
-  as nothing uses them.
+- **Breaking:** `presets.Recording`, `presets.generated_frames`, `presets.SampleRefused::OtherRate`, `@recordings.capacity` and
+  `RenderError::Store` are gone, as nothing uses them.
 
 ### Shapes in a sound after a phrase
 

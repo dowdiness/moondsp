@@ -42,6 +42,9 @@ pub impl Show for DeclarationError with fn output(self, logger) {
   match self {
     InvalidRoot(name, _) =>
       logger <+ "sample '\{name}' needs a root note such as A4"
+    RejectedName(name, BankFull(limit)) =>
+      logger <+ "sample '\{name}' is one more than the \{limit} of a catalog"
+    // The others have the name.
     RejectedName(_, error) => Show::output(error, logger)
   }
 }

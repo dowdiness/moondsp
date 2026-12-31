@@ -320,7 +320,7 @@ fn SampleStore::allocate_block(self : SampleStore, length : Int32) -> Int32 {
 ///|
 /// Have a free gap for a waveform of `length` values, in larger memory if there is none.
 /// Voices read the memory anew in each block, so those that sound go on. Allocates, so not
-/// on the audio thread.
+/// on the audio thread. What no memory can hold gets none, so `register` refuses it.
 pub fn SampleStore::make_room(self : SampleStore, length : ScalarCount) -> Unit {
   let end = for at in 0..<self.used; start = 0 {
     let b = self.blocks[self.order[at].0]
@@ -329,7 +329,9 @@ pub fn SampleStore::make_room(self : SampleStore, length : ScalarCount) -> Unit 
   } nobreak {
     start
   }
-  guard self.memory.length() - end < length.0 else { return }
+  guard self.memory.length() - end < length.0 && length.0 <= 2147483647 - end else {
+    return
+  }
   let memory = FixedArray::make(end + length.0, 0.0F)
   self.memory.blit_to(memory, len=end)
   self.memory = memory

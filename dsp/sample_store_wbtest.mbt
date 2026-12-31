@@ -27,3 +27,23 @@ test "a store makes room only where no gap is large enough" {
     1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0,
   ])
 }
+
+///|
+test "a waveform that no memory can hold is refused and changes nothing" {
+  let store = SampleStore(
+    max_entries=2,
+    max_frames=FrameCount(8),
+    capacity=ScalarCount(4),
+  )
+  let root = @pitch.RootPitch(60.0)
+  assert_true(
+    store.register(id=0, [1.0, 2.0, 3.0, 4.0], layout=Mono, root_pitch=root)
+    is None,
+  )
+  store.make_room(ScalarCount(2147483647))
+  assert_eq(store.memory, [1.0, 2.0, 3.0, 4.0])
+  assert_true(
+    store.register(id=1, [5.0], layout=Mono, root_pitch=root)
+    is Some(Limit(Memory)),
+  )
+}
