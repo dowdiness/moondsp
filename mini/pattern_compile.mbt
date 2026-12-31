@@ -44,7 +44,7 @@ fn[N] turns(
 ) -> N {
   match parts {
     [(only, _)] => only
-    _ => combine(Turns(@score.Turns(parts)))
+    _ => combine(Turns(@pattern.Turns(parts)))
   }
 }
 

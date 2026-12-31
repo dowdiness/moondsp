@@ -29,11 +29,8 @@ pub fn[A] sequence_weighted(slots : WeightedSlots[Pat[A]]) -> Pat[A] {
 ///|
 /// Patterns in turn, each for so many of its own cycles.
 #internal(score_compilation)
-pub fn[A] in_turn(
-  pats : Array[Pat[A]],
-  cycles : Array[@time.CycleCount],
-) -> Pat[A] {
-  mapped(TimeMap::turns(cycles), pats)
+pub fn[A] in_turn(turns : Turns[Pat[A]]) -> Pat[A] {
+  mapped(TimeMap::turns(turns), turns.parts.iter().collect())
 }
 
 ///|

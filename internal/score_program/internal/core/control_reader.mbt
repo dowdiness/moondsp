@@ -220,8 +220,8 @@ fn ControlReader::value_of(
 }
 
 ///|
-/// What `control` is at `moment`, on the clock of the section, for a note that has played
-/// since `entry_tick`.
+/// What `control` is at `moment`, on the clock of the section, for a note of a pattern
+/// that has played since `entry_tick`.
 fn ControlReader::read_control(
   self : ControlReader,
   image : ScoreImage,

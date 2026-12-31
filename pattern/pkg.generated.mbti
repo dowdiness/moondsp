@@ -19,7 +19,7 @@ pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
-pub fn[A] in_turn(Array[Pat[A]], Array[@time.CycleCount]) -> Pat[A]
+pub fn[A] in_turn(Turns[Pat[A]]) -> Pat[A]
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
@@ -111,13 +111,13 @@ pub fn ControlSignal::continuous((SignalTime) -> Double, period? : Period) -> Se
 pub fn ControlSignal::euclid(Self, @rhythm.Rhythm) -> Self
 pub fn ControlSignal::every(@time.CycleCount, Self, Self) -> Self
 pub fn ControlSignal::fast(Self, TimeScale) -> Self
-pub fn ControlSignal::in_turn(Array[Self], Array[@time.CycleCount]) -> Self
+pub fn ControlSignal::in_turn(Turns[Self]) -> Self
 pub fn ControlSignal::iter(Self, @time.CycleCount) -> Self
 pub fn ControlSignal::loop_cycle(Self, @time.CycleLoop) -> Self
 pub fn ControlSignal::nest(Self, @control.Nesting, Self) -> Self
 pub fn ControlSignal::of_value(Double) -> Self
 pub fn ControlSignal::once((SignalTime) -> Double, duration? : @time.Rational) -> Self
-pub fn ControlSignal::one_turn(Array[@time.CycleCount], Int32, Self) -> Self
+pub fn[A] ControlSignal::one_turn(Turns[A], Int32, Self) -> Self
 pub fn ControlSignal::repeat(Self) -> Repeat
 pub fn ControlSignal::reverse(Self) -> Self
 pub fn ControlSignal::scramble(Self, Scramble) -> Self
@@ -275,6 +275,18 @@ pub fn TimeScale::checked_times(Self, Self) -> Self?
 pub fn TimeScale::inverse(Self) -> Self
 pub fn TimeScale::unit() -> Self
 pub fn TimeScale::whole(@time.CycleCount) -> Self
+
+pub struct Turns[A] {
+  parts : ReadOnlyArray[A]
+  cycles : ReadOnlyArray[@time.CycleCount]
+  lap : @time.CycleCount
+}
+pub fn[A] Turns::Turns(Array[(A, @time.CycleCount)]) -> Self[A]
+pub fn Turns::cycles_to_repeat(Self[@time.Rational?]) -> @time.Rational?
+pub fn[A] Turns::lengths(Self[A]) -> String
+pub fn[A, B] Turns::map(Self[A], (A) -> B raise?) -> Self[B] raise?
+pub fn[A, B] Turns::mapi(Self[A], (Int32, A) -> B raise?) -> Self[B] raise?
+pub fn[A, B] Turns::with_cycles(Self[A], (A, @time.CycleCount) -> B) -> Array[B]
 
 type WeightedSlots[A]
 pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots

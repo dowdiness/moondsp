@@ -93,11 +93,7 @@ fn compile_control_structure(
     Sequence(children) => @pattern.ControlSignal::sequence(children[:])
     Weighted(slots) =>
       @pattern.ControlSignal::weighted(slots.members(), slots.weights())
-    Turns({ parts, cycles, .. }) =>
-      @pattern.ControlSignal::in_turn(
-        parts.iter().collect(),
-        cycles.iter().collect(),
-      )
+    Turns(turns) => @pattern.ControlSignal::in_turn(turns)
     Stack([only]) => only
     Stack(children) => @pattern.ControlSignal::stack(children[:])
     Fast(child, scale) => child.fast(scale)
@@ -178,19 +174,14 @@ fn[A] map_structure_signals(
         }),
       )
     }
-    Turns(turns) => {
-      let cycles = turns.cycles.iter().collect()
-      let mut i = 0
+    Turns(turns) =>
       Turns(
-        turns.map(part => {
-          let turn = i
-          i += 1
+        turns.mapi((index, part) => {
           map_signal(part, s => {
-            @pattern.ControlSignal::one_turn(cycles, turn, s)
+            @pattern.ControlSignal::one_turn(turns, index, s)
           })
         }),
       )
-    }
     Fast(child, scale) => Fast(map_signal(child, s => s.fast(scale)), scale)
     Slow(child, scale) => Slow(map_signal(child, s => s.slow(scale)), scale)
     Reverse(child) => Reverse(map_signal(child, s => s.reverse()))

@@ -200,10 +200,9 @@ test "the first moment of all has no side before it, whatever takes turns there"
   let before = Ok(every.value_before(first)) catch { e => Err(e) }
   assert_true(before is Err(TimeOverflow))
   let turns = trace(
-    @pattern.ControlSignal::in_turn([one, two], [
-      @time.CycleCount(2),
-      @time.CycleCount(1),
-    ]),
+    @pattern.ControlSignal::in_turn(
+      @pattern.Turns([(one, @time.CycleCount(2)), (two, @time.CycleCount(1))]),
+    ),
   )
   let at = Ok(turns.value_at(first)) catch { e => Err(e) }
   assert_true(at is Err(TimeOverflow))

@@ -196,8 +196,7 @@ fn[A] eval_upper_tree_structure(
     Stack([only]) => only
     Stack(items) => @pattern.stack(items.iter().collect())
     Weighted(slots) => @pattern.sequence_weighted(slots)
-    Turns({ parts, cycles, .. }) =>
-      @pattern.in_turn(parts.iter().collect(), cycles.iter().collect())
+    Turns(turns) => @pattern.in_turn(turns)
     Reverse(item) => item.rev()
     Fast(item, scale) => item.fast(scale)
     Slow(item, scale) => item.slow(scale)

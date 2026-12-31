@@ -83,7 +83,8 @@ pub(all) struct Moment {
   /// How far the pattern has come. What only changes the order in which its cycles come,
   /// like `.rev`, does not change this.
   progress : Position
-  /// The progress that it had made when the note started. It is 0 if nothing else is set.
+  /// The progress that it had made when it started to play, as in a performance that it came
+  /// into later. It is 0 if nothing else is set.
   entry : Position
   /// Whether `progress` and `entry` are asked for. If not, they are not kept.
   mut has_progress : Bool
@@ -153,7 +154,7 @@ pub fn Moment::try_change_rate(
 }
 
 ///|
-/// The child starts `n / d` cycles later. A note in it started when it did, all the same.
+/// The child starts `n / d` cycles later: also later after `entry`, which stays as it is.
 pub fn Moment::try_delay(self : Moment, n : Int64, d : Int64) -> Bool {
   self.time.try_shift(n, d, subtract=true) &&
   (!self.has_progress || self.progress.try_shift(n, d, subtract=true))

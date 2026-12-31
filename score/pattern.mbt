@@ -100,7 +100,7 @@ pub(all) enum PatternStructure[Node] {
   Sequence(ReadOnlyArray[Node])
   Stack(ReadOnlyArray[Node])
   Weighted(@pattern.WeightedSlots[Node])
-  Turns(Turns[Node])
+  Turns(@pattern.Turns[Node])
   Reverse(Node)
   Fast(Node, @pattern.TimeScale)
   Slow(Node, @pattern.TimeScale)

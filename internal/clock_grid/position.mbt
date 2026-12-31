@@ -330,32 +330,14 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
-/// The cycles from `earlier` to this one, or 0.0 before it. The phases can have any grids:
-/// their difference is formed in 128 bits, and is exact until it becomes a `Double`.
+/// The cycles from `earlier` to this one, or 0.0 before it.
 pub fn Position::since(self : Position, earlier : Position) -> Double {
   guard self.cycle >= earlier.cycle else { return 0.0 }
   // `UInt64` holds the distance of any two cycles.
-  let mut whole = (self.cycle - earlier.cycle).reinterpret_as_uint64()
-  // The phases on the grid `self.den * earlier.den`.
-  let mut high = wide_high(self.num, earlier.den)
-  let mut low = (self.num * earlier.den).reinterpret_as_uint64()
-  let less_high = wide_high(earlier.num, self.den)
-  let less_low = (earlier.num * self.den).reinterpret_as_uint64()
-  let grid_high = wide_high(self.den, earlier.den)
-  let grid_low = (self.den * earlier.den).reinterpret_as_uint64()
-  if high < less_high || (high == less_high && low < less_low) {
-    guard whole > 0UL else { return 0.0 }
-    whole -= 1UL
-    let sum = low + grid_low
-    high = high + grid_high + (if sum < low { 1UL } else { 0UL })
-    low = sum
-  }
-  high = high - less_high - (if low < less_low { 1UL } else { 0UL })
-  low = low - less_low
-  let two_to_64 = 18446744073709551616.0
-  let phase = high.to_double() * two_to_64 + low.to_double()
-  let grid = grid_high.to_double() * two_to_64 + grid_low.to_double()
-  (whole.to_double() * grid + phase) / grid
+  let whole = (self.cycle - earlier.cycle).reinterpret_as_uint64().to_double()
+  let phase = self.num.to_double() / self.den.to_double()
+  let earlier_phase = earlier.num.to_double() / earlier.den.to_double()
+  (whole + (phase - earlier_phase)).max(0.0)
 }
 
 ///|

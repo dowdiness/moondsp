@@ -194,7 +194,7 @@ fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
   let then = match (self, inner.then) {
     (Slots(_), Steady) => Repeats(Period::one())
     (_, Steady) => Steady
-    (Turns(..), then) => then
+    (Turns(_), then) => then
     (LoopCycles(_), _) => Continuation::of(self.period(None))
     (ScrambleSlots(scramble), Repeats(_)) if !scramble.is_identity() => Varies
     (_, Repeats(p)) => Continuation::of(self.period(Some(p)))

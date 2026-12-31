@@ -88,7 +88,7 @@ priv enum Instruction {
   Stack(Array[WrittenNode], WrittenStack?)
   Sequence(Array[WrittenNode])
   Weighted(@pattern.WeightedSlots[WrittenNode])
-  Turns(@score.Turns[WrittenNode])
+  Turns(@pattern.Turns[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)
   Slow(WrittenNode, @pattern.TimeScale)
   Shift(WrittenNode, @time.Rational)

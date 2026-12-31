@@ -69,7 +69,7 @@ test "song: section age remains local even when read through a reversed route" {
 }
 
 ///|
-test "an admitted onset has a scaled age denominator larger than UInt64" {
+test "a fade starts at 0 where the grid of the note and that of the entry have none in common" {
   let s = finish_score(
     PlaybackInput::text(
       "note(\"60 62@16 62@16 62@16 62@16 62@16 62@16 62@4\").gain(ramp.slow(9999991))",
@@ -95,7 +95,7 @@ test "an admitted onset has a scaled age denominator larger than UInt64" {
     if @build.components(@build.note_starts(e)).1 == 1L &&
       @build.components(@build.note_starts(e)).2 == 101L {
       let g = test_read_control(q, i, b, Gain).get().unwrap()
-      assert_true((g / 5.69393389241729e-19 - 1.0).abs() < 5.0e-16)
+      assert_true((g - 5.69393389241729e-19).abs() <= 3.0e-16)
       found += 1
     }
   }

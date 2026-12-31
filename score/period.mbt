@@ -399,7 +399,6 @@ priv enum LoopClockMap {
   Scale(@pattern.TimeScale)
   WholeCycles(Int32)
   FixedCycles(Int32)
-  InTurn(@time.CycleCount, lap~ : @time.CycleCount)
 }
 
 ///|
@@ -412,12 +411,6 @@ fn LoopClockMap::apply(
     (_, None) => None
     (Scale(rate), Some(p)) =>
       Some(p.div_checked(rate.factor)) catch {
-        _ => None
-      }
-    (InTurn(cycles, lap~), Some(p)) =>
-      Some(@pattern.Period(p))
-      .bind(p => p.in_turn(cycles, lap~))
-      .map(p => p.cycles) catch {
         _ => None
       }
     (WholeCycles(n), Some(p)) =>
@@ -524,13 +517,7 @@ fn structure_loop_summary(
       }
     }
     Turns(turns) =>
-      turns
-      .with_cycles((part, cycles) => {
-        LoopClockMap::InTurn(cycles, lap=turns.lap).apply(part.whole)
-      })
-      .iter()
-      .fold(init=Some(@time.Rational::one()), common_loop_period)
-      |> LoopSummary::single
+      LoopSummary::single(turns.map(part => part.whole).cycles_to_repeat())
     Reverse(child) =>
       if child.members.is_empty() {
         child

@@ -397,11 +397,9 @@ pub fn ControlSignal::weighted(
 
 ///|
 #internal(score_compilation)
-pub fn ControlSignal::in_turn(
-  children : Array[ControlSignal],
-  cycles : Array[@time.CycleCount],
-) -> ControlSignal {
-  { signal: Mapped(TimeMap::turns(cycles), children.map(c => c.signal)), }
+pub fn ControlSignal::in_turn(turns : Turns[ControlSignal]) -> ControlSignal {
+  let signals = turns.parts.iter().map(part => part.signal).collect()
+  { signal: Mapped(TimeMap::turns(turns), signals), }
 }
 
 ///|
@@ -445,15 +443,15 @@ pub fn ControlSignal::weighted_slot(
 ///|
 /// `signal` for the turns of the part `index`.
 #internal(score_compilation)
-pub fn ControlSignal::one_turn(
-  cycles : Array[@time.CycleCount],
+pub fn[A] ControlSignal::one_turn(
+  turns : Turns[A],
   index : Int32,
   signal : ControlSignal,
 ) -> ControlSignal {
   {
     signal: Mapped(
-      TimeMap::turns(cycles),
-      slot_signals(cycles.length(), index, signal.signal),
+      TimeMap::turns(turns),
+      slot_signals(turns.parts.length(), index, signal.signal),
     ),
   }
 }

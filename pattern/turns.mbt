@@ -28,7 +28,16 @@ pub fn[A, B] Turns::map(
   self : Turns[A],
   f : (A) -> B raise?,
 ) -> Turns[B] raise? {
-  { parts: self.parts.map(f), cycles: self.cycles, lap: self.lap, }
+  self.mapi((_, part) => f(part))
+}
+
+///|
+#internal(score_compilation)
+pub fn[A, B] Turns::mapi(
+  self : Turns[A],
+  f : (Int32, A) -> B raise?,
+) -> Turns[B] raise? {
+  { parts: self.parts.mapi(f), cycles: self.cycles, lap: self.lap, }
 }
 
 ///|
@@ -40,9 +49,22 @@ pub fn[A] Turns::lengths(self : Turns[A]) -> String {
 
 ///|
 /// Each part with the cycles of its turn.
-fn[A, B] Turns::with_cycles(
+#internal(score_compilation)
+pub fn[A, B] Turns::with_cycles(
   self : Turns[A],
   f : (A, @time.CycleCount) -> B,
 ) -> Array[B] {
   Array::makei(self.parts.length(), i => f(self.parts[i], self.cycles[i]))
+}
+
+///|
+/// After how many cycles all of it repeats, given that of each part.
+#internal(score_compilation)
+pub fn Turns::cycles_to_repeat(
+  self : Turns[@time.Rational?],
+) -> @time.Rational? {
+  let periods = self.with_cycles((part, cycles) => {
+    part.bind(own => Period::{ cycles: own, }.in_turn(cycles, lap=self.lap))
+  })
+  periods_lcm(periods.iter()).map(period => period.cycles)
 }

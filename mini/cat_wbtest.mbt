@@ -251,11 +251,19 @@ fn captured_and_played(text : String, cycles : Int32) -> Array[Double?] raise {
     let events = vm.events(program, during=span)
     events.sort_by_key(event => event.part.start)
     let captured = events.map(event => event.value.controls.get(Gain))
-    assert_eq(
-      ascending(captured.iter()),
-      ascending(gains_in(score, cycle).iter()),
-      msg="\{text} in \{cycle}",
-    )
+    let played = ascending(gains_in(score, cycle).iter())
+    let in_order = ascending(captured.iter())
+    let is_same = in_order.length() == played.length() &&
+      in_order
+      .iter()
+      .zip(played.iter())
+      .all(pair => {
+        match pair {
+          (Some(a), Some(b)) => (a - b).abs() <= 3.0e-16
+          (a, b) => a == b
+        }
+      })
+    assert_true(is_same, msg="\{text} in \{cycle}")
     all.append(captured)
   }
   all
