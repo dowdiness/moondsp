@@ -118,6 +118,7 @@ pub fn Ago::hold(Self) -> Unit
 pub fn Ago::is_silent(Self) -> Bool
 pub fn Ago::is_valid_longest(Double, SampleRate) -> Bool
 pub fn Ago::longest_move(DspContext) -> Double
+pub fn Ago::range(Range) -> Range
 pub fn Ago::reach(Self, Int32, Int32) -> Int32
 pub fn Ago::read(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::release(Self) -> Unit
@@ -177,7 +178,7 @@ pub(all) enum Curve {
 }
 pub fn Curve::bends_nothing(Self, Double) -> Bool
 pub fn Curve::most_gain(Self, Double) -> Double
-pub fn Curve::most_level(Self, Double, amount~ : Double) -> Double
+pub fn Curve::range(Self, Range, amount~ : Range) -> Range
 
 type CutoffFrequency
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
@@ -421,8 +422,9 @@ pub fn Range::max(Self, Self) -> Self
 pub fn Range::min(Self, Self) -> Self
 pub fn Range::nearest(Self) -> Double
 pub fn Range::of(Array[Double]) -> Self
+pub fn Range::of_envelope() -> Self
+pub fn Range::of_wave() -> Self
 pub fn Range::only(Double) -> Self
-pub fn Range::or_silence(Self) -> Self
 pub fn Range::size(Self) -> Double
 pub impl Add for Range
 pub impl Mul for Range

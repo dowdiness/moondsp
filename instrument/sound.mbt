@@ -450,7 +450,7 @@ fn Builder::shape(
     }
   }
   let left : Float? = if comes_to_0 { Some(0.0) } else { None }
-  self.push([], left~, range=@dsp.Range(0.0, 1.0), settings~, (wires, _) => {
+  self.push([], left~, range=@dsp.Range::of_envelope(), settings~, (wires, _) => {
     let { patch, .. } = wires
     let set = (control : @moondsp.PatchControl, value : Setting) => {
       match value {
@@ -652,7 +652,7 @@ fn Builder::ago(
   guard !(signal is Unknown) else { return Unknown }
   // A line has some length.
   let longest_s = longest.max(0.001)
-  let range = self.range(signal).or_silence()
+  let range = @dsp.Ago::range(self.range(signal))
   self.push([signal, time.value], left=self.left(signal), range~, (_, inputs) => {
     inputs[0].ago(inputs[1], longest_s~)
   })

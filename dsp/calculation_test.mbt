@@ -56,7 +56,7 @@ test "a range by hand" {
   assert_eq(@dsp.Range::of([3, -1, 2]), range(-1, 3))
   assert_eq(anything.max(@dsp.Range::only(0.25)), range(0.25, infinity))
   assert_eq(anything.max(range(-1, -1)).min(range(1, 1)), range(-1, 1))
-  assert_eq(range(1, 2).or_silence(), range(0, 2))
+  assert_eq(@dsp.Ago::range(range(1, 2)), range(0, 2))
   assert_eq(range(-3, 2).size(), 3)
   assert_eq(range(-3, 2).nearest(), 0)
   assert_eq(range(2, 3).nearest(), 2)

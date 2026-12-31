@@ -37,6 +37,18 @@ pub fn Range::only(number : Double) -> Range {
 }
 
 ///|
+/// Where every oscillator and noise stays.
+pub fn Range::of_wave() -> Range {
+  Range(-1.0, 1.0)
+}
+
+///|
+/// Where every envelope stays.
+pub fn Range::of_envelope() -> Range {
+  Range(0.0, 1.0)
+}
+
+///|
 /// The narrowest range with all of `numbers`, of which there is at least one.
 pub fn Range::of(numbers : Array[Double]) -> Range {
   Range(
@@ -55,12 +67,6 @@ pub fn Range::size(self : Range) -> Double {
 /// How near it comes to 0.
 pub fn Range::nearest(self : Range) -> Double {
   self.least.max(-self.most).max(0.0)
-}
-
-///|
-/// What is in it or silent.
-pub fn Range::or_silence(self : Range) -> Range {
-  Range(self.least.min(0.0), self.most.max(0.0))
 }
 
 ///|
