@@ -464,9 +464,10 @@ class PatternWidgetDOM {
     const boundary = this.pattern.structure && this.pattern.selectedNode !== null
       ? boundaryInfo(this.pattern.structure, this.pattern.selectedNode) : null;
     this.shareLabel.hidden = unsupportedSelection || multiple || !boundary;
-    // A range input counts its steps from its least value.
+    // A range input counts its steps from its least value. The greatest is half a step
+    // over the last one, which rounding could put out of reach.
     const shareStep = boundary?.step ?? BOUNDARY_STEP;
-    this.share.min = String(shareStep); this.share.max = String(1 - shareStep); this.share.step = String(shareStep);
+    this.share.min = String(shareStep); this.share.max = String(1 - shareStep / 2); this.share.step = String(shareStep);
     this.share.value = String(boundary?.ratio ?? 0.5);
     this.share.setAttribute("aria-valuetext", `${Math.round((boundary?.ratio ?? 0.5) * 100)}% of the pair`);
     this.share.title = "Move the boundary with the next sibling; keep all other boundaries fixed";

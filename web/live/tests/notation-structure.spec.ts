@@ -248,6 +248,8 @@ test("a boundary in <> moves by whole cycles and keeps how long the group lasts"
   const edited = apply(content, applied(moveBoundary(content, projection, c, 0.5)));
   expect(edited).toBe("<C4@2 D4@2 E4>");
   expect(projectNotation("note", edited).span).toBe(projection.span);
+  // Nothing is scaled to come nearer to a ratio between two cycles.
+  expect(apply(content, applied(moveBoundary(content, projection, c, 0.6)))).toBe("<C4@2 D4@2 E4>");
   // Weights with a common divisor are cycles too, and are not reduced.
   const even = "<C4@2 D4@2>";
   const evenProjection = projectNotation("note", even);

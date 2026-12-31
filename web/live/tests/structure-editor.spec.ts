@@ -123,6 +123,23 @@ test("the weights in <> move by whole cycles, by key, slider and edge", async ({
   await expect.poll(() => readCode(page)).toBe(moved);
 });
 
+test("the slider reaches the last cycle whatever the weights add up to", async ({ page }) => {
+  for (const cycles of [9, 11, 12, 13, 15]) {
+    await page.goto("/");
+    await replaceCode(page, `note("<C4@${cycles - 1} D4>")`);
+    await page.locator(".moving-score__note-block").first().click();
+    await page.locator(".moving-score__structure-details > summary").click();
+    const share = page.getByRole("slider", { name: "Share with next step" });
+    await expect.poll(async () => Number(await share.inputValue())).toBeCloseTo((cycles - 1) / cycles, 6);
+    await share.focus();
+    await share.press("ArrowLeft");
+    await expect.poll(() => readCode(page)).toBe(`note("<C4@${cycles - 2} D4@2>")`);
+    await share.focus();
+    await share.press("ArrowRight");
+    await expect.poll(() => readCode(page)).toBe(`note("<C4@${cycles - 1} D4@1>")`);
+  }
+});
+
 test("a weight that would make <> longer than the editor shows is refused, and says why", async ({ page }) => {
   await page.goto("/");
   // Names of sounds, which only their own kind of notation can read.
