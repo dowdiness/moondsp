@@ -321,8 +321,6 @@ fn CompiledNode::run(
         )
       }
     }
-    Mul(left~, right~) =>
-      mul_run(lanes[left], lanes[right], lanes[out], from, until)
     Mix(left~, right~, channels~) => {
       mix_run(lanes[left], lanes[right], lanes[out], from, until)
       if channels is Stereo {
@@ -688,19 +686,6 @@ fn envelope_gain_run(
       i,
       @dsp.envelope_gain_sample(input.get(i), envelope.get(i), amount),
     )
-  }
-}
-
-///|
-fn mul_run(
-  left : AudioBuffer,
-  right : AudioBuffer,
-  output : AudioBuffer,
-  from : Int32,
-  until : Int32,
-) -> Unit {
-  for i in from..<until {
-    output.set(i, left.get(i) * right.get(i))
   }
 }
 

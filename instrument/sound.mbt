@@ -778,22 +778,7 @@ fn Builder::apply(
         at,
       })
     (Multiply, Fixed(x), Fixed(y)) => fixed(x * y, at~)
-    (Multiply, _, _) => {
-      let left = match (self.left(a), self.left(b)) {
-        (Some(0.0), _) | (_, Some(0.0)) => Some((0.0 : Float))
-        (Some(x), Some(y)) => Some(x * y)
-        _ => None
-      }
-      let range = self.range(a) * self.range(b)
-      match (a, b) {
-        (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push([signal], left~, range~, (_, inputs) => {
-            inputs[0].gain(level)
-          })
-        _ =>
-          self.push([a, b], left~, range~, (_, inputs) => inputs[0] * inputs[1])
-      }
-    }
+    (Multiply, _, _) => self.calculate(Multiply, a, b)
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
@@ -819,20 +804,21 @@ fn Builder::calculate(
   a : Value,
   b : Value,
 ) -> Value {
-  let left = match (self.left(a), self.left(b)) {
-    // Whatever the divisor does.
-    (Some(0.0), _) if calculation is Divide => Some((0.0 : Float))
-    (Some(x), Some(y)) => Some(calculation.of(x, y))
-    _ => None
-  }
+  let left = calculation.rest(self.left(a), self.left(b))
   let range = calculation.range(self.range(a), self.range(b))
-  self.push([a, b], left~, range~, (_, inputs) => {
-    match calculation {
-      Divide => inputs[0] / inputs[1]
-      Max => inputs[0].max(inputs[1])
-      Min => inputs[0].min(inputs[1])
-    }
-  })
+  match (calculation, a, b) {
+    (Multiply, signal, Fixed(level)) | (Multiply, Fixed(level), signal) =>
+      self.push([signal], left~, range~, (_, inputs) => inputs[0].gain(level))
+    _ =>
+      self.push([a, b], left~, range~, (_, inputs) => {
+        match calculation {
+          Multiply => inputs[0] * inputs[1]
+          Divide => inputs[0] / inputs[1]
+          Max => inputs[0].max(inputs[1])
+          Min => inputs[0].min(inputs[1])
+        }
+      })
+  }
 }
 
 ///|

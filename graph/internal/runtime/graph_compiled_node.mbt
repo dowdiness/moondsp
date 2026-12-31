@@ -115,7 +115,6 @@ priv enum CompiledNode {
   )
   Gain(input~ : Int32, mut amount~ : Float)
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
-  Mul(left~ : Int32, right~ : Int32)
   Mix(left~ : Int32, right~ : Int32, channels~ : Channels)
   Calculate(left~ : Int32, right~ : Int32, calculation~ : @dsp.Calculation)
   Clip(input~ : Int32, mut threshold~ : Float)
@@ -287,7 +286,6 @@ fn compile_node(
       )
     Gain(envelope=None, amount~, ..) =>
       Gain(input=lanes[0], amount=Float::from_double(amount))
-    Mul(_) => Mul(left=lanes[0], right=lanes[1])
     Mix(_) => Mix(left=lanes[0], right=lanes[1], channels~)
     Calculate(calculation~, ..) =>
       Calculate(left=lanes[0], right=lanes[1], calculation~)
@@ -500,7 +498,6 @@ fn CompiledNode::reset(
     | Param(_)
     | Gain(_)
     | EnvelopeGain(_)
-    | Mul(_)
     | Mix(_)
     | Calculate(_)
     | Clip(_)

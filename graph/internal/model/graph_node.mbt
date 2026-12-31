@@ -55,7 +55,6 @@ pub(all) enum DspNode[I] {
   /// What `input` was as many seconds ago as `time` gives, up to `longest`.
   Ago(input~ : I, time~ : I, longest~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
-  Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
   Calculate(left~ : I, right~ : I, calculation~ : @dsp.Calculation)
   Clip(input~ : I, threshold~ : Double)
@@ -180,8 +179,7 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       input == other_input &&
       envelope == other_envelope &&
       same_value(amount, other_amount)
-    (Mul(left~, right~), Mul(left=other_left, right=other_right))
-    | (Mix(left~, right~), Mix(left=other_left, right=other_right)) =>
+    (Mix(left~, right~), Mix(left=other_left, right=other_right)) =>
       left == other_left && right == other_right
     (
       Clip(input~, threshold~),
@@ -257,7 +255,6 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Delay(_) => Delay
     Ago(_) => Ago
     Gain(_) => Gain
-    Mul(_) => Mul
     Mix(_) => Mix
     Calculate(_) => Calculate
     Clip(_) => Clip
@@ -327,7 +324,7 @@ pub fn[I] DspNode::each_input(
       f(Input0, input)
       f(Input1, rate)
     }
-    Mul(left~, right~) | Mix(left~, right~) | Calculate(left~, right~, ..) => {
+    Mix(left~, right~) | Calculate(left~, right~, ..) => {
       f(Input0, left)
       f(Input1, right)
     }
@@ -390,10 +387,6 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     Gain(input~, envelope~, amount~) => {
       let input = f(input)
       Gain(input~, envelope=envelope.map(f), amount~)
-    }
-    Mul(left~, right~) => {
-      let left = f(left)
-      Mul(left~, right=f(right))
     }
     Mix(left~, right~) => {
       let left = f(left)
@@ -549,12 +542,6 @@ pub fn[I] DspNode::envelope_gain(
   level~ : Double,
 ) -> DspNode[I] {
   Gain(input~, envelope=Some(envelope), amount=level)
-}
-
-///|
-/// Create a sample-wise multiply node from two upstream nodes.
-pub fn[I] DspNode::mul(left : I, right : I) -> DspNode[I] {
-  Mul(left~, right~)
 }
 
 ///|
@@ -1019,7 +1006,7 @@ pub fn classify_rates(
       | StereoMixDown(input~)
       | Output(input~) => eval(input)
       Gain(input~, envelope=Some(env), ..) => eval(input).join(eval(env))
-      Mul(left~, right~) | Mix(left~, right~) | Calculate(left~, right~, ..) =>
+      Mix(left~, right~) | Calculate(left~, right~, ..) =>
         eval(left).join(eval(right))
     }
     rates[index] = rate

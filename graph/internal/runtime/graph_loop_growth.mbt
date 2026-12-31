@@ -136,7 +136,6 @@ fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
     Ago(input~, ..) => ranges[input].or_silence()
     SampleHold(input~, ..) | Output(input~) => ranges[input]
     Mix(left~, right~) => ranges[left] + ranges[right]
-    Mul(left~, right~) => ranges[left] * ranges[right]
     Calculate(left~, right~, calculation~) =>
       calculation.range(ranges[left], ranges[right])
     Constant(value=own) | Param(default=own) =>
@@ -202,7 +201,7 @@ fn LoopGrowth::level_of(
   match node {
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
-    Mul(left~, right~) => product(left, right)
+    Calculate(left~, right~, calculation=Multiply) => product(left, right)
     Calculate(left~, right~, calculation=Divide) =>
       if levels[right] == 0.0 {
         levels[left] / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)

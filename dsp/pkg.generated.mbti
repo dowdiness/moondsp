@@ -159,12 +159,14 @@ pub fn Bpm::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Calculation {
+  Multiply
   Divide
   Max
   Min
 }
 pub fn Calculation::of(Self, Float, Float) -> Float
 pub fn Calculation::range(Self, Range, Range) -> Range
+pub fn Calculation::rest(Self, Float?, Float?) -> Float?
 pub fn Calculation::run(Self, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int32) -> Unit
 
 #derive(Eq, @debug.Debug)

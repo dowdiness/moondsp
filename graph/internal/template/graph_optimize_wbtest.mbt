@@ -14,7 +14,7 @@ test "fold constants: Mul(Constant, Constant) -> Constant" {
   let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
-    @model.DspNode::mul(0, 1),
+    @model.DspNode::calculate(0, Multiply, 1),
     @model.DspNode::output(2),
   ]
   let (optimized, _) = analyzed_optimized_graph(nodes)
@@ -61,7 +61,7 @@ test "fold constants: pure arithmetic folds beneath retained Gain" {
   let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
-    @model.DspNode::mul(0, 1),
+    @model.DspNode::calculate(0, Multiply, 1),
     @model.DspNode::gain(2, 0.5),
     @model.DspNode::output(3),
   ]
@@ -104,7 +104,7 @@ test "optimize: multi-node constant subgraph collapses" {
     @model.DspNode::constant(-1.0),
     @model.DspNode::constant(200.0),
     @model.DspNode::constant(300.0),
-    @model.DspNode::mul(0, 2),
+    @model.DspNode::calculate(0, Multiply, 2),
     @model.DspNode::mix(1, 3),
     @model.DspNode::output(4),
   ]
@@ -117,7 +117,7 @@ test "optimize: index_map tracks original to optimized indices" {
   let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0), // 0 -> folds away
     @model.DspNode::constant(4.0), // 1 -> folds away
-    @model.DspNode::mul(0, 1), // 2 -> becomes Constant(12.0) at index 0
+    @model.DspNode::calculate(0, Multiply, 1), // 2 -> becomes Constant(12.0) at index 0
     @model.DspNode::output(2), // 3 -> Output at index 1
   ]
   let (_, index_map) = analyzed_optimized_graph(nodes)
@@ -135,7 +135,7 @@ test "optimize: constants fold once a dead cycle is eliminated" {
   let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
-    @model.DspNode::mul(0, 1),
+    @model.DspNode::calculate(0, Multiply, 1),
     @model.DspNode::output(2),
     @model.DspNode::gain(4, 0.5), // reads itself; nothing reads it
   ]

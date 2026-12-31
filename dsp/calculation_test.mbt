@@ -3,6 +3,7 @@ test "a calculation of two numbers" {
   let of = (calculation : @dsp.Calculation, a : Float, b : Float) => {
     calculation.of(a, b)
   }
+  assert_eq(of(Multiply, 3.0, -0.5), -1.5)
   assert_eq(of(Divide, 3.0, 4.0), 0.75)
   assert_eq(of(Divide, 3.0, -4.0), -0.75)
   assert_eq(of(Max, -2.0, -3.0), -2.0)
@@ -28,7 +29,7 @@ test "a divisor keeps away from 0 on its side" {
 test "a run is the calculation at each of its samples and touches no other" {
   let a = @dsp.AudioBuffer::copy_of([1.0, -2.0, 3.0, 0.5, 9.0])
   let b = @dsp.AudioBuffer::copy_of([0.5, 4.0, 0.0, 0.5, 9.0])
-  for calculation in [@dsp.Calculation::Divide, Max, Min] {
+  for calculation in [@dsp.Calculation::Multiply, Divide, Max, Min] {
     let output = @dsp.AudioBuffer::filled(5, init=7.0)
     calculation.run(a, b, output, 1, 4)
     assert_eq(output.get(0), 7.0)
@@ -96,10 +97,34 @@ test "prop: what is calculated stays in the range that was said" {
       let (x, y) = (at(a, t), at(b, u))
       within(a + b, x + y) &&
       within(a * b, x * y) &&
-      [@dsp.Calculation::Divide, Max, Min].all(each => {
+      [@dsp.Calculation::Multiply, Divide, Max, Min].all(each => {
         within(each.range(a, b), each.of(x, y))
       })
     },
     max_success=2000,
   )
+}
+
+///|
+test "what a calculation rests at is known by hand" {
+  let known = (number : Float) => Some(number)
+  for
+    each in [
+      (@dsp.Calculation::Multiply, known(0.0), None, known(0.0)),
+      (Multiply, None, known(0.0), known(0.0)),
+      (Multiply, known(2.0), None, None),
+      (Multiply, known(2.0), known(-3.0), known(-6.0)),
+      (Divide, known(0.0), None, known(0.0)),
+      // Silence is no divisor that silences.
+      (Divide, None, known(0.0), None),
+      (Divide, known(3.0), known(4.0), known(0.75)),
+      // The other one can be above it.
+      (Max, known(0.0), None, None),
+      (Max, known(0.0), known(2.0), known(2.0)),
+      (Min, None, known(0.0), None),
+      (Min, known(0.0), known(2.0), known(0.0)),
+    ] {
+    let (calculation, a, b, rest) = each
+    @debug.assert_eq(calculation.rest(a, b), rest)
+  }
 }

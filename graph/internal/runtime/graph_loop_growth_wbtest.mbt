@@ -123,7 +123,7 @@ test "a bent wave that multiplies a loop counts as loud as the bend makes it" {
       gain_of(1, 0.5),
       DspNode::waveshape(3, Warm, 8),
       gain_of(4, gain),
-      DspNode::mul(2, 5),
+      DspNode::calculate(2, Multiply, 5),
       DspNode::mix(1, 6),
       DspNode::constant(2.0),
       DspNode::output(7),
@@ -247,7 +247,7 @@ test "a divisor makes a loop louder by as much as it comes near to 0" {
 test "what multiplies a loop counts as far as its limits let it go" {
   // The past times a fall less 0.9, which goes from -0.9 to 0.1.
   let nodes = [
-    DspNode::mul(2, 6),
+    DspNode::calculate(2, Multiply, 6),
     DspNode::mix(7, 8),
     DspNode::decay(time=0.1),
     DspNode::constant(-0.9),
@@ -259,7 +259,11 @@ test "what multiplies a loop counts as far as its limits let it go" {
 ///|
 test "a clip that a host sets still makes nothing louder" {
   // The past times 0.9 * noise, clipped.
-  let nodes = [DspNode::mul(2, 6), DspNode::clip(7, 0.5), gain_of(1, 0.9)]
+  let nodes = [
+    DspNode::calculate(2, Multiply, 6),
+    DspNode::clip(7, 0.5),
+    gain_of(1, 0.9),
+  ]
   assert_false(can_grow(calculated_loop(1.0, nodes)))
   assert_false(can_grow(calculated_loop(1.0, nodes), set=6))
   assert_true(can_grow(calculated_loop(1.2, nodes), set=6))
