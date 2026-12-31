@@ -106,23 +106,43 @@ priv struct MiniExpr {
 }
 
 ///|
-/// A voicing constraint or voice-leading policy attached to a chord progression.
-priv enum MiniChordOp {
+/// A voicing constraint or voice-leading policy that keeps a chord progression
+/// in `Harmony` state.
+priv enum VoicingConstraintOp {
   Range(@harmony.PitchRange)
   Spacing(@harmony.Spacing)
   Top(@harmony.TopConstraint)
   Bass(@harmony.BassConstraint)
+  Rootless
   VoiceLead(@harmony.VoiceLeadingMode)
+}
+
+///|
+/// A terminal projection that derives a playable note pattern from a chord
+/// progression.
+priv enum HarmonyProjectionOp {
+  Arp(QuotedNotation?)
+  Bassline(@harmony.PitchRange?)
+}
+
+///|
+/// Either a voicing constraint or a terminal projection on a chord progression.
+priv enum MiniChordOp {
+  Constraint(VoicingConstraintOp)
+  Project(HarmonyProjectionOp)
 }
 
 ///|
 fn MiniChordOp::called(self : MiniChordOp) -> ChordMethod {
   match self {
-    Range(_) => Range
-    Spacing(_) => Spacing
-    Top(_) => Top
-    Bass(_) => Bass
-    VoiceLead(_) => VoiceLead
+    Constraint(Range(_)) => Range
+    Constraint(Spacing(_)) => Spacing
+    Constraint(Top(_)) => Top
+    Constraint(Bass(_)) => Bass
+    Constraint(Rootless) => Rootless
+    Constraint(VoiceLead(_)) => VoiceLead
+    Project(Arp(_)) => Arp
+    Project(Bassline(_)) => Bassline
   }
 }
 
@@ -880,12 +900,12 @@ fn Parser::parse_chord_op_body(
     VoiceLead => {
       if !self.at_end() && self.input[self.pos] == ')' {
         self.pos += 1
-        return VoiceLead(Nearest)
+        return Constraint(VoiceLead(Nearest))
       }
       let (text, trimmed, at) = read_arg()
       match trimmed {
-        "nearest" => VoiceLead(Nearest)
-        "common" => VoiceLead(CommonTone)
+        "nearest" => Constraint(VoiceLead(Nearest))
+        "common" => Constraint(VoiceLead(CommonTone))
         _ =>
           raise Mistake(
             at,
@@ -895,31 +915,41 @@ fn Parser::parse_chord_op_body(
     }
     Range => {
       let (_, trimmed, at) = read_arg()
-      let parts = trimmed.split(" ").filter(part => !part.is_empty()).collect()
-      guard parts is [low_str, high_str] else {
-        raise Mistake(
-          at, "range() expects two pitches separated by a space (e.g. \"C3 D5\")",
-        )
+      Constraint(
+        Range(parse_pitch_range_arg(trimmed, at, method_start, "range")),
+      )
+    }
+    Rootless => {
+      self.expect_close_paren(open_at)
+      Constraint(Rootless)
+    }
+    Arp => {
+      if !self.at_end() && self.input[self.pos] == ')' {
+        self.pos += 1
+        return Project(Arp(None))
       }
-      guard @pitch.MidiNote::parse(low_str) is Some(low) else {
-        raise Mistake(at, "invalid lower pitch '\{low_str}' in range()")
+      let (text, at) = self.read_quoted_string_with_start()
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      Project(Arp(Some({ text, at, })))
+    }
+    Bassline => {
+      if !self.at_end() && self.input[self.pos] == ')' {
+        self.pos += 1
+        return Project(Bassline(None))
       }
-      guard @pitch.MidiNote::parse(high_str) is Some(high) else {
-        raise Mistake(at, "invalid upper pitch '\{high_str}' in range()")
-      }
-      let range = @harmony.PitchRange(low, high) catch {
-        _ =>
-          raise Mistake(
-            method_start, "range() lower pitch must not exceed upper pitch",
-          )
-      }
-      Range(range)
+      let (_, trimmed, at) = read_arg()
+      Project(
+        Bassline(
+          Some(parse_pitch_range_arg(trimmed, at, method_start, "bassline")),
+        ),
+      )
     }
     Spacing => {
       let (text, trimmed, at) = read_arg()
       match trimmed {
-        "close" => Spacing(Close)
-        "drop2" => Spacing(Drop2)
+        "close" => Constraint(Spacing(Close))
+        "drop2" => Constraint(Spacing(Drop2))
         _ =>
           raise Mistake(
             at,
@@ -931,8 +961,8 @@ fn Parser::parse_chord_op_body(
       let (text, trimmed, at) = read_arg()
       match
         (@pitch.MidiNote::parse(trimmed), @harmony.PitchClass::parse(trimmed)) {
-        (Some(note), _) => Top(Pitch(note))
-        (None, Some(pc)) => Top(Class(pc))
+        (Some(note), _) => Constraint(Top(Pitch(note)))
+        (None, Some(pc)) => Constraint(Top(Class(pc)))
         (None, None) =>
           raise Mistake(
             at,
@@ -943,10 +973,10 @@ fn Parser::parse_chord_op_body(
     Bass => {
       let (text, trimmed, at) = read_arg()
       match trimmed {
-        "root" => Bass(Root)
+        "root" => Constraint(Bass(Root))
         _ =>
           match @harmony.PitchClass::parse(trimmed) {
-            Some(pc) => Bass(Class(pc))
+            Some(pc) => Constraint(Bass(Class(pc)))
             None =>
               raise Mistake(
                 at,
@@ -955,5 +985,34 @@ fn Parser::parse_chord_op_body(
           }
       }
     }
+  }
+}
+
+///|
+fn parse_pitch_range_arg(
+  trimmed : StringView,
+  at : Int32,
+  method_start : Int32,
+  method_name : String,
+) -> @harmony.PitchRange raise SourceProblem {
+  let parts = trimmed.split(" ").filter(part => !part.is_empty()).collect()
+  guard parts is [low_str, high_str] else {
+    raise Mistake(
+      at,
+      "\{method_name}() expects two pitches separated by a space (e.g. \"C3 D5\")",
+    )
+  }
+  guard @pitch.MidiNote::parse(low_str) is Some(low) else {
+    raise Mistake(at, "invalid lower pitch '\{low_str}' in \{method_name}()")
+  }
+  guard @pitch.MidiNote::parse(high_str) is Some(high) else {
+    raise Mistake(at, "invalid upper pitch '\{high_str}' in \{method_name}()")
+  }
+  @harmony.PitchRange(low, high) catch {
+    _ =>
+      raise Mistake(
+        method_start,
+        "\{method_name}() lower pitch must not exceed upper pitch",
+      )
   }
 }

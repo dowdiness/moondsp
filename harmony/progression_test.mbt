@@ -168,3 +168,175 @@ test "plan_progression: slash bass conflict and budget errors" {
     is Some(ProgressionPlanError(kind=BudgetExceeded(_), ..)),
   )
 }
+
+///|
+test "at_wrapped: Euclidean octave wrapping and MIDI range bounds" {
+  let c_maj = try! @harmony.Voicing([
+    @pitch.MidiNote::assume_valid(60),
+    @pitch.MidiNote::assume_valid(64),
+    @pitch.MidiNote::assume_valid(67),
+  ])
+  @debug.assert_eq(c_maj.at_wrapped(0).map(n => n.number), Some(60))
+  @debug.assert_eq(c_maj.at_wrapped(2).map(n => n.number), Some(67))
+  @debug.assert_eq(c_maj.at_wrapped(3).map(n => n.number), Some(72))
+  @debug.assert_eq(c_maj.at_wrapped(4).map(n => n.number), Some(76))
+  @debug.assert_eq(c_maj.at_wrapped(-1).map(n => n.number), Some(55))
+  @debug.assert_eq(c_maj.at_wrapped(-3).map(n => n.number), Some(48))
+  @debug.assert_eq(c_maj.at_wrapped(-4).map(n => n.number), Some(43))
+  @debug.assert_eq(c_maj.at_wrapped(40), None)
+  @debug.assert_eq(c_maj.at_wrapped(-40), None)
+}
+
+///|
+#derive(Debug, Shrink)
+struct WrappedIndexCase {
+  base : Int32
+  size : Int32
+  index : Int32
+}
+
+///|
+impl @cqc.Arbitrary for WrappedIndexCase with fn arbitrary(size, rs) {
+  let r0 : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let r1 : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  let r2 : Int32 = @cqc.Arbitrary::arbitrary(size, rs)
+  {
+    base: (r0 & 0x7fffffff) % 36 + 36,
+    size: (r1 & 0x7fffffff) % 4 + 2,
+    index: (r2 & 0x7fffffff) % 15 - 7,
+  }
+}
+
+///|
+test "prop: at_wrapped is strictly monotonic, periodic by +12, and stays in pitch_set" {
+  @qc.quick_check_fn(
+    (case : WrappedIndexCase) => {
+      // Build a strictly ascending voicing within one octave so k -> k+1 is monotonic.
+      let pitches : Array[@pitch.MidiNote] = Array::makei(case.size, i => {
+        @pitch.MidiNote::assume_valid(case.base + i * 2)
+      })
+      let voicing = try! @harmony.Voicing(pitches)
+      let len = pitches.length()
+      let set = voicing.pitch_set()
+      match
+        (voicing.at_wrapped(case.index), voicing.at_wrapped(case.index + len)) {
+        (Some(a), Some(b)) => {
+          let periodic = b.number == a.number + 12
+          let in_set = set.contains(@harmony.PitchClass::of_note(a))
+          let monotonic = match voicing.at_wrapped(case.index + 1) {
+            Some(next) => a < next
+            None => true
+          }
+          periodic && in_set && monotonic
+        }
+        _ => true
+      }
+    },
+    max_success=200,
+  )
+}
+
+///|
+test "plan_bassline: handles non-chord-tone slash cliché C C/B Am Am/G smoothly" {
+  let steps : Array[@harmony.HarmonicStep] = [
+    Named(try! @harmony.Chord::parse("C")),
+    Named(try! @harmony.Chord::parse("C/B")),
+    Named(try! @harmony.Chord::parse("Am")),
+    Named(try! @harmony.Chord::parse("Am/G")),
+  ]
+  let range = try! @harmony.PitchRange(
+    @pitch.MidiNote::assume_valid(28),
+    @pitch.MidiNote::assume_valid(43),
+  )
+  let bass = try! @harmony.plan_bassline(steps, range~)
+  @debug.assert_eq(bass.map(n => n.number), [36, 35, 33, 31])
+}
+
+///|
+test "plan_bassline: C -> B moves down 1 semitone, tritone ties break downward, explicit uses lowest" {
+  let range = try! @harmony.PitchRange(
+    @pitch.MidiNote::assume_valid(24),
+    @pitch.MidiNote::assume_valid(48),
+  )
+  let cb = try! @harmony.plan_bassline(
+    [
+      Named(try! @harmony.Chord::parse("C")),
+      Named(try! @harmony.Chord::parse("B")),
+    ],
+    range~,
+  )
+  @debug.assert_eq(cb.map(n => n.number), [36, 35])
+
+  // Tritone from C2 (36): F#1 (30) vs F#2 (42) — equidistant 6 semitones, breaks downward to 30.
+  let tritone = try! @harmony.plan_bassline(
+    [
+      Named(try! @harmony.Chord::parse("C")),
+      Named(try! @harmony.Chord::parse("F#")),
+    ],
+    range~,
+  )
+  @debug.assert_eq(tritone.map(n => n.number), [36, 30])
+
+  // Explicit voicing uses its lowest sounding pitch class (Eb3 = 51 -> Eb2 = 39).
+  let explicit = try! @harmony.Voicing([
+    @pitch.MidiNote::assume_valid(51),
+    @pitch.MidiNote::assume_valid(55),
+    @pitch.MidiNote::assume_valid(58),
+  ])
+  let exp_bass = try! @harmony.plan_bassline([Explicit(explicit)], range~)
+  @debug.assert_eq(exp_bass.map(n => n.number), [39])
+}
+
+///|
+test "plan_bassline: raises NoBassInRange when pitch class does not fit range" {
+  let narrow = try! @harmony.PitchRange(
+    @pitch.MidiNote::assume_valid(28),
+    @pitch.MidiNote::assume_valid(29),
+  )
+  let err = try
+    @harmony.plan_bassline(
+      [Named(try! @harmony.Chord::parse("C"))],
+      range=narrow,
+    )
+  catch {
+    @harmony.ProgressionPlanError(step~, kind~) => Some((step, kind))
+  } noraise {
+    _ => None
+  }
+  @debug.assert_eq(
+    err,
+    Some((0, @harmony.PlanErrorKind::NoBassInRange(@harmony.PitchClass(0)))),
+  )
+}
+
+///|
+test "rootless: omits root on 4+ tone chords, protects triads, and allows non-chord-tone slash C/B" {
+  let range = try! @harmony.PitchRange(
+    @pitch.MidiNote::assume_valid(52),
+    @pitch.MidiNote::assume_valid(76),
+  )
+  let constraints = @harmony.VoicingConstraints(
+    range~,
+    spacing=Drop2,
+    bass=Rootless,
+  )
+  let steps : Array[@harmony.HarmonicStep] = [
+    Named(try! @harmony.Chord::parse("Cm9")),
+    Named(try! @harmony.Chord::parse("C")),
+    Named(try! @harmony.Chord::parse("C/B")),
+  ]
+  let (voicings, _) = try! @harmony.plan_progression(
+    steps,
+    constraints,
+    Nearest,
+  )
+  // Cm9 omits root C (pitch class 0), leaving 4 tones.
+  assert_eq(voicings[0].pitches().length(), 4)
+  assert_false(voicings[0].pitch_set().contains(@harmony.PitchClass(0)))
+  // Triad C keeps all 3 tones (protected for Drop2 and triad fullness).
+  assert_eq(voicings[1].pitches().length(), 3)
+  assert_true(voicings[1].pitch_set().contains(@harmony.PitchClass(0)))
+  // Non-chord-tone slash chord C/B plans upper C triad cleanly without BassNotAChordTone.
+  assert_eq(voicings[2].pitches().length(), 3)
+  assert_false(voicings[2].pitch_set().contains(@harmony.PitchClass(11)))
+}

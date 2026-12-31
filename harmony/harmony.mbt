@@ -431,6 +431,7 @@ pub struct Chord {
   quality : ChordQuality
   priv modifiers : Array[ChordModifier]
   priv slots : ChordSlots
+  priv upper_pitch_set : PitchSet
   priv pitch_set : PitchSet
   bass : PitchClass?
 }
@@ -452,7 +453,15 @@ pub fn Chord::Chord(
   }
   let sorted = modifiers.to_owned()
   sorted.sort()
-  { root, quality, modifiers: sorted, slots, pitch_set, bass, }
+  {
+    root,
+    quality,
+    modifiers: sorted,
+    slots,
+    upper_pitch_set: upper_pcs,
+    pitch_set,
+    bass,
+  }
 }
 
 ///|
@@ -478,6 +487,7 @@ pub fn Chord::transpose(self : Chord, interval : @pitch.Interval) -> Chord {
   {
     ..self,
     root: self.root.transpose(interval),
+    upper_pitch_set: self.upper_pitch_set.transpose(interval),
     pitch_set: self.pitch_set.transpose(interval),
     bass: self.bass.map(bass_pc => bass_pc.transpose(interval)),
   }
@@ -604,6 +614,31 @@ pub fn Voicing::lowest(self : Voicing) -> @pitch.MidiNote {
 /// Highest sounding pitch in this voicing.
 pub fn Voicing::highest(self : Voicing) -> @pitch.MidiNote {
   self.pitches[self.pitches.length() - 1]
+}
+
+///|
+/// Index into an ascending voicing with Euclidean octave wrapping.
+/// `0..len-1` selects directly, indices `>= len` wrap upward by octaves,
+/// and negative indices wrap downward by octaves (`at_wrapped(k + len) == at_wrapped(k) + 12`).
+/// Returns `None` if the wrapped MIDI pitch falls outside `0..127`.
+pub fn Voicing::at_wrapped(self : Voicing, index : Int32) -> @pitch.MidiNote? {
+  let len = self.pitches.length()
+  let mut rem = index % len
+  let mut octaves = index / len
+  if rem < 0 {
+    rem += len
+    octaves -= 1
+  }
+  let target = self.pitches[rem].number.to_int64() + octaves.to_int64() * 12L
+  guard target is (0L..<=127L) else { return None }
+  Some(@pitch.MidiNote::assume_valid(target.to_int()))
+}
+
+///|
+/// Return a copy of `self` with any slash bass removed, for upper-structure
+/// rootless voicing where a dedicated bass role carries the bass pitch class.
+fn Chord::without_bass(self : Chord) -> Chord {
+  { ..self, pitch_set: self.upper_pitch_set, bass: None, }
 }
 
 ///|
