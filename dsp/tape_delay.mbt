@@ -260,18 +260,9 @@ pub fn TapeDelay::set_time(self : TapeDelay, seconds : Float) -> Unit {
     self.glide_err = 0.0
     self.glide_vel = 0.0
   } else {
-    // Preserve current position `target + err` and clamp velocity to the
-    // critically damped zero-overshoot bound (`v` toward target <= w * |e|).
-    let new_err = self.glide_err + (old_samples - new_samples)
-    self.glide_err = new_err
-    let bound = -self.glide_omega_dt * new_err
-    if new_err < 0.0 && self.glide_vel > bound {
-      self.glide_vel = bound
-    } else if new_err > 0.0 && self.glide_vel < bound {
-      self.glide_vel = bound
-    } else if new_err == 0.0 {
-      self.glide_vel = 0.0
-    }
+    // Preserve current position `target + err` across retargeting.
+    self.glide_err = self.glide_err + (old_samples - new_samples)
+    self.clamp_glide_velocity()
   }
 }
 
@@ -322,6 +313,23 @@ pub fn TapeDelay::set_glide(self : TapeDelay, seconds : Float) -> Unit {
   self.glide_decay = compute_glide_decay(omega_dt)
   if self.glide_decay == 0.0 {
     self.glide_err = 0.0
+    self.glide_vel = 0.0
+  } else {
+    self.clamp_glide_velocity()
+  }
+}
+
+///|
+/// Clamp glide velocity to the critically damped zero-overshoot bound
+/// (`v` toward target `<= omega_dt * |e|`).
+fn TapeDelay::clamp_glide_velocity(self : TapeDelay) -> Unit {
+  let err = self.glide_err
+  let bound = -self.glide_omega_dt * err
+  if err < 0.0 && self.glide_vel > bound {
+    self.glide_vel = bound
+  } else if err > 0.0 && self.glide_vel < bound {
+    self.glide_vel = bound
+  } else if err == 0.0 {
     self.glide_vel = 0.0
   }
 }

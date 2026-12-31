@@ -536,3 +536,31 @@ test "TapeDelay rejects buffers above 2^23 samples and never stalls at max span"
   // Must have advanced substantially past 1.0 s (not stalled at 1.0 s).
   assert_true(long_delay.current_time() > 1.02)
 }
+
+///|
+test "TapeDelay lengthening glide mid-motion never overshoots target" {
+  // Exact reproduction from PR #884 re-review (upward and downward).
+  let up = @dsp.TapeDelay(48000.0, time=0.1, glide=0.01)
+  up.set_time(0.105)
+  for _ in 0..<240 {
+    ignore(up.tick(0.0))
+  }
+  up.set_glide(0.2)
+  let target_up = up.time()
+  for _ in 0..<24000 {
+    ignore(up.tick(0.0))
+    assert_true(up.current_time() <= target_up + 1.0e-5)
+  }
+
+  let down = @dsp.TapeDelay(48000.0, time=0.105, glide=0.01)
+  down.set_time(0.1)
+  for _ in 0..<240 {
+    ignore(down.tick(0.0))
+  }
+  down.set_glide(0.2)
+  let target_down = down.time()
+  for _ in 0..<24000 {
+    ignore(down.tick(0.0))
+    assert_true(down.current_time() >= target_down - 1.0e-5)
+  }
+}
