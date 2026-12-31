@@ -227,13 +227,12 @@ test "the score is read with the sounds as they are now" {
 
 ///|
 test "a sample has no name of any sound of the text, whatever plays that" {
-  let root = @moondsp.RootPitch(60.0)
   for
     sound in [
       "sound wob(pitch) { output sine(pitch) * decay(0.3); }", "sound wob(pitch, depth) { output depth * sine(pitch); }",
       "sound wob(signal) { output 0.5 * signal; }",
     ] {
-    let recorded = @palette.Catalog::standard().add_sample("wob", root~)
+    let recorded = @palette.Catalog::standard().add_sample("wob", root="60")
     let draft = @mini.Draft(sound + " s(\"bd\")", catalog=recorded, heading~)
     guard draft.state().diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
       fail(sound)
@@ -241,10 +240,10 @@ test "a sample has no name of any sound of the text, whatever plays that" {
     assert_eq((at, why), (6, "duplicate sound name 'wob'"))
     let written = heading(sound, @palette.Catalog::standard()).catalog
     let is_refused = try {
-      ignore(written.add_sample("wob", root~))
+      ignore(written.add_sample("wob", root="60"))
       false
     } catch {
-      DuplicateName("wob") => true
+      @palette.DeclarationError::RejectedName(_, DuplicateName("wob")) => true
       _ => false
     }
     assert_true(is_refused, msg=sound)
@@ -253,10 +252,7 @@ test "a sample has no name of any sound of the text, whatever plays that" {
 
 ///|
 test "a sound and a recorded sample cannot have the same name" {
-  let recorded = @palette.Catalog::standard().add_sample(
-    "beep",
-    root=@moondsp.RootPitch(60.0),
-  )
+  let recorded = @palette.Catalog::standard().add_sample("beep", root="60")
   let refuses = (draft : @mini.Draft) => {
     guard draft.state().diagnostic() is Some({ problem: Mistake(at, why), .. }) else {
       fail("both are there")

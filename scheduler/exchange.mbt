@@ -34,6 +34,7 @@ pub fn PlayableScore::exchange(
 /// sounds rings out.
 pub fn Exchange::start(
   self : Exchange,
+  entries~ : ReadOnlyArray[Int32],
   from~ : Int64 = 0L,
   until~ : Int64 = NEVER,
 ) -> Unit {
@@ -42,7 +43,7 @@ pub fn Exchange::start(
     abort("a score starts at a block")
   }
   owner.reset_transport()
-  self.install()
+  self.install(entries)
   self.score.begin(owner)
   owner.skip_to(from)
   owner.compiled.until = until.max(0L)
@@ -52,15 +53,15 @@ pub fn Exchange::start(
 ///|
 /// Take it while no score plays, for `PlayableScore::restart`. What still sounds rings
 /// out.
-pub fn Exchange::take(self : Exchange) -> Unit {
+pub fn Exchange::take(self : Exchange, entries~ : ReadOnlyArray[Int32]) -> Unit {
   guard !@session.owner(self.score.source).is_performing() else {
     abort("a score that plays is replaced")
   }
-  self.install()
+  self.install(entries)
 }
 
 ///|
-fn Exchange::install(self : Exchange) -> Unit {
+fn Exchange::install(self : Exchange, entries : ReadOnlyArray[Int32]) -> Unit {
   let owner = @session.owner(self.score.source)
   guard physical_equal(owner.mix.effects.playing, self.base) else {
     abort("another score was taken since this was prepared")
@@ -68,6 +69,7 @@ fn Exchange::install(self : Exchange) -> Unit {
   // The sounds first, so that no effect is kept for notes that give way.
   self.sounds.commit()
   self.effects.commit()
+  owner.compiled.entries = entries
 }
 
 ///|
@@ -108,14 +110,17 @@ pub fn Exchange::replacement(
 ///|
 /// A host callback can start another score during loading. Commit only
 /// while this change still applies to the current performance.
-pub fn Replacement::commit(self : Replacement) -> Bool {
+pub fn Replacement::commit(
+  self : Replacement,
+  entries~ : ReadOnlyArray[Int32],
+) -> Bool {
   let { exchange, change, } = self
   let { score, .. } = exchange
   let owner = @session.owner(score.source)
   guard @session.replace(score.source, change.0, owner.clock.tick()) else {
     return false
   }
-  exchange.install()
+  exchange.install(entries)
   owner.tell_new_effects()
   score.install(owner)
   owner.retime(score.tempo)

@@ -33,11 +33,6 @@ pub suberror CaptureError {
 }
 pub impl Show for CaptureError
 
-pub suberror MissingRecording {
-  MissingRecording
-}
-pub impl Show for MissingRecording
-
 pub(all) suberror RenderError {
   InvalidLength(Length)
   InvalidEnding(Ending)

@@ -68,7 +68,7 @@ pub fn add_recording(
   added : (@palette.Catalog, Double, Int32) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
-  let next = catalog.declare_sample(name, root=pitch) catch {
+  let next = catalog.add_sample(name, root=pitch) catch {
     error => return refused("\{error}")
   }
   let sample = next.samples()[catalog.samples().length()]
@@ -158,7 +158,7 @@ pub fn prepare_recording(
   guard @sample_files.parse_channels(policy) is Some(channels) else {
     return refused("Invalid channel policy: \{policy}")
   }
-  let (pcm, layout) = @pcm.decode(
+  let { values: pcm, layout, } = @pcm.decode(
     bytes,
     rate,
     channels~,

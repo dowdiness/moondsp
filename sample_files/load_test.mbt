@@ -40,7 +40,7 @@ test "a manifest gives the name, the file, the root and the channels" {
 ///|
 test "what cannot be loaded names its sample" {
   let entries = @sample_files.parse_manifest(manifest)
-  let taken = @palette.Catalog::standard().declare_sample("air", root="A4")
+  let taken = @palette.Catalog::standard().add_sample("air", root="A4")
   try @sample_files.load(entries, _ => b"", catalog=taken) catch {
     Rejected(RejectedName("air", DuplicateName("air"))) => ()
     error => raise error

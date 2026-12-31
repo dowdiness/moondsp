@@ -110,7 +110,7 @@ test "Player::compile collects and loads samples that a pattern plays" {
     @score.play(sample.sound, pitch=sample.sound.root.midi + 7.0),
   ])
   // Without a loader, start fails with Missing(sample)
-  let no_loader = test_player(catalog=base)
+  let no_loader = test_player()
   let cue = no_loader.compile(@song.from_pattern(phrase))
   assert_eq(cue.samples().length(), 1)
   assert_eq(cue.samples()[0], sample)
@@ -125,10 +125,7 @@ test "Player::compile collects and loads samples that a pattern plays" {
 ///|
 test "Player::compile rejects foreign catalog sample, opaque snapshot, and over-limit DAG" {
   let base = @palette.Catalog::standard()
-  let extended = base.add_sample(
-    "foreign_fx",
-    root=try! @moondsp.RootPitch(60.0),
-  )
+  let extended = base.add_sample("foreign_fx", root="60")
   let foreign_sample = extended.find("foreign_fx").unwrap()
   let player = test_player(catalog=base)
 
@@ -228,19 +225,11 @@ test "parsed Mini patterns and songs request only actually heard samples" {
   let player = Player(
     ctx,
     sounds,
-    missing_samples=Loaded(sample => {
+    samples=Loaded(sample => {
       guard sample == burst else {
         fail("unexpected sample load: " + sample.sound.name())
       }
-      assert_true(
-        ctx.samples.register(
-          id=sample.sound.slot,
-          FixedArray::make(64, (0.25 : Float)),
-          layout=Mono,
-          root_pitch=sample.sound.root,
-        )
-        is None,
-      )
+      Some({ values: FixedArray::make(64, 0.25), layout: Mono, })
     }),
   )
 
@@ -288,17 +277,9 @@ test "Cue::samples requests every sample that plays under degrade, loopCycle, pl
     let player = Player(
       ctx,
       sounds,
-      missing_samples=Loaded(sample => {
+      samples=Loaded(sample => {
         loaded.push(sample.sound.name())
-        assert_true(
-          ctx.samples.register(
-            id=sample.sound.slot,
-            FixedArray::make(64, (0.25 : Float)),
-            layout=Mono,
-            root_pitch=sample.sound.root,
-          )
-          is None,
-        )
+        Some({ values: FixedArray::make(64, 0.25), layout: Mono, })
       }),
     )
     let cue = player.compile(@mini.compile(text))
@@ -338,7 +319,7 @@ test "a player whose samples come later plays them from the note after they came
       instrument=drums_and(i => test_voice(i).to_patch()),
       sampler=() => default_test_sampler.to_patch(),
     )
-    Player(ctx, sounds, missing_samples=Silent)
+    Player(ctx, sounds, samples=Host(sounds.catalog()))
   }
   let install = (player : Player) => {
     assert_true(

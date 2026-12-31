@@ -99,11 +99,10 @@ test "broken file, taken name, invalid pitch and absent waveform all name the sa
     _ => fail("took an invalid root")
   }
   // The host declaration shadows a built-in. It must never borrow its file.
-  let external = base.declare_sample("piano_c4", root="A4")
+  let external = base.add_sample("piano_c4", root="A4")
   let song = @mini.compile("s(\"piano_c4\")", catalog=external)
   try @render.audio(song) catch {
-    Sample(LoadFailed(sample, @render.MissingRecording)) =>
-      assert_eq(sample.sound.name(), "piano_c4")
+    Sample(Missing(sample)) => assert_eq(sample.sound.name(), "piano_c4")
     error => raise error
   } noraise {
     _ => fail("played a missing file")
@@ -131,45 +130,37 @@ test "a FLAC attached to a new name sounds like the same file at its root" {
 }
 
 ///|
-test "a live player's slots survive extensions and reject changed files or policies" {
+test "a live player takes each score with its own recordings" {
   let player = @render.player()
-  let base = player.catalog()
+  let base = @palette.Catalog::standard()
   let file = air()
-  let catalog = base.add_recording("air", file, root="A4")
-  let first = player.compile(@mini.compile("s(\"air\")", catalog~))
-  first.start()
-  let heard = @render.capture(player, Frames(256))
-  let same = base.add_recording("air", air(), root="69")
-  assert_eq(catalog, same)
-  ignore(player.compile(@mini.compile("s(\"air\")", catalog=same)))
-  let more = player.catalog().add_recording("water", air(level=-0.5), root="A4")
-  let next = player.compile(@mini.compile("s(\"water\")", catalog=more))
-  next.replace()
-  assert_eq(player.sample_position(), 256.0)
-  // Restart to compare the attacks at the same phase.
-  next.start()
-  let water = @render.capture(player, Frames(256))
-  assert_true(water.samples != heard.samples)
-  for
-    fork in [
-      base.add_recording("air", air(level=-0.5), root="A4"),
-      base.add_recording("air", file, root="A4", channels=Mono),
-      base.add_recording("air", file, root="C4"),
-      base.add_recording("wind", file, root="A4"),
-    ] {
-    assert_false(more.extends_layout(fork))
-    let song = @mini.compile("s(\"bd\")", catalog=fork)
-    try player.compile(song) catch {
-      Refused(IncompatibleCatalog) => ()
-      error => raise error
-    } noraise {
-      _ => fail("accepted a forked slot")
-    }
+  let heard = (catalog : @palette.Catalog, text : String) => {
+    let song = @mini.compile(text, catalog~)
+    player.compile(song).start()
+    let live = @render.capture(player, Frames(4096))
+    // The same as if it were the only one that was ever played.
+    assert_eq(live.samples, @render.audio(song, length=Frames(4096)).samples)
+    live.samples
   }
-  assert_eq(player.sample_position(), 256.0)
-  assert_eq(player.catalog(), more)
-  first.start()
-  assert_eq(@render.capture(player, Frames(256)).samples, heard.samples)
+  let first = heard(base.add_recording("air", file, root="A4"), "s(\"air\")")
+  // Another recording, other channels or another root under the same name.
+  let other = heard(
+    base.add_recording("air", air(level=-0.5), root="A4"),
+    "s(\"air\")",
+  )
+  assert_true(other != first)
+  let mono = base.add_recording("air", file, root="A4", channels=Mono)
+  ignore(heard(mono, "s(\"air\")"))
+  let low = heard(base.add_recording("air", file, root="A5"), "s(\"air\")")
+  assert_true(low.length() == first.length())
+  // The first is in another place now.
+  let moved = base
+    .add_recording("wind", air(level=0.25), root="A4")
+    .add_recording("air", file, root="A4")
+  assert_eq(heard(moved, "s(\"air\")"), first)
+  ignore(heard(moved, "s(\"[wind,air,bd]\")"))
+  // None of them is what the player itself knows.
+  assert_eq(player.catalog(), base)
 }
 
 ///|

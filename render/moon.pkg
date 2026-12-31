@@ -12,7 +12,6 @@ import {
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/meter",
-  "moonbitlang/core/int",
 }
 
 import {
@@ -26,7 +25,6 @@ import {
   "moonbitlang/core/double",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,
-  "dowdiness/moondsp/pitch",
 } for "test"
 
 #cfg(target="native")

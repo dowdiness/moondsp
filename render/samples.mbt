@@ -6,7 +6,6 @@ fn standard_rate(hz : Int32) -> @meter.SampleRate raise RenderError {
 }
 
 ///|
-/// Its store has the samples that the scores of its player play, and grows with them.
 fn standard_context(
   sample_rate : @meter.SampleRate,
   block_size : Int32,
@@ -20,50 +19,29 @@ fn standard_context(
   let rate = @moondsp.SampleRate(hz) catch {
     _ => raise InvalidSampleRate(hz.to_int())
   }
-  let store = @moondsp.SampleStore(
-    max_entries=@palette.SAMPLE_ENTRIES,
-    max_frames=FrameCount(@int.MAX_VALUE),
-    capacity=ScalarCount(0),
+  @moondsp.DspContext(
+    sample_rate=rate,
+    block_size~,
+    samples=@player.sample_store(),
   ) catch {
-    _ => abort("a store without memory is valid")
-  }
-  @moondsp.DspContext(sample_rate=rate, block_size~, samples=store) catch {
     _ => raise InvalidBlockSize(block_size)
   }
 }
 
 ///|
-/// No file was supplied for this sample.
-pub suberror MissingRecording {
-  MissingRecording
-}
-
-///|
-pub impl Show for MissingRecording with fn output(_, logger) {
-  logger <+ "no recording was supplied"
-}
-
-///|
-/// Called only for an absent waveform whose catalog entry was checked
-/// by the player or the offline renderer before consulting the store.
+/// The waveform that comes with a sample.
 fn load_sample(
-  ctx : @moondsp.DspContext,
   sample : @palette.Sample,
-) -> Unit raise {
-  let store = ctx.samples
-  let rate = ctx.sample_rate
-  let (pcm, layout) = match sample.waveform {
-    Generated(generator) =>
-      (@presets.generate(generator, rate), @moondsp.PcmLayout::Mono)
-    External => raise MissingRecording
-    File({ bytes, channels, }) => @pcm.decode(bytes, rate, channels~)
-    Bundled => {
-      guard @recordings.file(sample.sound.name()) is Some(bytes) else {
-        raise MissingRecording
+  rate : @moondsp.SampleRate,
+) -> @moondsp.Pcm? raise {
+  match sample.waveform {
+    Generated(generator) => Some(@presets.generate(generator, rate))
+    External => None
+    File({ bytes, channels, }) => Some(@pcm.decode(bytes, rate, channels~))
+    Bundled =>
+      match @recordings.file(sample.sound.name()) {
+        Some(bytes) => Some(@pcm.decode(bytes, rate))
+        None => None
       }
-      @pcm.decode(bytes, rate)
-    }
   }
-  store.make_room(ScalarCount(pcm.length()))
-  @presets.register_pcm(store, sample, pcm, layout~)
 }

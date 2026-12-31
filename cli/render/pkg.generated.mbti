@@ -10,7 +10,6 @@ import {
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/player",
-  "dowdiness/moondsp/presets",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -34,7 +33,6 @@ pub(all) suberror RenderFailure {
   OutOfBounds(@plan.BoundsError)
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
-  UnusableSample(@palette.Sample, @presets.SampleRefused)
   InvalidRecording(@palette.Sample, String)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)

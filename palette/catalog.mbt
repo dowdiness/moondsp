@@ -119,6 +119,14 @@ pub struct Sample {
 }
 
 ///|
+/// Whether both sound the same under the same name, whatever their slots are.
+pub fn Sample::is_same_recording(self : Sample, other : Sample) -> Bool {
+  self.sound.codes == other.sound.codes &&
+  self.sound.root == other.sound.root &&
+  self.waveform == other.waveform
+}
+
+///|
 /// What to say of it where every sample is described.
 pub fn Sample::summary(self : Sample) -> String {
   self.description.unwrap_or("recorded at \{self.sound.root.name()}")
@@ -408,17 +416,6 @@ fn Catalog::check_new_name(
   if self.added(name) is Some(_) || self.takes_name(name) {
     raise DuplicateName(name.to_owned())
   }
-}
-
-///|
-/// Declare a sample whose waveform the host supplies separately. For a
-/// WAV or FLAC file use `add_recording` instead.
-pub fn Catalog::add_sample(
-  self : Catalog,
-  name : StringView,
-  root~ : @pitch.RootPitch,
-) -> Catalog raise SoundNameError {
-  self.append_sample(name, root, External)
 }
 
 ///|

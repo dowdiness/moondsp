@@ -31,7 +31,7 @@ test "catalog revisions retain accepted origins, reference paths, frames and sig
   assert_true(draft.edit(tx).unwrap().diagnostic() is Some(_))
   let before = draft.at
   for name in ["wind", "rain"] {
-    let next = draft.catalog().add_sample(name[:], root=@pitch.RootPitch(69.0))
+    let next = draft.catalog().add_sample(name, root="69")
     let state = draft.extend_catalog(next).unwrap()
     assert_eq(state.diagnostic() is Some(_), name == "wind")
     assert_eq(draft.at.epoch, before.epoch)
@@ -67,7 +67,7 @@ test "catalog extension allocates new identities atomically" {
   let before = draft.state()
   let old = draft.sources
   draft.sources = { ..old, serial: DRAFT_IDENTITY_MAX, }
-  let next = draft.catalog().add_sample("rain", root=@pitch.RootPitch(69.0))
+  let next = draft.catalog().add_sample("rain", root="69")
   assert_true(draft.extend_catalog(next) is Err(IdentityExhausted))
   assert_eq(draft.at, before.version())
   assert_true(draft.catalog().find("rain") is None)

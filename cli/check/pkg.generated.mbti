@@ -39,7 +39,7 @@ pub fn CheckError::message(Self) -> String
 // Types and methods
 pub struct AcceptedScore {
   player : @player.Player
-  store : @dsp.SampleStore
+  waveforms : Map[Int32, @dsp.Pcm]
   cue : @player.Cue
   info : @mini.ScoreInfo
   text : String

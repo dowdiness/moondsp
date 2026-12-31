@@ -61,11 +61,8 @@ test "a voice is looked up among the same sounds" {
 ///|
 test "samples added by the host are named by their names alone" {
   let mut catalog = @palette.Catalog::standard()
-  guard @pitch.RootPitch::parse("A4") is Some(root) else {
-    fail("A4 is a root")
-  }
   for name in ["rain_1", "rain_2", "rain_3", "rain_4", "rain_5", "rain_6"] {
-    catalog = catalog.add_sample(name, root~)
+    catalog = catalog.add_sample(name, root="A4")
   }
   assert_eq(
     sound_problem("s(\"rain\")", catalog~),
@@ -82,10 +79,7 @@ test "samples added by the host are named by their names alone" {
 
 ///|
 test "the same name in another case is the one suggestion" {
-  guard @pitch.RootPitch::parse("A4") is Some(root) else {
-    fail("A4 is a root")
-  }
-  let catalog = @palette.Catalog::standard().add_sample("PIANO", root~)
+  let catalog = @palette.Catalog::standard().add_sample("PIANO", root="A4")
   assert_eq(
     sound_problem("s(\"piano\")", catalog~),
     "unknown sound name 'piano'; did you mean 'PIANO'?",
@@ -94,12 +88,9 @@ test "the same name in another case is the one suggestion" {
 
 ///|
 test "names that differ only by case are capped like any other" {
-  guard @pitch.RootPitch::parse("A4") is Some(root) else {
-    fail("A4 is a root")
-  }
   let mut catalog = @palette.Catalog::standard()
   for name in ["RAIN", "Rain", "rAin", "raIn", "raiN"] {
-    catalog = catalog.add_sample(name, root~)
+    catalog = catalog.add_sample(name, root="A4")
   }
   assert_eq(
     sound_problem("s(\"rain\")", catalog~),

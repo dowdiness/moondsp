@@ -20,6 +20,8 @@ priv struct CompiledPlayback {
   /// The frame from which on no note starts, whatever the score has there.
   mut until : Int64
   mut catalog : @palette.Catalog
+  /// The entry of the store for each sample of the catalog.
+  mut entries : ReadOnlyArray[Int32]
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
 }
@@ -48,6 +50,7 @@ fn CompiledPlayback::CompiledPlayback(
     stop: @read.OPEN_END,
     until: NEVER,
     catalog: @palette.Catalog::standard(),
+    entries: [],
     carried: 0,
     observer: None,
   }

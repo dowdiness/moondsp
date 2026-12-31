@@ -14,7 +14,7 @@ fn heading_with(
     }
     let mut catalog = given
     for name in text[:end].split(" ").filter(word => !word.is_empty()) {
-      catalog = catalog.add_sample(name, root=@pitch.RootPitch(60.0)) catch {
+      catalog = catalog.add_sample(name.to_owned(), root="60") catch {
         _ => raise Mistake(0, "no name: \{name}")
       }
     }
@@ -39,7 +39,7 @@ test "a score names what stands above it, also when it is frozen" {
   assert_eq(events.length(), 1)
   assert_true(locate_event(draft, events[0]) is Located({ start: 16, .. }, _))
   // Names that come from elsewhere are given to what reads them.
-  let more = draft.catalog().add_sample("rain", root=@pitch.RootPitch(60.0))
+  let more = draft.catalog().add_sample("rain", root="60")
   edit_draft(draft, 16, 20, "zing rain")
   assert_true(draft.state().diagnostic() is Some(_))
   assert_true(draft.extend_catalog(more).unwrap().diagnostic() is None)

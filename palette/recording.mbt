@@ -65,9 +65,9 @@ fn Catalog::append_written(
 }
 
 ///|
-/// Add a sample as an author writes it, with a root such as `A4` or `60.5`. The
-/// host brings its waveform.
-pub fn Catalog::declare_sample(
+/// Add a sample that plays unchanged at `root`, such as `A4` or `60.5`. The host brings
+/// its waveform. For a file use `add_recording`.
+pub fn Catalog::add_sample(
   self : Catalog,
   name : String,
   root~ : String,

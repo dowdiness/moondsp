@@ -8,32 +8,26 @@ const LOUD_WINDOW : Int32 = RATE / 100
 const LOUD_RANGE : Double = 100.0
 
 ///|
-/// The samples of one sample, at the rate of the render.
-priv struct PCM {
-  values : FixedArray[Float]
-  layout : @moondsp.PcmLayout
-}
-
-///|
-async fn PCM::read(
+/// The waveform of one sample, at the rate of the render.
+async fn read_waveform(
   sample : @palette.Sample,
   read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
-) -> PCM {
+) -> @moondsp.Pcm {
   match sample.waveform {
-    Generated(generator) =>
-      { values: @presets.generate(generator, offline_rate()), layout: Mono, }
-    Bundled | External => PCM::decode(sample, read_sample(sample.sound.name()))
-    File(file) => PCM::decode(sample, Some((file.bytes, file.channels)))
+    Generated(generator) => @presets.generate(generator, offline_rate())
+    Bundled | External =>
+      decode_waveform(sample, read_sample(sample.sound.name()))
+    File(file) => decode_waveform(sample, Some((file.bytes, file.channels)))
   }
 }
 
 ///|
-fn PCM::decode(
+fn decode_waveform(
   sample : @palette.Sample,
   file : (Bytes, @palette.ChannelPolicy)?,
-) -> PCM raise RenderFailure {
+) -> @moondsp.Pcm raise RenderFailure {
   guard file is Some((bytes, channels)) else { raise MissingSample(sample) }
-  let (values, layout) = @pcm.decode(
+  @pcm.decode(
     bytes,
     offline_rate(),
     channels~,
@@ -41,19 +35,7 @@ fn PCM::decode(
   ) catch {
     InvalidFlac(error) => raise UndecodableSample(sample, error)
     InvalidRecording(reason) => raise InvalidRecording(sample, reason)
-    TooManyFrames(_) => raise UnusableSample(sample, Limit(sample, Length))
-  }
-  { values, layout, }
-}
-
-///|
-fn PCM::register(
-  self : PCM,
-  store : @moondsp.SampleStore,
-  sample : @palette.Sample,
-) -> Unit raise RenderFailure {
-  @presets.register_pcm(store, sample, self.values, layout=self.layout) catch {
-    error => raise UnusableSample(sample, error)
+    TooManyFrames(_) as error => raise InvalidRecording(sample, "\{error}")
   }
 }
 
@@ -69,15 +51,16 @@ pub struct Profile {
 }
 
 ///|
-fn PCM::measure(self : PCM) -> Profile {
-  let width = self.layout.width()
-  let frames = self.values.length() / width
+fn Profile::Profile(pcm : @moondsp.Pcm) -> Profile {
+  let { values, layout, } = pcm
+  let width = layout.width()
+  let frames = values.length() / width
   let mut peak = 0.0
   let powers = Array::makei((frames + LOUD_WINDOW - 1) / LOUD_WINDOW, window => {
     let start = window * LOUD_WINDOW * width
-    let end = (start + LOUD_WINDOW * width).min(self.values.length())
+    let end = (start + LOUD_WINDOW * width).min(values.length())
     let mut squares = 0.0
-    for value in self.values[start:end] {
+    for value in values[start:end] {
       let value = value.to_double()
       peak = peak.max(value.abs())
       squares += value * value
@@ -135,7 +118,7 @@ pub async fn measure(
   sample : @palette.Sample,
   read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
 ) -> Profile {
-  PCM::read(sample, read_sample).measure()
+  Profile(read_waveform(sample, read_sample))
 }
 
 ///|

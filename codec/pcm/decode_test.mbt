@@ -19,8 +19,7 @@ fn wav_bytes(
 
 ///|
 test "recordings preserve gain and stereo polarity, and load at the catalog pitch" {
-  let root = @moondsp.RootPitch(69.0)
-  let bank = @palette.Catalog::standard().add_sample("breath", root~)
+  let bank = @palette.Catalog::standard().add_sample("breath", root="69")
   let breath = bank.sample(bank.find("breath").unwrap()).unwrap()
   let store = try! @moondsp.SampleStore(
     max_entries=64,
@@ -32,8 +31,8 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
     [0.5, -0.25, -0.25, 0.25, 1.5, 1.0, -0.5, -0.5],
     channels=2,
   )
-  let (pcm, layout) = @pcm.decode(wav, rate, channels=Mono)
-  @presets.register_pcm(store, breath, pcm, layout~)
+  let pcm = @pcm.decode(wav, rate, channels=Mono)
+  @presets.register_pcm(store, breath, pcm)
   let number = @moondsp.SampleNumber::assume_valid(
     breath.sound.slot.to_double(),
   )
@@ -49,10 +48,10 @@ test "recordings preserve gain and stereo polarity, and load at the catalog pitc
   let longer = wav_bytes([0.25, 0.5, 0.25], hz=24000)
   assert_true(
     raised(() => {
-      let (pcm, layout) = @pcm.decode(longer, rate)
-      @presets.register_pcm(store, breath, pcm, layout~)
+      let pcm = @pcm.decode(longer, rate)
+      @presets.register_pcm(store, breath, pcm)
     })
-    is Some(@presets.SampleRefused::Limit(_, Length)),
+    is Some(@presets.SampleRefused::SampleRefused(_, Limit(Length))),
   )
   assert_eq(read(69.0, 2), [0.125, 0.0])
 }
@@ -64,7 +63,7 @@ test "stereo FLAC averages at original gain, including the resampled edges" {
   let bytes = b"fLaC\x80\x00\x00\x22\x00\x10\x00\x10\x00\x00\x00\x00\x00\x00\x0b\xb8\x02\xf0" +
     Bytes::make(20, 0) +
     b"\xff\xf8j\x18\x00\x0f\xa8\x01\x00\x05\x01\x00\x0f\x96P"
-  let (mono, _) = @pcm.decode(
+  let { values: mono, .. } = @pcm.decode(
     bytes,
     @moondsp.SampleRate(44100.0),
     channels=Mono,
@@ -91,11 +90,11 @@ test "preserve resamples both WAV lanes on the mono timeline without crossfeed" 
   let wav = wav_bytes(pairs, hz=44100, channels=2)
   for hz in [44100, 48000] {
     let rate = @moondsp.SampleRate(hz.to_double())
-    let (pcm, layout) = @pcm.decode(wav, rate)
+    let { values: pcm, layout, } = @pcm.decode(wav, rate)
     assert_true(layout is Stereo)
     assert_eq(pcm.length(), hz / 100 * 2)
     for lane, values in [left, right] {
-      let (mono, layout) = @pcm.decode(
+      let { values: mono, layout, } = @pcm.decode(
         wav_bytes(values, hz=44100),
         rate,
         channels=Preserve,
@@ -114,7 +113,7 @@ test "preserve stereo FLAC converts 44100 to 48000 in complete frames" {
   let bytes = b"fLaC\x80\x00\x00\x22\x00\x10\x00\x10\x00\x00\x00\x00\x00\x00\x0a\xc4\x42\xf0" +
     Bytes::make(20, 0) +
     b"\xff\xf8\x69\x18\x00\x0f\x92\x01\x00\x05\x01\x00\x0f\x90\x30"
-  let (pcm, layout) = @pcm.decode(
+  let { values: pcm, layout, } = @pcm.decode(
     bytes,
     @moondsp.SampleRate(48000.0),
     channels=Preserve,
@@ -133,7 +132,7 @@ test "host limit checks rounded destination frames before Float conversion" {
   // Five decoded frames round to three stereo frames, not six frames.
   let wav = wav_bytes(Array::make(10, 0.25), channels=2, hz=96000)
   let max_frames = @moondsp.FrameCount(3)
-  let (stereo, _) = @pcm.decode(wav, rate, max_frames~)
+  let { values: stereo, .. } = @pcm.decode(wav, rate, max_frames~)
   assert_eq(stereo.length(), 6)
   // The finite Double would overflow a Float. Refuse the four-frame result
   // before materializing even the two input frames, for either policy.
@@ -175,7 +174,7 @@ test "fractional upsampling retains pitch and downsampling rejects aliases" {
         @math.sin(2.0 * @math.PI * frequency * i.to_double() / rate.to_double())
       }
       let values = Array::makei(source / 10, i => tone(i, source))
-      let (mono, _) = @pcm.decode(
+      let { values: mono, .. } = @pcm.decode(
         wav_bytes(values, hz=source),
         @moondsp.SampleRate(target.to_double()),
       )

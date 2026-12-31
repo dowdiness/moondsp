@@ -110,7 +110,7 @@ pub fn player(
   @player.Player(
     ctx,
     sounds,
-    missing_samples=Loaded(sample => load_sample(ctx, sample)),
+    samples=Loaded(sample => load_sample(sample, ctx.sample_rate)),
   ) catch {
     error => raise Setup(error)
   }

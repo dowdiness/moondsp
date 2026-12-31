@@ -4,14 +4,15 @@
 #derive(Debug)
 pub(all) suberror SampleError {
   Missing(@palette.Sample)
-  NotInstalled(@palette.Sample)
+  /// The store cannot take the waveform.
+  Refused(@palette.Sample, @moondsp.SampleRegistrationError)
   LoadFailed(@palette.Sample, Error)
 }
 
 ///|
 pub fn SampleError::sample(self : SampleError) -> @palette.Sample {
   match self {
-    Missing(sample) | NotInstalled(sample) | LoadFailed(sample, _) => sample
+    Missing(sample) | Refused(sample, _) | LoadFailed(sample, _) => sample
   }
 }
 
@@ -19,8 +20,8 @@ pub fn SampleError::sample(self : SampleError) -> @palette.Sample {
 pub fn SampleError::message(self : SampleError) -> String {
   let name = self.sample().sound.name()
   match self {
-    Missing(_) => "load the waveform for '\{name}' before playback"
-    NotInstalled(_) => "the loader did not install the waveform for '\{name}'"
+    Missing(_) => "sample '\{name}' has no recording"
+    Refused(_, error) => "cannot use sample '\{name}': it \{error}"
     LoadFailed(_, cause) => "cannot load sample '\{name}': \{cause}"
   }
 }

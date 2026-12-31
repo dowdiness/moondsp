@@ -74,9 +74,8 @@ pub fn Catalog::add_effect(Self, Effect) -> Self raise SoundNameError
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, origin? : SoundOrigin) -> Self raise SoundNameError
 pub fn Catalog::add_part(Self, String, input~ : String) -> Self raise SoundNameError
 pub fn Catalog::add_recording(Self, String, Bytes, root~ : String, channels? : ChannelPolicy) -> Self raise DeclarationError
-pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
+pub fn Catalog::add_sample(Self, String, root~ : String) -> Self raise DeclarationError
 pub fn Catalog::contains(Self, Sound) -> Bool
-pub fn Catalog::declare_sample(Self, String, root~ : String) -> Self raise DeclarationError
 pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
 pub fn Catalog::declares(Self, DeclaredControl) -> Bool
 pub fn Catalog::default_sound(Self) -> Sound
@@ -219,6 +218,7 @@ pub struct Sample {
   description : String?
   waveform : SampleSource
 }
+pub fn Sample::is_same_recording(Self, Self) -> Bool
 pub fn Sample::summary(Self) -> String
 
 #derive(Eq, @debug.Debug)

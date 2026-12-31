@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn decode(Bytes, @dsp.SampleRate, channels? : @palette.ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError
+pub fn decode(Bytes, @dsp.SampleRate, channels? : @palette.ChannelPolicy, max_frames? : @dsp.FrameCount) -> @dsp.Pcm raise DecodeError
 
 // Errors
 #derive(@debug.Debug)

@@ -15,7 +15,7 @@ fn steps(
       0.0
     }
   })
-  PCM::measure({ values, layout, })
+  Profile({ values, layout, })
 }
 
 ///|
@@ -68,10 +68,7 @@ test "seconds are as long as people say them" {
 
 ///|
 test "a sample that cannot be read is listed with the others" {
-  let catalog = @palette.Catalog::standard().add_sample(
-    "air",
-    root=@moondsp.RootPitch(69.0),
-  )
+  let catalog = @palette.Catalog::standard().add_sample("air", root="69")
   guard! catalog.samples() is [ping, .., air]
   inspect(
     sample_lines("Samples.", [

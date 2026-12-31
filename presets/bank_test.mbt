@@ -137,15 +137,13 @@ test "a load refuses a recording with a sample a float cannot hold" {
   for bad in [0.0 / 0.0, 1.0 / 0.0, 1.0e300] {
     let store = bank_store()
     let refused = raised(() => {
-      @presets.register_pcm(
-        store,
-        sample("piano_c4"),
-        [0.5, Float::from_double(bad)],
-        layout=Mono,
-      )
+      @presets.register_pcm(store, sample("piano_c4"), {
+        values: [0.5, Float::from_double(bad)],
+        layout: Mono,
+      })
     })
     match refused {
-      Some(@presets.SampleRefused::NotFinite(refused) as error) => {
+      Some(@presets.SampleRefused::SampleRefused(refused, NotFinite) as error) => {
         assert_eq(refused.sound.name(), "piano_c4")
         assert_true("\{error}".contains("piano_c4"))
       }
@@ -174,7 +172,7 @@ test "prop: a store holds the generated samples and each recording, as given" {
         let pcm = FixedArray::makei(waveform.length(), i => {
           Float::from_double(waveform[i])
         })
-        @presets.register_pcm(store, s, pcm, layout=Mono)
+        @presets.register_pcm(store, s, { values: pcm, layout: Mono, })
       }
       let held = @palette.Catalog::standard()
         .samples()
@@ -202,18 +200,9 @@ test "a load the store has no room for keeps the samples before it" {
   let store = bank_store(capacity=80000)
   assert_true(
     raised(() => @presets.load_generated(store, @moondsp.SampleRate(48000.0)))
-    is Some(@presets.SampleRefused::Limit(s, Memory)) &&
+    is Some(@presets.SampleRefused::SampleRefused(s, Limit(Memory))) &&
     s == sample("burst"),
   )
   assert_true(store.has(id=sample("ping").sound.slot))
   assert_true(!store.has(id=sample("burst").sound.slot))
-}
-
-///|
-test "the burst alone fits a store too small for the ping" {
-  let store = bank_store(capacity=14400)
-  let burst = sample("burst")
-  @presets.load_generated(store, @moondsp.SampleRate(48000), samples=[burst])
-  assert_true(store.has(id=burst.sound.slot))
-  assert_false(store.has(id=sample("ping").sound.slot))
 }

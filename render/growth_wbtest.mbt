@@ -25,7 +25,7 @@ test "voices that sound go on while the store grows" {
     let p = @player.Player(
       ctx,
       @presets.standard(),
-      missing_samples=Loaded(s => load_sample(ctx, s)),
+      samples=Loaded(s => load_sample(s, ctx.sample_rate)),
     )
     if load_before {
       p.compile(next).start()

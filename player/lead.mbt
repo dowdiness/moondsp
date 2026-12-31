@@ -18,10 +18,11 @@ pub fn Cue::start_at(
   until? : Int64,
 ) -> Lead raise StartError {
   let { player, .. } = self
-  // Loading can fail. Check before start_for changes the mix.
-  self.check_start()
+  self.check_player()
+  // Loading can fail, so before `start_for` ends what plays.
+  let entries = self.entries()
   let (from, endless) = self.start_for(at)
-  self.start_from(from, until, () => ())
+  self.begin(self.selection.playback.exchange(), entries, from, until)
   let block = player.block_size().to_int64()
   for now = from; now < at; now = now + block {
     if player.process(up_to=(at - now).min(block).to_int()) is Some(reason) {

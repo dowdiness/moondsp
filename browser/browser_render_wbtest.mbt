@@ -13,6 +13,7 @@ fn browser_plays_offline_render(
   let player = @player.Player(
     @moondsp.DspContext(sample_rate=rate, block_size=128, samples=store),
     @presets.standard(),
+    samples=Host(@palette.Catalog::standard()),
   )
   player.compile(@mini.compile(source)).start()
   let samples = @render.capture(

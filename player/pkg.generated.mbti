@@ -19,6 +19,8 @@ import {
 // Values
 pub const MAX_BINDING_DEPTH : Int32 = 64
 
+pub fn sample_store() -> @dsp.SampleStore
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub suberror AdmissionError {
@@ -46,7 +48,6 @@ pub impl Show for ControlLookupError
 #derive(Eq, @debug.Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@palette.Sample)
   Faulted(FaultReason)
 }
 pub impl Show for PlayError
@@ -116,12 +117,6 @@ pub struct Lead {
   endless : Array[String]
 }
 
-pub(all) enum MissingSamples {
-  Refused
-  Loaded((@palette.Sample) -> Unit raise)
-  Silent
-}
-
 #derive(Eq, @debug.Debug)
 pub enum PlayState {
   Empty
@@ -133,7 +128,7 @@ pub enum PlayState {
 }
 
 type Player
-pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, catalog? : &@palette.CatalogReader, missing_samples? : MissingSamples) -> Self raise SetupError
+pub fn Player::Player(@dsp.DspContext, @sound_bank.Sounds, samples? : SampleSupply) -> Self raise SetupError
 pub fn Player::apply_controls(Self, InstrumentControlBatch) -> @graph.ControlStatus
 pub fn Player::block_size(Self) -> Int32
 pub fn Player::bpm(Self) -> Double
@@ -168,6 +163,11 @@ pub fn Player::sounds(Self) -> @sound_bank.Sounds
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @meter.Tempo
 pub impl @cuts.Cursor for Player
+
+pub(all) enum SampleSupply {
+  Loaded((@palette.Sample) -> @dsp.Pcm? raise)
+  Host(&@palette.CatalogReader)
+}
 
 pub struct Score {
   tempo : @meter.Tempo

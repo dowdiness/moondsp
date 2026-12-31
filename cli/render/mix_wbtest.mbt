@@ -14,46 +14,21 @@ fn accepted(
 fn loaded(text : String) -> @check.AcceptedScore raise {
   let score = accepted(text)
   for sample in score.cue.samples() {
-    let pcm : PCM = match sample.waveform {
-      Generated(generator) =>
-        { values: @presets.generate(generator, offline_rate()), layout: Mono, }
+    score.waveforms[sample.sound.slot] = match sample.waveform {
+      Generated(generator) => @presets.generate(generator, offline_rate())
       External | File(_) => fail("expected a built-in sample")
       Bundled => {
         let bytes = @recordings.file(sample.sound.name())
-        PCM::decode(sample, bytes.map(bytes => (bytes, Preserve)))
+        decode_waveform(sample, bytes.map(bytes => (bytes, Preserve)))
       }
     }
-    pcm.register(score.store, sample)
   }
   score
 }
 
 ///|
-test "a preserved file that only fits in mono is refused without fallback" {
+test "a recording that is too long is refused before it is converted" {
   let sample = @presets.recorded()[0]
-  let store = try! @moondsp.SampleStore(
-    max_entries=64,
-    max_frames=FrameCount(2),
-    capacity=ScalarCount(2),
-  )
-  let bytes = @wav.encode(format=IeeeF64, sample_rate=RATE, channels=2, samples=[
-    0.5, -0.5, 0.0, 0.0,
-  ])
-  try
-    PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
-  catch {
-    UnusableSample(_, @presets.SampleRefused::Limit(_, Memory)) => ()
-    error => raise error
-  } noraise {
-    _ => fail("stereo needs four scalars")
-  }
-  PCM::decode(sample, Some((bytes, Mono))).register(store, sample)
-}
-
-///|
-test "converted length refusal retains the sample and the store diagnostic" {
-  let sample = @presets.recorded()[0]
-  let store = accepted("silence()").store
   // At 1 Hz, 31 frames exceed the host's 30 seconds at 48 kHz. Conversion
   // would fail on the first value if admission happened after making PCM.
   let bytes = @wav.encode(
@@ -62,14 +37,14 @@ test "converted length refusal retains the sample and the store diagnostic" {
     channels=1,
     samples=Array::make(31, 1.0e300),
   )
-  try
-    PCM::decode(sample, Some((bytes, Preserve))).register(store, sample)
-  catch {
-    UnusableSample(s, @presets.SampleRefused::Limit(refused, Length)) =>
-      assert_true(s == sample && refused == sample)
+  try decode_waveform(sample, Some((bytes, Preserve))) catch {
+    InvalidRecording(s, reason) => {
+      assert_eq(s, sample)
+      assert_true(reason.contains("exceeds"))
+    }
     error => raise error
   } noraise {
-    _ => fail("expected a waveform length refusal")
+    _ => fail("expected a refusal of its length")
   }
 }
 

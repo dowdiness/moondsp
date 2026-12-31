@@ -4,25 +4,15 @@
 const OUTPUT_GAIN : Float = 0.3
 
 ///|
-/// Which sample each slot of the store is.
-priv enum SampleCatalog {
-  /// The host says it.
-  Host(&@palette.CatalogReader)
-  /// The scores say it. Each can add samples to those before.
-  Growing(@palette.Catalog)
-}
-
-///|
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// worker of a page and an offline renderer drive it the same way.
 struct Player {
-  mut catalog : SampleCatalog
   /// Those it is made with. A cue can bring more.
   sounds : @sound_bank.Sounds
   scheduler : @scheduler.PatternScheduler
   mark_samples : () -> Unit
-  missing_samples : MissingSamples
+  samples : Samples
   context : @moondsp.DspContext
   bus : @master.Bus
   mut gain : Float
@@ -30,43 +20,25 @@ struct Player {
   end : @scheduler.EndPosition
   mut last_sanitized_count : Int32
   mut output_frames : Int32
+  /// The frames that it rendered in its life. No start takes it back.
+  mut rendered : Int64
   mut cut_ticks : Int64
-}
-
-///|
-/// What a player does when a cue needs a waveform that its store does not have.
-pub(all) enum MissingSamples {
-  /// `Cue::start`, `Cue::replace` and `Player::play` raise `Missing`.
-  Refused
-  /// `Cue::start` and `Cue::replace` have it loaded into the store.
-  Loaded((@palette.Sample) -> Unit raise)
-  /// Its notes are silent. The host brings it while the score plays, and the notes
-  /// that start later are heard.
-  Silent
 }
 
 ///|
 /// A player whose drums, instruments and samples sound as `sounds` says,
 /// rendering in `ctx`'s format and reading samples from its store. Raises
 /// which sound makes no voice pool, or that the scheduler cannot run that
-/// format. Neither process nor transport ever calls the function of
-/// `missing_samples=Loaded(..)`.
-///
-/// With `Loaded` and no host catalog, each successful compilation can append
-/// samples to this player's catalog. The slots remain assigned for its lifetime.
-///
-/// The store in `ctx` must belong to the catalog: it knows a waveform only by
-/// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
+/// format. Without `samples`, it plays no score that has some.
 pub fn Player::Player(
   ctx : @moondsp.DspContext,
   sounds : @sound_bank.Sounds,
-  catalog? : &@palette.CatalogReader,
-  missing_samples~ : MissingSamples = Refused,
+  samples~ : SampleSupply = Loaded(_ => None),
 ) -> Player raise SetupError {
-  let catalog : SampleCatalog = match catalog {
-    None if missing_samples is Loaded(_) => Growing(sounds.catalog())
-    None => Host(sounds.catalog())
-    Some(reader) => {
+  let samples : Samples = match samples {
+    Loaded(load) =>
+      Own({ load, entries: FixedArray::make(ctx.samples.entries(), None), })
+    Host(reader) => {
       // Every instrument needs a voice, so the catalog can add only samples.
       let (given, own) = (reader.snapshot(), sounds.catalog())
       guard given.extends_layout(own) &&
@@ -87,11 +59,10 @@ pub fn Player::Player(
     error => raise Scheduler(error)
   }
   {
-    catalog,
     sounds,
     scheduler,
     mark_samples: () => scheduler.voices(0).mark_samples(),
-    missing_samples,
+    samples,
     context: ctx,
     bus: @master.Bus(ctx, @moondsp.Bpm::assume_valid(@meter.DEFAULT_BPM)),
     gain: OUTPUT_GAIN,
@@ -99,6 +70,7 @@ pub fn Player::Player(
     end: @scheduler.EndPosition(),
     last_sanitized_count: 0,
     output_frames: ctx.block_size,
+    rendered: 0L,
     cut_ticks: 0L,
   }
 }
@@ -111,9 +83,9 @@ pub fn Player::sounds(self : Player) -> @sound_bank.Sounds {
 
 ///|
 pub fn Player::catalog(self : Player) -> @palette.Catalog {
-  match self.catalog {
+  match self.samples {
     Host(reader) => reader.snapshot()
-    Growing(catalog) => catalog
+    Own(_) => self.sounds.catalog()
   }
 }
 
@@ -306,7 +278,6 @@ pub impl Show for ReplaceError with fn output(self, logger) {
 #derive(Eq, Debug)
 pub suberror PlayError {
   NoSong
-  MissingSample(@palette.Sample)
   Faulted(FaultReason)
 }
 
@@ -314,7 +285,6 @@ pub suberror PlayError {
 pub impl Show for PlayError with fn output(self, logger) {
   match self {
     NoSong => logger.write_string("start a cue before resuming playback")
-    MissingSample(sample) => Show::output(SampleError::Missing(sample), logger)
     Faulted(reason) => Show::output(reason, logger)
   }
 }
@@ -346,8 +316,7 @@ pub fn Player::query_window(self : Player) -> @pattern.QueryWindow {
 priv struct Selection {
   score : Score
   playback : @scheduler.PlayableScore
-  /// The score's waveforms, listed once because `Player::transport` checks them
-  /// and must not allocate.
+  /// The score's waveforms.
   samples : ArrayView[@palette.Sample]
 }
 
@@ -398,29 +367,17 @@ pub impl Show for StartError with fn output(self, logger) {
 }
 
 ///|
-/// The first waveform that has to be there before the score is played. A host can populate
-/// or clear its store between compilation and play.
-fn Player::missing_sample(
-  self : Player,
-  selection : Selection,
-) -> @palette.Sample? {
-  guard !(self.missing_samples is Silent) else { return None }
-  let store = self.context.samples
-  for sample in selection.samples {
-    if !store.has(id=sample.sound.slot) {
-      return Some(sample)
-    }
-  }
-  None
+fn Cue::entries(self : Cue) -> ReadOnlyArray[Int32] raise StartError {
+  let entries = self.load_samples() catch { error => raise Sample(error) }
+  guard entries is Some(entries) else { raise PlaybackChanged }
+  entries
 }
 
 ///|
-fn Cue::check_start(self : Cue) -> Unit raise StartError {
+fn Cue::check_player(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
     raise Faulted(reason)
   }
-  let current = self.load_samples() catch { error => raise Sample(error) }
-  guard current else { raise PlaybackChanged }
 }
 
 ///|
@@ -448,21 +405,22 @@ pub fn Cue::start(
   until? : Int64,
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
-  self.check_start()
-  self.start_from(0L, until, between)
+  self.check_player()
+  guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
+  self.begin(exchange, self.entries(), 0L, until)
 }
 
 ///|
 /// Start at the sample `from`, a multiple of the block, without the notes that started
 /// before.
-fn Cue::start_from(
+fn Cue::begin(
   self : Cue,
+  exchange : @scheduler.Exchange,
+  entries : ReadOnlyArray[Int32],
   from : Int64,
   until : Int64?,
-  between : () -> Unit,
-) -> Unit raise StartError {
-  guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
-  exchange.start(from~, until?)
+) -> Unit {
+  exchange.start(entries~, from~, until?)
   let { player, selection: { playback, .. }, .. } = self
   player.reset_mix(self.score())
   self.select(if playback.capture_end(player.end) { Ended } else { Playing })
@@ -559,13 +517,13 @@ pub fn Cue::replace(
   } else {
     None
   }
-  let current = self.load_samples() catch { error => raise Sample(error) }
-  guard current else { raise PlaybackChanged }
+  let entries = self.load_samples() catch { error => raise Sample(error) }
+  guard entries is Some(entries) else { raise PlaybackChanged }
   if change is Some(change) {
-    guard change.commit() else { raise PlaybackChanged }
+    guard change.commit(entries~) else { raise PlaybackChanged }
     apply_mix(player.bus, self.score().info, player.scheduler.tempo())
   } else {
-    exchange.take()
+    exchange.take(entries~)
   }
   self.select(phase)
 }
@@ -575,9 +533,6 @@ fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
   match self.session {
     Empty => Some(NoSong)
     Fault(reason) => Some(Faulted(reason))
-    Selected(selection~, phase=Paused | Ready | Ended) if playing &&
-      self.missing_sample(selection) is Some(sample) =>
-      Some(MissingSample(sample))
     Selected(phase=Playing | Paused, ..) as run => {
       run.phase = if playing { Playing } else { Paused }
       None
@@ -635,6 +590,7 @@ pub fn Player::process(
     Selected(phase=Playing | Ended, ..) => ()
   }
   guard size > 0 else { return None }
+  self.rendered += size.to_int64()
   // A manual read breaks the sequence of musical cuts. A completed
   // recording installs its new endpoint after its last block.
   self.cut_ticks = 0L

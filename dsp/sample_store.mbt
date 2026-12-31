@@ -33,6 +33,18 @@ pub(all) enum SampleRegistrationError {
 }
 
 ///|
+pub impl Show for SampleRegistrationError with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Limit(Entries) => "exceeds the store's sample numbers"
+      Limit(Length) => "exceeds the store's waveform length"
+      Limit(Memory) => "exceeds the store's memory"
+      NotFinite => "has a non-finite sample"
+    },
+  )
+}
+
+///|
 priv struct BlockId(Int32)
 
 ///|
@@ -137,6 +149,13 @@ pub fn PcmLayout::width(self : PcmLayout) -> Int32 {
     Mono => 1
     Stereo => 2
   }
+}
+
+///|
+/// A waveform at the rate of the engine. Stereo has left and right in turn.
+pub(all) struct Pcm {
+  values : FixedArray[Float]
+  layout : PcmLayout
 }
 
 ///|

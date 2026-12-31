@@ -363,6 +363,11 @@ pub fn PanPosition::balance(Self) -> StereoGains
 pub fn PanPosition::gains(Self) -> StereoGains
 pub fn PanPosition::is_valid(Double) -> Bool
 
+pub(all) struct Pcm {
+  values : FixedArray[Float]
+  layout : PcmLayout
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum PcmLayout {
   Mono
@@ -467,6 +472,7 @@ pub(all) enum SampleRegistrationError {
   Limit(SampleLimit)
   NotFinite
 }
+pub impl Show for SampleRegistrationError
 
 type SampleStore
 pub fn SampleStore::SampleStore(max_entries~ : Int32, max_frames~ : FrameCount, capacity~ : ScalarCount) -> Self raise StoreConfigError

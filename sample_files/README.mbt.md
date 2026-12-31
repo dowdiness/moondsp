@@ -30,7 +30,7 @@ manifest is not needed: see [your own recording](../render/README.mbt.md#play-yo
 
 `load` reads every file, also those that no score plays. A host that reads only
 what a score needs, or gets it later, adds the names with
-`catalog.declare_sample(name, root=)` and
+`catalog.add_sample(name, root=)` and
 [brings the waveforms itself](../player/README.mbt.md#choosing-the-samples-to-load).
 
 `encode_manifest` writes the entries again. A manifest has at most 1 MiB. What is

@@ -31,7 +31,7 @@ pub fn decode(
   rate : @dsp.SampleRate,
   channels~ : @palette.ChannelPolicy = Preserve,
   max_frames? : @dsp.FrameCount,
-) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError {
+) -> @dsp.Pcm raise DecodeError {
   guard bytes.length() <= MAX_RECORDING_BYTES else {
     raise InvalidRecording("recording exceeds 32 MiB")
   }
@@ -84,12 +84,12 @@ pub fn decode(
     }
     finite_float(value)
   })
-  let pcm = if ratio == 1.0 {
+  let values = if ratio == 1.0 {
     input
   } else {
     resample(input, width, ratio, size.to_int())
   }
-  (pcm, layout)
+  { values, layout, }
 }
 
 ///|

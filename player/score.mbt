@@ -21,15 +21,16 @@ pub impl Show for CompileError with fn output(self, logger) {
 }
 
 ///|
-/// What a score can name with `sounds`, with the samples that the player has.
+/// What a score can name with `sounds` and the samples of another catalog.
 fn Player::catalog_with(
   self : Player,
   sounds : @sound_bank.Sounds,
+  samples_of~ : @palette.Catalog,
 ) -> @palette.Catalog raise CompileError {
   guard @sound_bank.extends(sounds, self.sounds) else {
     raise Refused(IncompatibleCatalog)
   }
-  sounds.catalog().with_samples_of(self.catalog())
+  sounds.catalog().with_samples_of(samples_of)
 }
 
 ///|
@@ -51,27 +52,6 @@ fn Player::specs_with(
 }
 
 ///|
-/// A host controls its own layout. For a player with its own loader, a song
-/// may append slots, but cannot reinterpret one already held by another cue.
-/// Instruments and effects must always come from the supplied bank.
-fn SampleCatalog::admit(
-  self : SampleCatalog,
-  available : @palette.Catalog,
-  wanted : @palette.Catalog,
-) -> SampleCatalog raise CompileError {
-  if available.extends_layout(wanted) {
-    return self
-  }
-  guard self is Growing(current) &&
-    wanted.samples().length() > current.samples().length() &&
-    wanted.extends_layout(current) &&
-    available.with_samples_of(wanted).extends_layout(wanted) else {
-    raise Refused(IncompatibleCatalog)
-  }
-  Growing(current.with_samples_of(wanted))
-}
-
-///|
 fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
@@ -80,16 +60,19 @@ fn Player::bind_score_at(
   sounds : @sound_bank.Sounds,
   song : @song.Song?,
 ) -> Cue raise CompileError {
-  let catalog = self.catalog.admit(
-    self.catalog_with(sounds),
-    @local.catalog(proposal),
-  )
+  let wanted = @local.catalog(proposal)
+  // Any sample can be loaded, but a host brings only its own.
+  let samples_of = match self.samples {
+    Own(_) => wanted
+    Host(reader) => reader.snapshot()
+  }
+  guard self.catalog_with(sounds, samples_of~).extends_layout(wanted) else {
+    raise Refused(IncompatibleCatalog)
+  }
   let effects = self.effects(proposal, sounds, compiled.delay)
   let playback = proposal.at(tempo, effects~) catch {
     e => raise Refused(Unfit(e))
   }
-  // Publish new slots only after every check succeeds.
-  self.catalog = catalog
   let score : Score = { tempo, info: compiled, }
   {
     player: self,
@@ -178,7 +161,7 @@ pub fn Player::cue_from_words(
   let (compiled, info) = @local.from_words(
     self.scheduler,
     words,
-    catalog=self.catalog_with(sounds),
+    catalog=self.catalog_with(sounds, samples_of=self.catalog()),
     sounds=self.specs_with(sounds),
   )
   self.bind_score_at(compiled, info, @local.tempo(compiled), sounds, None)
@@ -240,49 +223,4 @@ pub fn Score::end(self : Score) -> @time.Rational? {
 /// Waveforms needed by this cue.
 pub fn Cue::samples(self : Cue) -> ArrayView[@palette.Sample] {
   self.selection.samples
-}
-
-///|
-/// Return false as soon as the loader selects another cue or changes
-/// the transport state. The newer action takes precedence.
-fn Cue::load_samples(self : Cue) -> Bool raise SampleError {
-  let player = self.player
-  guard player.missing_sample(self.selection) is Some(first) else {
-    return true
-  }
-  guard player.missing_samples is Loaded(load) else { raise Missing(first) }
-  let session = player.session
-  // Advancing even one block can change the voices admitted for replacement.
-  let state = player.state()
-  let position = player.scheduler.sample_counter()
-  let tempo = player.tempo()
-  player.reclaim_samples()
-  for sample in self.samples() {
-    ensure_waveform(player.context.samples, sample, load)
-    if !physical_equal(player.session, session) ||
-      player.state() != state ||
-      player.scheduler.sample_counter() != position ||
-      player.tempo() != tempo {
-      return false
-    }
-  }
-  true
-}
-
-///|
-/// The store is the source of truth. A loader can report success after
-/// writing the wrong slot, or after forgetting to commit the waveform.
-fn ensure_waveform(
-  store : @moondsp.SampleStore,
-  sample : @palette.Sample,
-  load : (@palette.Sample) -> Unit raise,
-) -> Unit raise SampleError {
-  let id = sample.sound.slot
-  if store.has(id~) {
-    return
-  }
-  load(sample) catch {
-    reason => raise LoadFailed(sample, reason)
-  }
-  guard store.has(id~) else { raise NotInstalled(sample) }
 }

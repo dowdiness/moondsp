@@ -25,6 +25,7 @@ pub using @dsp {
   type Noise,
   type SamplePlayer,
   type PcmLayout,
+  type Pcm,
   type SampleNumber,
   type SliceFraction,
   type SampleStore,

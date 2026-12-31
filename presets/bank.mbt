@@ -50,25 +50,13 @@ fn burst_at(i : Int32, state : UInt32, rate : Double) -> Float {
 ///|
 #derive(Debug)
 pub(all) suberror SampleRefused {
-  Limit(@palette.Sample, @moondsp.SampleLimit)
-  /// A sample of the waveform is NaN or infinite.
-  NotFinite(@palette.Sample)
+  SampleRefused(@palette.Sample, @moondsp.SampleRegistrationError)
 }
 
 ///|
 pub impl Show for SampleRefused with fn output(self, logger) {
-  match self {
-    Limit(sample, limit) => {
-      let what = match limit {
-        Entries => "sample numbers"
-        Length => "waveform length"
-        Memory => "memory"
-      }
-      logger <+ "\{sample.sound.name()} exceeds the store's \{what}"
-    }
-    NotFinite(sample) =>
-      logger <+ "\{sample.sound.name()} has a non-finite sample"
-  }
+  let SampleRefused(sample, error) = self
+  logger <+ "\{sample.sound.name()} \{error}"
 }
 
 ///|
@@ -80,13 +68,12 @@ pub fn recorded() -> Array[@palette.Sample] {
 }
 
 ///|
-/// The mono waveform of a generator.
 pub fn generate(
   generator : @palette.Generator,
   rate : @moondsp.SampleRate,
-) -> FixedArray[Float] {
+) -> @moondsp.Pcm {
   let frames = generator_frame_count(generator, rate.hz)
-  match generator {
+  let values = match generator {
     Ping => FixedArray::makei(frames, i => ping_at(i, rate.hz))
     Burst => {
       let mut state = BURST_SEED
@@ -96,40 +83,37 @@ pub fn generate(
       })
     }
   }
+  { values, layout: Mono, }
 }
 
 ///|
-/// Install the generated waveforms from a selection, such as `cue.samples()`.
-/// With no selection, install the standard bank's generators.
+/// Write the generated waveforms of the standard catalog to a store that the host fills,
+/// each to the entry with the number of its slot.
 pub fn load_generated(
   store : @moondsp.SampleStore,
   rate : @moondsp.SampleRate,
-  samples~ : ArrayView[@palette.Sample] = @palette.Catalog::standard().samples(),
 ) -> Unit raise SampleRefused {
-  for sample in samples {
+  for sample in @palette.Catalog::standard().samples() {
     if sample.waveform is Generated(generator) {
-      register_pcm(store, sample, generate(generator, rate), layout=Mono)
+      register_pcm(store, sample, generate(generator, rate))
     }
   }
 }
 
 ///|
-/// Register interleaved PCM already at the store rate. The store copies it.
+/// Register a waveform for a host that fills the store itself. The store copies it.
 pub fn register_pcm(
   store : @moondsp.SampleStore,
   sample : @palette.Sample,
-  pcm : FixedArray[Float],
-  layout~ : @moondsp.PcmLayout,
+  pcm : @moondsp.Pcm,
 ) -> Unit raise SampleRefused {
-  match
-    store.register(
+  if store.register(
       id=sample.sound.slot,
-      pcm,
-      layout~,
+      pcm.values,
+      layout=pcm.layout,
       root_pitch=sample.sound.root,
-    ) {
-    None => ()
-    Some(Limit(limit)) => raise Limit(sample, limit)
-    Some(NotFinite) => raise NotFinite(sample)
+    )
+    is Some(error) {
+    raise SampleRefused(sample, error)
   }
 }
