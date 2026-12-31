@@ -1,6 +1,6 @@
 ///|
 async test "the built-in bank holds exactly the recordings the live workspace serves" {
-  let dir = "web/live/public/samples/vcsl"
+  let dir = "../web/live/public/samples/vcsl"
   let on_disk = Map([])
   for file in @fs.readdir(dir) {
     if file.strip_suffix(".flac") is Some(name) {

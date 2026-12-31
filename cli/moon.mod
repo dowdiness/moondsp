@@ -1,6 +1,6 @@
 name = "dowdiness/moondsp-cli"
 
-version = "0.1.0"
+version = "0.6.0"
 
 import {
   "dowdiness/moondsp@0.6.0",

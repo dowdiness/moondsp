@@ -1,11 +1,11 @@
 ///|
-const REFERENCE = "docs/mini-notation.md"
+const REFERENCE = "../docs/mini-notation.md"
 
 ///|
-const COOKBOOK = "docs/guides/live-coding-cookbook.md"
+const COOKBOOK = "../docs/guides/live-coding-cookbook.md"
 
 ///|
-const SOUNDS = "docs/sound-notation.md"
+const SOUNDS = "../docs/sound-notation.md"
 
 ///|
 /// What a table can list, by the word for it in the comment before the table. A
