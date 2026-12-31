@@ -30,9 +30,21 @@ priv enum Sides {
 }
 
 ///|
+
+///|
+/// Which source-map atom kind backs a resolved `Notes` expression.
+#valtype
+priv enum NoteOrigin {
+  /// Authored directly in `note("...")`.
+  NoteAtom
+  /// Projected from `chord("...")` via `.arp(...)` or `.bassline(...)`.
+  ChordAtom
+}
+
+///|
 priv enum ResolvedMiniExprNode {
   Sounds(NotationSyntax[@palette.Sound])
-  Notes(NotationSyntax[Pitch])
+  Notes(NotationSyntax[Pitch], origin~ : NoteOrigin)
   Chords(NotationSyntax[VoicedChord])
   Silence
   Stack(Array[ExprId], sides~ : Sides)
@@ -247,7 +259,7 @@ fn Parser::written_sounds(
   let of = (id : ExprId) => self.expressions[id.0].sounds
   match node {
     Silence => ()
-    Notes(_) | Chords(_) => sounds.push(self.catalog.default_sound())
+    Notes(_, ..) | Chords(_) => sounds.push(self.catalog.default_sound())
     Sounds(words) => ignore(words.coverage((sound, _) => add([sound])))
     Instruments(base, words) =>
       if !(words.coverage((sound, _) => add([sound])) is Continuous) {
@@ -330,7 +342,7 @@ fn Parser::validate_transpose(
             )
           }
         })
-      Notes(syntax) =>
+      Notes(syntax, ..) =>
         syntax.each_word((pitch, _) => {
           let shifted = pitch.midi + delta.to_double()
           guard @pitch.RootPitch::is_valid(shifted) else {
@@ -534,12 +546,19 @@ fn Parser::realize(
       let mut id = match prog.realized.val {
         Some(id) => id
         None => {
-          let id = self.append_expression(
+          let base = self.append_expression(
             prog.span,
             Chords(prog.plan_notation(self)),
           )
-          prog.realized.val = Some(id)
-          id
+          let realized = if prog.transpose != 0 {
+            let at = prog.transpose_at.unwrap_or(span.start)
+            self.validate_transpose(base, prog.transpose.to_int64(), at)
+            self.append_expression(span, Apply(base, Transpose(prog.transpose)))
+          } else {
+            base
+          }
+          prog.realized.val = Some(realized)
+          realized
         }
       }
       for binding in prog.binding_refs.rev() {
@@ -561,13 +580,16 @@ fn Parser::resolve_value(
 ) -> AuthoringValue raise SourceProblem {
   let node : ResolvedMiniExprNode = match expr.node {
     Literal(Sound, quoted) => Sounds(quoted.parse(sounds_of(self.catalog)))
-    Literal(Note, quoted) => Notes(quoted.parse(pitches()))
+    Literal(Note, quoted) => Notes(quoted.parse(pitches()), origin=NoteAtom)
     Literal(Chord, quoted) =>
       return Harmony({
         span: expr.span,
         notation: quoted.parse(chord_names()),
         config: VoicingPlanConfig::empty(),
+        transpose: 0,
+        transpose_at: None,
         binding_refs: @list.List([]),
+        planned: Ref(None),
         realized: Ref(None),
       })
     ChordOp(child, op, at, input~, dot~) => {
@@ -587,17 +609,72 @@ fn Parser::resolve_value(
             at, "a chord voicing method must come right after chord(...) or another voicing method",
           )
         }
-        Harmony({
-          ..prog,
-          config: prog.config.with_op(op, at),
-          realized: Ref(None),
-        })
+        match op {
+          Constraint(constraint) =>
+            Harmony({
+              ..prog,
+              config: prog.config.with_op(constraint, at),
+              planned: Ref(None),
+              realized: Ref(None),
+            })
+          Project(projection) => {
+            let notes = match projection {
+              Arp(pattern) => prog.project_arp(self, pattern, at)
+              Bassline(range) => prog.project_bassline(range)
+            }
+            let mut id = self.append_expression(
+              expr.span,
+              dot~,
+              Notes(notes, origin=ChordAtom),
+            )
+            if prog.transpose != 0 {
+              let t_at = prog.transpose_at.unwrap_or(at)
+              self.validate_transpose(id, prog.transpose.to_int64(), t_at)
+              id = self.append_expression(
+                expr.span,
+                dot~,
+                Apply(id, Transpose(prog.transpose)),
+              )
+            }
+            for binding in prog.binding_refs.rev() {
+              id = self.append_expression(
+                binding.ref_span,
+                Reference(binding.name, {
+                  body: id,
+                  name_span: binding.def_span,
+                }),
+              )
+            }
+            Compiled(id)
+          }
+        }
       })
     }
     Silence => Silence
     Stack(children) =>
       Stack(children.map(child => self.resolve(child)), sides=Apart)
     Cat(parts) => Cat(parts.map(part => (self.resolve(part.0), part.1)))
+    Apply(child, Transpose(semitones, at=method_at), dot~) => {
+      let value = self.resolve_value(child)
+      match value {
+        Harmony(prog) =>
+          return Harmony({
+            ..prog,
+            transpose: prog.transpose + semitones,
+            transpose_at: Some(method_at),
+            realized: Ref(None),
+          })
+        Compiled(id) =>
+          return Compiled(
+            self.resolve_transform(
+              expr.span,
+              dot,
+              id,
+              Transpose(semitones, at=method_at),
+            ),
+          )
+      }
+    }
     Apply(child, transform, dot~) =>
       return Compiled(
         self.resolve_transform(expr.span, dot, self.resolve(child), transform),
@@ -638,7 +715,7 @@ fn ResolvedMiniExprNode::each_child(
   visit : (ExprId) -> Unit raise?,
 ) -> Unit raise? {
   match self {
-    Sounds(_) | Notes(_) | Chords(_) | Silence => ()
+    Sounds(_) | Notes(_, ..) | Chords(_) | Silence => ()
     Reference(_, definition) => visit(definition.body)
     Stack(children, ..) =>
       for child in children {

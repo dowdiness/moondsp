@@ -146,7 +146,7 @@ fn outermost_stack(
         Stack(_)
         | Cat(_)
         | Sounds(_)
-        | Notes(_)
+        | Notes(_, ..)
         | Chords(_)
         | Silence
         | Reference(_) => None

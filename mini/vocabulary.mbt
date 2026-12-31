@@ -380,12 +380,15 @@ priv enum ChordMethod {
   Spacing
   Top
   Bass
+  Rootless
   VoiceLead
+  Arp
+  Bassline
 }
 
 ///|
 fn ChordMethod::all() -> Array[ChordMethod] {
-  [Range, Spacing, Top, Bass, VoiceLead]
+  [Range, Spacing, Top, Bass, Rootless, VoiceLead, Arp, Bassline]
 }
 
 ///|
@@ -395,7 +398,10 @@ fn ChordMethod::name(self : ChordMethod) -> String {
     Spacing => "spacing"
     Top => "top"
     Bass => "bass"
+    Rootless => "rootless"
     VoiceLead => "voiceLead"
+    Arp => "arp"
+    Bassline => "bassline"
   }
 }
 
@@ -1225,11 +1231,28 @@ fn ChordMethod::signature(self : ChordMethod) -> Signature {
         example="chord(\"Cm7 F7\").bass(\"root\")",
         required=[argument("bass", Text)],
       )
+    Rootless =>
+      signature(
+        "after chord(...): omit the chord root from upper voicings when 4+ tones are present (jazz, spread, bass)",
+        example="chord(\"Cm9 Bmaj9\").rootless().voiceLead()",
+      )
     VoiceLead =>
       signature(
         "after chord(...): move its notes as little as possible, \"nearest\", or keep shared ones, \"common\" (smooth)",
         example="chord(\"Cm7 F7 Bbmaj7\").voiceLead()",
         optional=[argument("mode", Text)],
+      )
+    Arp =>
+      signature(
+        "after chord(...): arpeggiate resolved chord voicings in order or by 0-based index pattern (arpeggio, broken)",
+        example="chord(\"Cm9 Bmaj9\").voiceLead().arp(\"0 1 2 3\")",
+        optional=[argument("indices", Text)],
+      )
+    Bassline =>
+      signature(
+        "after chord(...): project a smooth root or slash bassline from the progression (bass, root)",
+        example="chord(\"C C/B Am Am/G\").bassline(\"E1 G2\")",
+        optional=[argument("bounds", Text)],
       )
   }
 }

@@ -62,7 +62,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
   }
   let children = match node {
     Sounds(syntax) => syntax.visits(_ => 1)
-    Notes(syntax) => syntax.visits(_ => 1)
+    Notes(syntax, ..) => syntax.visits(_ => 1)
     Chords(syntax) => syntax.visits(chord => 1 + chord.notes.length())
     Silence => 0
     Reference(_, definition) => visits(definition.body)
