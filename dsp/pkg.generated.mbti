@@ -95,6 +95,13 @@ pub(all) suberror StoreConfigError {
   InvalidScalarCapacity(Int32)
 }
 
+#derive(Eq, @debug.Debug)
+pub suberror TapeDelayError {
+  BadSampleRate(Float)
+  BadMaxTime(Float)
+  NonFiniteParameter(Float)
+}
+
 // Types and methods
 type Adsr
 pub fn Adsr::Adsr(attack~ : StageTime, decay~ : StageTime, sustain~ : SustainLevel, release~ : StageTime) -> Self
@@ -619,6 +626,26 @@ pub struct SvfOutputs {
   band : Float
   high : Float
 }
+
+type TapeDelay
+pub fn TapeDelay::TapeDelay(Float, max_time? : Float, time? : Float, feedback? : Float, tone? : Float, low_cut? : Float, glide? : Float, mix? : Float) -> Self raise TapeDelayError
+pub fn TapeDelay::clear(Self) -> Unit
+pub fn TapeDelay::current_time(Self) -> Float
+pub fn TapeDelay::feedback(Self) -> Float
+pub fn TapeDelay::max_time(Self) -> Float
+pub fn TapeDelay::mix(Self) -> Float
+pub fn TapeDelay::process(Self, MutArrayView[Float]) -> Unit
+#callsite(autofill(loc))
+pub fn TapeDelay::process_with_drift(Self, MutArrayView[Float], ArrayView[Float], loc~ : SourceLoc) -> Unit
+pub fn TapeDelay::set_feedback(Self, Float) -> Unit
+pub fn TapeDelay::set_glide(Self, Float) -> Unit
+pub fn TapeDelay::set_low_cut(Self, Float) -> Unit
+pub fn TapeDelay::set_mix(Self, Float) -> Unit
+pub fn TapeDelay::set_time(Self, Float) -> Unit
+pub fn TapeDelay::set_tone(Self, Float) -> Unit
+pub fn TapeDelay::snap_time(Self, Float) -> Unit
+pub fn TapeDelay::tick(Self, Float, drift? : Float) -> Float
+pub fn TapeDelay::time(Self) -> Float
 
 pub struct Vibrato {
   mut phase : UInt32
