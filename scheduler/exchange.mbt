@@ -46,7 +46,7 @@ pub fn Exchange::start(
   self.score.begin(owner)
   owner.skip_to(from)
   if until is Some(until) {
-    owner.compiled.until = until.max(from)
+    owner.compiled.until = until.max(0L)
     owner.finish_if_due()
   }
 }

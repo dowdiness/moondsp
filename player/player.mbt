@@ -447,8 +447,9 @@ fn Cue::start_from(
   self.check_start()
   guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
   exchange.start(from~, until?)
-  self.player.reset_mix(self.score())
-  self.select(Playing)
+  let { player, selection: { playback, .. }, .. } = self
+  player.reset_mix(self.score())
+  self.select(if playback.capture_end(player.end) { Ended } else { Playing })
 }
 
 ///|

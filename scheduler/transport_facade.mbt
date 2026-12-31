@@ -203,19 +203,22 @@ pub fn PlayableScore::capture_end(
   end : EndPosition,
 ) -> Bool {
   let { clock, compiled: { until, .. }, .. } = @session.owner(self.source)
-  if self.stop >= 0L && clock.tick() >= self.stop {
+  let is_over = self.stop >= 0L && clock.tick() >= self.stop
+  if until >= 0L && clock.sample() >= until {
+    // The tempo changes only between blocks, and this is asked after each.
+    let after = (clock.sample() - until) * clock.tempo().milli_bpm().to_int64()
+    let tick = clock.tick() - after
+    if !is_over || tick < self.stop {
+      end.sample = until
+      end.cycle = tick.to_double() / clock.ticks_per_cycle().to_double()
+      return true
+    }
+  }
+  if is_over {
     end.sample = clock.sample_at_tick(self.stop)
     end.cycle = @read.end_cycle(@session.program(self.source))
-    return true
   }
-  if until >= 0L && clock.sample() >= until {
-    let after = (clock.sample() - until) * clock.tempo().milli_bpm().to_int64()
-    end.sample = until
-    end.cycle = (clock.tick() - after).to_double() /
-      clock.ticks_per_cycle().to_double()
-    return true
-  }
-  false
+  is_over
 }
 
 ///|

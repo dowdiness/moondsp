@@ -25,6 +25,7 @@ pub fn parse_manifest(Bytes) -> Array[Entry] raise ManifestError
 pub suberror ManifestError {
   ManifestError(String)
 }
+pub impl Show for ManifestError
 
 // Types and methods
 pub(all) struct Entry {

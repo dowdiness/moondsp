@@ -183,8 +183,9 @@ a final prefix it queries only that interval, renders only those frames
 and advances by the same count. A rounded onset at the end still belongs
 to the next call. Time-varying controls update at multiples of the
 configured block size, counted from the start of the performance.
-A buffer crossing an update point needs at most two query windows.
-Preallocated scratch is reused for both. No read-ahead or saved PCM
+A buffer crossing an update point needs two query windows, and one more
+if the notes end inside it.
+Preallocated scratch is reused for all. No read-ahead or saved PCM
 is needed when the caller pauses, restarts or edits at a cut.
 
 The offline renderer uses the same control boundaries. It queries the

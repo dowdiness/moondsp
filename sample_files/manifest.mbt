@@ -95,6 +95,12 @@ pub suberror ManifestError {
 }
 
 ///|
+pub impl Show for ManifestError with fn output(self, logger) {
+  let ManifestError(reason) = self
+  logger.write_string(reason)
+}
+
+///|
 pub fn encode_manifest(samples : Array[Entry]) -> Bytes raise ManifestError {
   let manifest : Manifest = { samples, }
   let bytes = @utf8.encode(ToJson::to_json(manifest).stringify())

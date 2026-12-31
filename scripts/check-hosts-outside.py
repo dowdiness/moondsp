@@ -60,20 +60,25 @@ with tempfile.TemporaryDirectory() as directory:
     output = result.stdout + result.stderr
 
 found = set()
+places = 0
 for block in re.split(r"\n(?=\S*(?:Warning|Error):? ?\[|\[E?\d+\])", output):
     alert = re.search(r"\(alert_(\w+)\)", block)
     place = re.search(r"/hosts/(\S+?\.mbt):\d+", block)
     if alert and place:
         found.add((place[1], alert[1]))
+        places += 1
+unread = len(re.findall(r"^Warning: \[", output, re.M)) - places
 
 new = found - UNTIL_SCORES_CAN_BE_SENT
 gone = UNTIL_SCORES_CAN_BE_SENT - found
-if result.returncode or new or gone:
-    if result.returncode or new:
+if result.returncode or new or gone or unread:
+    if result.returncode or new or unread:
         print(output, file=sys.stderr)
     for name, alert in sorted(new):
         print(f"ERROR: {name} uses what the library marks #internal({alert})", file=sys.stderr)
     for name, alert in sorted(gone) if not result.returncode else []:
         print(f"ERROR: {name} no longer uses #internal({alert}): take it off the list", file=sys.stderr)
+    if unread:
+        print(f"ERROR: {unread} warnings are no uses of #internal that this can read", file=sys.stderr)
     sys.exit(1)
 print("OK: the hosts compile outside the module of the library.")
