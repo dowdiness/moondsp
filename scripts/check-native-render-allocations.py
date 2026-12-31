@@ -178,7 +178,7 @@ REQUIRED = (
 REQUIRED_BY_TYPE = (
     ("9transport", "5Track", ("next", "next__hit")),
     ("9transport", "5Clock", ("next__block",)),
-    ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
+    ("9transport", "8Playhead", ("take__pending", "index", "phase", "payload")),
     ("9transport", "4Clip", ("sync",)),
     ("9transport", "8LoopView", ("read",)),
     ("9transport", "5Steps", ("set__loop__length", "set", "at")),

@@ -149,7 +149,7 @@ test "the editor sees the change before the player" {
 ## Play a fill and return to the main pattern
 
 Bind the fill once with `track.cue`. Calling `play()` selects a pattern for
-the next block. The last selection wins. Both patterns follow the clock
+the next block the track reads. The last selection wins. Both patterns follow the clock
 even while silent, so returning to the main pattern preserves its timing.
 
 ```mbt check
@@ -203,10 +203,12 @@ has no steps, and reading a block again after `None` replays nothing.
 limit it also returns `None` and `is_running()` stays true, so check that
 if you need to tell the two apart. Calling `start()` resets time to zero.
 
-The playhead follows the clock. `track.playhead.index()` and the exact
-fractional `phase()` in `[0, 1)` are independent of how many steps you
-have read. Its `length()`, `step_rate()` and `payload()` are those of the
-last block the track read, so read the block before you look at them.
+The playhead is the clock's position in the pattern of the last block the
+track read. `track.playhead.index()` and the exact fractional `phase()` in
+`[0, 1)` are independent of how many steps you have read. After an edit to
+the length, the rate, the cue or the timing, read the block before you
+look at the playhead: until then it places the new position in the old
+pattern.
 
 ### Setup and realtime limits
 

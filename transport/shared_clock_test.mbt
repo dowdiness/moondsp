@@ -1072,3 +1072,97 @@ test "check 10: a drum part opens each block and a bass part reads with it" {
   assert_eq(drums.heard, [(0, "kick"), (137, "kick"), (17, "kick")])
   assert_eq(bass.heard, [(0, 40), (170, 43), (83, 40), (252, 43)])
 }
+
+///|
+fn four_sixteenths() -> (@transport.Clock, @transport.Steps[Int32]) raise {
+  let clock = @transport.Clock::at_start(
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
+  )
+  let notes = @transport.Steps(
+    [Some(0), Some(1), Some(2), Some(3)],
+    @transport.StepRate(steps=16),
+  )
+  (clock, notes)
+}
+
+///|
+test "a block kept across a stop and a start has no steps, and the new block starts from zero" {
+  let (clock, notes) = four_sixteenths()
+  let track = @transport.Track(notes, clock)
+  let frames = @meter.BlockFrames(6001)
+  clock.start()
+  guard clock.next_block(frames) is Some(kept) else { fail("no block") }
+  assert_true(track.next(kept) is Some({ index: 0, offset: 0, .. }))
+  clock.stop()
+  clock.start()
+  assert_true(track.next(kept) is None)
+  guard clock.next_block(frames) is Some(block) else { fail("no block") }
+  assert_true(track.next(kept) is None)
+  assert_true(track.next(block) is Some({ index: 0, offset: 0, .. }))
+  assert_true(track.next(block) is Some({ index: 1, offset: 6000, .. }))
+  assert_true(track.next(block) is None)
+}
+
+///|
+test "a track made while a block is open reads that block" {
+  let (clock, notes) = four_sixteenths()
+  clock.start()
+  guard clock.next_block(@meter.BlockFrames(6001)) is Some(block) else {
+    fail("no block")
+  }
+  let track = @transport.Track(notes, clock)
+  assert_true(track.next(block) is Some({ index: 0, offset: 0, .. }))
+  assert_true(track.next(block) is Some({ index: 1, offset: 6000, .. }))
+  assert_true(track.next(block) is None)
+}
+
+///|
+test "a cue and a timing chosen after next_block, before the first read, play in that block" {
+  let (clock, notes) = four_sixteenths()
+  let track = @transport.Track(notes, clock)
+  let fill = track.cue(
+    @transport.Steps([Some(10), Some(11)], @transport.StepRate(steps=16)),
+  )
+  clock.start()
+  guard clock.next_block(@meter.BlockFrames(12000)) is Some(block) else {
+    fail("no block")
+  }
+  fill.play()
+  // A quarter of a step is 1,500 samples.
+  track.set_timing(@transport.Timing(delay=0.25))
+  assert_true(
+    track.next(block) is Some({ index: 0, offset: 1500, payload: Some(10), }),
+  )
+  assert_true(
+    track.next(block) is Some({ index: 1, offset: 7500, payload: Some(11), }),
+  )
+  assert_true(track.next(block) is None)
+}
+
+///|
+test "before the first read of a block the playhead has the new position in the old pattern" {
+  let (clock, notes) = four_sixteenths()
+  let track = @transport.Track(notes, clock)
+  let frames = @meter.BlockFrames(6000)
+  clock.start()
+  guard clock.next_block(frames) is Some(first) else { fail("no block") }
+  assert_true(track.next(first) is Some({ index: 0, .. }))
+  assert_true(track.next(first) is None)
+  assert_eq(track.playhead.index(), 1)
+  // Four steps become three. The clock is at step 4 after the next four blocks.
+  assert_eq(notes.set_loop_length(3), Accepted)
+  for _ in 0..<3 {
+    guard clock.next_block(frames) is Some(block) else { fail("no block") }
+    while track.next(block) is Some(_) {
+
+    }
+  }
+  assert_eq(track.playhead.index(), 1)
+  assert_eq(notes.set_loop_length(4), Accepted)
+  guard clock.next_block(frames) is Some(block) else { fail("no block") }
+  // Step 5 of a loop of three is index 2; of a loop of four, index 1.
+  assert_eq(track.playhead.index(), 2)
+  assert_true(track.next(block) is Some({ index: 0, offset: 0, .. }))
+  assert_eq(track.playhead.index(), 1)
+}

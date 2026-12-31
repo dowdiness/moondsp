@@ -412,10 +412,10 @@ test "prop: a reader of hits that stops early loses the rest of that block, and 
         fail("expected block")
       }
       for _ in 0..<limit {
-        guard sequencer.track.next_hit(block)
-          is Some({ offset, payload: Some(payload), .. }) else {
+        guard sequencer.track.next_hit(block) is Some({ offset, payload, .. }) else {
           break
         }
+        guard payload is Some(payload) else { fail("next_hit returned a rest") }
         trace.push((sample + offset.to_int64(), payload))
         if stale is Some(old) {
           assert_true(sequencer.track.next_hit(old) is None)

@@ -8,8 +8,8 @@ pub struct Track[T] {
   main : Cue[T]
   /// The one view every read returns.
   priv view : StepView[T]
-  /// The last block read.
-  priv mut block : Block
+  /// The clock's count of blocks when this track last opened one.
+  priv mut opened : UInt64
   /// The end of that block once none of its steps is left to read, or -1
   /// while some are. The cursor below is kept only for a block that starts at
   /// this tick.
@@ -34,7 +34,7 @@ pub fn[T] Track::Track(
     playhead,
     main: { playhead, clip, },
     view: { index: 0, offset: 0, payload: None, },
-    block: Block(0U),
+    opened: 0UL,
     read_to: -1L,
     next_period_index: 0L,
     next_local_k: 0L,
@@ -88,17 +88,17 @@ pub fn[T] Cue::play(self : Cue[T]) -> Unit {
 
 ///|
 /// Take pending edits, cue selection and timing for the clock's open block.
-fn[T] Track::open_block(self : Track[T], block : Block) -> Unit {
+fn[T] Track::open_block(self : Track[T]) -> Unit {
   let clock = self.playhead.clock
   if self.seen_epoch != clock.transport_epoch {
     self.read_to = -1L
     self.seen_epoch = clock.transport_epoch
   }
-  let same_rate = self.playhead.begin_block()
+  let same_rate = self.playhead.take_pending()
   self.sync_to_clock(same_rate)
   self.playhead.ratchet_min_step()
   self.read_to = -1L
-  self.block = block
+  self.opened = clock.blocks
   self.mark_read_to_the_end()
 }
 
@@ -210,13 +210,13 @@ fn[T] Track::sync_to_clock(self : Track[T], same_rate : Bool) -> Unit {
 fn[T] Track::read_step(self : Track[T], block : Block) -> Bool {
   let clock = self.playhead.clock
   guard clock.is_open(block) else {
-    if !clock.is_open(self.block) {
+    if !(clock.has_open_block() && self.opened == clock.blocks) {
       self.view.payload = None
     }
     return false
   }
-  if self.block != block {
-    self.open_block(block)
+  if self.opened != clock.blocks {
+    self.open_block()
   }
   guard self.read_to < 0L else {
     self.view.payload = None

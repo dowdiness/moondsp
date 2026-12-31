@@ -45,7 +45,7 @@ fn[T] Playhead::new(
 ///|
 /// Snapshot the selected clip and pending timing for the current block.
 /// Returns `true` when `StepRate` is unchanged from the previous block.
-fn[T] Playhead::begin_block(self : Playhead[T]) -> Bool {
+fn[T] Playhead::take_pending(self : Playhead[T]) -> Bool {
   let prev_rate = self.rate
   self.selected.sync()
   self.slots = self.selected.slots

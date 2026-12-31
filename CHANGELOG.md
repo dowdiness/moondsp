@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   all: steps left unread when the clock moves on are dropped and never played late. `Sequencer::begin_block` is `next_block`.
 - **Breaking:** a stopped clock and a clock at its limit both give `None`. At the limit `is_running()` is still true;
   `Sequencer::is_running` is new for that.
-- **Breaking:** a track takes edits, its cue and its timing at its first read of a block, for a `Sequencer` too. Its playhead's
-  `length()`, `step_rate()` and `payload()` are those of the last block it read; `index()` and `phase()` follow the clock as before.
+- **Breaking:** a track takes edits, its cue and its timing at its first read of a block, for a `Sequencer` too. Its playhead
+  is the clock's position in the pattern of the last block it read, so after an edit it shows the old pattern until that read.
 - `Clock::advance` closes the open block.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
 

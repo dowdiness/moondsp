@@ -108,7 +108,7 @@ test "prop: after a block is read to its end, the next step is less than one sam
         is Some(block) else {
         fail("expected block")
       }
-      sequencer.track.open_block(block)
+      sequencer.track.open_block()
       assert_true(sequencer.track.distance_to_next_step > -behind)
       while sequencer.track.next_hit(block) is Some(_) {
 
