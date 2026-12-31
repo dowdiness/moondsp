@@ -46,6 +46,30 @@ test "a product is over with its first factor, a sum with its last term" {
 }
 
 ///|
+test "what is multiplied with 0 is silent, however long it goes on" {
+  let level = Ctl::Param("level", Gain)
+  let fall = (p : @graph.PatchBuilder[Ctl]) => {
+    p.sine(440.0) * p.shape(gate=p.gate(Gate("gate")), decay=0.3)
+  }
+  assert_near(tail_of(p => p.noise().gain(0.0)), 0.0)
+  assert_near(tail_of(p => fall(p) + p.noise().gain(0.0)), 0.3)
+  assert_near(tail_of(p => p.sine(1.0).gain(0.0).shaped_by(p.noise())), 0.0)
+  assert_near(
+    tail_of(p => {
+      p.feedback(past => fall(p) + past.ago(0.1, longest_s=0.1).gain(0.0))
+    }),
+    0.3,
+  )
+  assert_near(forgets_after(p => p.input() + p.noise().gain(0.0)), 0.0)
+  // A score can bring it back.
+  let set = (p : @graph.PatchBuilder[Ctl]) => {
+    fall(p) + p.noise().gain(p.bind(level, default=0.0))
+  }
+  assert_near(tail_of(set), 0.3)
+  assert_eq(tail_of(set, set=(level, 0.0, 0.5)), None)
+}
+
+///|
 test "an adsr is over after its release, also the longest that a score gives" {
   let release = Ctl::Param("release", Release)
   let voice = (p : @graph.PatchBuilder[Ctl]) => {
