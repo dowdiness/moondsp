@@ -133,47 +133,17 @@ test "prop: burst is 0.3 s of the same uniform white noise, decaying at 14 per s
 }
 
 ///|
-test "prop: a load refuses a recording at a rate other than the store's" {
-  @qc.quick_check_fn(
-    (pair : (Int32, Int32)) => {
-      let hz = rate_of(pair.0)
-      let recorded_at = hz.to_int() + pair.1 % 3
-      let refused = raised(() => {
-        let recording = @presets.Recording::from_mono(
-          [0.5],
-          @moondsp.SampleRate(recorded_at.to_double()),
-        )
-        recording.register(
-          bank_store(),
-          sample("piano_c4"),
-          @moondsp.SampleRate(hz),
-        )
-      })
-      match refused {
-        None => recorded_at.to_double() == hz
-        Some(@presets.SampleRefused::OtherRate(r) as error) =>
-          r == recorded_at.to_double() && r != hz && "\{error}".contains("\{r}")
-        Some(_) => false
-      }
-    },
-    max_success=200,
-  )
-}
-
-///|
 test "a load refuses a recording with a sample a float cannot hold" {
   for bad in [0.0 / 0.0, 1.0 / 0.0, 1.0e300] {
     let store = bank_store()
     let refused = raised(() => {
-      let rate = @moondsp.SampleRate(48000.0)
-      @presets.Recording::from_mono([0.5, Float::from_double(bad)], rate).register(
-        store,
-        sample("piano_c4"),
-        rate,
-      )
+      @presets.register_pcm(store, sample("piano_c4"), {
+        values: [0.5, Float::from_double(bad)],
+        layout: Mono,
+      })
     })
     match refused {
-      Some(@presets.SampleRefused::NotFinite(refused) as error) => {
+      Some(@presets.SampleRefused::SampleRefused(refused, NotFinite) as error) => {
         assert_eq(refused.sound.name(), "piano_c4")
         assert_true("\{error}".contains("piano_c4"))
       }
@@ -198,12 +168,11 @@ test "prop: a store holds the generated samples and each recording, as given" {
         }
       }
       let store = generated_store(hz)
-      let rate = @moondsp.SampleRate(hz)
       for (s, waveform) in given {
         let pcm = FixedArray::makei(waveform.length(), i => {
           Float::from_double(waveform[i])
         })
-        @presets.Recording::from_mono(pcm, rate).register(store, s, rate)
+        @presets.register_pcm(store, s, { values: pcm, layout: Mono, })
       }
       let held = @palette.Catalog::standard()
         .samples()
@@ -227,42 +196,13 @@ test "prop: a store holds the generated samples and each recording, as given" {
 }
 
 ///|
-test "recordings snapshot mutable PCM and count frames by layout" {
-  let rate = @moondsp.SampleRate(48000.0)
-  let pcm : FixedArray[Float] = [0.25, -0.5]
-  let mono = @presets.Recording::from_mono(pcm, rate)
-  let stereo = @presets.Recording::from_stereo(pcm, rate).unwrap()
-  pcm[0] = 1.0
-  pcm[1] = 0.0
-  assert_true(mono.layout() is Mono)
-  assert_true(stereo.layout() is Stereo)
-  assert_eq(mono.frames().0, 2)
-  assert_eq(stereo.frames().0, 1)
-  for recording in [mono, stereo] {
-    assert_eq(recording.scalar_count().0, 2)
-    assert_eq(recording.samples()[0], 0.25F)
-    assert_eq(recording.samples()[1], -0.5F)
-  }
-  assert_true(@presets.Recording::from_stereo([1.0], rate) is None)
-}
-
-///|
 test "a load the store has no room for keeps the samples before it" {
   let store = bank_store(capacity=80000)
   assert_true(
     raised(() => @presets.load_generated(store, @moondsp.SampleRate(48000.0)))
-    is Some(@presets.SampleRefused::Limit(s, Memory)) &&
+    is Some(@presets.SampleRefused::SampleRefused(s, Limit(Memory))) &&
     s == sample("burst"),
   )
   assert_true(store.has(id=sample("ping").sound.slot))
   assert_true(!store.has(id=sample("burst").sound.slot))
-}
-
-///|
-test "the burst alone fits a store too small for the ping" {
-  let store = bank_store(capacity=14400)
-  let burst = sample("burst")
-  @presets.load_generated(store, @moondsp.SampleRate(48000), samples=[burst])
-  assert_true(store.has(id=burst.sound.slot))
-  assert_false(store.has(id=sample("ping").sound.slot))
 }

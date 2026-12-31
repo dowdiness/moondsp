@@ -14,13 +14,11 @@ fn burst_player(
   @player.Player(
     ctx,
     @presets.standard(),
-    missing_samples=Loaded(sample => {
+    samples=Loaded(sample => {
       requests.push(sample.sound.name())
-      if sample.waveform is Recorded {
-        raise HostOffline
-      }
-      @presets.load_generated(store, rate, samples=[sample])
+      guard sample.waveform is Generated(generator) else { raise HostOffline }
       during_load()
+      Some(@presets.generate(generator, rate))
     }),
   )
 }

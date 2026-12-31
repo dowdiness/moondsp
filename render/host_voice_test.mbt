@@ -329,11 +329,9 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   // A local sample cannot take the name of a host instrument.
   let mut conflicted = false
   try {
-    let _ = sounds
-      .catalog()
-      .add_sample("stone", root=@pitch.RootPitch::parse("C4").unwrap())
+    let _ = sounds.catalog().add_sample("stone", root="C4")
   } catch {
-    @palette.DuplicateName("stone") => conflicted = true
+    RejectedName(_, DuplicateName("stone")) => conflicted = true
     _ => ()
   }
   assert_true(conflicted)
@@ -345,7 +343,11 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   )
   let mut incompatible = false
   try {
-    let _ = @player.Player(ctx, sounds, catalog=@palette.Catalog::standard())
+    let _ = @player.Player(
+      ctx,
+      sounds,
+      samples=Host(@palette.Catalog::standard()),
+    )
   } catch {
     @player.SetupError::IncompatibleCatalog => incompatible = true
     _ => ()
@@ -358,7 +360,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   assert_eq(declared.catalog().find("tick"), undeclared.find("tick"))
   incompatible = false
   try {
-    let _ = @player.Player(ctx, declared, catalog=undeclared)
+    let _ = @player.Player(ctx, declared, samples=Host(undeclared))
   } catch {
     @player.SetupError::IncompatibleCatalog => incompatible = true
     _ => ()
@@ -370,7 +372,7 @@ test "#648 check 2: add_instrument needs a name that no other added sound has; c
   assert_true(
     buffer.stage(index=0, name="stone", root_midi=60.0) is DuplicateName,
   )
-  let player = @player.Player(ctx, sounds, catalog=buffer)
+  let player = @player.Player(ctx, sounds, samples=Host(buffer))
   assert_true(player.catalog().find("stone") is Some(_))
 }
 
@@ -569,7 +571,7 @@ test "a description can change without touching scores or patches" {
     sample_rate=@moondsp.SampleRate(48000.0),
     block_size=128,
   )
-  @player.Player(ctx, described, catalog=plain.catalog())
+  @player.Player(ctx, described, samples=Host(plain.catalog()))
   .compile(read.to_song())
   .start()
 }

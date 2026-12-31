@@ -211,8 +211,10 @@ check_manifest \
   '^dowdiness/moondsp/(instrument|mini|palette|sound_bank)$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|pattern|presets|sound_bank|time))$'
 # Any recording as PCM at the rate of its host, and the manifest of a project (ADR-0045).
-check_manifest "codec/pcm/moon.pkg" '^dowdiness/moondsp/(codec/(flac|wav)|dsp)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|dsp|palette|presets))$'
-check_manifest "sample_files/moon.pkg" '^dowdiness/moondsp/(codec/pcm|palette|pitch)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|mini|palette|pitch|player|presets|render))$'
+# The channel choice belongs to the catalog. The decoder imports the
+# vocabulary, keeping the catalog and manifest independent of the codecs.
+check_manifest "codec/pcm/moon.pkg" '^dowdiness/moondsp/(codec/(flac|wav)|dsp|palette)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|dsp|palette|presets))$'
+check_manifest "sample_files/moon.pkg" '^dowdiness/moondsp/palette$' '^dowdiness/moondsp/(codec/wav|mini|palette|render)$'
 check_manifest \
   "render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|internal/cuts|meter|palette|player|presets|presets/recordings|scheduler|song|sound_bank|time))$' \
@@ -256,7 +258,7 @@ check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|presets|score|sound_bank))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 # It reads the range of `--cycles` as a `Span` (ADR-0060).
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|codec/pcm|palette|presets/recordings|sample_files|time))$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|palette|presets/recordings|sample_files|time))$'
 check_manifest "presets/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \

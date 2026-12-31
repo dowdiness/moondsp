@@ -119,6 +119,14 @@ pub struct Sample {
 }
 
 ///|
+/// Whether both sound the same under the same name, whatever their slots are.
+pub fn Sample::is_same_recording(self : Sample, other : Sample) -> Bool {
+  self.sound.codes == other.sound.codes &&
+  self.sound.root == other.sound.root &&
+  self.waveform == other.waveform
+}
+
+///|
 /// What to say of it where every sample is described.
 pub fn Sample::summary(self : Sample) -> String {
   self.description.unwrap_or("recorded at \{self.sound.root.name()}")
@@ -411,18 +419,21 @@ fn Catalog::check_new_name(
 }
 
 ///|
-/// Add a recorded sample.
-pub fn Catalog::add_sample(
+fn Catalog::append_sample(
   self : Catalog,
   name : StringView,
-  root~ : @pitch.RootPitch,
+  root : @pitch.RootPitch,
+  waveform : SampleSource,
 ) -> Catalog raise SoundNameError {
   self.check_new_name(name)
   guard self.samples.length() < SAMPLE_ENTRIES else {
     raise BankFull(SAMPLE_ENTRIES)
   }
   let slot = self.samples.length()
-  let samples = [..self.samples, recording(slot, name_codes(name), root)]
+  let samples = [
+    ..self.samples,
+    recording(slot, name_codes(name), root, waveform),
+  ]
   { ..self, samples: samples[:], }
 }
 

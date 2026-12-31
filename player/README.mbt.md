@@ -3,7 +3,7 @@
 Use [`@render.player()`](../render/README.mbt.md#capture-a-running-performance)
 for the standard voices and bundled recordings. Starting or replacing a cue
 loads any missing waveforms for that selection. For a recording in one call,
-use [`@render.audio(text)`](../render/README.mbt.md).
+use [`@render.audio(song)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
@@ -44,6 +44,11 @@ A `CompileError` leaves the current performance intact. The resulting
 `cue.replace()` to continue at the next unrendered sample. A different
 arrangement can require a restart. If the current performance cannot
 continue, `replace()` reports the reason before calling the sample loader.
+
+Use `cue.start_at(frame)` to hear a range with its preceding notes and
+effects. It returns how many frames were played before the requested one.
+It skips the earlier history where the bounds of its song show that nothing of it
+is heard any more.
 
 ## Changing sounds while they play
 
@@ -103,28 +108,46 @@ pub fn play_keys(player : @player.Player) -> Unit raise {
 }
 ```
 
-For a custom player, install these samples in the context's store or
-pass `load_sample` to `@player.Player`. Use
-`@presets.load_generated(store, rate, samples=cue.samples())` for the
-selected generators. In a loader, pass `samples=[sample]` to generate
-one waveform. The callback installs the missing waveform and returns
-`Unit`. It can raise a host error. Call `start` and
-`replace` outside the audio callback. If either fails, the current
-performance stays in place.
+`@player.Player` asks for a waveform when a cue that plays it starts or replaces
+another. Give it a function that returns one at the rate of the player:
 
-A store belongs to one catalog. It knows a waveform only by its slot, so a store
-filled for another catalog plays the wrong recordings.
+```mbt check
+///|
+pub fn player_with(
+  sounds : @sound_bank.Sounds,
+  recordings : Map[String, @moondsp.Pcm],
+) -> @player.Player raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(48000.0),
+    block_size=128,
+    samples=@player.sample_store(),
+  )
+  @player.Player(
+    ctx,
+    sounds,
+    samples=Loaded(sample => recordings.get(sample.sound.name())),
+  )
+}
+```
+
+`sample.waveform` says what it is: generated, bundled, a file, or external, which only
+the host knows. The function can raise an error of its own. Call `start` and `replace`
+outside the audio callback, as they call it. The player alone writes to its store. Without
+`sample_store()`, making the player raises `NoSampleStore`. It
+knows a waveform by the name, the root and the file of its sample.
+
+A host that gets its samples later passes `samples=Host(catalog)`, with a catalog or a
+`CatalogBuffer`. It writes each one to the store entry with the number
+`sample.sound.slot`, also while a score plays. Until then its notes are silent.
 
 | Failure at start or replacement | What to check |
 |---|---|
-| `Sample(Missing(sample))` | Install the waveform or supply a loader. |
-| `Sample(LoadFailed(sample, cause))` | Inspect the original error raised by the host. |
-| `Sample(NotInstalled(sample))` | The loader returned without filling the requested slot. |
-| `PlaybackChanged` | The loader selected a cue, changed the transport state or tempo, or advanced the clock. The newer action stays in effect. |
+| `Sample(Missing(sample))` | The function returned `None`, or there is no function. |
+| `Sample(LoadFailed(sample, cause))` | `cause` is what the function raised. |
+| `Sample(Refused(sample, error))` | The waveform is empty, not finite, or more than the store can hold. |
+| `PlaybackChanged` | The function selected a cue, changed the transport state or tempo, or advanced the clock. The newer action stays in effect. |
 
-`process()` and transport commands never run a loader. If the host
-cleared a selected sample while paused, `play()` reports
-`MissingSample(sample)`. Install it and resume again.
+If it fails, what plays goes on. `process()`, `play()` and `pause()` never load.
 
 ## Processing audio
 

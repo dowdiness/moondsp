@@ -114,8 +114,15 @@ test "a performance that starts at its end is over at once" {
 test "an end before the place to start at is told as it was given" {
   let song = @mini.compile("bpm(1000); note(\"60*8\").s(\"pluck\")")
   let player = test_player(block_size=128)
-  ignore(player.compile(song).start_at(song, 96000L, until=5000L))
+  ignore(player.compile(song).start_at(96000L, until=5000L))
   assert_eq(player.state(), Ended)
   assert_eq(player.sample_position(), 5000.0)
   assert_eq(heard(player, [128], 3000).0, [])
+}
+
+///|
+test "panic a cue received as words has no lead" {
+  let player = test_player(block_size=128)
+  let words = tracked(player, "note(\"60*8\")").words()
+  ignore(player.cue_from_words(words).start_at(8192L))
 }

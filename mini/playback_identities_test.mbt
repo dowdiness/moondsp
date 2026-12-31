@@ -34,10 +34,7 @@ test "a text with its identities is the same input elsewhere, and a draft finds 
     let base = draft.state().version()
     ignore(draft.edit(@mini.EditTransaction(base~, edits=[edit])).unwrap())
     // The other instance can know more samples than the draft did.
-    let more = @palette.Catalog::standard().add_sample(
-      "rain",
-      root=@pitch.RootPitch(69.0),
-    )
+    let more = @palette.Catalog::standard().add_sample("rain", root="69")
     for catalog in [@palette.Catalog::standard(), more] {
       let there = @mini.PlaybackInput::identified(
         text,

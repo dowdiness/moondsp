@@ -13,38 +13,26 @@ pub const DEFAULT_SAMPLE_MAX_FRAMES : Int32 = 1_440_000
 
 pub const DEFAULT_STORE_SCALARS : Int32 = 8_388_608
 
-pub fn generate(@palette.Generator, @dsp.SampleRate) -> FixedArray[Float]
-
-pub fn generated_frames(@dsp.SampleRate, samples? : ArrayView[@palette.Sample]) -> Int32
+pub fn generate(@palette.Generator, @dsp.SampleRate) -> @dsp.Pcm
 
 pub fn generator_duration(@palette.Generator) -> Double
 
-pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate, samples? : ArrayView[@palette.Sample]) -> Unit raise SampleRefused
+pub fn load_generated(@dsp.SampleStore, @dsp.SampleRate) -> Unit raise SampleRefused
 
 pub fn recorded() -> Array[@palette.Sample]
 
-pub fn register_pcm(@dsp.SampleStore, @palette.Sample, FixedArray[Float], layout~ : @dsp.PcmLayout) -> Unit raise SampleRefused
+pub fn register_pcm(@dsp.SampleStore, @palette.Sample, @dsp.Pcm) -> Unit raise SampleRefused
 
 pub fn standard() -> @sound_bank.Sounds
 
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror SampleRefused {
-  OtherRate(Double)
-  Limit(@palette.Sample, @dsp.SampleLimit)
-  NotFinite(@palette.Sample)
+  SampleRefused(@palette.Sample, @dsp.SampleRegistrationError)
 }
 pub impl Show for SampleRefused
 
 // Types and methods
-type Recording
-pub fn Recording::frames(Self) -> @dsp.FrameCount
-pub fn Recording::from_mono(FixedArray[Float], @dsp.SampleRate) -> Self
-pub fn Recording::from_stereo(FixedArray[Float], @dsp.SampleRate) -> Self?
-pub fn Recording::layout(Self) -> @dsp.PcmLayout
-pub fn Recording::register(Self, @dsp.SampleStore, @palette.Sample, @dsp.SampleRate) -> Unit raise SampleRefused
-pub fn Recording::samples(Self) -> ArrayView[Float]
-pub fn Recording::scalar_count(Self) -> @dsp.ScalarCount
 
 // Type aliases
 

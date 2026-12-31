@@ -43,7 +43,7 @@ MBT
     [[ $# == 2 ]] && grep -Eq "$2" "$root/result" || { cat "$root/result" >&2; exit 1; }
   fi
 }
-probe 'cue.start(); play.with_tempo(fast).exchange().start()'
+probe 'cue.start(); play.with_tempo(fast).exchange().start(entries=[])'
 probe 'ignore(@compiler.compile(owner, input, x => x, sounds=[]))' 'requires 2 positional arguments'
 probe 'ignore(score.0)' 'wanted +: tuple'
 probe 'ignore(@session.profile(@session.destination(owner, session)))' 'Value profile not found'

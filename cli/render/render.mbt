@@ -42,7 +42,6 @@ pub(all) suberror RenderFailure {
   OutOfBounds(@plan.BoundsError)
   MissingSample(@palette.Sample)
   UndecodableSample(@palette.Sample, @flac.FlacError)
-  UnusableSample(@palette.Sample, @presets.SampleRefused)
   InvalidRecording(@palette.Sample, String)
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
@@ -78,8 +77,6 @@ pub impl Show for RenderFailure with fn to_string(self) {
       "cannot decode sample '\{sample.sound.name()}': \{@debug.to_string(error)}"
     InvalidRecording(sample, reason) =>
       "cannot use sample '\{sample.sound.name()}': \{reason}"
-    UnusableSample(sample, error) =>
-      "cannot use sample '\{sample.sound.name()}': \{error}"
     Start(error) => "\{error}"
     Unplayable(error) => "\{error}"
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
@@ -143,14 +140,14 @@ fn Job::planned(
 /// them. `read_sample` gives the file of a recording by name.
 pub async fn Job::load(
   self : Job,
-  read_sample : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
 ) -> Array[(@palette.Sample, Profile)] {
-  let { cue, store, .. } = self.accepted
+  let { cue, waveforms, .. } = self.accepted
   let loaded = []
   for sample in cue.samples() {
-    let pcm = PCM::read(sample, read_sample)
-    pcm.register(store, sample)
-    loaded.push((sample, pcm.measure()))
+    let pcm = read_waveform(sample, read_sample)
+    waveforms[sample.sound.slot] = pcm
+    loaded.push((sample, Profile(pcm)))
   }
   loaded
 }
@@ -243,8 +240,8 @@ fn Job::start(
 ///|
 /// Start the score, after what comes before it, as far as that is still heard.
 fn Job::start_cue(self : Job) -> @player.Lead raise RenderFailure {
-  let { accepted: { player, cue, song, .. }, spec: { from, frames, .. }, } = self
-  let lead = cue.start_at(song, from, until=from + frames.to_int64()) catch {
+  let { accepted: { player, cue, .. }, spec: { from, frames, .. }, } = self
+  let lead = cue.start_at(from, until=from + frames.to_int64()) catch {
     error => raise RenderFailure::Start(error)
   }
   let refused = player.rejected_notes()

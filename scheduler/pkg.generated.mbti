@@ -57,7 +57,7 @@ pub suberror ReplaceError {
 #derive(@debug.Debug)
 pub(all) suberror SampleError {
   Missing(@palette.Sample)
-  NotInstalled(@palette.Sample)
+  Refused(@palette.Sample, @dsp.SampleRegistrationError)
   LoadFailed(@palette.Sample, Error)
 }
 pub fn SampleError::message(Self) -> String
@@ -98,8 +98,8 @@ pub fn EndPosition::sample(Self) -> Int64
 
 type Exchange
 pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
-pub fn Exchange::start(Self, from? : Int64, until? : Int64) -> Unit
-pub fn Exchange::take(Self) -> Unit
+pub fn Exchange::start(Self, entries~ : ReadOnlyArray[Int32], from? : Int64, until? : Int64) -> Unit
+pub fn Exchange::take(Self, entries~ : ReadOnlyArray[Int32]) -> Unit
 
 type Onset
 pub fn Onset::atom(Self) -> Int64
@@ -187,7 +187,7 @@ pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 pub fn PoolSpec::tail(Self, (@control.Control) -> (Double, Double)?) -> Double?
 
 type Replacement
-pub fn Replacement::commit(Self) -> Bool
+pub fn Replacement::commit(Self, entries~ : ReadOnlyArray[Int32]) -> Bool
 
 pub struct SampleSlice {
   start : @value.ControlValue

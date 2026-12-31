@@ -6,7 +6,6 @@ import {
 }
 
 import {
-  "dowdiness/moondsp",
   "dowdiness/moondsp/pattern",
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",

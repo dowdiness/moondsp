@@ -41,6 +41,7 @@ pub fn CatalogBuffer::CatalogBuffer(
         slot,
         Array(capacity=NAME_LIMIT),
         @pitch.RootPitch::assume_valid(0.0),
+        External,
       ),
     )
   }

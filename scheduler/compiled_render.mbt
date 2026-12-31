@@ -15,13 +15,12 @@ fn CompiledPlayback::collect(
   onset.count = @read.copy_bindings(q, i, onset.bindings)
   onset.sound = self.catalog.sound_at(@read.sound(q, i))
   onset.pitch = @read.pitch(q, i)
-  let slot = onset.sound.slot
   row.pool = onset.sound.pool()
   let layout = self.pools[row.pool].layout
   row.controls.read_onset(self.control_reader, q, i, schema=layout.schema)
   row.controls[Note] = onset.pitch
   if onset.sound.kind is Sample {
-    row.controls[SampleNumber] = slot.to_double()
+    row.controls[SampleNumber] = self.entries[onset.sound.slot].to_double()
   }
   // Under `.duck`, what turns the others down keeps its own level.
   let keys = if onset.sound.triggers_duck() {
@@ -187,7 +186,7 @@ fn PatternScheduler::describe_playback(
         @control.ControlValue(
           @moondsp.SamplePlayer::playback_rate(
             self.ctx.samples,
-            id=onset.sound.slot,
+            id=row.value(SampleNumber).unwrap_or(-1.0).to_int(),
             midi_pitch=onset.pitch,
             speed=speed.unwrap_or(1.0),
             loop_samples=row.value(LoopCycles).unwrap_or(0.0),

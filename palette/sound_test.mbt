@@ -96,8 +96,8 @@ test "host instruments preserve typed errors, share namespace, and keep CatalogB
   expect_err(with_stone, "stone", e => e is DuplicateName("stone"))
 
   let mut stone_rejected = false
-  ignore(with_stone.add_sample("stone", root=@pitch.RootPitch(60.0))) catch {
-    @palette.SoundNameError::DuplicateName("stone") => stone_rejected = true
+  ignore(with_stone.add_sample("stone", root="60")) catch {
+    RejectedName(_, DuplicateName("stone")) => stone_rejected = true
     _ => ()
   }
   assert_true(stone_rejected)
@@ -121,7 +121,7 @@ test "catalog slots never move; invalid entries consume no capacity" {
   }
   for name in ["", "2kick", "air.wav", "a b"] {
     let mut rejected = false
-    ignore(standard.add_sample(name[:], root~)) catch {
+    ignore(standard.add_sample(name, root="60.5")) catch {
       _ => rejected = true
     }
     assert_true(rejected)
@@ -133,14 +133,14 @@ test "catalog slots never move; invalid entries consume no capacity" {
       buffer.stage(index=i - names.length(), name~, root_midi=root.midi)
       is Accepted,
     )
-    let next = current.add_sample(name[:], root~)
+    let next = current.add_sample(name, root="60.5")
     assert_true(next.extends_layout(current))
     assert_false(current.extends_layout(next))
     current = next
     assert_eq(current.find(name[:]).unwrap().slot, i)
     let mut dup_rejected = false
-    ignore(current.add_sample(name[:], root~)) catch {
-      @palette.SoundNameError::DuplicateName(_) => dup_rejected = true
+    ignore(current.add_sample(name, root="60.5")) catch {
+      RejectedName(_, DuplicateName(_)) => dup_rejected = true
       _ => ()
     }
     assert_true(dup_rejected)
@@ -158,8 +158,8 @@ test "catalog slots never move; invalid entries consume no capacity" {
   )
   assert_true(buffer.commit(count~) is BatchRejected)
   let mut full_rejected = false
-  ignore(current.add_sample("overflow", root~)) catch {
-    @palette.SoundNameError::BankFull(_) => full_rejected = true
+  ignore(current.add_sample("overflow", root="60.5")) catch {
+    RejectedName(_, BankFull(_)) => full_rejected = true
     _ => ()
   }
   assert_true(full_rejected)
@@ -256,7 +256,7 @@ test "catalogs match by the root pitch of an instrument" {
 test "a catalog has an entry for each of its own sounds, of the right kind" {
   let catalog = @palette.Catalog::standard()
     .add_instrument("tick")
-    .add_sample("rain", root=@pitch.RootPitch(53.0))
+    .add_sample("rain", root="53")
   for i, entry in catalog.samples() {
     assert_eq(entry.sound.slot, i)
     assert_eq(catalog.sample(entry.sound), Some(entry))
@@ -298,10 +298,9 @@ fn stage_names(
 
 ///|
 test "a buffer appends after every sample its catalog already has" {
-  let root = @pitch.RootPitch(53.0)
   let start = @palette.Catalog::standard()
     .add_instrument("tick")
-    .add_sample("rain", root~)
+    .add_sample("rain", root="53")
   let buffer = @palette.CatalogBuffer(catalog=start)
   assert_true(buffer.snapshot().extends_layout(start))
   for taken in ["rain", "tick"] {
@@ -321,10 +320,9 @@ test "a buffer appends after every sample its catalog already has" {
 
 ///|
 test "a buffer of a full catalog has no room and stays readable" {
-  let root = @pitch.RootPitch(60.0)
   let mut full = @palette.Catalog::standard()
   for i in full.samples().length()..<@palette.SAMPLE_ENTRIES {
-    full = full.add_sample("voice_\{i}", root~)
+    full = full.add_sample("voice_\{i}", root="60")
   }
   let buffer = @palette.CatalogBuffer(catalog=full)
   assert_true(stage_names(buffer, ["hail"]) is [BankFull])
@@ -335,7 +333,6 @@ test "a buffer of a full catalog has no room and stays readable" {
 ///|
 test "an added sound comes before a built-in one with its name" {
   let standard = @palette.Catalog::standard()
-  let root = @pitch.RootPitch(50.0)
   for name in ["bd", "triangle", "piano_c4", "crash"] {
     let built_in = standard.find(name).unwrap()
     let buffer = @palette.CatalogBuffer()
@@ -345,7 +342,7 @@ test "an added sound comes before a built-in one with its name" {
     for
       own in [
         standard.add_instrument(name),
-        standard.add_sample(name, root~),
+        standard.add_sample(name, root="50"),
         buffer.snapshot(),
       ] {
       assert_true(own.extends_layout(standard))
@@ -361,7 +358,7 @@ test "an added sound comes before a built-in one with its name" {
       ignore(own.add_instrument(name)) catch {
         _ => refused += 1
       }
-      ignore(own.add_sample(name, root~)) catch {
+      ignore(own.add_sample(name, root="50")) catch {
         _ => refused += 1
       }
       assert_eq(refused, 2)
@@ -431,4 +428,23 @@ test "#803 phase 1: public API admission for sparse raw IDs vs dense ControlTabl
   }
   let finished = builder.finish()
   assert_eq(finished.length(), 128)
+}
+
+///|
+test "one recording too many is told with its name" {
+  let full = for
+    i in @palette.Catalog::standard().samples().length()..<@palette.SAMPLE_ENTRIES
+    catalog = @palette.Catalog::standard() {
+    continue catalog.add_sample("voice_\{i}", root="C4")
+  } nobreak {
+    catalog
+  }
+  try full.add_recording("one_more", b"", root="A4") catch {
+    error => {
+      assert_true(error is RejectedName("one_more", BankFull(64)))
+      assert_true("\{error}".contains("'one_more'"))
+    }
+  } noraise {
+    _ => fail("added to a full catalog")
+  }
 }

@@ -1,6 +1,6 @@
 ///|
 fn rain_catalog(root~ : Double = 53.0) -> @palette.Catalog raise {
-  @palette.Catalog::standard().add_sample("rain_1", root=@pitch.RootPitch(root))
+  @palette.Catalog::standard().add_sample("rain_1", root="\{root}")
 }
 
 ///|
@@ -190,11 +190,11 @@ test "waveform requirements agree with attacks over two complete cycles" {
 test "parsed Mini pattern rejects foreign catalog sample with same name and slot but different root pitch" {
   let foreign_catalog = @palette.Catalog::standard().add_sample(
     "reviewclip",
-    root=@pitch.RootPitch(12.0),
+    root="12",
   )
   let playback_catalog = @palette.Catalog::standard().add_sample(
     "reviewclip",
-    root=@pitch.RootPitch(60.0),
+    root="60",
   )
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let request = @compiled.Request(window~, hz=48000, pools=[])
@@ -358,10 +358,7 @@ test "a score cannot name a sound of another catalog" {
     .unwrap()
   // The same slot, another waveform.
   let rain = rain_catalog().find("rain_1").unwrap()
-  let hail = @palette.Catalog::standard().add_sample(
-    "hail",
-    root=@pitch.RootPitch(53.0),
-  )
+  let hail = @palette.Catalog::standard().add_sample("hail", root="53")
   assert_eq(hail.find("hail").unwrap().code(), rain.code())
   try @song.from_pattern(@score.play(rain), catalog=hail) catch {
     @song.SongProblem::Invalid(_, message) =>
@@ -830,10 +827,9 @@ test "muted earlier occurrences do not reorder sample loads (#751)" {
 
 ///|
 test "the vocabulary has the sound of a project in place of a built-in one" {
-  let root = @pitch.RootPitch::parse("A4").unwrap()
   let catalog = @palette.Catalog::standard()
-    .add_sample("crash", root~)
-    .add_sample("piano_c4", root~)
+    .add_sample("crash", root="A4")
+    .add_sample("piano_c4", root="A4")
     .add_instrument("bd", description="my kick")
   let sounds = @mini.vocabulary(catalog~).sounds
   assert_eq(sounds.length(), @mini.vocabulary().sounds.length())
@@ -863,7 +859,7 @@ test "a draft plays the sounds of a project once it has them" {
   let draft = @mini.Draft("s(\"bd\") + note(\"60\") + chord(\"C\")")
   let own = @palette.Catalog::standard()
     .add_instrument("bd")
-    .add_sample("triangle", root=@pitch.RootPitch::parse("A4").unwrap())
+    .add_sample("triangle", root="A4")
   guard draft.extend_catalog(own) is Ok(_) else { fail("refused") }
   let events = draft_events(draft)
   assert_eq(events.length(), 5)

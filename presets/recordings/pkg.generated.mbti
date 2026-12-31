@@ -2,8 +2,6 @@
 package "dowdiness/moondsp/presets/recordings"
 
 // Values
-pub fn capacity(Double) -> Int32
-
 pub fn file(String) -> Bytes?
 
 pub fn files() -> Map[String, Bytes]
