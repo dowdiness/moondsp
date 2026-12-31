@@ -598,8 +598,8 @@ fn Builder::body(
 }
 
 ///|
-/// The longest time of a note's past where the text does not say how long it is.
-const LONGEST_IN_NOTE : Double = 2.0
+/// The longest time ago, in seconds, that a method of the score can set.
+const LONGEST_FROM_SCORE : Double = 2.0
 
 ///|
 /// `signal` as it was `time` ago.
@@ -620,7 +620,7 @@ fn Builder::ago(
     }
     Input(index) => {
       let given = self.inputs[index].given
-      let longest = given.map_or(LONGEST_IN_NOTE, given => given.most)
+      let longest = given.map_or(LONGEST_FROM_SCORE, given => given.most)
       ignore(
         self.setting(
           time,
@@ -628,7 +628,7 @@ fn Builder::ago(
           0.0,
           longest,
           if given is None {
-            "from 0 to \{LONGEST_IN_NOTE} seconds"
+            "from 0 to \{LONGEST_FROM_SCORE} seconds"
           } else {
             "0 seconds or more"
           },
@@ -638,18 +638,16 @@ fn Builder::ago(
     }
     Moving(_) => {
       let { most, .. } = self.range(time.value)
-      if most < @double.infinity {
-        most
-      } else if self.is_effect {
+      guard most < @double.infinity else {
         raise Mistake(
           time.at,
-          "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
+          "nothing says how long this time can get; limit it, as in min(x, 0.5)",
         )
-      } else {
-        LONGEST_IN_NOTE
       }
+      most
     }
-    Unknown => LONGEST_IN_NOTE
+    // It is not wired.
+    Unknown => 0.0
   }
   guard !(signal is Unknown) else { return Unknown }
   // A line has some length.
