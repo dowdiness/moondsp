@@ -1,5 +1,5 @@
 import {
-  "dowdiness/moondsp/clap_host" @host,
+  "dowdiness/moondsp-clap/host",
 }
 
 pkgtype(kind: "foreign_library")

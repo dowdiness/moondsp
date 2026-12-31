@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/cli/render/internal/plan"
+package "dowdiness/moondsp-cli/render/internal/plan"
 
 import {
   "dowdiness/moondsp/meter",

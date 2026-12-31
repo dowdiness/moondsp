@@ -190,7 +190,7 @@ The Draft checks syntax and source limits as the text changes.
 for the requested window. The compiler also checks transforms against the
 destination's tick grid and reserves the work to execute the score.
 
-The live editor uses the JS-target `browser_authoring` adapter to keep this Draft
+The live editor uses the JS-target `browser/authoring` adapter to keep this Draft
 in the document worker, independent of AudioContext lifetime. Once the page knows
 the player's audio format, `player_query_window` parses it into the
 scheduler's window and `check_draft_within` gives that window to the Draft, so

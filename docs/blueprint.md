@@ -473,7 +473,7 @@ Packages (as shipped):
 - `dowdiness/moondsp/mini` — mini-notation parser
 - `dowdiness/moondsp/song` — long-form song layout of sections and parts
 - `dowdiness/moondsp/scheduler` — pattern → voice-pool bridge
-- `dowdiness/moondsp/browser` — AudioWorklet wrapper
+- `dowdiness/moondsp-browser` — AudioWorklet wrapper
 
 Planned:
 - Native platform layer (CLAP)

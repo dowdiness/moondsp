@@ -7,7 +7,7 @@ set -euo pipefail
 echo "=== moondsp package overview ==="
 echo ""
 
-for pkg in lib pattern scheduler browser browser_test cli cli/check cli/render cmd/main; do
+for pkg in pattern scheduler browser browser/authoring browser/probes clap/engine clap/host clap/plugin cli cli/check cli/render cli/main; do
   if [ -d "$pkg" ]; then
     echo "--- $pkg ---"
     moon ide outline "$pkg" 2>/dev/null | head -30

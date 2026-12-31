@@ -1,6 +1,6 @@
 # Browser facade and worklet ABI contract
 
-The `dowdiness/moondsp/browser` package has two reviewed public surfaces:
+The `dowdiness/moondsp-browser` package has two reviewed public surfaces:
 
 - the MoonBit source facade generated in
   [`browser/pkg.generated.mbti`](../browser/pkg.generated.mbti); and
@@ -789,7 +789,7 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   player_error_length, player_error_char,
   player_bpm
 
-proof-graph harness (test-only `browser_test/`, moonbit_dsp_test.wasm):
+proof-graph harness (test-only `browser/probes/`, moonbit_dsp_test.wasm):
   proof_reset, proof_init, proof_process, proof_action,
   proof_left_sample, proof_right_sample,
   proof_error_code, proof_error_length, proof_error_char,
@@ -802,7 +802,7 @@ Group meanings:
   browser with live parameter updates and node-indexed diagnostics.
 - The scheduler group is the browser live-coding host for Mini pattern and song
   text. Drum/synth pools and event routing stay internal.
-- The proof-graph harness lives in `browser_test/proof_host.mbt`
+- The proof-graph harness lives in `browser/probes/proof_host.mbt`
   (`moonbit_dsp_test.wasm`) and drives the six fixed mono/stereo compiled,
   hot-swap, and topology-edit proof graphs through a single 10-export ABI.
 - `score_compile`, `score_take` and `score_restart` return an answer. If it is not
@@ -1043,7 +1043,7 @@ new origin replaces the old group without inventing a highlight.
 Pause and visibility changes clear held observations. After a restart the last onset of the old run
 stays highlighted until the first one of the new run. This is a last-onset indication, not voice duration.
 
-`browser_authoring.locate_onsets(draft, wire)` accepts JSON rows of
+`authoring.locate_onsets(draft, wire)` accepts JSON rows of
 `7 + 3 * binding_count` fields. It returns an
 equal-length array of null or
 `{from,to,references:[{from,to}],notation:{from,to,start,pitch}|null}`.
@@ -1093,7 +1093,7 @@ on overflow; rows with unsafe identities and those of too many followers are lef
 The live editor's engine sends the rows of every fourth block, which is more than a screen
 can show. They reach the page as onsets do.
 
-`browser_authoring.locate_signals(draft, wire)` accepts a JSON array of
+`authoring.locate_signals(draft, wire)` accepts a JSON array of
 `[epoch, serial]` and returns an equal-length array of `{from,to}` or null:
 the signal's current text, or null once an edit to that text retired the
 identity. The editor shows, per located signal, the rows of its latest due
@@ -1104,7 +1104,7 @@ Observation adds no Wasm GC construction on the render path; see the
 
 ### Draft signal previews
 
-`browser_authoring.draft_signals(draft)` samples 48 buckets per curve and returns JSON.
+`authoring.draft_signals(draft)` samples 48 buckets per curve and returns JSON.
 `{ "ok": true, "graphs": [...] }` carries the sampled graphs. An empty
 array means there are no curves to draw. `{ "ok": false, "message": "..." }`
 reports a source error or unrepresentable sampling time.
@@ -1233,7 +1233,7 @@ feedback refers to the edited source. Acceptance of that version clears the
 notice even during a rest. Earlier decisions cannot clear a newer edit.
 Refusals, including a required Restart, apply to the score as a whole.
 
-The main-thread `browser_authoring.control_nesting()` export returns a JSON
+The main-thread `authoring.control_nesting()` export returns a JSON
 object string mapping every control's text name (`"gain"`, `"lpf"`,
 `"lpf_resonance"`, ...) to its nesting rule, `"multiply"` or `"override"`
 (ADR-0020 Decision 5). A later modifier for an `"override"` control replaces
@@ -1242,7 +1242,7 @@ knobs as overridden from this table only; `web/live/scripts/sync-assets.mjs`
 reads it at build time into `src/generated/control-nesting.js`, so the editor
 does not load the authoring module at startup.
 
-The main-thread `browser_authoring.project_notation(catalog, kind, content)` export
+The main-thread `authoring.project_notation(catalog, kind, content)` export
 returns a JSON string for the quoted notation, independently of playback.
 `kind` is `"note"`, `"sound"` or `"chord"`:
 
@@ -1345,7 +1345,7 @@ documentation names for host code, not additional worklet exports.
 | `MOONDSP_BROWSER_GRAPH_ERROR_RUNTIME_CONTROL` | `4` | runtime control failed |
 | `MOONDSP_BROWSER_GRAPH_ERROR_INIT` | `5` | graph initialization failed |
 
-The proof-graph harness (`browser_test/proof_host.mbt`) keeps a boolean result
+The proof-graph harness (`browser/probes/proof_host.mbt`) keeps a boolean result
 ABI. When a `proof_*` call returns `false`, `proof_error_code()` exposes one of
 the codes above, and `proof_error_length()` with `proof_error_char(i)` transports
 the error message as UTF-16 code units (out-of-range indices return `0`).
@@ -1441,7 +1441,7 @@ checkout with `npm ci --prefix web/live`.
 | MoonBit code or WASM export manifest | None; the test run builds the WASM |
 
 The live `prebuild`/`prebuild:e2e`/`predev` hooks run `scripts/sync-assets.mjs`.
-It builds `_build/wasm-gc/release/build/browser/browser.wasm` and the
+It builds `_build/wasm-gc/release/build/dowdiness/moondsp-browser/moondsp-browser.wasm` and the
 authoring adapter, copies the WASM to `web/live/public/moonbit_dsp.wasm` and
 the ring and its processor from `web/` into `public/`, and fails
 when any of them is missing. Vite's build copies those public assets into
@@ -1522,8 +1522,6 @@ they serve different hosts:
   Hosts call exported names with positional primitive values.
 - A public MoonBit function is not a worklet export unless it appears in the
   target's `exports` list in `browser/moon.pkg`.
-- A type or helper exposed by `browser/internal/*` is not part of either public
-  contract, even if it is `pub` inside that internal package.
 
 The JS and wasm-gc export lists should stay in lockstep unless a PR documents a
 target-specific reason to diverge.
@@ -1532,7 +1530,6 @@ target-specific reason to diverge.
 
 The following packages and concepts are outside the public API:
 
-- `dowdiness/moondsp/browser/internal/playback_host`
 - instrument selectors, instrument pools, demo template shapes, temporary
   output buffers, and scheduler-owned transport state
 

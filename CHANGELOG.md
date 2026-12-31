@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The programs are modules of their own
+
+- **Breaking:** the command line, the browser programs and the CLAP prototype are the modules `dowdiness/moondsp-cli`,
+  `moondsp-browser` and `moondsp-clap`, in `cli/`, `browser/` and `clap/`. None of them is published.
+  In the repository the command line is `moon run cli/main`, before `moon run cmd/main`, and build results are in
+  `_build/<target>/release/build/dowdiness/<module>/`.
+
 ### A smaller package
 
 - The published package has the library only, in 3.1 MB and not 12.2 MB. The command line, the browser and CLAP programs, the

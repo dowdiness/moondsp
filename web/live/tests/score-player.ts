@@ -4,7 +4,7 @@ import { ScoreEngine, type EngineReport } from "../src/score-engine";
 import { ScoreProgram, type CompiledScore, type ScoreText } from "../src/score-program";
 
 export const RATE = 48000;
-export const wasm = new WebAssembly.Module(await readFile(new URL("../../../_build/wasm-gc/release/build/browser/browser.wasm", import.meta.url)));
+export const wasm = new WebAssembly.Module(await readFile(new URL("../../../_build/wasm-gc/release/build/dowdiness/moondsp-browser/moondsp-browser.wasm", import.meta.url)));
 const compiler = new ScoreProgram(wasm, RATE, () => {});
 
 export function compile(text: string | ScoreText): CompiledScore {

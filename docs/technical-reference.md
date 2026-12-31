@@ -1153,7 +1153,7 @@ Current limits and browser proofs:
   updates during the crossfade window.
 - browser/AudioWorklet hot-swap and topology-transition proofs exist for both
   mono and stereo channel counts in the unified test-only proof host
-  (`browser_test/proof_host.mbt`, compiled into `moonbit_dsp_test.wasm`),
+  (`browser/probes/proof_host.mbt`, compiled into `moonbit_dsp_test.wasm`),
   verified by Playwright across both mixed crossfade blocks (including mirrored
   live controls) and settled replacement blocks.
 - proof-host queue/control paths retain a last error summary for JavaScript

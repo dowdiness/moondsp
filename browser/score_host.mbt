@@ -105,6 +105,7 @@ fn read_text(
 
 ///|
 /// `score` with the identities that were pushed with it.
+#warnings("-alert_two_instances")
 fn identified(
   score : String,
   catalog : @palette.Catalog,
@@ -121,6 +122,7 @@ fn identified(
 ///|
 /// Compile the text that was pushed to numbers for `score_word`.
 #export_name("score_compile")
+#warnings("-alert_two_instances")
 pub fn score_compile() -> ScoreAnswer {
   guard playback_host.state is Playing(player~, ..) else {
     return refuse(Rejected, "Player is not initialized")
@@ -145,6 +147,7 @@ pub fn score_compile() -> ScoreAnswer {
 ///|
 /// Play the score whose numbers were pushed, from the beginning or where the music is. Its
 /// text was pushed too, for the sounds. `between` is as in `Cue::replace`.
+#warnings("-alert_two_instances")
 fn take_score(restart~ : Bool, between : () -> Unit) -> ScoreAnswer {
   guard playback_host.state is (Playing(player~, ..) as state) else {
     return refuse(Rejected, "Player is not initialized")

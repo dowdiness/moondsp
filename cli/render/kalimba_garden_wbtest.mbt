@@ -1,6 +1,6 @@
 ///|
 async test "Kalimba Garden's rewind is audible from its first step, and warned about when cut to nothing" {
-  let source = @fs.read_text("examples/kalimba-garden.mini")
+  let source = @fs.read_text("../examples/kalimba-garden.mini")
   assert_true(source.contains(".end(0.22)"))
   let rewind = (source : String) => {
     let render = rendered(source)

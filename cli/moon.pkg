@@ -1,7 +1,7 @@
 import {
   "dowdiness/moondsp/presets/recordings",
-  "dowdiness/moondsp/cli/check",
-  "dowdiness/moondsp/cli/render",
+  "dowdiness/moondsp-cli/check",
+  "dowdiness/moondsp-cli/render",
   "dowdiness/moondsp/sample_files",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",

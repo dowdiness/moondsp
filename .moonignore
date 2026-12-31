@@ -21,13 +21,8 @@ test-results/
 
 # The programs that use the library
 /browser/
-/browser_authoring/
-/browser_test/
-/clap_engine/
-/clap_host/
-/clap_plugin/
+/clap/
 /cli/
-/cmd/
 /packages/
 /third_party/
 /web/
@@ -42,6 +37,7 @@ test-results/
 /specs/
 /tests/
 /.*
+/moon.work
 /AGENTS.md
 /CLAUDE.md
 /CONTEXT.md

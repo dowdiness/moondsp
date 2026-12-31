@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp-browser/probes"
+
+// Values
+pub fn mul_adsr_peak(Double, Int32) -> Double
+
+pub fn proof_action(Int32) -> Bool
+
+pub fn proof_error_char(Int32) -> Int32
+
+pub fn proof_error_code() -> Int32
+
+pub fn proof_error_length() -> Int32
+
+pub fn proof_init(Int32, Double, Int32) -> Bool
+
+pub fn proof_left_sample(Int32) -> Double
+
+pub fn proof_process(Double, Double, Double, Double, Double) -> Bool
+
+pub fn proof_reset() -> Unit
+
+pub fn proof_right_sample(Int32) -> Double
+
+pub fn set_force_stereo_init_failure(Bool) -> Unit
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

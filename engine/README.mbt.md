@@ -267,4 +267,4 @@ parameter automation, hot-swap, or browser resource management.
 - [`dsp/`](../dsp/) — buffers and signal-processing primitives.
 - [`graph/`](../graph/) — compilation, controls, and hot-swap.
 - [Browser API contract](https://github.com/dowdiness/moondsp/blob/main/docs/browser-api-contract.md) — JavaScript adapter.
-- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#354-host-independent-patch-engine)
+- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#354-host-independent-patch-mixer)

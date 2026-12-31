@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/browser_authoring"
+package "dowdiness/moondsp-browser/authoring"
 
 import {
   "dowdiness/moondsp/mini",
@@ -46,7 +46,7 @@ pub fn parse_manifest(Bytes, (String, String, String, String) -> Unit, (String) 
 
 pub fn player_query_window(Double, Int32, (@pattern.QueryWindow) -> Unit, (String) -> Unit) -> Unit
 
-pub fn prepare_playback(@mini.Draft) -> String
+pub fn prepare_playback(@mini.Draft, (FixedArray[Double]) -> Unit, (String) -> Unit) -> Unit
 
 pub fn prepare_recording(Bytes, Double, String, (FixedArray[Float], Int32) -> Unit, (String) -> Unit) -> Unit
 

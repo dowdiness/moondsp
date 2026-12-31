@@ -116,7 +116,7 @@ fault at its own boundary.
 
 For a section written by a musician, `SectionId::from_name` accepts
 any nonempty text and encodes it into the ID alphabet. Both Mini and
-[MoonBit arrangements](../song/README.mbt.md) use this encoding.
+[MoonBit arrangements](../timeline/README.mbt.md) use this encoding.
 
 ## Revision tokens
 

@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/clap_plugin"
+package "dowdiness/moondsp-clap/plugin"
 
 // Values
 pub fn mb_engine_all_notes_off(Int32) -> Int32
