@@ -95,8 +95,9 @@ pub fn PhaseStep::assume_valid_hz(
 }
 
 ///|
-/// The step of a note: of `note.hz()` Hz, as `from_hz` gives it. It allocates nothing and calls no `pow`, so a render can ask for the
-/// step of a note that it has just chosen.
+/// The step of a note: of `note.hz()` Hz, as `from_hz` gives it. It allocates
+/// nothing and calls no `pow`, so a render can ask for the step of a note
+/// that it has just chosen.
 ///
 /// ```mbt check
 /// test {
