@@ -88,13 +88,34 @@ fn step_at(
   side : BoundarySide,
 ) -> Int32 {
   let total = ends.end(image, count - 1).to_int64()
-  let phase = position.phase_at(side)
+  step_over(
+    position.phase_at(side),
+    position.den,
+    image,
+    ends,
+    count,
+    total,
+    side,
+  )
+}
+
+///|
+/// The one of `count` steps that `num / den` of `total` is in.
+fn step_over(
+  num : Int64,
+  den : Int64,
+  image : ScoreImage,
+  ends : StepEnds,
+  count : Int32,
+  total : Int64,
+  side : BoundarySide,
+) -> Int32 {
   let mut lo = 0
   let mut hi = count - 1
   while lo < hi {
     let mid = (lo + hi) / 2
     let end = ends.end(image, mid).to_int64()
-    let order = compare_slot(phase, total, position.den, end)
+    let order = compare_slot(num, total, den, end)
     if order < 0 || (side is Before && order == 0) {
       hi = mid
     } else {
@@ -112,18 +133,24 @@ fn @layout.Node::turn_in_cycle(
   cycle : Int64,
 ) -> Int32 {
   let ends = self.step_ends(image)
-  let mut lo = 0
-  let mut hi = self.step_count(image) - 1
-  let cycle = rotation(cycle, ends.end(image, hi).to_int64())
-  while lo < hi {
-    let mid = (lo + hi) / 2
-    if cycle < ends.end(image, mid).to_int64() {
-      hi = mid
-    } else {
-      lo = mid + 1
-    }
+  let count = self.step_count(image)
+  let lap = ends.end(image, count - 1).to_int64()
+  step_over(rotation(cycle, lap), lap, image, ends, count, lap, After)
+}
+
+///|
+/// The step that plays at `time`.
+fn @layout.Node::step_playing(
+  self : @layout.Node,
+  image : ScoreImage,
+  time : Position,
+  side : BoundarySide,
+) -> Int32 {
+  if self.operation(image) is Turns {
+    self.turn_in_cycle(image, time.cycle_at(side))
+  } else {
+    step_at(time, image, self.step_ends(image), self.step_count(image), side)
   }
-  lo
 }
 
 ///|

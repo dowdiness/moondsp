@@ -398,14 +398,8 @@ fn ControlReader::value_of(
         return @control.ControlValue::absent()
       }
       Sequence | Weighted | Turns | Euclid => {
-        let ends = node.step_ends(image)
-        let count = node.step_count(image)
         let cycle = time.cycle_at(self.side)
-        let step = if node.operation(image) is Turns {
-          node.turn_in_cycle(image, cycle)
-        } else {
-          step_at(time, image, ends, count, self.side)
-        }
+        let step = node.step_playing(image, time, self.side)
         guard node.child_at_step(image, step) is Some(child) else {
           return @control.ControlValue::absent()
         }
