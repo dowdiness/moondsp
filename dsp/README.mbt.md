@@ -289,7 +289,7 @@ backend.
 `dsp` contains reusable sample-processing code only. It does not know about
 pattern time, voices, graph topology, AudioWorklet messages, or CLAP hosts.
 
-- [Technical reference](../docs/technical-reference.md) — runtime behavior and
+- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md) — runtime behavior and
   real-time constraints.
-- [Blueprint](../docs/blueprint.md) — the larger engine architecture.
+- [Blueprint](https://github.com/dowdiness/moondsp/blob/main/docs/blueprint.md) — the larger engine architecture.
 - [`graph/`](../graph/) — compiled graphs, hot-swap, and topology editing.

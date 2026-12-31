@@ -27,7 +27,7 @@ compiled DSP graph execution:
 - **Upstream consumers**: [`scheduler/`](../scheduler/) routes pattern note
   events to voice slots and reads each note's gate duration from the
   `NoteOnResult` returned by `VoicePool::note_on`;
-  [`clap_engine/`](../clap_engine/) uses `VoicePool` for polyphonic native synthesis.
+  [`clap_engine/`](https://github.com/dowdiness/moondsp/tree/main/clap_engine) uses `VoicePool` for polyphonic native synthesis.
 - **Downstream dependencies**: [`graph/`](../graph/) provides the compiled
   synth templates and runtime controls; [`dsp/`](../dsp/) performs sample-level
   processing and stereo buffer mixing.
@@ -258,5 +258,5 @@ pan, and mixdown. It does not schedule musical time or interpret pattern arcs.
 
 - [`graph/`](../graph/) — graph compilation and runtime controls.
 - [`scheduler/`](../scheduler/) — pattern events, note expiry, and block timing.
-- [Technical reference](../docs/technical-reference.md#353-pattern-to-dsp-control-binding)
-- [Mini-to-graph boundary](../docs/mini-graph-authoring-boundary.md)
+- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#353-pattern-to-dsp-control-binding)
+- [Mini-to-graph boundary](https://github.com/dowdiness/moondsp/blob/main/docs/mini-graph-authoring-boundary.md)

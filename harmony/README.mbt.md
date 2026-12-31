@@ -93,7 +93,7 @@ note lifecycle belong to the player.
 ### Comparing strategies by ear
 
 This consumer voices C, Am, F, G7 four ways and writes each as Mini
-pitch sets. [`examples/voice-leading-ab.mini`](../examples/voice-leading-ab.mini)
+pitch sets. [`examples/voice-leading-ab.mini`](https://github.com/dowdiness/moondsp/blob/main/examples/voice-leading-ab.mini)
 plays them one after another, so the strategies can be heard back to back.
 
 D is the recommended starting point for a chord instrument: the root in a

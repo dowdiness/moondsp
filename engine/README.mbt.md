@@ -46,7 +46,7 @@ fills a buffer; it does not open an audio device or play through speakers.
 The host owns output delivery. The examples use the `dsp`, `graph`, and `engine`
 package aliases; the root `dowdiness/moondsp` facade also re-exports these types.
 For a browser application, start with the
-[browser package's API selector](../packages/browser/README.md#choose-an-api)
+[browser package's API selector](https://github.com/dowdiness/moondsp/blob/main/packages/browser/README.md#choose-an-api)
 instead of implementing your own Worklet bridge.
 
 ```mbt check
@@ -266,5 +266,5 @@ parameter automation, hot-swap, or browser resource management.
 
 - [`dsp/`](../dsp/) — buffers and signal-processing primitives.
 - [`graph/`](../graph/) — compilation, controls, and hot-swap.
-- [Browser API contract](../docs/browser-api-contract.md) — JavaScript adapter.
-- [Technical reference](../docs/technical-reference.md#354-host-independent-patch-engine)
+- [Browser API contract](https://github.com/dowdiness/moondsp/blob/main/docs/browser-api-contract.md) — JavaScript adapter.
+- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#354-host-independent-patch-engine)
