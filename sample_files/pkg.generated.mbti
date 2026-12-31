@@ -2,11 +2,8 @@
 package "dowdiness/moondsp/sample_files"
 
 import {
-  "dowdiness/moondsp/codec/flac",
-  "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/palette",
-  "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
@@ -14,37 +11,27 @@ pub const MAX_MANIFEST_BYTES : Int32 = 1048576
 
 pub const MAX_MANIFEST_MIB : Int32 = 1
 
-pub fn declare_sample(@palette.Catalog, String, String) -> Result[@palette.Catalog, String]
+pub fn channels_name(@pcm.ChannelPolicy) -> String
 
-pub fn decode(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError
+pub fn declare_sample(@palette.Catalog, String, String) -> @palette.Catalog raise ManifestError
 
-pub fn encode_manifest(Array[Entry]) -> Result[Bytes, String]
+pub fn encode_manifest(Array[Entry]) -> Bytes raise ManifestError
 
-pub fn parse_manifest(Bytes) -> Result[Array[Entry], String]
+pub fn parse_channels(String) -> @pcm.ChannelPolicy?
+
+pub fn parse_manifest(Bytes) -> Array[Entry] raise ManifestError
 
 // Errors
-#derive(@debug.Debug)
-pub suberror DecodeError {
-  InvalidFlac(@flac.FlacError)
-  InvalidRecording(String)
-  TooManyFrames(Int32)
+pub suberror ManifestError {
+  ManifestError(String)
 }
-pub impl Show for DecodeError
 
 // Types and methods
-pub(all) enum ChannelPolicy {
-  Mono
-  Preserve
-}
-pub fn ChannelPolicy::name(Self) -> String
-pub fn ChannelPolicy::parse(String) -> Self?
-
-#derive(@json.ToJson)
 pub(all) struct Entry {
   name : String
   file : FileName
   root : String
-  channels : ChannelPolicy
+  channels : @pcm.ChannelPolicy
 }
 
 pub struct FileName(String)

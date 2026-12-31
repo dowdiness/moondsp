@@ -51,6 +51,7 @@ PUBLIC_MBTI_FILES = [
     "player/pkg.generated.mbti",
     "render/pkg.generated.mbti",
     "sample_files/pkg.generated.mbti",
+    "codec/pcm/pkg.generated.mbti",
     "mini/pkg.generated.mbti",
 ]
 

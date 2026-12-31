@@ -99,7 +99,8 @@ PCM transfers use resolved slots. Only the layout, status and receipts need
 names. Reopening a manifest resolves slots again.
 
 `sample_files` owns manifest decoding (including duplicate JSON
-keys), declaration from Mini spellings and offline WAV/FLAC preparation.
+keys) and declaration from Mini spellings. `codec/pcm` owns offline WAV/FLAC
+preparation.
 The CLI resolves one file or embedded source per recording before rendering.
 It uses the player's catalog for checking. The Live worker uses the same
 conversion. The worklet imports `sounds` without importing any codecs.

@@ -5,7 +5,7 @@ import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
-  "dowdiness/moondsp/sample_files",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/mini",
   "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/player",
@@ -23,6 +23,7 @@ import {
 
 import {
   "dowdiness/moondsp/presets/recordings",
+  "dowdiness/moondsp/sample_files",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/core/json",
   "moonbitlang/quickcheck" @qc,

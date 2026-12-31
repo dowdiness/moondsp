@@ -35,12 +35,9 @@ fn standard_context(
 }
 
 ///|
-/// Problems with the bundled bank. FLAC and installation failures preserve
-/// the public decoder and sample store errors as the load failure's cause.
-pub suberror RecordingError {
+/// A catalog has a recorded sample that the bundled bank does not.
+pub suberror MissingRecording {
   MissingRecording
-  InvalidRecording(String)
-  TooManyFrames(Int32)
 }
 
 ///|
@@ -58,12 +55,7 @@ fn load_sample(
       guard @recordings.file(sample.sound.name()) is Some(bytes) else {
         raise MissingRecording
       }
-      let (pcm, layout) = @sample_files.decode(bytes, rate) catch {
-        InvalidFlac(error) => raise error
-        InvalidRecording(message) =>
-          raise RecordingError::InvalidRecording(message)
-        TooManyFrames(limit) => raise RecordingError::TooManyFrames(limit)
-      }
+      let (pcm, layout) = @pcm.decode(bytes, rate)
       @presets.register_pcm(store, sample, pcm, layout~)
     }
   }

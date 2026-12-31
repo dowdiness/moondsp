@@ -196,28 +196,26 @@ pub fn EndPosition::cycle(self : EndPosition) -> Double {
 }
 
 ///|
+/// Whether the score is over, by itself or because its performance was started to end
+/// here. `end` then has where that was.
 pub fn PlayableScore::capture_end(
   self : PlayableScore,
   end : EndPosition,
 ) -> Bool {
-  end.capture(
-    @session.owner(self.source).clock,
-    self.stop,
-    @session.program(self.source),
-  )
-}
-
-///|
-fn EndPosition::capture(
-  self : EndPosition,
-  clock : @transport.Clock,
-  stop : Int64,
-  program : @read.Program,
-) -> Bool {
-  guard stop >= 0L && clock.tick() >= stop else { return false }
-  self.sample = clock.sample_at_tick(stop)
-  self.cycle = @read.end_cycle(program)
-  true
+  let { clock, compiled: { until, .. }, .. } = @session.owner(self.source)
+  if self.stop >= 0L && clock.tick() >= self.stop {
+    end.sample = clock.sample_at_tick(self.stop)
+    end.cycle = @read.end_cycle(@session.program(self.source))
+    return true
+  }
+  if until >= 0L && clock.sample() >= until {
+    let after = (clock.sample() - until) * clock.tempo().milli_bpm().to_int64()
+    end.sample = until
+    end.cycle = (clock.tick() - after).to_double() /
+      clock.ticks_per_cycle().to_double()
+    return true
+  }
+  false
 }
 
 ///|

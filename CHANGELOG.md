@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### A host needs only public packages
 
-- `sample_files` reads and writes the manifest of a project's samples, and decodes WAV and FLAC files to PCM. The CLI
-  and the browser editor used it as an internal package.
+- `sample_files` reads and writes the manifest of a project's samples, and `codec/pcm` decodes WAV and FLAC files to PCM
+  at the rate of the host. The CLI and the browser editor used both as an internal package.
 - `presets/recordings` has the built-in recordings as FLAC files.
-- `@render.Take` records a cue one block at a time, for a host that watches what it renders. `@render.Window` says when
-  the score ends and how long it may ring.
-- **Breaking:** `@render.Ending` no longer implements a trait of an internal package.
+- `Cue::start` and `Cue::start_at` have `until`, the frame from which on no note starts. What sounds rings out. A host
+  can record a phrase with its tail by calling `process`, as `@render.audio` does.
+- `Player::effects_sound` is public, and `StereoView::interleave` copies a block to a stereo recording.
+- **Breaking:** `@render.Ending` no longer implements a trait of an internal package, and `@render.RecordingError` is
+  `MissingRecording`. What a decoder raises is passed on as it is.
 - The package no longer depends on `dowdiness/incr`, which nothing in it used.
 
 ### A time ago that nothing limits

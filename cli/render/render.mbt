@@ -106,15 +106,6 @@ pub impl Show for RenderFailure with fn to_string(self) {
 }
 
 ///|
-fn RenderFailure::from_take(error : @offline.TakeError) -> RenderFailure {
-  match error {
-    Faulted(reason) => Unplayable(reason)
-    RejectedNotes(n) => RejectedNotes(n)
-    PlaybackChanged => abort("a job keeps its player to itself")
-  }
-}
-
-///|
 /// An accepted score, and what will be played of it.
 struct Job {
   accepted : @check.AcceptedScore
@@ -152,7 +143,7 @@ fn Job::planned(
 /// them. `read_sample` gives the file of a recording by name.
 pub async fn Job::load(
   self : Job,
-  read_sample : async (String) -> (Bytes, @sample_files.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
 ) -> Array[(@palette.Sample, Profile)] {
   let { cue, store, .. } = self.accepted
   let loaded = []
@@ -183,7 +174,9 @@ pub fn Job::play(
 /// Everything reported is measured from this one time through the score.
 priv struct Performance {
   job : Job
-  take : @offline.Take
+  /// Stereo frames, left and right in turn.
+  pcm : FixedArray[Float]
+  mut written : Int32
   onsets : OnsetCounts
   log : OnsetLog?
   /// The notes of each layer, kept to compare them.
@@ -205,13 +198,13 @@ fn Job::start(
   let spec = self.spec
   let onsets = OnsetCounts(cuts(spec))
   let log = if log {
-    Some(OnsetLog(info, from=0, until=spec.window.onsets_until))
+    Some(OnsetLog(info, from=0, until=spec.frames))
   } else {
     None
   }
   let notes = if notes { Some(LayerNotes(spec)) } else { None }
   let meter = Meter(spec, player.gain())
-  let (take, lead) = self.start_take()
+  let lead = self.start_cue()
   let frame_of = (at : Int64) => (at - spec.from).to_int()
   player.observe_onsets(
     Some((at, onset) => {
@@ -226,7 +219,7 @@ fn Job::start(
       meter.onset(at, onset)
     }),
   )
-  let ring = Ring(spec.window.onsets_until)
+  let ring = Ring(spec.frames)
   player.observe_voices(
     Some((offset, onset, slice) => {
       ring.sounding = true
@@ -235,7 +228,8 @@ fn Job::start(
   )
   {
     job: self,
-    take,
+    pcm: FixedArray::make((spec.frames + spec.longest_ring) * 2, 0.0),
+    written: 0,
     onsets,
     log,
     notes,
@@ -247,22 +241,15 @@ fn Job::start(
 }
 
 ///|
-/// Start the take, after what comes before it, as far as that is still heard.
-fn Job::start_take(
-  self : Job,
-) -> (@offline.Take, @player.Lead) raise RenderFailure {
-  let { player, cue, song, .. } = self.accepted
-  let started = @offline.Take::start(
-    cue,
-    song,
-    from=self.spec.from,
-    self.spec.window,
-  ) catch {
+/// Start the score, after what comes before it, as far as that is still heard.
+fn Job::start_cue(self : Job) -> @player.Lead raise RenderFailure {
+  let { accepted: { player, cue, song, .. }, spec: { from, frames, .. }, } = self
+  let lead = cue.start_at(song, from, until=from + frames.to_int64()) catch {
     error => raise RenderFailure::Start(error)
   }
-  let dropped = player.rejected_notes()
-  guard dropped == 0 else { raise RejectedNotes(dropped) }
-  started
+  let refused = player.rejected_notes()
+  guard refused == 0 else { raise RejectedNotes(refused) }
+  lead
 }
 
 ///|
@@ -274,37 +261,48 @@ fn Job::stop(self : Job) -> Unit {
 ///|
 /// Render one block. False once the render is complete.
 fn Performance::next_block(self : Performance) -> Bool raise RenderFailure {
-  let before = self.take.written()
+  let { job: { accepted: { player, .. }, spec, }, written: before, .. } = self
   self.meter.begin_block()
-  let rendered = self.take.next_block() catch {
-    error => raise RenderFailure::from_take(error)
+  // The score and its ring are measured apart, so no block has both.
+  let end = if before < spec.frames {
+    spec.frames
+  } else {
+    spec.frames + spec.longest_ring
   }
-  let written = self.take.written()
+  let size = (end - before).min(BLOCK)
+  if size > 0 {
+    if player.process(up_to=size) is Some(reason) {
+      raise Unplayable(reason)
+    }
+    player.output().interleave(into=self.pcm, at=before)
+    self.written += size
+  }
+  let written = self.written
   if self.log is Some(log) {
     log.end_block()
   }
   if self.notes is Some(notes) {
     notes.end_block()
   }
-  self.meter.end_block(written - before)
-  if rendered {
-    let effects_sound = self.job.accepted.player.effects_sound()
+  self.meter.end_block(size)
+  if size > 0 {
+    let effects_sound = player.effects_sound()
     self.has_effects = self.has_effects || effects_sound
     self.ring.sounding = self.ring.sounding || effects_sound
-    self.ring.hear(before, self.job.accepted.player.output())
+    self.ring.hear(before, player.output())
   }
-  rendered && !self.ring.is_over(written)
+  size > 0 && !self.ring.is_over(written)
 }
 
 ///|
 fn Performance::finish(self : Performance) -> Rendering raise RenderFailure {
   let { accepted, spec, } = self.job
   let ring = self.ring
-  let cut_ringing = !ring.is_over(self.take.written())
+  let cut_ringing = !ring.is_over(self.written)
   let frames = ring.audible_until
-  let samples = self.take.finish(frames~) catch {
-    error => raise RenderFailure::from_take(error)
-  }
+  let refused = accepted.player.rejected_notes()
+  guard refused == 0 else { raise RejectedNotes(refused) }
+  let samples = self.pcm[:frames * 2]
   let sections = spec.parts.map(run => {
     let { start, end, part, .. } = run
     {

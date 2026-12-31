@@ -4,7 +4,7 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/presets/recordings",
-  "dowdiness/moondsp/sample_files",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/song",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",

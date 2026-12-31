@@ -179,25 +179,24 @@ pub fn audio(
     _ => BLOCK
   }
   let until = @time.Rational(
-    window.onsets_until.to_int64() * tempo.milli_bpm().to_int64(),
+    window.until.to_int64() * tempo.milli_bpm().to_int64(),
     @meter.TickGrid(request.rate).ticks_per_cycle(),
   )
   let player = player(sample_rate~, block_size~, sounds~)
   let cue = player.compile_for_export(song, tempo, until) catch {
     error => raise map_compile_error(error)
   }
-  guard window.frames > 0 else {
+  guard window.span.frames > 0 else {
     return { sample_rate: request.rate.hz().to_int(), samples: [], }
   }
-  cue.start() catch {
+  cue.start(until=window.until.to_int64()) catch {
     StartFaulted(TransportExhausted) => raise TransportExhausted
     PlaybackChanged => raise TransportExhausted
     Sample(error) => raise Sample(error)
   }
-  let pcm = record(player, Export(window)) catch {
-    error => raise RenderError::from_capture(CaptureError::from_take(error))
+  record(player, window.span) catch {
+    error => raise RenderError::from_capture(error)
   }
-  { sample_rate: request.rate.hz().to_int(), samples: pcm, }
 }
 
 ///|

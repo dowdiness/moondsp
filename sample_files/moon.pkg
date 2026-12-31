@@ -1,14 +1,7 @@
 import {
-  "dowdiness/moondsp",
-  "dowdiness/moondsp/codec/flac",
-  "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/pitch",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
-  "moonbitlang/core/math",
 }
-
-import {
-  "dowdiness/moondsp/presets",
-} for "test"

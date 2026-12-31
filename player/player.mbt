@@ -24,8 +24,6 @@ struct Player {
   mut last_sanitized_count : Int32
   mut output_frames : Int32
   mut cut_ticks : Int64
-  /// How often a score was selected, or played from the start.
-  mut performances : Int32
 }
 
 ///|
@@ -91,7 +89,6 @@ pub fn Player::Player(
     last_sanitized_count: 0,
     output_frames: ctx.block_size,
     cut_ticks: 0L,
-    performances: 0,
   }
 }
 
@@ -127,16 +124,6 @@ pub impl @cuts.Cursor for Player with fn commit(self, span) {
   if self.session is Selected(phase=Playing | Ended, ..) {
     self.cut_ticks = span.excess
   }
-}
-
-///|
-pub impl @cuts.Performance for Player with fn finish_score(self) {
-  @cuts.Performance::finish_score(self.scheduler)
-}
-
-///|
-pub impl @cuts.Performer for Player with fn performance(self) {
-  self.performances
 }
 
 ///|
@@ -437,11 +424,15 @@ fn Cue::exchange(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
 /// sounds. Allocates, so not on the audio thread.
 /// If the loader or `between` changes playback, leave that change in place and raise
 /// `PlaybackChanged`. `between` is as in `Cue::replace`.
+///
+/// From the frame `until` on no note starts: the player is `Ended`, and what sounds rings
+/// out. A score that takes over before then ends there too.
 pub fn Cue::start(
   self : Cue,
+  until? : Int64,
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
-  self.start_from(0L, between)
+  self.start_from(0L, until, between)
 }
 
 ///|
@@ -450,11 +441,12 @@ pub fn Cue::start(
 fn Cue::start_from(
   self : Cue,
   from : Int64,
+  until : Int64?,
   between : () -> Unit,
 ) -> Unit raise StartError {
   self.check_start()
   guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
-  exchange.start(from~)
+  exchange.start(from~, until?)
   self.player.reset_mix(self.score())
   self.select(Playing)
 }
@@ -499,10 +491,8 @@ fn apply_mix(
 fn Cue::select(self : Cue, phase : Phase) -> Unit {
   let player = self.player
   match player.session {
-    Empty | Selected(..) => {
+    Empty | Selected(..) =>
       player.session = Selected(selection=self.selection, phase~)
-      player.performances += 1
-    }
     Fault(_) => abort("faulted player cannot select a score")
   }
 }
@@ -580,7 +570,6 @@ fn Player::transport(self : Player, playing~ : Bool) -> PlayError? {
         selection.playback.restart()
         self.reset_mix(selection.score)
         run.phase = Playing
-        self.performances += 1
       }
       None
     }
@@ -656,7 +645,6 @@ pub fn Player::process(
 ///|
 /// Whether an effect of the text still sounds, or something of the past is on its way in
 /// it, whatever the voices do.
-#internal(offline_rendering)
 pub fn Player::effects_sound(self : Player) -> Bool {
   self.scheduler.effects_sound()
 }

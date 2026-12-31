@@ -1,4 +1,12 @@
 ///|
+/// What becomes of the channels of a stereo recording.
+pub(all) enum ChannelPolicy {
+  /// Their mean.
+  Mono
+  Preserve
+}
+
+///|
 #derive(Debug)
 pub suberror DecodeError {
   InvalidFlac(@flac.FlacError)
@@ -28,10 +36,10 @@ const MAX_RECORDING_SAMPLES = 8_388_608
 /// The host's frame limit applies to the rounded destination timeline only.
 pub fn decode(
   bytes : Bytes,
-  rate : @moondsp.SampleRate,
+  rate : @dsp.SampleRate,
   channels~ : ChannelPolicy = Preserve,
-  max_frames? : @moondsp.FrameCount,
-) -> (FixedArray[Float], @moondsp.PcmLayout) raise DecodeError {
+  max_frames? : @dsp.FrameCount,
+) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError {
   guard bytes.length() <= MAX_RECORDING_BYTES else {
     raise InvalidRecording("recording exceeds 32 MiB")
   }
@@ -61,7 +69,7 @@ pub fn decode(
   }
   let frames = samples.length() / source_channels
   guard frames > 0 else { raise InvalidRecording("empty recording") }
-  let layout : @moondsp.PcmLayout = match channels {
+  let layout : @dsp.PcmLayout = match channels {
     Preserve if source_channels == 2 => Stereo
     _ => Mono
   }

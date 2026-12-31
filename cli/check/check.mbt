@@ -99,10 +99,10 @@ pub fn add_samples(
   samples : ArrayView[@sample_files.Entry],
 ) -> @palette.Catalog raise CheckError {
   for entry in samples; catalog = catalog {
-    match @sample_files.declare_sample(catalog, entry.name, entry.root) {
-      Ok(next) => continue next
-      Err(message) => raise UnusableSample(message)
+    let next = @sample_files.declare_sample(catalog, entry.name, entry.root) catch {
+      ManifestError(message) => raise UnusableSample(message)
     }
+    continue next
   } nobreak {
     catalog
   }

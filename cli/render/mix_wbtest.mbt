@@ -93,7 +93,7 @@ fn performed(text : String, log~ : Bool = false) -> Performance raise {
 fn rendered_with_wholes(text : String) -> (Rendering, Array[Level]) raise {
   let performance = performed(text)
   let meter = performance.meter
-  let whole = (0, meter.spec.window.onsets_until)
+  let whole = (0, meter.spec.frames)
   let wholes = [ for layer in meter.layers => meter.level(layer, [whole]) ]
   (performance.finish(), wholes)
 }

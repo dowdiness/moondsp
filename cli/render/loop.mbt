@@ -56,12 +56,8 @@ pub fn Looping::play(
     if log is Some(log) {
       log.end_block()
     }
-    let block = player.output()
-    let (left, right) = (block.left, block.right)
-    for i in (start - at).clamp(min=0, max=size)..<size {
-      samples[(at + i - start) * 2] = left[i]
-      samples[(at + i - start) * 2 + 1] = right[i]
-    }
+    let skipped = (start - at).clamp(min=0, max=size)
+    player.output()[skipped:].interleave(into=samples, at=at + skipped - start)
     continue at + size
   }
   let dropped = player.rejected_notes() - rejected

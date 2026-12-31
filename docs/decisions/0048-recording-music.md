@@ -1,6 +1,7 @@
 # ADR-0048 — Record music without constructing a player
 
-Accepted 2026-12-17, amended 2026-12-31: a host can make an export block by block.
+Accepted 2026-12-17, amended 2026-12-31: a performance is started with its end
+([#825](https://github.com/dowdiness/moondsp/issues/825)).
 
 ## Decision
 
@@ -34,31 +35,25 @@ An export measures two exclusive frame limits once. The first stops new
 onsets and the second stops the output. They coincide for `Cut` and
 `KeepPlaying`. For `LetRing` the first stays at the phrase boundary.
 An extension in cycles uses the fractional frame left by the phrase.
-The CLI uses this same window for the main mix, event stream and layers.
+The CLI has the same two limits for the main mix, event stream and layers.
 Part reports end at the onset limit.
 
-The [window](../../render/window.mbt) determines the next block
-from the frames already written and the available capacity. Only the
-first block of a nonempty tail detaches the score. An onset that rounded
-up to that frame is still pending and is discarded. Sounding voices keep
+Where the notes stop is said when a performance starts, with `until` of
+`Cue::start`. The scheduler splits its block at that frame. No note starts
+from there on, also none that rounded up to it. Sounding voices keep
 their gates and control sources. The clock, control update positions,
-ducking, delay and room continue until the output limit.
+ducking, delay and room continue. A song that ends by itself still plays
+a note that rounded up to its end, because nothing was cut off there.
 
-The [player recording loop](../../render/take.mbt) takes either
-a capture span or an export window. Only a capture commits a fractional
-cut, as soon as the last block is copied and before notifying the host.
-Its next attack stays pending for the next take. Only an export can
-detach a score. The cursor and score operations are separate internal
-traits. The PCM buffer owns neither the clock nor the performance.
-
-A host that watches an export, as the CLI does to measure it, makes a
-`@render.Take` one block at a time. `Take::start` takes a cue and starts it,
-so the performance that it ends is its own. If the caller then starts or
-replaces a score on the same player, the take raises `PlaybackChanged` and
-leaves that score alone. No public function makes a take of a player that
-already plays. This came with
-[#825](https://github.com/dowdiness/moondsp/issues/825), which keeps hosts off
-`internal/`.
+So a recording is only a number of frames of what a player plays, and
+the [recording loop](../../render/take.mbt) is the same for a capture and an
+export. It commits a fractional cut as soon as the last block is copied and
+before notifying the host. The next attack stays pending for the next take.
+A host that watches an export, as the CLI does to measure it, starts a cue
+with `until` and calls `process` itself. No public function ends the score of
+a performance that already plays, which would take pending attacks from
+whoever started it. The PCM buffer owns neither the clock nor the
+performance.
 
 ## How a score carries its origin
 

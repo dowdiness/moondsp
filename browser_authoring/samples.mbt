@@ -68,13 +68,11 @@ pub fn add_recording(
   added : (@palette.Catalog, Double, Int32) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
-  match @sample_files.declare_sample(catalog, name, pitch) {
-    Ok(next) => {
-      let sample = next.samples()[catalog.samples().length()]
-      added(next, sample.sound.root.midi, next.samples().length() - 1)
-    }
-    Err(reason) => refused(reason)
+  let next = @sample_files.declare_sample(catalog, name, pitch) catch {
+    ManifestError(reason) => return refused(reason)
   }
+  let sample = next.samples()[catalog.samples().length()]
+  added(next, sample.sound.root.midi, next.samples().length() - 1)
 }
 
 ///|
@@ -93,7 +91,7 @@ pub fn encode_manifest(
   let entries : Array[@sample_files.Entry] = []
   let mut invalid = None
   visit((name, file, root, policy) => {
-    guard @sample_files.ChannelPolicy::parse(policy) is Some(channels) else {
+    guard @sample_files.parse_channels(policy) is Some(channels) else {
       invalid = Some("Invalid channel policy for '\{name}'.")
       return
     }
@@ -108,10 +106,10 @@ pub fn encode_manifest(
   if invalid is Some(reason) {
     return refused(reason)
   }
-  match @sample_files.encode_manifest(entries) {
-    Ok(bytes) => ready(bytes)
-    Err(reason) => refused(reason)
+  let bytes = @sample_files.encode_manifest(entries) catch {
+    ManifestError(reason) => return refused(reason)
   }
+  ready(bytes)
 }
 
 ///|
@@ -121,12 +119,12 @@ pub fn parse_manifest(
   emit : (String, String, String, String) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
-  match @sample_files.parse_manifest(bytes) {
-    Err(reason) => refused(reason)
-    Ok(entries) =>
-      for entry in entries {
-        emit(entry.name, entry.file.0, entry.root, entry.channels.name())
-      }
+  let entries = @sample_files.parse_manifest(bytes) catch {
+    ManifestError(reason) => return refused(reason)
+  }
+  for entry in entries {
+    let channels = @sample_files.channels_name(entry.channels)
+    emit(entry.name, entry.file.0, entry.root, channels)
   }
 }
 
@@ -157,10 +155,10 @@ pub fn prepare_recording(
   refused : (String) -> Unit,
 ) -> Unit {
   let rate = @moondsp.SampleRate(hz) catch { e => return refused("\{e}") }
-  guard @sample_files.ChannelPolicy::parse(policy) is Some(channels) else {
+  guard @sample_files.parse_channels(policy) is Some(channels) else {
     return refused("Invalid channel policy: \{policy}")
   }
-  let (pcm, layout) = @sample_files.decode(
+  let (pcm, layout) = @pcm.decode(
     bytes,
     rate,
     channels~,

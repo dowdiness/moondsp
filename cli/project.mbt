@@ -28,10 +28,10 @@ async fn Project::beside(path : String) -> Project raise UsageError {
     "'\{path}'",
     limit_mib=@sample_files.MAX_MANIFEST_MIB,
   )
-  match @sample_files.parse_manifest(bytes) {
-    Ok(entries) => { manifest: Some({ path, entries, }), }
-    Err(message) => raise UsageError("\{path}: \{message}")
+  let entries = @sample_files.parse_manifest(bytes) catch {
+    ManifestError(message) => raise UsageError("\{path}: \{message}")
   }
+  { manifest: Some({ path, entries, }), }
 }
 
 ///|
@@ -88,7 +88,7 @@ async fn Project::inputs(
 async fn Project::read_sample(
   self : Project,
   name : String,
-) -> (Bytes, @sample_files.ChannelPolicy)? raise UsageError {
+) -> (Bytes, @pcm.ChannelPolicy)? raise UsageError {
   if self.manifest is Some(manifest) &&
     manifest.entries.iter().find_first(entry => entry.name == name)
     is Some(entry) {

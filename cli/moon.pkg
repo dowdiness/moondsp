@@ -3,6 +3,7 @@ import {
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render",
   "dowdiness/moondsp/sample_files",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
   "moonbitlang/core/argparse",

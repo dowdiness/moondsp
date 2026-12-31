@@ -57,16 +57,3 @@ pub fn measure(
   let excess = frames * tempo.milli_bpm().to_int64() - due
   { frames: frames.to_int(), excess, }
 }
-
-///|
-/// Stop admitting attacks while existing voices and effects keep sounding.
-pub(open) trait Performance {
-  fn finish_score(Self) -> Unit
-}
-
-///|
-/// A player goes from one performance to another at its caller's wish.
-pub(open) trait Performer {
-  /// Another number once it plays another score, or one from the start.
-  fn performance(Self) -> Int32
-}

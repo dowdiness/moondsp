@@ -10,15 +10,16 @@ pub struct Lead {
 ///|
 /// Start this cue and play it up to the sample `at`, from so early that it then sounds as
 /// if it had been played from the beginning. `song` is what it was compiled from, which
-/// one from words does not have. Not for the audio thread.
+/// one from words does not have. `until` is as in `Cue::start`. Not for the audio thread.
 pub fn Cue::start_at(
   self : Cue,
   song : @song.Song,
   at : Int64,
+  until? : Int64,
 ) -> Lead raise StartError {
   let { player, .. } = self
   let (from, endless) = self.start_for(song, at)
-  self.start_from(from, () => ())
+  self.start_from(from, until, () => ())
   let block = player.block_size().to_int64()
   for now = from; now < at; now = now + block {
     if player.process(up_to=(at - now).min(block).to_int()) is Some(reason) {

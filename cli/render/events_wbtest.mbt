@@ -41,7 +41,7 @@ fn rows_of(text : String) -> Array[String] raise {
 
 ///|
 #cfg(target="native")
-fn factory_sources() -> Map[String, (Bytes, @sample_files.ChannelPolicy)] {
+fn factory_sources() -> Map[String, (Bytes, @pcm.ChannelPolicy)] {
   Map([ for name, bytes in @recordings.files() => (name, (bytes, Mono)) ])
 }
 
@@ -49,7 +49,7 @@ fn factory_sources() -> Map[String, (Bytes, @sample_files.ChannelPolicy)] {
 #cfg(target="native")
 async fn played(
   text : String,
-  read : async (String) -> (Bytes, @sample_files.ChannelPolicy)?,
+  read : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
   samples~ : ArrayView[@sample_files.Entry] = [],
 ) -> Rendering {
   let job = Job(accepted(text, samples~))

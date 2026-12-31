@@ -6,6 +6,7 @@ import {
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/sample_files",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/mini",

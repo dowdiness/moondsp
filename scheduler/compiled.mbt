@@ -13,6 +13,8 @@ priv struct CompiledPlayback {
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
+  /// The frame from which on no note starts, whatever the score has there.
+  mut until : Int64
   mut catalog : @palette.Catalog
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
@@ -40,6 +42,7 @@ fn CompiledPlayback::CompiledPlayback(
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
+    until: @read.OPEN_END,
     catalog: @palette.Catalog::standard(),
     carried: 0,
     observer: None,
@@ -75,6 +78,7 @@ fn CompiledPlayback::set_pools(
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END
+  self.until = @read.OPEN_END
   self.carried = 0
   for row in self.rows {
     @read.retire(row.binding)
@@ -98,8 +102,8 @@ fn CompiledPlayback::install(
 }
 
 ///|
-/// Drop any attacks rounded to the first frame of the tail. Sounding
-/// rows retain their bindings and their original gate deadlines.
+/// Start no more notes, also none that was rounded to this frame. Those that sound keep
+/// their bindings and their gates.
 fn CompiledPlayback::finish_score(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   for i in 0..<self.carried {
@@ -107,11 +111,6 @@ fn CompiledPlayback::finish_score(self : CompiledPlayback) -> Unit {
     @read.retire(row.binding)
   }
   self.carried = 0
-}
-
-///|
-pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
-  self.compiled.finish_score()
 }
 
 ///|
