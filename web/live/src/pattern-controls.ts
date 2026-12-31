@@ -10,7 +10,7 @@ import { mountChordControls } from "./chord-controls";
 import { DEFAULT_CHORD } from "./chord-model";
 import {
   projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
-  keepingSelection, mapPosition, BOUNDARY_MAX, BOUNDARY_MIN, BOUNDARY_STEP, type Edit, type NotationProjection, type SourceChange,
+  keepingSelection, mapPosition, BOUNDARY_STEP, type Edit, type NotationProjection, type SourceChange,
 } from "./notation-structure";
 import { dispatchPatternEdit } from "./pattern-edit";
 import { columnFor } from "./roving-focus";
@@ -205,7 +205,6 @@ class PatternWidgetDOM {
     const repeatLabel = this.numberControl(this.repeat, "Repeat", "Repeat selected source", 1, 16, 1,
       () => this.editStructure("repeat", this.repeat.valueAsNumber));
     this.share.type = "range";
-    this.share.min = String(BOUNDARY_MIN); this.share.max = String(BOUNDARY_MAX); this.share.step = String(BOUNDARY_STEP);
     this.share.setAttribute("aria-label", "Share with next step");
     this.share.addEventListener("change", () => this.changeBoundary(this.pattern.selectedNode, this.share.valueAsNumber));
     this.shareLabel.className = "structure-share";
@@ -455,7 +454,8 @@ class PatternWidgetDOM {
     this.length.value = String(node?.weight ?? 1);
     this.length.max = String(Math.min(16, 256 - total + (node?.weight ?? 1)));
     this.length.disabled = unsupportedSelection || multiple || !node;
-    this.length.title = "Relative share within the parent group; changes the other shares too";
+    this.length.title = node?.slot === "cycle" ? "Cycles this step lasts; changes how long its group lasts"
+      : "Relative share within the parent group; changes the other shares too";
     const repeats = node?.modifiers.filter(m => m.kind === "repeat") ?? [];
     this.repeat.value = String(repeats.at(-1)?.value ?? 1);
     this.repeat.disabled = unsupportedSelection || multiple || !node || repeats.length > 1 || !!node.modifiers.some(m => ["slow", "euclid", "degrade"].includes(m.kind));
@@ -464,6 +464,9 @@ class PatternWidgetDOM {
     const boundary = this.pattern.structure && this.pattern.selectedNode !== null
       ? boundaryInfo(this.pattern.structure, this.pattern.selectedNode) : null;
     this.shareLabel.hidden = unsupportedSelection || multiple || !boundary;
+    // A range input counts its steps from its least value.
+    const shareStep = boundary?.step ?? BOUNDARY_STEP;
+    this.share.min = String(shareStep); this.share.max = String(1 - shareStep); this.share.step = String(shareStep);
     this.share.value = String(boundary?.ratio ?? 0.5);
     this.share.setAttribute("aria-valuetext", `${Math.round((boundary?.ratio ?? 0.5) * 100)}% of the pair`);
     this.share.title = "Move the boundary with the next sibling; keep all other boundaries fixed";

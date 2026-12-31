@@ -17,7 +17,14 @@ export type NotationNode = Readonly<{
   value: string;
   parent: number | null;
   children: number[];
+  /** The slots a step takes of its layer. */
   weight: number;
+  /**
+   * What one slot lasts: a share of the cycle in `[a b]` and in the quotes
+   * themselves, a whole cycle in `<a b>`. There, a layer lasts as many cycles
+   * as its weights add up to.
+   */
+  slot: "share" | "cycle";
   modifiers: NotationModifier[];
 }>;
 
@@ -203,6 +210,7 @@ function decodeProjection(value: unknown): NotationProjection {
         typeof raw.value !== "string" || !(raw.parent === null || isInt(raw.parent)) ||
         !Array.isArray(raw.children) || !raw.children.every(isInt) ||
         typeof raw.weight !== "number" || !Number.isFinite(raw.weight) ||
+        (raw.slot !== "share" && raw.slot !== "cycle") ||
         !Array.isArray(raw.modifiers)) return invalidProjection("Invalid notation node");
     const modifiers: NotationModifier[] = [];
     for (const mod of raw.modifiers) {
@@ -213,7 +221,7 @@ function decodeProjection(value: unknown): NotationProjection {
       modifiers.push(Object.freeze({ kind: mod.kind as NotationModifier["kind"], from: mod.from, to: mod.to, value: mod.value, args: [...mod.args] }));
     }
     nodes.push(Object.freeze({ kind: raw.kind as NotationNode["kind"], from: raw.from, baseTo: raw.baseTo, end: raw.end,
-      value: raw.value, parent: raw.parent, children: [...raw.children], weight: raw.weight, modifiers }));
+      value: raw.value, parent: raw.parent, children: [...raw.children], weight: raw.weight, slot: raw.slot, modifiers }));
   }
   const roots = value.roots.filter(isInt);
   if (roots.length !== value.roots.length) return invalidProjection("Invalid notation roots");
@@ -340,7 +348,12 @@ export function boundaryRatio(at: number, start: number, end: number): number {
   return clampBoundary((at - start) / Math.max(1e-9, end - start));
 }
 
-export function boundaryInfo(projection: NotationProjection, index: number): { right: number; ratio: number } | null {
+/**
+ * The boundary after step `index`, which the pair around it can move while
+ * their layer keeps its length. `step` is the least ratio it moves by. Whole
+ * cycles do not divide, so two steps of one cycle each have no boundary.
+ */
+export function boundaryInfo(projection: NotationProjection, index: number): { right: number; ratio: number; step: number } | null {
   if (projection.error) return null;
   const node = projection.nodes[index];
   if (!node || node.kind !== "atom" && node.kind !== "group" || node.parent === null) return null;
@@ -352,7 +365,8 @@ export function boundaryInfo(projection: NotationProjection, index: number): { r
   if (!right || (right.kind !== "atom" && right.kind !== "group")) return null;
   const total = node.weight + right.weight;
   if (!(node.weight > 0) || !(right.weight > 0) || !Number.isFinite(total)) return null;
-  return { right: parent.children[at + 1], ratio: node.weight / total };
+  if (node.slot === "cycle" && total <= 2) return null;
+  return { right: parent.children[at + 1], ratio: node.weight / total, step: node.slot === "cycle" ? 1 / total : BOUNDARY_STEP };
 }
 
 export function moveBoundary(content: string, projection: NotationProjection, index: number, ratio: number): Edit<SourceChange[]> {
@@ -366,15 +380,19 @@ export function moveBoundary(content: string, projection: NotationProjection, in
     for (let i = 0; i < original.length; i++) {
       if (!Number.isFinite(original[i]) || original[i] <= 0 || original[i] > 16) refuse("Cannot edit invalid sibling weights");
     }
-    const divisor = original.reduce((common, weight) => greatestCommonDivisor(common, weight));
+    // Steps that share a cycle keep their boundaries when all weights scale
+    // together. In `<a b>` a weight is a number of cycles, and stays.
+    const cycles = selected.slot === "cycle";
+    const divisor = cycles ? 1 : original.reduce((common, weight) => greatestCommonDivisor(common, weight));
     const baseline = original.map(weight => weight / divisor);
     const pairSum = baseline[at] + baseline[at + 1];
     const currentRatio = baseline[at] / pairSum;
     if (currentRatio === ratio) return [];
+    if (cycles && pairSum <= 2) refuse("These steps last one cycle each. Set the weight of one to hold it for more cycles");
     let best: number[] | null = null;
     let bestError = Infinity;
     // Uniform scaling preserves every sibling boundary except the selected one.
-    const maxScale = Math.min(...baseline.map(weight => Math.floor(16 / weight)), Math.floor(256 / baseline.reduce((a, b) => a + b, 0)));
+    const maxScale = cycles ? 1 : Math.min(...baseline.map(weight => Math.floor(16 / weight)), Math.floor(256 / baseline.reduce((a, b) => a + b, 0)));
     for (let scale = 1; scale <= maxScale; scale++) {
       const total = pairSum * scale;
       for (let left = 1; left < total; left++) {

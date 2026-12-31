@@ -1,6 +1,6 @@
 // Functional core for the note grid: where a phrase's notes, rests, and resize
 // edges are drawn, what lies under a point, and the SVG that shows them.
-import { relocationTarget, type NotationEvent, type NotationNode, type NotationProjection } from "./notation-structure";
+import { boundaryInfo, relocationTarget, type NotationEvent, type NotationNode, type NotationProjection } from "./notation-structure";
 import type { Step } from "./pattern-controls";
 import { midiValue } from "./pitch";
 import { ROW_H, TIME_H, W, boundedPitch, type PlotScale } from "./score-geometry";
@@ -92,13 +92,14 @@ function edgesOf(structure: NotationProjection, event: NotationEvent, end: numbe
     if (!adjacent) continue;
     const leftNode = side === "left" ? neighbor : event.node;
     const rightNode = side === "left" ? event.node : neighbor;
-    const leftWeight = structure.nodes[leftNode].weight, rightWeight = structure.nodes[rightNode].weight;
+    const boundary = boundaryInfo(structure, leftNode);
+    if (!boundary) continue;
     const center = scale.time(side === "left" ? event.start : event.end);
     edges.push({
       side, leftNode, rightNode,
       pairStart: side === "left" ? adjacent.start : event.start,
       pairEnd: side === "left" ? event.end : adjacent.end,
-      ratio: leftWeight / (leftWeight + rightWeight),
+      ratio: boundary.ratio,
       hit: { x: center - Math.min(scale.px(4), width / 4), y: block.y, width: Math.max(1, Math.min(scale.px(8), width / 2)), height: block.height },
       // The grip sits just inside the note so it never reads as a stray tick.
       markX: center + (side === "left" ? 1 : -1) * Math.min(scale.px(5), width / 4),

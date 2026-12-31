@@ -230,3 +230,54 @@ test("range transpose is atomic at MIDI limits and duplicate keeps independent r
   const highProjection = projectNotation("note", high);
   expect(transposeRange(high, highProjection, [leafNodes(highProjection)[0]], 1)).toMatchObject({ ok: false });
 });
+
+test("a step in <> says that its weight counts cycles", () => {
+  const projection = projectNotation("note", "C4 <D4@3 [E4 F4]>");
+  expect(projection.error).toBeNull();
+  const slots = Object.fromEntries(leafNodes(projection).map(index => [projection.nodes[index].value, projection.nodes[index].slot]));
+  expect(slots).toEqual({ C4: "share", D4: "cycle", E4: "share", F4: "share" });
+  expect(projectNotation("note", "<C4>").nodes[0].slot).toBe("cycle");
+  expect(projection.span).toBe(4);
+});
+
+test("a boundary in <> moves by whole cycles and keeps how long the group lasts", () => {
+  const content = "<C4@3 D4 E4>";
+  const projection = projectNotation("note", content);
+  const [c, d, e] = leafNodes(projection);
+  expect(boundaryInfo(projection, c)).toEqual({ right: d, ratio: 0.75, step: 0.25 });
+  const edited = apply(content, applied(moveBoundary(content, projection, c, 0.5)));
+  expect(edited).toBe("<C4@2 D4@2 E4>");
+  expect(projectNotation("note", edited).span).toBe(projection.span);
+  // Weights with a common divisor are cycles too, and are not reduced.
+  const even = "<C4@2 D4@2>";
+  const evenProjection = projectNotation("note", even);
+  expect(apply(even, applied(moveBoundary(even, evenProjection, leafNodes(evenProjection)[0], 0.75)))).toBe("<C4@3 D4@1>");
+  // One cycle each: there is nothing between them to move.
+  expect(boundaryInfo(projection, d)).toBeNull();
+  expect(moveBoundary(content, projection, d, 0.75)).toMatchObject({ ok: false, reason: expect.stringMatching(/one cycle each/) });
+  expect(projection.nodes[e].weight).toBe(1);
+});
+
+test("edits in <> that name a length or a copy change how many cycles it lasts, and the others do not", () => {
+  const content = "<C4 D4 [E4 F4]>";
+  const projection = projectNotation("note", content);
+  const [c, d, e] = leafNodes(projection);
+  const after = (changes: Parameters<typeof apply>[1]) => {
+    const text = apply(content, changes);
+    return [text, projectNotation("note", text).span];
+  };
+  expect(after(applied(relocateNode(content, projection, c, d)).changes)).toEqual(["<D4 C4 [E4 F4]>", 3]);
+  expect(after(applied(moveRange(content, projection, [c], 2)).changes)).toEqual(["<D4 [E4 F4] C4>", 3]);
+  expect(after(applied(transposeRange(content, projection, [c, d], 2)).changes)).toEqual(["<D4 E4 [E4 F4]>", 3]);
+  expect(after(applied(splitNode(content, projection, c)))).toEqual(["<[C4 C4] D4 [E4 F4]>", 3]);
+  expect(after(applied(repeatNode(content, projection, c, 2)))).toEqual(["<C4*2 D4 [E4 F4]>", 3]);
+  expect(after(applied(weightNode(content, projection, c, 2)))).toEqual(["<C4@2 D4 [E4 F4]>", 4]);
+  expect(after(applied(duplicateRange(content, projection, [d])).changes)).toEqual(["<C4 D4 D4 [E4 F4]>", 4]);
+  // Inside a step of <>, a sequence divides its cycle as anywhere else.
+  expect(boundaryInfo(projection, e)).toMatchObject({ ratio: 0.5, step: 0.05 });
+  // A copy that would leave what the editor shows is refused, and says why.
+  const long = "<" + Array.from({ length: 16 }, () => "C4").join(" ") + ">";
+  const longProjection = projectNotation("note", long);
+  expect(duplicateRange(long, longProjection, [leafNodes(longProjection)[0]]))
+    .toMatchObject({ ok: false, reason: expect.stringMatching(/up to 16 cycles; this one repeats after 17/) });
+});

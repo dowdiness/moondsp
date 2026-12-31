@@ -1,6 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import type { Pattern, Step } from "./pattern-controls";
-import { BOUNDARY_STEP, applySourceChanges, boundaryInfo, boundaryRatio, clampBoundary, duplicateRange, extendSourceRange, keepingSelection,
+import { applySourceChanges, boundaryInfo, boundaryRatio, clampBoundary, duplicateRange, extendSourceRange, keepingSelection,
   mapPosition, moveBoundary, moveRange, projectNotation, relocateNode, sourceRangeNodes, transposeRange,
   type Edit, type NotationEvent, type NotationProjection, type SourceEdit } from "./notation-structure";
 import { EMPTY_GRID, bandNodes, gridLayout, hitGrid, isPhraseRange, moveTargets, nearestNode, nodeAt, noteMidi, noteNodes, pitchName,
@@ -695,7 +695,7 @@ export function mountNoteGrid(
     }
     const info = boundaryInfo(phrase.structure, nodeIndex);
     if (!info) { setMessage("This note has no right boundary to resize."); return true; }
-    const edit = boundaryEdit(phrase, nodeIndex, clampBoundary(info.ratio + direction * BOUNDARY_STEP), nodeIndex);
+    const edit = boundaryEdit(phrase, nodeIndex, clampBoundary(info.ratio + direction * info.step), nodeIndex);
     if (edit.ok && !edit.value.changes.length) setMessage("This note boundary cannot move further.");
     else applyEdit(edit, EDGE_REFUSED);
     return true;

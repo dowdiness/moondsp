@@ -1,4 +1,4 @@
-import { BOUNDARY_STEP, boundaryInfo, boundaryRatio, clampBoundary } from "./notation-structure";
+import { boundaryInfo, boundaryRatio, clampBoundary } from "./notation-structure";
 import { W, plotScale, scoreGeometry } from "./score-geometry";
 import type { SourceElement, SourceElements } from "./source-elements";
 import { STRIP_ROW, hitStrip, stripLayout, stripNodes, stripPoint, stripRowPixels, type StripLayout, type StripPhrase, type StripTarget } from "./structure-layout";
@@ -135,7 +135,7 @@ export function mountStructureStrip(
     if (focusedBoundary !== null && (target === svg || handle !== null) && horizontal) {
       const info = boundaryInfo(phrase.structure, focusedBoundary);
       if (!info) { focusedBoundary = null; return; }
-      controls.boundary(focusedBoundary, clampBoundary(info.ratio + (event.key === "ArrowRight" ? BOUNDARY_STEP : -BOUNDARY_STEP)));
+      controls.boundary(focusedBoundary, clampBoundary(info.ratio + (event.key === "ArrowRight" ? info.step : -info.step)));
       svg.focus({ preventScroll: true });
       event.preventDefault();
       return;
