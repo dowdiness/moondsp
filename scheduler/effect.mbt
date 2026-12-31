@@ -546,45 +546,63 @@ fn Effects::reset(self : Effects) -> Unit {
 }
 
 ///|
-/// Whether anything of the past of one can still be heard.
-fn Effects::may_sound(self : Effects) -> Bool {
-  self.playing.may_sound() || self.ringing.any(score => score.may_sound())
+/// How many scores there are to listen to: the one that plays, and those that ring out.
+fn Effects::count(self : Effects) -> Int32 {
+  self.ringing.length() + 1
 }
 
 ///|
-fn ScoreEffects::may_sound(self : ScoreEffects) -> Bool {
-  self.effects.any(effect => effect.may_sound())
+/// The one that plays is number 0. After it are those that ring out, the latest first.
+fn Effects::score(self : Effects, number : Int32) -> ScoreEffects {
+  if number == 0 {
+    self.playing
+  } else {
+    self.ringing[number - 1]
+  }
+}
+
+///|
+/// Whether `is_so` holds for any effect of any score.
+fn Effects::any(self : Effects, is_so : (Effect) -> Bool) -> Bool {
+  for i in 0..<self.count() {
+    for effect in self.score(i).effects {
+      if is_so(effect) {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+/// Whether anything of the past of one can still be heard.
+fn Effects::may_sound(self : Effects) -> Bool {
+  self.any(effect => effect.may_sound())
+}
+
+///|
+/// Whether the note of one is still to end.
+fn Effects::has_held_note(self : Effects) -> Bool {
+  self.any(effect => effect.note is Some(note) && note.is_held)
 }
 
 ///|
 /// Those of earlier scores too, as there is one tempo.
 fn Effects::set_tempo(self : Effects, bpm : @moondsp.Bpm) -> Unit {
-  self.playing.set_tempo(bpm)
-  for score in self.ringing {
-    score.set_tempo(bpm)
-  }
-}
-
-///|
-fn ScoreEffects::set_tempo(self : ScoreEffects, bpm : @moondsp.Bpm) -> Unit {
-  for effect in self.effects {
-    effect.spaces.set_tempo(bpm)
+  for i in 0..<self.count() {
+    for effect in self.score(i).effects {
+      effect.spaces.set_tempo(bpm)
+    }
   }
 }
 
 ///|
 fn Effects::retime(self : Effects, clock : @transport.Clock) -> Unit {
-  self.playing.retime(clock)
-  for score in self.ringing {
-    score.retime(clock)
-  }
-}
-
-///|
-fn ScoreEffects::retime(self : ScoreEffects, clock : @transport.Clock) -> Unit {
-  for effect in self.effects {
-    if effect.note is Some(note) {
-      note.retime(clock)
+  for i in 0..<self.count() {
+    for effect in self.score(i).effects {
+      if effect.note is Some(note) {
+        note.retime(clock)
+      }
     }
   }
 }
@@ -592,35 +610,13 @@ fn ScoreEffects::retime(self : ScoreEffects, clock : @transport.Clock) -> Unit {
 ///|
 /// As `Effect::next_deadline`, for all of them.
 fn Effects::next_deadline(self : Effects, at : Int64, stop : Int64) -> Int64 {
-  let mut next = self.playing.next_deadline(at, stop)
-  for score in self.ringing {
-    next = score.next_deadline(at, next)
-  }
-  next
-}
-
-///|
-fn ScoreEffects::next_deadline(
-  self : ScoreEffects,
-  at : Int64,
-  stop : Int64,
-) -> Int64 {
   let mut next = stop
-  for effect in self.effects {
-    next = effect.next_deadline(at, next)
+  for i in 0..<self.count() {
+    for effect in self.score(i).effects {
+      next = effect.next_deadline(at, next)
+    }
   }
   next
-}
-
-///|
-/// Whether the note of one is still to end.
-fn Effects::has_held_note(self : Effects) -> Bool {
-  self.playing.has_held_note() || self.ringing.any(score => score.has_held_note())
-}
-
-///|
-fn ScoreEffects::has_held_note(self : ScoreEffects) -> Bool {
-  self.effects.any(effect => effect.note is Some(note) && note.is_held)
 }
 
 ///|
@@ -654,9 +650,8 @@ fn Effects::follow(
   run : @read.Performance,
   ahead : Int64,
 ) -> Unit {
-  self.follow_score(self.playing, reader, run, ahead)
-  for score in self.ringing {
-    self.follow_score(score, reader, run, ahead)
+  for i in 0..<self.count() {
+    self.follow_score(self.score(i), reader, run, ahead)
   }
 }
 
@@ -696,31 +691,23 @@ fn Effects::render(
   duck : ArrayView[Float],
 ) -> Int32 {
   guard !self.is_empty() else { return 0 }
-  let { playing, ringing, fades, .. } = self
   let mut sanitized = 0
   // One of an earlier score can play into one that goes on.
-  for i in ringing.length()>..0 {
-    sanitized += ringing[i].render(
-      offset, count, output, reverb, delay, duck, fades,
-    )
+  for i in self.count()>..0 {
+    sanitized += self
+      .score(i)
+      .render(offset, count, output, reverb, delay, duck, self.fades)
   }
-  sanitized += playing.render(offset, count, output, reverb, delay, duck, fades)
   self.age += count
   if self.age >= self.period {
     self.age = 0
-    playing.update_sleep()
-    for score in ringing {
-      score.update_sleep()
+    for i in 0..<self.count() {
+      for effect in self.score(i).effects {
+        effect.update_sleep()
+      }
     }
   }
   sanitized
-}
-
-///|
-fn ScoreEffects::update_sleep(self : ScoreEffects) -> Unit {
-  for effect in self.effects {
-    effect.update_sleep()
-  }
 }
 
 ///|
@@ -832,9 +819,9 @@ fn PatternScheduler::prepare_effects(
 /// what cannot be heard any more.
 fn EffectChange::ringing(self : EffectChange) -> FixedArray[ScoreEffects] {
   let { owner, kept, .. } = self
-  let { playing, ringing, .. } = owner.mix.effects
+  let { effects, .. } = owner.mix
   let goes_on = effect => kept.any(each => physical_equal(each.effect, effect))
-  let scores = [playing, ..ringing.iter()]
+  let scores = Array::makei(effects.count(), i => effects.score(i))
   let heard : Array[Effect] = []
   for i in scores.length()>..0 {
     let { effects, .. } = scores[i]
