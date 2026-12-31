@@ -175,7 +175,6 @@ dsp/
 ├── filter.mbt       Filter mode, cutoff and Q values
 ├── svf.mbt          Svf (LPF, HPF, BPF) — state-variable filter
 ├── env.mbt          ADSR envelope
-├── decay.mbt        Decay that ignores the note's length
 ├── delay.mbt        Delay line (circular buffer, FixedArray)
 ├── gain.mbt         Scalar gain processor
 ├── mix.mbt          In-place mono buffer mixing

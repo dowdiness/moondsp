@@ -285,7 +285,7 @@ struct StereoSignal[K] {
 
 ///|
 /// A typed gate control source inside `Patch::build`. Pass to
-/// `PatchBuilder::adsr` or `PatchBuilder::decay`, so only envelopes can be gated.
+/// `PatchBuilder::adsr` or `PatchBuilder::shape`, so only envelopes can be gated.
 struct GateSignal[K] {
   builder : PatchBuilder[K]
   key : K
@@ -337,29 +337,6 @@ fn[K] PatchBuilder::resolve_setting(
         None => (fallback_default, None)
         Some(staged) =>
           (staged.default.unwrap_or(fallback_default), Some(staged))
-      }
-  }
-}
-
-///|
-fn[K] PatchBuilder::resolve_required_setting(
-  self : PatchBuilder[K],
-  input : &SettingInput,
-  argument~ : String,
-) -> (Double, StagedBind[K]?) {
-  match input.to_setting_spec().kind {
-    Fixed(value) => (value, None)
-    Bound(token~, slot~) =>
-      match self.resolve_bound_param(token, slot) {
-        None => (0.0, None)
-        Some(staged) =>
-          match staged.default {
-            Some(v) => (v, Some(staged))
-            None => {
-              self.record_error(MissingDefault(argument~))
-              (0.0, None)
-            }
-          }
       }
   }
 }
@@ -606,7 +583,7 @@ pub fn[K] PatchBuilder::param(
 
 ///|
 /// Declare a typed gate control for `key`, to wire into `PatchBuilder::adsr`
-/// or `PatchBuilder::decay`.
+/// or `PatchBuilder::shape`.
 pub fn[K] PatchBuilder::gate(self : PatchBuilder[K], key : K) -> GateSignal[K] {
   { builder: self, key, }
 }
@@ -786,24 +763,6 @@ pub fn[K] PatchBuilder::adsr(
   self.attach_bind(signal.id, Decay, decay_b)
   self.attach_bind(signal.id, Sustain, sustain_b)
   self.attach_bind(signal.id, Release, release_b)
-  signal
-}
-
-///|
-/// A level that starts at 1 when `gate` opens and falls 60 dB in `time`
-/// seconds, then is 0. Unlike `adsr`, it goes on when the gate closes, so a
-/// short note does not cut it off.
-pub fn[K] PatchBuilder::decay(
-  self : PatchBuilder[K],
-  gate? : GateSignal[K],
-  time~ : &SettingInput,
-) -> Signal[K] {
-  let (time_v, time_b) = self.resolve_required_setting(time, argument="time")
-  let signal = self.add_node(Decay(time=time_v))
-  if gate is Some(gate) {
-    self.attach_gate(signal.id, gate)
-  }
-  self.attach_bind(signal.id, Decay, time_b)
   signal
 }
 

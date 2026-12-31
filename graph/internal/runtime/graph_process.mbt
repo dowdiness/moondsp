@@ -254,7 +254,6 @@ fn CompiledNode::run(
     }
     Vibrato(vibrato~) => vibrato.fill_ratio(lanes[out], from~, until~)
     Adsr(env~) => adsr_run(env, lanes[out], from, until)
-    Decay(decay~) => decay_run(decay, lanes[out], from, until)
     Shape(shape~) => shape_run(shape, lanes[out], from, until)
     Filter(input~, cutoff~, sample_rate~, mode~, filters~, ..) as node => {
       let next = node.history.observe(active[input])
@@ -602,18 +601,6 @@ fn adsr_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, env.tick())
-  }
-}
-
-///|
-fn decay_run(
-  decay : @dsp.Decay,
-  output : AudioBuffer,
-  from : Int32,
-  until : Int32,
-) -> Unit {
-  for i in from..<until {
-    output.set(i, decay.tick())
   }
 }
 

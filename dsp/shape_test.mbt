@@ -87,11 +87,7 @@ test "a note that ends early is let go from where it is" {
 ///|
 test "without a release the end of the note changes nothing" {
   let struck = shape(decay=400)
-  let decay = @dsp.Decay(time=stage(400))
-  decay.start()
-  for y in heard(struck, 10, 500) {
-    assert_eq(y, decay.tick().to_double())
-  }
+  assert_eq(heard(struck, 10, 500), heard(shape(decay=400), 500, 500))
   assert_true(struck.is_idle())
   let rise = shape(attack=100)
   let y = heard(rise, 50, 200)

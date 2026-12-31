@@ -141,7 +141,7 @@ pub fn AnalyzedGraph::envelope_positions(
 ) -> FixedArray[Int32] {
   let positions : Array[Int32] = []
   for i, node in self.template {
-    if node.kind() is (@vocab.NodeKind::Adsr | Decay | Shape) &&
+    if node.kind() is (@vocab.NodeKind::Adsr | Shape) &&
       self.index_map[i] is Some(_) {
       positions.push(i)
     }

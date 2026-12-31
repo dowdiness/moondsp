@@ -2,7 +2,7 @@
 fn struck(
   p : @moondsp.PatchBuilder[@moondsp.PatchControl],
 ) -> @moondsp.Signal[@moondsp.PatchControl] {
-  p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+  p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.05)
 }
 
 ///|
@@ -140,7 +140,7 @@ test "a divisor that can come to 0 is refused at its place" {
 /// A limit on a pitch is one on the time of a string: 1 / 20 of a second and not 2.
 test "a string is as long as the lowest pitch that it is given" {
   plays_like(it("noise() * decay(0.01) + 0.9 * self.ago(1 / max(pitch, 20))"), p => {
-    let hit = p.noise(seed=1) * p.decay(gate=p.gate(Gate), time=0.01)
+    let hit = p.noise(seed=1) * p.shape(gate=p.gate(Gate), decay=0.01)
     let time = p.constant(1.0) / pitch(p).max(p.constant(20.0))
     p.feedback(past => hit + past.ago(time, longest_s=0.05).gain(0.9))
   })

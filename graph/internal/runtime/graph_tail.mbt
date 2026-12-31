@@ -163,7 +163,6 @@ pub fn tail(
       Param(_) | Oscillator(_) | Noise(_) | Vibrato(_) | SamplePlayer(_) =>
         Heard::until(never)
       Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
-      Decay(time~) => Heard::until(greatest(values(Decay, time)))
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
         let decay = values(Decay, decay)
         let release = values(Release, release)
@@ -176,7 +175,7 @@ pub fn tail(
             longest(values(Hold, hold)) +
             longest(decay) +
             longest(release) +
-            @dsp.EDGE_SECONDS,
+            (if ends_with_note { @dsp.EDGE_SECONDS } else { 0.0 }),
           )
         } else {
           Heard::until(never)

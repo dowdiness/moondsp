@@ -40,7 +40,6 @@ pub using @dsp {
   type SustainLevel,
   type Svf,
   type SvfOutputs,
-  type Decay,
   type CutoffFrequency,
   type QFactor,
   type DelayLine,

@@ -106,8 +106,8 @@ test "a bend makes a loop louder by its largest gain" {
   assert_true(can_grow(bent_loop(0.44), set=6))
   assert_false(can_grow(bent_loop(0.0099), set=6))
   // From 1 to 0: at most sqrt(1 + 1²), so 0.99 and 1.004.
-  assert_false(can_grow(bent_loop(0.7, amount=DspNode::Decay(time=0.1))))
-  assert_true(can_grow(bent_loop(0.71, amount=DspNode::Decay(time=0.1))))
+  assert_false(can_grow(bent_loop(0.7, amount=struck())))
+  assert_true(can_grow(bent_loop(0.71, amount=struck())))
   // The loop moves its own amount.
   assert_true(can_grow(bent_loop(0.0099, amount=gain_of(2, 1.0))))
 }
@@ -258,7 +258,7 @@ test "what multiplies a loop counts as far as its limits let it go" {
   let nodes = [
     DspNode::Calculate(left=2, calculation=Multiply, right=6),
     DspNode::Mix(left=7, right=8),
-    DspNode::Decay(time=0.1),
+    struck(),
     DspNode::Constant(value=-0.9),
   ]
   assert_false(can_grow(calculated_loop(1.1, nodes)))
@@ -276,4 +276,16 @@ test "a clip that a host sets still makes nothing louder" {
   assert_false(can_grow(calculated_loop(1.0, nodes)))
   assert_false(can_grow(calculated_loop(1.0, nodes), set=6))
   assert_true(can_grow(calculated_loop(1.2, nodes), set=6))
+}
+
+///|
+fn struck() -> DspNode[Int32] {
+  DspNode::Shape(
+    attack=0.0,
+    hold=@dsp.FOREVER,
+    decay=0.1,
+    sustain=0.0,
+    release=@dsp.FOREVER,
+    ends_with_note=false,
+  )
 }

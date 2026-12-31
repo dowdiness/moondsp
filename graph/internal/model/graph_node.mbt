@@ -33,8 +33,6 @@ pub(all) enum DspNode[I] {
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  /// A level that falls from 1, whatever the length of the note.
-  Decay(time~ : Double)
   /// `@dsp.Shape`.
   Shape(
     attack~ : Double,
@@ -126,7 +124,6 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(decay, other_decay) &&
       same_value(sustain, other_sustain) &&
       same_value(release, other_release)
-    (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
     (
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~),
       Shape(
@@ -249,7 +246,6 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Noise(_) => Noise
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
-    Decay(_) => Decay
     Shape(_) => Shape
     Filter(_) => Filter
     Delay(_) => Delay
@@ -283,13 +279,8 @@ pub fn[I] DspNode::each_input(
   f : (InputSlot, I) -> Unit,
 ) -> Unit {
   match self {
-    Constant(_)
-    | Param(_)
-    | Noise(_)
-    | ExternalInput(_)
-    | Adsr(_)
-    | Decay(_)
-    | Shape(_) => ()
+    Constant(_) | Param(_) | Noise(_) | ExternalInput(_) | Adsr(_) | Shape(_) =>
+      ()
     Vibrato(_) => ()
     SamplePlayer(pitch_mod=Some(mod), ..) => f(Input0, mod)
     SamplePlayer(pitch_mod=None, ..) => ()
@@ -366,7 +357,6 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
         pitch_mod=pitch_mod.map(f),
       )
     Vibrato(rate~, depth~) => Vibrato(rate~, depth~)
-    Decay(time~) => Decay(time~)
     Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) =>
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
     Filter(input~, mode~, cutoff~, q~) => {
@@ -461,7 +451,6 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (Adsr(decay~, ..), Decay) => Some(decay)
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
-    (Decay(time~), Decay) => Some(time)
     (Shape(attack~, ..), Attack) => Some(attack)
     (Shape(hold~, ..), Hold) => Some(hold)
     (Shape(decay~, ..), Decay) => Some(decay)
@@ -503,7 +492,6 @@ pub fn[I] with_param(
       Adsr(attack~, decay~, sustain=value, release~)
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
-    (Decay(_), Decay) => Decay(time=value)
     (Shape(hold~, decay~, sustain~, release~, ends_with_note~, ..), Attack) =>
       Shape(attack=value, hold~, decay~, sustain~, release~, ends_with_note~)
     (Shape(attack~, decay~, sustain~, release~, ends_with_note~, ..), Hold) =>
@@ -774,7 +762,7 @@ pub fn mark_reachable(
 ///|
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
-/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
+/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Shape`,
 /// `Shape`, `SamplePlayer`, `Filter`, `Delay`, `Ago`, `Waveshape`, `SampleHold`) are
 /// `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
@@ -799,7 +787,6 @@ pub fn classify_rates(
       | Noise(_)
       | ExternalInput(_)
       | Adsr(_)
-      | Decay(_)
       | Shape(_)
       | SamplePlayer(_)
       | Filter(_)

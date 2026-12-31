@@ -23,7 +23,7 @@ fn note_of(text : String) -> Array[Float] raise {
 ///|
 test "warm and fold bend what stands before the dot" {
   let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    p.decay(gate=p.gate(Gate), time=0.05)
+    p.shape(gate=p.gate(Gate), decay=0.05)
   }
   plays_like(it("sine(pitch).warm(2) * decay(0.05)"), p => {
     p.sine(pitch(p)).warm(2.0) * time(p)
@@ -91,7 +91,7 @@ test "a bent wave says how far a time with it can go" {
     p => {
       let time = p.sine(20.0).gain(0.1).warm(10.0).gain(0.05) + p.constant(0.05)
       p.noise(seed=1).ago(time, longest_s=0.1) *
-      p.decay(gate=p.gate(Gate), time=0.3)
+      p.shape(gate=p.gate(Gate), decay=0.3)
     },
   )
 }
@@ -129,7 +129,7 @@ test "a bent sound is the same on every target" {
 ///|
 test "crush and rate make steps in level and in time" {
   let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    p.decay(gate=p.gate(Gate), time=0.05)
+    p.shape(gate=p.gate(Gate), decay=0.05)
   }
   plays_like(it("sine(pitch).crush(3) * decay(0.05)"), p => {
     p.sine(pitch(p)).crush(3.0) * time(p)
@@ -145,7 +145,7 @@ test "crush and rate make steps in level and in time" {
   // A number by chance, eight times a second.
   plays_like(it("sine(300 + 200 * noise().rate(8)) * decay(0.3)"), p => {
     p.sine(p.constant(300.0) + p.noise(seed=1).rate(8.0).gain(200.0)) *
-    p.decay(gate=p.gate(Gate), time=0.3)
+    p.shape(gate=p.gate(Gate), decay=0.3)
   })
 }
 
@@ -163,14 +163,14 @@ test "steps say how far a time with them can go" {
   plays_like(it("noise().ago(0.05 + 0.05 * sine(20).rate(90)) * decay(0.3)"), p => {
     let time = p.sine(20.0).rate(90.0).gain(0.05) + p.constant(0.05)
     p.noise(seed=1).ago(time, longest_s=0.1) *
-    p.decay(gate=p.gate(Gate), time=0.3)
+    p.shape(gate=p.gate(Gate), decay=0.3)
   })
   plays_like(
     it("noise().ago(0.05 + 0.02 * (0.8 * sine(20)).crush(1)) * decay(0.3)"),
     p => {
       let time = p.sine(20.0).gain(0.8).crush(1.0).gain(0.02) + p.constant(0.05)
       p.noise(seed=1).ago(time, longest_s=0.076) *
-      p.decay(gate=p.gate(Gate), time=0.3)
+      p.shape(gate=p.gate(Gate), decay=0.3)
     },
   )
 }

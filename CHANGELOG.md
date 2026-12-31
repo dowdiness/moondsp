@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counted as the nearest end without a word, so `.lpf(5)` played as `.lpf(10)`. What moves is still held there.
 - `dsp` has `Curve::amounts`, and `MIN_HOLD_RATE_HZ` is a `Double`.
 
+### One list of nodes, and one struck level
+
+- **Breaking:** `PatchBuilder::decay(gate?, time~)` is `PatchBuilder::shape(gate?, decay~)`, which sounds the same, and
+  `@dsp.Decay` is a `Shape` with only a `decay`. `NodeKind` has no `Decay`.
+- **Breaking:** `begin`, `end` and `loop_samples` of `sample_player`, and `delay_s` and `feedback` of `delay`, have their
+  defaults as other settings do, so they no longer take an `Option` with `begin?=`.
+
 ### A time ago that nothing limits
 
 - **Breaking:** in a sound that a note plays, a time ago that moves is refused if the text does not say how long it can get,

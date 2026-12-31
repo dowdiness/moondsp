@@ -182,14 +182,6 @@ pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
 pub impl OnePoleRate for CutoffFrequency
 
-type Decay
-pub fn Decay::Decay(time~ : StageTime) -> Self
-pub fn Decay::is_idle(Self) -> Bool
-pub fn Decay::reset(Self) -> Unit
-pub fn Decay::set_time(Self, StageTime) -> Unit
-pub fn Decay::start(Self) -> Unit
-pub fn Decay::tick(Self) -> Float
-
 type DelayLine
 pub fn DelayLine::DelayLine(DelaySamples, feedback? : FeedbackAmount) -> Self
 pub fn DelayLine::copy_state_from(Self, Self) -> Bool

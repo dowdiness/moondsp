@@ -63,8 +63,6 @@ pub using @value {type ControlValue}
 
 pub using @dsp {type CutoffFrequency}
 
-pub using @dsp {type Decay}
-
 pub using @dsp {type DelayLine}
 
 pub using @dsp {type DelaySamples}

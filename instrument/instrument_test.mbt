@@ -61,7 +61,7 @@ fn pitch(
 ///|
 test "every ready part is the part of the engine" {
   let decay = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    p.decay(gate=p.gate(Gate), time=0.4)
+    p.shape(gate=p.gate(Gate), decay=0.4)
   }
   plays_like(it("sine(pitch) * decay(0.4)"), p => p.sine(pitch(p)) * decay(p))
   for name in ["saw", "sawtooth"] {
@@ -149,7 +149,7 @@ test "what nothing brings to an end stops with its note" {
     .filter(
       mode=LowPass,
       cutoff_hz=p.constant(100.0) +
-        p.decay(gate=p.gate(Gate), time=1.0).gain(900.0),
+        p.shape(gate=p.gate(Gate), decay=1.0).gain(900.0),
       q=0.707,
     ) *
     edge(p)
@@ -160,7 +160,7 @@ test "what nothing brings to an end stops with its note" {
   // The level comes to 0.1, and not to 0.
   plays_like(it("sine(pitch) * (0.1 + decay(0.1))"), p => {
     p.sine(pitch(p)) *
-    (p.constant(0.1) + p.decay(gate=p.gate(Gate), time=0.1)) *
+    (p.constant(0.1) + p.shape(gate=p.gate(Gate), decay=0.1)) *
     edge(p)
   })
   // These come to 0 by themselves.
@@ -168,13 +168,13 @@ test "what nothing brings to an end stops with its note" {
     p.sine(pitch(p)) *
     (
       p.constant(1.0) +
-      (p.constant(1.0) + p.decay(gate=p.gate(Gate), time=0.4).gain(-1.0)).gain(
+      (p.constant(1.0) + p.shape(gate=p.gate(Gate), decay=0.4).gain(-1.0)).gain(
         -1.0,
       )
     )
   })
   plays_like(it("(sine(pitch) * decay(0.4) + 0 * noise()).lpf(500)"), p => {
-    (p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.4) +
+    (p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.4) +
     p.noise(seed=1).gain(0.0)).filter(mode=LowPass, cutoff_hz=500.0, q=0.707)
   })
 }
@@ -182,7 +182,7 @@ test "what nothing brings to an end stops with its note" {
 ///|
 test "names, sounds and numbers say what they stand for" {
   let two = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    let level = p.decay(gate=p.gate(Gate), time=0.25)
+    let level = p.shape(gate=p.gate(Gate), decay=0.25)
     (p.sine(220.0) * level + p.sine(440.0).gain(0.25) * level).gain(0.5)
   }
   plays_like(
@@ -201,7 +201,7 @@ test "names, sounds and numbers say what they stand for" {
   plays_like(
     "sound hiss() { output noise() * decay(0.2); } sound it() { let a = hiss(); output a + a; }",
     p => {
-      let a = p.noise(seed=1) * p.decay(gate=p.gate(Gate), time=0.2)
+      let a = p.noise(seed=1) * p.shape(gate=p.gate(Gate), decay=0.2)
       a + a
     },
   )
@@ -210,7 +210,7 @@ test "names, sounds and numbers say what they stand for" {
     it("(sine(pitch) - at()) * decay(0.2)"),
     p => {
       (p.sine(pitch(p)) + p.sine(220.0).gain(0.5)) *
-      p.decay(gate=p.gate(Gate), time=0.2)
+      p.shape(gate=p.gate(Gate), decay=0.2)
     },
   )
   // An input of one sound is not known in another, and a sound may take the
@@ -223,7 +223,7 @@ test "names, sounds and numbers say what they stand for" {
     ),
     p => {
       (p.sine(110.0) + p.sine(220.0).gain(0.5)) *
-      p.decay(gate=p.gate(Gate), time=0.2)
+      p.shape(gate=p.gate(Gate), decay=0.2)
     },
   )
   // What stands before the dot is `signal`, wherever it is among the inputs.
@@ -238,7 +238,7 @@ test "names, sounds and numbers say what they stand for" {
       .filter(mode=LowPass, cutoff_hz=400.0, q=0.707)
       .gain(0.5)
       .gain(-1.0) *
-      p.decay(gate=p.gate(Gate), time=0.2)
+      p.shape(gate=p.gate(Gate), decay=0.2)
     },
   )
 }
@@ -250,8 +250,8 @@ test "a sound can be played and be a part of another" {
     #|sound dark(signal) { output signal.lpf(300); }
     #|sound it(pitch) { output bell(pitch) + bell(2 * pitch, decay(0.1)).dark(); }
   plays_like(text, p => {
-    p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.3) +
-    (p.sine(pitch(p).gain(2.0)) * p.decay(gate=p.gate(Gate), time=0.1)).filter(
+    p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.3) +
+    (p.sine(pitch(p).gain(2.0)) * p.shape(gate=p.gate(Gate), decay=0.1)).filter(
       mode=LowPass,
       cutoff_hz=300.0,
       q=0.707,
