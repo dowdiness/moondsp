@@ -10,17 +10,20 @@ fn sequenced_drums(
   grid : @step_score.StepScore,
   through_frame : Int32,
 ) -> Array[(Int32, String)] raise {
-  let sequencer = @transport.Sequencer(
-    try! @transport.Steps::over(grid.sounds(), cycles=grid.shape().cycles.count),
+  let clock = @transport.Clock::at_start(
     grid.tempo(),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  let track = @transport.Track(
+    try! @transport.Steps::over(grid.sounds(), cycles=grid.shape().cycles.count),
+    clock,
+  )
+  clock.start()
   let onsets = []
   for frame = 0; frame <= through_frame; frame = frame + 127 {
     let block = @meter.BlockFrames((through_frame - frame + 1).min(127))
-    assert_true(sequencer.begin_block(block) is Ready)
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(drum), ..) {
+    guard clock.next_block(block) is Some(blk) else { fail("expected block") }
+    while track.next_hit(blk) is Some({ offset, payload: Some(drum), .. }) {
       onsets.push((frame + offset, drum.name()))
     }
   }

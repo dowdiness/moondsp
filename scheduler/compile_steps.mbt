@@ -89,7 +89,7 @@ fn[T] build_steps(
 /// exactly `steps` equal slots.
 ///
 /// Compile before playback. Read the result on a `@transport.Track` with
-/// `borrow_next_step()` for allocation-free rendering. Compilation rejects
+/// `Track::next` for allocation-free rendering. Compilation rejects
 /// off-grid or simultaneous onsets, continuous events, patterns that vary
 /// across cycles, and step counts outside the supported range.
 pub fn[T] compile_steps(

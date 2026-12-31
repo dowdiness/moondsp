@@ -727,9 +727,11 @@ pub fn voice_controls_rejected(blocks : Int32) -> Double {
 }
 
 ///|
-/// A started 64-step sequencer at 1000 BPM: a step every 180 samples, every
-/// third step a rest.
-fn[T] sequencer(payload : (Int32) -> T) -> @transport.Sequencer[T] {
+/// A track of 64 steps on a clock started at 1000 BPM: a step every 180
+/// samples, every third step a rest.
+fn[T] playing_64(
+  payload : (Int32) -> T,
+) -> (@transport.Clock, @transport.Track[T]) {
   playing(
     steps(
       [
@@ -747,12 +749,14 @@ fn[T] steps(table : Array[T?], cycles~ : Int32 = 1) -> @transport.Steps[T] {
 }
 
 ///|
-fn[T] playing(steps : @transport.Steps[T]) -> @transport.Sequencer[T] {
+fn[T] playing(
+  steps : @transport.Steps[T],
+) -> (@transport.Clock, @transport.Track[T]) {
   let tempo = @meter.Tempo(1000.0) catch { _ => abort("tempo") }
   let sample_rate = @meter.SampleRate(48000.0) catch { _ => abort("rate") }
-  let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
-  sequencer.start()
-  sequencer
+  let clock = @transport.Clock::at_start(tempo, sample_rate)
+  clock.start()
+  (clock, @transport.Track(steps, clock))
 }
 
 ///|
@@ -766,13 +770,12 @@ fn frames() -> @meter.BlockFrames {
 /// Sequencing alone, with a `Double` payload: no voice, no control.
 #export_name("transport_steps")
 pub fn transport_steps(blocks : Int32) -> Double {
-  let sequencer = sequencer(i => i.to_double() + 0.5)
+  let (clock, track) = playing_64(i => i.to_double() + 0.5)
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard clock.next_block(frames) is Some(block) else { abort("block") }
+    while track.next_hit(block) is Some({ offset, payload: Some(payload), .. }) {
       sum = sum + payload * (offset + 1).to_double()
     }
   }
@@ -796,7 +799,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
       }
     ],
   )
-  let sequencer = playing(edited)
+  let (clock, track) = playing(edited)
   let frames = frames()
   let hits : Array[Double?] = [Some(2.5), None, Some(7.5)]
   let fill = steps(
@@ -805,7 +808,7 @@ pub fn transport_edits(blocks : Int32) -> Double {
     ],
     cycles=2,
   )
-  let cues = [sequencer.track.cue(fill), sequencer.track.main]
+  let cues = [track.cue(fill), track.main]
   let swung = @transport.Timing(swing=0.25, delay=0.05) catch {
     _ => abort("timing")
   }
@@ -814,14 +817,13 @@ pub fn transport_edits(blocks : Int32) -> Double {
   for block in 0..<blocks {
     edited[block % 64] = hits[block % 3]
     if block % 16 == 15 {
-      sequencer.track.set_timing(timings[block / 16 % 3])
+      track.set_timing(timings[block / 16 % 3])
     }
     if block % 32 == 31 {
       cues[block / 32 % 2].play()
     }
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard clock.next_block(frames) is Some(blk) else { abort("block") }
+    while track.next_hit(blk) is Some({ offset, payload: Some(payload), .. }) {
       sum = sum + payload * (offset + 1).to_double()
       edited[0] = hits[block % 3]
     }
@@ -839,13 +841,15 @@ priv struct Accent {
 /// `transport_steps` with a struct payload.
 #export_name("transport_struct_steps")
 pub fn transport_struct_steps(blocks : Int32) -> Double {
-  let sequencer = sequencer(i => { level: i.to_double() / 64.0, pitch: 220.0, })
+  let (clock, track) = playing_64(i => {
+    level: i.to_double() / 64.0,
+    pitch: 220.0,
+  })
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(accent), ..) {
+    guard clock.next_block(frames) is Some(block) else { abort("block") }
+    while track.next_hit(block) is Some({ offset, payload: Some(accent), .. }) {
       sum = sum + (accent.level + accent.pitch) * (offset + 1).to_double()
     }
   }
@@ -888,7 +892,7 @@ fn demo(
 }
 
 ///|
-/// The graph-free step-hits demo: a sequencer restarting one voice.
+/// The graph-free step-hits demo: a track restarting one voice.
 #export_name("transport_hits")
 pub fn transport_hits(blocks : Int32) -> Double {
   let context = context()
@@ -898,7 +902,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
   let output = context.make_buffer()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard hits.render_block(output) is Ready else { abort("block") }
+    guard hits.render_block(output) else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum
@@ -934,7 +938,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
     if i % 50 == 49 {
       hits.set_tempo(tempos[i / 50 % 2])
     }
-    guard hits.render_block(output) is Ready else { abort("block") }
+    guard hits.render_block(output) else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum

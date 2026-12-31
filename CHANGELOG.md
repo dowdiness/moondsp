@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A clock's block is read through the block
+
+- **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or
+  `None`. `Track::next(block)` and `Track::next_hit(block)` read it. A track cannot be read without the block, so a part that
+  follows another part's clock can no longer read before the clock has moved: that gave every step one block late, with no sign (#882).
+- **Breaking:** `Track::begin_block`, `borrow_next_step`, `next_step`, `next_onset` and the `NextStep` type are gone. Both reads
+  return the track's reused `StepView`: match `Some({ index, offset, payload })` and `None`, and copy what you keep.
+- **Breaking:** `Sequencer` is gone. Make a `Clock::at_start(tempo, sample_rate)` and a `Track(steps, clock)`: it was the two
+  together, and passed its calls on to the clock.
+- **Breaking:** `BlockStatus` is gone, and so is `BlockUnread`. A step arrives in its own block or not at all: steps left unread
+  when the clock moves on are dropped and never played late.
+- **Breaking:** a stopped clock and a clock at its limit both give `None`. At the limit `is_running()` is still true.
+- **Breaking:** a track takes edits, its cue and its timing at its first read of a block. Its playhead
+  is the clock's position in the pattern of the last block it read, so after an edit it shows the old pattern until that read.
+- `Clock::advance` ends the open block once it has moved time.
+- Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
+
 ### The step of a note, in a render
 
 - `PhaseStep::from_midi(note, rate)` calls no `pow` and allocates nothing, so a voice can ask for the step of a note that

@@ -2,7 +2,7 @@
 /// Plays blocks cycling through `lengths` up to `until`, recording every step
 /// boundary (including rests) as `(sample, step_index, payload)`.
 fn[T] stepped(
-  sequencer : @transport.Sequencer[T],
+  sequencer : Solo[T],
   lengths : Array[Int32],
   until : Int64,
   steps? : @transport.Steps[T],
@@ -26,7 +26,7 @@ fn[T] stepped(
             sequencer.track.cue(played).play()
             steps = Some(played)
           }
-          SetTempo(tempo) => sequencer.set_tempo(tempo)
+          SetTempo(tempo) => sequencer.clock.set_tempo(tempo)
         }
       } else if sample < at && at < limit {
         limit = at
@@ -35,8 +35,10 @@ fn[T] stepped(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
-    while sequencer.track.next_step() is Step(index=step, offset~, payload~) {
+    guard sequencer.clock.next_block(@meter.BlockFrames(length)) is Some(block) else {
+      fail("expected block")
+    }
+    while sequencer.track.next(block) is Some({ index: step, offset, payload, }) {
       assert_true(offset >= 0 && offset < length)
       trace.push((sample + offset.to_int64(), step, payload))
     }
@@ -71,7 +73,7 @@ fn nearest_step(head : @transport.Playhead[Int32]) -> Int32 {
 
 ///|
 fn advance_to(
-  sequencer : @transport.Sequencer[Int32],
+  sequencer : Solo[Int32],
   lengths : Array[Int32],
   until : Int64,
   tempo_change? : (Int64, @meter.Tempo),
@@ -82,7 +84,7 @@ fn advance_to(
     let mut limit = until
     if tempo_change is Some((at, tempo)) {
       if at == sample {
-        sequencer.set_tempo(tempo)
+        sequencer.clock.set_tempo(tempo)
       } else if sample < at && at < limit {
         limit = at
       }
@@ -90,8 +92,10 @@ fn advance_to(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
-    while sequencer.track.next_step() is Step(..) {
+    guard sequencer.clock.next_block(@meter.BlockFrames(length)) is Some(block) else {
+      fail("expected block")
+    }
+    while sequencer.track.next(block) is Some(_) {
 
     }
     sample += length.to_int64()
@@ -99,14 +103,14 @@ fn advance_to(
 }
 
 ///|
-test "next_step observes all 16 steps including rests at 48 kHz and 120 BPM" {
+test "next observes all 16 steps including rests at 48 kHz and 120 BPM" {
   let steps = [ for i in 0..<16 => if i % 4 == 0 { Some(i) } else { None } ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(steps[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   assert_eq(
     stepped(sequencer, [256], 96001L),
     [
@@ -119,20 +123,20 @@ test "next_step observes all 16 steps including rests at 48 kHz and 120 BPM" {
 }
 
 ///|
-test "next_step observes every boundary in an all-rest pattern while next_onset yields nothing" {
+test "next observes every boundary in an all-rest pattern while next_hit yields nothing" {
   let pattern : Array[Int32?] = [None, None, None, None]
-  let a = @transport.Sequencer(
+  let a = Solo(
     @transport.Steps::over(pattern[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  let b = @transport.Sequencer(
+  let b = Solo(
     @transport.Steps::over(pattern[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  a.start()
-  b.start()
+  a.clock.start()
+  b.clock.start()
   assert_eq(played(a, [256], 96001L), [])
   assert_eq(stepped(b, [256], 96001L), [
     (0L, 0, None),
@@ -148,13 +152,13 @@ test "next_step observes every boundary in an all-rest pattern while next_onset 
 ///|
 test "playhead phase and nearest-step quantization at exact fractions and wraparound" {
   let steps = [ for i in 0..<16 => Some(i) ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(steps[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
   let head = sequencer.track.playhead
-  sequencer.start()
+  sequencer.clock.start()
   assert_eq(head.index(), 0)
   assert_eq(head.phase(), @time.Rational(0L, 1L))
   assert_eq(head.phase().to_double(), 0.0)
@@ -201,37 +205,35 @@ test "playhead phase and nearest-step quantization at exact fractions and wrapar
 }
 
 ///|
-test "stopped sequencer yields no steps and freezes playhead until restart" {
+test "a stopped clock opens no block and freezes the playhead until restart" {
   let steps = [ for i in 0..<4 => if i % 2 == 0 { Some(i) } else { None } ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(steps[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
   let head = sequencer.track.playhead
-  assert_true(sequencer.track.next_step() is End)
+  assert_true(sequencer.clock.next_block(@meter.BlockFrames(256)) is None)
   assert_eq(head.index(), 0)
   assert_eq(head.phase(), @time.Rational(0L, 1L))
 
-  sequencer.start()
+  sequencer.clock.start()
   advance_to(sequencer, [256], 30000L)
   assert_eq(head.index(), 1)
   assert_eq(head.phase(), @time.Rational(1L, 4L))
 
-  sequencer.stop()
-  assert_true(sequencer.track.next_step() is End)
-  assert_true(sequencer.begin_block(@meter.BlockFrames(256)) is Ready)
-  assert_true(sequencer.track.next_step() is End)
+  sequencer.clock.stop()
+  assert_true(sequencer.clock.next_block(@meter.BlockFrames(256)) is None)
   assert_eq(head.index(), 1)
   assert_eq(head.phase(), @time.Rational(1L, 4L))
 
-  sequencer.start()
+  sequencer.clock.start()
   assert_eq(head.index(), 0)
   assert_eq(head.phase(), @time.Rational(0L, 1L))
 }
 
 ///|
-test "prop: next_step reports every step boundary including rests under any partition" {
+test "prop: next reports every step boundary including rests under any partition" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
   ) => {
@@ -253,7 +255,7 @@ test "prop: next_step reports every step boundary including rests under any part
 }
 
 ///|
-test "prop: next_step agrees with next_onset across live edits, play, and tempo changes" {
+test "prop: next agrees with next_hit across live edits, play, and tempo changes" {
   @qc.quick_check_fn_error((
     values : (
       UInt32,
@@ -297,7 +299,7 @@ test "prop: next_step agrees with next_onset across live edits, play, and tempo 
 }
 
 ///|
-test "prop: next_step enforces block draining before begin_block without dropping steps" {
+test "prop: a reader that stops early loses the rest of that block and no other step" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt32]),
   ) => {
@@ -307,8 +309,12 @@ test "prop: next_step enforces block draining before begin_block without droppin
     let limits = if limits.is_empty() { [3U] } else { limits }
     let until = config.until(20000L)
     let sequencer = config.started()
+    let all = config.expected_steps(until)
     let trace = []
+    let expected = []
+    let mut stale : @transport.Block? = None
     let mut sample = 0L
+    let mut k = 0
     for i = 0; sample < until; i = i + 1 {
       let wanted = partition[i % partition.length()].to_int64()
       let length = (if wanted < until - sample {
@@ -316,28 +322,31 @@ test "prop: next_step enforces block draining before begin_block without droppin
       } else {
         until - sample
       }).to_int()
-      let frames = @meter.BlockFrames(length)
-      assert_true(sequencer.begin_block(frames) is Ready)
-      let mut ended = false
-      for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
-        match sequencer.track.next_step() {
-          Step(index=step, offset~, payload~) =>
-            trace.push((sample + offset.to_int64(), step, payload))
-          End => {
-            ended = true
-            break
-          }
+      let limit = (limits[i % limits.length()] % 4U).reinterpret_as_int()
+      guard sequencer.clock.next_block(@meter.BlockFrames(length))
+        is Some(block) else {
+        fail("expected block")
+      }
+      for _ in 0..<limit {
+        guard sequencer.track.next(block) is Some({ index, offset, payload, }) else {
+          break
+        }
+        trace.push((sample + offset.to_int64(), index, payload))
+        if stale is Some(old) {
+          assert_true(sequencer.track.next(old) is None)
         }
       }
-      if !ended {
-        assert_eq(sequencer.begin_block(frames), BlockUnread)
+      let first = k
+      while k < all.length() && all[k].0 < sample + length.to_int64() {
+        if k - first < limit {
+          expected.push(all[k])
+        }
+        k += 1
       }
-      while sequencer.track.next_step() is Step(index=step, offset~, payload~) {
-        trace.push((sample + offset.to_int64(), step, payload))
-      }
+      stale = Some(block)
       sample += length.to_int64()
     }
-    assert_eq(trace, config.expected_steps(until))
+    assert_eq(trace, expected)
     true
   })
 }

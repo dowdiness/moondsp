@@ -172,8 +172,8 @@ check_manifest \
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
 check_manifest "engine/lifecycle/moon.pkg" '^(dowdiness/moondsp/dsp)$'
-# The musical transport: one clock and its sample conversions, and a step
-# sequencer on it that needs no graph, voice pool, pattern, or scheduler. Above
+# The musical transport: one clock and its sample conversions, and tracks of
+# steps on it that need no graph, voice pool, pattern, or scheduler. Above
 # `time` (for `Rational`), below the scheduler and every embedded instrument.
 check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|meter|time)$'
 # Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
@@ -229,7 +229,7 @@ check_manifest "browser/probes/moon.pkg" '^(dowdiness/moondsp)$'
 # control source (`voice_onsets`), so they reach control and voice as well,
 # and sequence the graph-free step-hits demo on the transport.
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|rhythm|examples/step_hits|graph|meter|pitch|random|transport|voice))$'
-# The graph-free step-hits demo: a transport sequencer driving one DSP voice.
+# The graph-free step-hits demo: a transport track driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|transport))$'
 # Synth-only consumer verification (#825 Phase 0A): custom voice authoring and
 # rendering with zero imports of `mini`, `player`, or `scheduler`.

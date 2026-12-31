@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from audited render-path types (`Sequencer`,
-`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
+"""Fail when a call reachable from audited render-path types (`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
 `Clock`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, the #458 voice
@@ -25,7 +24,6 @@ PACKAGE = "scripts/native_render_allocations"
 # Constructors allocate by design; FractionalDelayLine::set_delay_samples calls
 # abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
-    ("9transport", "9Sequencer", ("9Sequencer9Sequencer", "9Sequencer17Sequencer_2einner")),
     ("9transport", "5Track", ("5Track5Track", "5Track13Track_2einner", "5Track3cue")),
     ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "3Cue", ()),
@@ -39,6 +37,7 @@ TYPES = (
          "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
+    ("9transport", "5Block", ()),
     ("9transport", "6Timing", ("6Timing6Timing", "6Timing14Timing_2einner")),
     (
         "3dsp",
@@ -102,10 +101,9 @@ TYPES = (
     ("5score", "9SignalBus", ()),
 )
 METHODS = (
-    "begin__block",
-    "next__onset",
-    "next__step",
-    "borrow__next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set__loop__length",
     "set__step__rate",
     "timing",
@@ -162,9 +160,9 @@ METHODS = (
     "hold",
 )
 REQUIRED = (
-    "begin__block",
-    "next__onset",
-    "next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set",
     "read",
     "tick__with__delay",
@@ -177,8 +175,9 @@ REQUIRED = (
 # Methods a type must contribute itself, where another audited type has a
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
-    ("9transport", "5Track", ("begin__block", "borrow__next__step")),
-    ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
+    ("9transport", "5Track", ("next", "next__hit")),
+    ("9transport", "5Clock", ("next__block",)),
+    ("9transport", "8Playhead", ("take__pending", "index", "phase", "payload")),
     ("9transport", "4Clip", ("sync",)),
     ("9transport", "8LoopView", ("read",)),
     ("9transport", "5Steps", ("set__loop__length", "set", "at")),
@@ -233,7 +232,7 @@ NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
     # The two moonbit_runtime.h macros pack and read inline enum tags
-    # using only bit shifts and masks, including NextStep's payload tag.
+    # using only bit shifts and masks, including an Option's payload tag.
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
     # Count bits, with __builtin_popcount where the C compiler has it.
@@ -357,7 +356,7 @@ def main():
     if without_body:
         print("Methods missing or inlined in this probe include " + ", ".join(without_body))
     audit(functions, aliases, roots, NON_ALLOCATING,
-          f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
+          f"{len(roots)} Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "
