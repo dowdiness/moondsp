@@ -1,22 +1,38 @@
 # moondsp
 
-A text-first music editor in the browser. The source document is the score; visual controls operate on that text, and audio plays without interruption.
+A text-first live music editor and deterministic DSP audio engine written in [MoonBit](https://www.moonbitlang.com/). Write patterns, arrange songs, and design custom synths and effects in a single plain-text score—with inline visual controls that edit the same text and audio that plays without interruption.
 
-[Launch in browser](https://moondsp.koji-ishimoto.workers.dev/) · [Engine architecture](docs/engine-architecture.md)
+[Launch Playground](https://moondsp.koji-ishimoto.workers.dev/) · [Mini Notation](docs/mini-notation.md) · [Sound Notation](docs/sound-notation.md) · [Engine Architecture](docs/engine-architecture.md)
 
 ---
 
 ![moondsp live editing preview](docs/assets/preview.gif)
 
-
-<video src="https://github.com/user-attachments/assets/d5f6e781-3512-448d-a395-f3e8c04a79da" controls width="100%"></video>
+*[Watch demo with audio (MP4)](docs/assets/demo.mp4)*
 
 ---
 
-## Principles
+## Why moondsp
 
-- **One score, text as truth**: Visual controls and code edit the exact same document. There are no hidden parameters, proprietary project files, or separate sequencer states. Every visual action writes standard text.
-- **The editor is the instrument**: Controls unfold directly beneath the phrase at your cursor. You shape sound where your eyes and code already are, without switching between windows or inspector panels.
+- **One score, text as truth**: Visual controls and code edit the exact same plain-text document. There are no hidden parameters, proprietary project files, or separate sequencer states—every visual edit writes standard text that works with version control, sharing, and AI tools.
+- **The editor is the instrument**: Melody, chord, drum-grid, and parameter controls unfold directly beneath the phrase at your cursor, with shared Undo and no switching between windows or inspector panels.
+- **Uninterrupted live coding**: Draft text, accepted score, and currently sounding audio stay strictly separated. Invalid edits never silence playback, and updates to both musical patterns and custom sound definitions take effect live.
+- **Deterministic real-time DSP core**: Compiled signal graphs, exact rational-time pattern scheduling (zero floating-point drift), and zero steady-state audio-thread heap allocations (verified in CI on both WasmGC and Native C)—powering the browser editor, CLI, MoonBit libraries, and a native CLAP prototype from one codebase.
+
+---
+
+## Write music and sounds in one file
+
+A score can define its own instruments and effects right above the music, and both update live while playing:
+
+```text
+sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
+sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
+
+note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)
+```
+
+Sound definitions support band-limited oscillators, filters, waveshaping (`.warm`, `.fold`), lo-fi quantization (`.crush`, `.rate`), feedback delay (`self.ago`), 1-sample feedback FM, and tuned comb resonators—alongside built-in drums, synths, and sampled instruments. The same sound notation runs identically in the browser editor and the CLI. See **Write a sound** in Help or the [Sound Notation guide](docs/sound-notation.md).
 
 ---
 
@@ -24,7 +40,7 @@ A text-first music editor in the browser. The source document is the score; visu
 
 ### In the browser
 
-Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctrl/⌘ + Enter` to play.
+Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctrl / ⌘ + Enter` to play.
 
 | Shortcut | Action |
 |:---|:---|
@@ -34,22 +50,27 @@ Open **[Playground](https://moondsp.koji-ishimoto.workers.dev/)** and press `Ctr
 | `Ctrl / ⌘ + Shift + Z` | Redo |
 | `Escape` | Return focus to code |
 
-A score can define its own sounds, and both change while they play:
+### From the command line
 
-```text
-sound beep(pitch, open = 2000) { output 0.4 * saw(pitch).lpf(open) * decay(0.4); }
-sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
+Render a score to WAV or note-event JSONL, inspect live-playback budget limits, or compare how two versions of a score sound:
 
-note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)
+```bash
+# Inspect diagnostics, budget headroom, and sound summary, then render WAV
+moon run cmd/main --target native --release -- examples/kalimba-garden.mini -o song.wav
+
+# Render a seamless loop normalized to -1 dB, or measure a specific cycle range
+moon run cmd/main --target native --release -- examples/loop-cycle.mini --loop --normalize -1 -o loop.wav
+moon run cmd/main --target native --release -- examples/kalimba-garden.mini --cycles 16..32
+
+# Diff how the sound changed between two versions of a score
+moon run cmd/main --target native --release -- new.mini --compare old.mini
 ```
 
-**Write a sound** in Help and the [sound notation](docs/sound-notation.md) say how.
+Running without a score prints all CLI options, syntax summaries, and available built-in sounds. Output format and exit codes are documented in [`tests/cram/cli.md`](tests/cram/cli.md).
 
 ### In MoonBit
 
-Import `"dowdiness/moondsp/render"` in `moon.pkg` to turn a [Mini](docs/mini-notation.md)
-score into WAV bytes. The standard recordings are included. `raise` lets
-your app handle a score or encoding error.
+Import `"dowdiness/moondsp/render"` and `"dowdiness/moondsp/mini"` in `moon.pkg` to turn a [Mini](docs/mini-notation.md) score into WAV bytes. The standard sound bank is included, and `raise` lets your app handle score or encoding errors.
 
 ```mbt check
 ///|
@@ -63,7 +84,7 @@ test "piano example" {
 }
 ```
 
-Add `"dowdiness/moondsp/score"` to compose with MoonBit values.
+Add `"dowdiness/moondsp/score"` and `"dowdiness/moondsp/song"` to compose directly with MoonBit values:
 
 ```mbt check
 ///|
@@ -80,25 +101,19 @@ test "melody example" {
 }
 ```
 
-Both calls render one cycle of a pattern or one pass of a song.
-Pass `length=Cycles(4)` or `length=Seconds(1.5)` to choose a duration.
-For a sample, add `ending=LetRing(Seconds(2))` to keep the last notes
-and effects without recording the next downbeat.
-For a running performance, `@render.player()` uses the same sound bank.
-To hear a [four-section piano piece](examples/compose/main.mbt), run
-the command below and open `phrase.wav`. Edit the notes or change
-`bpm=96` to try a different tempo.
+Both calls render one cycle of a pattern or one pass of a song. Pass `length=Cycles(4)` or `length=Seconds(1.5)` to set a duration, and `ending=LetRing(Seconds(2))` to keep trailing tails and effects without triggering the next downbeat. For a running performance, `@render.player()` uses the same sound bank.
+
+To hear a [four-section piano piece](examples/compose/main.mbt), run the command below and open `phrase.wav` (edit the notes or `bpm=96` to experiment):
 
 ```sh
 moon run examples/compose --target native --release
 ```
 
-See the [checked examples](render/README.mbt.md) or
-[write Mini text to a WAV file](examples/render-to-file/README.md).
+See the [checked render examples](render/README.mbt.md) or [write Mini text to a WAV file](examples/render-to-file/README.md).
 
-### From source
+### Run the browser editor locally
 
-The Live workspace requires Node.js 22.12 or newer.
+The Live workspace requires Node.js 22.12 or newer:
 
 ```bash
 npm --prefix web/live ci
@@ -106,50 +121,38 @@ npm --prefix web/live run dev
 # Open http://localhost:5173/
 ```
 
-### Command line
+---
 
-```bash
-moon run cmd/main --target native --release -- examples/kalimba-garden.mini -o song.wav
-```
+## Use moondsp as a library
 
-This says what is wrong with the score, how near it is to the limits of live
-playback and how it sounds, and writes the sound. Without a score, it lists every
-option and sound. Output and exit status: [`tests/cram/cli.md`](tests/cram/cli.md).
+The core DSP, graph compiler, and pattern scheduler are host-independent and compile to Web AudioWorklet (`wasm-gc`), native C, and standalone MoonBit binaries.
+
+| Goal | Recommended entry point | Start here |
+|:---|:---|:---|
+| Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
+| Use an existing `AudioContext` or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
+| Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.audio(source)` | [From a score to stereo audio](render/README.mbt.md) |
+| Play and live-edit a score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
+| Add custom instruments to a score | `sounds.add_instrument(name, patch)` | [Add your own instrument](render/README.mbt.md#add-your-own-instrument) |
+| Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
+| Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
+| Build a complete browser keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
+| Consume isolated sub-layers from an external MoonBit module | Standalone workspace examples (`sound_bank`, `score`, `player`) | [`synth_only`](examples/synth_only/synth_only.mbt) · [`phrase_export`](examples/phrase_export/phrase_export.mbt) · [`playback`](examples/playback/playback.mbt) |
+
+**Current platform notes**: For browser authoring, use `Patch()` to connect signal references without indices, and `update()` for atomic named parameter and gate changes. Mount all patches before the first `play()`. The browser patch API is mono and does not provide timestamped automation or polyphonic note allocation; `@moondsp/browser` is currently packaged as a [locally built tarball](packages/browser/README.md#1-installation) rather than a published npm release. The native CLAP plugin remains a prototype and is not yet DAW-ready.
 
 ---
 
-## Technical documentation
+## Documentation
 
-The audio engine is written in [MoonBit](https://www.moonbitlang.com/), featuring compiled DSP graphs, rational-time pattern scheduling, and multi-target compilation (Web AudioWorklet and native CLAP).
-
-### Use moondsp as a library
-
-| Goal | Recommended entry point | Start here |
-|---|---|---|
-| Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
-| Use an existing AudioContext or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
-| Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.audio(source)` | [From a score to stereo audio](render/README.mbt.md) |
-| Play and edit a Mini score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
-| Add your own instrument to a score | `sounds.add_instrument(name, patch)` | [Add your own instrument](render/README.mbt.md#add-your-own-instrument) |
-| Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
-| Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
-| Build a complete keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
-| Write patterns and arrangements in the editor | Mini notation | [Live coding cookbook](docs/guides/live-coding-cookbook.md) |
-
-For browser authoring, use `Patch()` to connect signal references without
-indices, and `update()` for atomic named parameter and gate changes. Mount all patches
-before the first `play()`. The browser patch API is mono and does not provide
-timestamped automation or polyphonic note allocation. Its package is available
-as a [locally built tarball](packages/browser/README.md#1-installation), not a
-documented npm-registry release. CLAP remains a prototype, not DAW-ready.
-
+- **[Mini-Notation Guide](docs/mini-notation.md)** — Pattern grammar, grouping, polyrhythms, chords, and method chaining.
+- **[Sound Notation Guide](docs/sound-notation.md)** — Writing custom synths, envelopes, waveshapers, and feedback effects inside scores.
+- **[Live Coding Cookbook](docs/guides/live-coding-cookbook.md)** — Practical recipes and arranging techniques.
 - **[Engine Architecture & Details](docs/engine-architecture.md)** — Core design, package map, audio-thread contracts, and development workflows.
 - **[Technical Reference](docs/technical-reference.md)** — DSP node definitions and runtime control surface.
-- **[Mini-Notation Guide](docs/mini-notation.md)** — Pattern grammar, grouping, and method chaining.
-- **[Live Coding Cookbook](docs/guides/live-coding-cookbook.md)** — Practical recipes and arranging techniques.
 - **[Browser API Contract](docs/browser-api-contract.md)** — AudioWorklet lifecycle and JS/TS bindings.
 - **[CLAP Plugin Guide](docs/clap-plugin-guide.md)** — Native plugin architecture and C ABI.
-- **[Documentation Index](docs/README.md)** — Index of all design records and references.
+- **[Documentation Index](docs/README.md)** — Full index of design records and references.
 
 ---
 
