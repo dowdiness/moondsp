@@ -56,10 +56,6 @@ pub suberror DspValueError {
   InvalidMakeupGainDb(Double)
   /// Not finite, not positive, or exceeds the supported dynamics time range.
   InvalidDynamicsTime(Double)
-  /// Not finite or not positive.
-  InvalidSaturationDrive(Double)
-  /// Outside -0.5 to 0.5.
-  InvalidAsymmetry(Double)
 }
 
 ///|
@@ -125,10 +121,6 @@ pub impl Show for DspValueError with fn output(self, logger) {
     InvalidDynamicsTime(seconds) =>
       logger <+
         "dynamics time \{seconds} s is not finite, not positive, or exceeds range"
-    InvalidSaturationDrive(drive) =>
-      logger <+ "saturation drive \{drive} is not finite or not positive"
-    InvalidAsymmetry(asymmetry) =>
-      logger <+ "asymmetry \{asymmetry} is outside -0.5 to 0.5"
   }
 }
 
