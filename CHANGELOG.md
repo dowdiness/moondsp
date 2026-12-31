@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A smaller package
+
+- The published package has the library only, in 3.1 MB and not 12.2 MB. The command line, the browser and CLAP programs, the
+  guides and the examples are in the repository, to which the READMEs link.
+
 ### One error for a score that does not compile
 
 - **Breaking:** `@player.CompileError` tells directly why a score cannot be played: `Source`, `Unfit`, `IncompatibleCatalog` or

@@ -15,7 +15,7 @@ instruments. Parsed events contain controls such as `sound`, `note`, `pan`, and
 `room`; the scheduler and host decide how those controls affect audio.
 Control arguments may change over time: `gain("1 0.5")` steps through values,
 and `lpf(sine.range(400, 2000).slow(4))` follows a signal. See
-[mini notation](../docs/mini-notation.md).
+[mini notation](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md).
 
 ## Architecture context
 
@@ -199,7 +199,7 @@ CodeMirror edits,
 immutable Worklet submission, version-correlated receipts, and scheduler exact
 capability retention are connected. Actual dispatched onsets now drive code and
 inline notation pulses in both Pattern and Song; see the
-[browser observation contract](../docs/browser-api-contract.md#dispatched-onset-observation).
+[browser observation contract](https://github.com/dowdiness/moondsp/blob/main/docs/browser-api-contract.md#dispatched-onset-observation).
 
 ## Parse a song
 
@@ -245,9 +245,9 @@ or scheduler packages.
 
 ## Learn the language
 
-- [Live-coding cookbook](../docs/guides/live-coding-cookbook.md) — short,
+- [Live-coding cookbook](https://github.com/dowdiness/moondsp/blob/main/docs/guides/live-coding-cookbook.md) — short,
   playable recipes.
-- [Mini notation reference](../docs/mini-notation.md) — complete syntax and
+- [Mini notation reference](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md) — complete syntax and
   supported chord names.
-- [Mini-to-graph boundary](../docs/mini-graph-authoring-boundary.md) — how
+- [Mini-to-graph boundary](https://github.com/dowdiness/moondsp/blob/main/docs/mini-graph-authoring-boundary.md) — how
   controls reach graph templates without mixing package responsibilities.

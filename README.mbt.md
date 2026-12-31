@@ -2,11 +2,11 @@
 
 A text-first live music editor and deterministic DSP audio engine written in [MoonBit](https://www.moonbitlang.com/). Write patterns, arrange songs, and design custom synths and effects in a single plain-text score—with inline visual controls that edit the same text and audio that plays without interruption.
 
-[Launch Playground](https://moondsp.koji-ishimoto.workers.dev/) · [Mini Notation](docs/mini-notation.md) · [Sound Notation](docs/sound-notation.md) · [Engine Architecture](docs/engine-architecture.md)
+[Launch Playground](https://moondsp.koji-ishimoto.workers.dev/) · [Mini Notation](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md) · [Sound Notation](https://github.com/dowdiness/moondsp/blob/main/docs/sound-notation.md) · [Engine Architecture](https://github.com/dowdiness/moondsp/blob/main/docs/engine-architecture.md)
 
 ---
 
-<img src="docs/assets/preview.gif" alt="moondsp live editing preview" width="680" />
+<img src="https://raw.githubusercontent.com/dowdiness/moondsp/main/docs/assets/preview.gif" alt="moondsp live editing preview" width="680" />
 
 **Demo with audio** — unmute the video below to hear live edits as they play:
 
@@ -38,7 +38,7 @@ sound echo(signal, time) { output signal + 0.6 * self.ago(time).lpf(1500); }
 note("a4 ~ e5 a5").s("beep").open("500 4000").echo(0.3)
 ```
 
-Sound definitions support band-limited oscillators, filters, waveshaping (`.warm`, `.fold`), lo-fi quantization (`.crush`, `.rate`), feedback delay (`self.ago`), 1-sample feedback FM, and tuned comb resonators—alongside built-in drums, synths, and sampled instruments. The same sound notation runs identically in the browser editor and the CLI. See **Write a sound** in Help or the [Sound Notation guide](docs/sound-notation.md).
+Sound definitions support band-limited oscillators, filters, waveshaping (`.warm`, `.fold`), lo-fi quantization (`.crush`, `.rate`), feedback delay (`self.ago`), 1-sample feedback FM, and tuned comb resonators—alongside built-in drums, synths, and sampled instruments. The same sound notation runs identically in the browser editor and the CLI. See **Write a sound** in Help or the [Sound Notation guide](https://github.com/dowdiness/moondsp/blob/main/docs/sound-notation.md).
 
 ---
 
@@ -72,11 +72,11 @@ moon run cmd/main --target native --release -- examples/kalimba-garden.mini --cy
 moon run cmd/main --target native --release -- new.mini --compare old.mini
 ```
 
-Running without a score prints all CLI options, syntax summaries, and available built-in sounds. Output format and exit codes are documented in [`tests/cram/cli.md`](tests/cram/cli.md).
+Running without a score prints all CLI options, syntax summaries, and available built-in sounds. Output format and exit codes are documented in [`tests/cram/cli.md`](https://github.com/dowdiness/moondsp/blob/main/tests/cram/cli.md).
 
 ### In MoonBit
 
-Import `"dowdiness/moondsp/render"` and `"dowdiness/moondsp/mini"` in `moon.pkg` to turn a [Mini](docs/mini-notation.md) score into WAV bytes. The standard sound bank is included, and `raise` lets your app handle score or encoding errors.
+Import `"dowdiness/moondsp/render"` and `"dowdiness/moondsp/mini"` in `moon.pkg` to turn a [Mini](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md) score into WAV bytes. The standard sound bank is included, and `raise` lets your app handle score or encoding errors.
 
 ```mbt check
 ///|
@@ -109,13 +109,13 @@ test "melody example" {
 
 Both calls render one cycle of a pattern or one pass of a song. Pass `length=Cycles(4)` or `length=Seconds(1.5)` to set a duration, and `ending=LetRing(Seconds(2))` to keep trailing tails and effects without triggering the next downbeat. For a running performance, `@render.player()` uses the same sound bank.
 
-To hear a [four-section piano piece](examples/compose/main.mbt), run the command below and open `phrase.wav` (edit the notes or `bpm=96` to experiment):
+To hear a [four-section piano piece](https://github.com/dowdiness/moondsp/blob/main/examples/compose/main.mbt), run the command below and open `phrase.wav` (edit the notes or `bpm=96` to experiment):
 
 ```sh
 moon run examples/compose --target native --release
 ```
 
-See the [checked render examples](render/README.mbt.md) or [write Mini text to a WAV file](examples/render-to-file/README.md).
+See the [checked render examples](render/README.mbt.md) or [write Mini text to a WAV file](https://github.com/dowdiness/moondsp/blob/main/examples/render-to-file/README.md).
 
 ### Run the browser editor locally
 
@@ -135,30 +135,30 @@ The core DSP, graph compiler, and pattern scheduler are host-independent and com
 
 | Goal | Recommended entry point | Start here |
 |:---|:---|:---|
-| Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](packages/browser/README.md#choose-an-api) |
-| Use an existing `AudioContext` or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](packages/browser/README.md#2-caller-owned-context-example) |
+| Build a browser instrument with one Power on/off control | `AudioPower` from `@moondsp/browser/audio` owns the context and engine | [Browser package guide](https://github.com/dowdiness/moondsp/blob/main/packages/browser/README.md#choose-an-api) |
+| Use an existing `AudioContext` or custom output routing | `PatchEngine` from `@moondsp/browser`; your app owns the context | [Caller-owned context example](https://github.com/dowdiness/moondsp/blob/main/packages/browser/README.md#2-caller-owned-context-example) |
 | Turn Mini or MoonBit music into stereo samples or WAV bytes | `@render.audio(source)` | [From a score to stereo audio](render/README.mbt.md) |
 | Play and live-edit a score in a MoonBit host | `player.compile(text)`, `cue.start()`, `player.process()` | [Playing a score](player/README.mbt.md) |
 | Add custom instruments to a score | `sounds.add_instrument(name, patch)` | [Add your own instrument](render/README.mbt.md#add-your-own-instrument) |
 | Play loops of different lengths at one tempo | `@transport.Steps` and `Track` on a shared `Clock` | [Step sequencing on a shared clock](transport/README.mbt.md) |
 | Render a custom DSP graph in a MoonBit host | `PatchMixer` and a reusable `AudioBuffer` | [Checked MoonBit examples](engine/README.mbt.md#mount-and-play-a-patch) |
-| Build a complete browser keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](examples/basic-synth/README.md) |
-| Consume isolated sub-layers from an external MoonBit module | Standalone workspace examples (`sound_bank`, `score`, `player`) | [`synth_only`](examples/synth_only/synth_only.mbt) · [`phrase_export`](examples/phrase_export/phrase_export.mbt) · [`playback`](examples/playback/playback.mbt) |
+| Build a complete browser keyboard synth | Shared instrument core with vanilla TypeScript or Svelte UI | [Basic synth example](https://github.com/dowdiness/moondsp/blob/main/examples/basic-synth/README.md) |
+| Consume isolated sub-layers from an external MoonBit module | Standalone workspace examples (`sound_bank`, `score`, `player`) | [`synth_only`](https://github.com/dowdiness/moondsp/blob/main/examples/synth_only/synth_only.mbt) · [`phrase_export`](https://github.com/dowdiness/moondsp/blob/main/examples/phrase_export/phrase_export.mbt) · [`playback`](https://github.com/dowdiness/moondsp/blob/main/examples/playback/playback.mbt) |
 
-**Current platform notes**: For browser authoring, use `Patch()` to connect signal references without indices, and `update()` for atomic named parameter and gate changes. Mount all patches before the first `play()`. The browser patch API is mono and does not provide timestamped automation or polyphonic note allocation; `@moondsp/browser` is currently packaged as a [locally built tarball](packages/browser/README.md#1-installation) rather than a published npm release. The native CLAP plugin remains a prototype and is not yet DAW-ready.
+**Current platform notes**: For browser authoring, use `Patch()` to connect signal references without indices, and `update()` for atomic named parameter and gate changes. Mount all patches before the first `play()`. The browser patch API is mono and does not provide timestamped automation or polyphonic note allocation; `@moondsp/browser` is currently packaged as a [locally built tarball](https://github.com/dowdiness/moondsp/blob/main/packages/browser/README.md#1-installation) rather than a published npm release. The native CLAP plugin remains a prototype and is not yet DAW-ready.
 
 ---
 
 ## Documentation
 
-- **[Mini-Notation Guide](docs/mini-notation.md)** — Pattern grammar, grouping, polyrhythms, chords, and method chaining.
-- **[Sound Notation Guide](docs/sound-notation.md)** — Writing custom synths, envelopes, waveshapers, and feedback effects inside scores.
-- **[Live Coding Cookbook](docs/guides/live-coding-cookbook.md)** — Practical recipes and arranging techniques.
-- **[Engine Architecture & Details](docs/engine-architecture.md)** — Core design, package map, audio-thread contracts, and development workflows.
-- **[Technical Reference](docs/technical-reference.md)** — DSP node definitions and runtime control surface.
-- **[Browser API Contract](docs/browser-api-contract.md)** — AudioWorklet lifecycle and JS/TS bindings.
-- **[CLAP Plugin Guide](docs/clap-plugin-guide.md)** — Native plugin architecture and C ABI.
-- **[Documentation Index](docs/README.md)** — Full index of design records and references.
+- **[Mini-Notation Guide](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md)** — Pattern grammar, grouping, polyrhythms, chords, and method chaining.
+- **[Sound Notation Guide](https://github.com/dowdiness/moondsp/blob/main/docs/sound-notation.md)** — Writing custom synths, envelopes, waveshapers, and feedback effects inside scores.
+- **[Live Coding Cookbook](https://github.com/dowdiness/moondsp/blob/main/docs/guides/live-coding-cookbook.md)** — Practical recipes and arranging techniques.
+- **[Engine Architecture & Details](https://github.com/dowdiness/moondsp/blob/main/docs/engine-architecture.md)** — Core design, package map, audio-thread contracts, and development workflows.
+- **[Technical Reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md)** — DSP node definitions and runtime control surface.
+- **[Browser API Contract](https://github.com/dowdiness/moondsp/blob/main/docs/browser-api-contract.md)** — AudioWorklet lifecycle and JS/TS bindings.
+- **[CLAP Plugin Guide](https://github.com/dowdiness/moondsp/blob/main/docs/clap-plugin-guide.md)** — Native plugin architecture and C ABI.
+- **[Documentation Index](https://github.com/dowdiness/moondsp/blob/main/docs/README.md)** — Full index of design records and references.
 
 ---
 
