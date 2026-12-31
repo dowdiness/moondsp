@@ -6,9 +6,15 @@ A text-first live music editor and deterministic DSP audio engine written in [Mo
 
 ---
 
-![moondsp live editing preview](docs/assets/preview.gif)
+<img src="docs/assets/preview.gif" alt="moondsp live editing preview" width="680" />
+
+**Demo with audio** — unmute the video below to hear live edits as they play:
+
+<table><tr><td width="680">
 
 https://github.com/user-attachments/assets/a3e1d5c6-4e27-4280-960d-7516da79e524
+
+</td></tr></table>
 
 ---
 
