@@ -76,6 +76,8 @@ fn Instruction::route_plan(
     Sequence(children) => steps_plan(node, children.map(child => Some(child)))
     Weighted(slots) =>
       steps_plan(node, slots.members().map(child => Some(child)))
+    Turns(turns) =>
+      steps_plan(node, turns.parts.iter().map(part => Some(part)).collect())
     Euclid(child, rhythm) =>
       steps_plan(
         node,
@@ -176,8 +178,8 @@ priv struct RouteVisit {
 }
 
 ///|
-/// Positive routes fork alongside stack/every/jux and the steps of a sequence. A nonpositive route
-/// applies to the entire subtree: zero means no controls, -p names a chain
+/// Positive routes fork alongside stack/every/jux and the steps of a sequence. A
+/// nonpositive route applies to the entire subtree: zero means no controls, -p names a chain
 /// of providers from inner to outer. The chain captures the clock *at* each
 /// merge, never the transforms inside its event operand.
 fn ScoreWriter::write_routes(
@@ -329,10 +331,6 @@ fn ScoreWriter::write_routes(
             None | Some({ routes: Plain, .. }) =>
               pending.push({ ..visit, plan: Plain, destination, })
             Some({ routes, has_effect, .. }) => {
-              // The steps that play one pattern share its effects, as one plays at a time.
-              let first = steps.search_by(other => {
-                other is Some(other) && physical_equal(other.routes, routes)
-              })
               let (clock, depth) = inside(Step(op, i), routes)
               pending.push({
                 ..visit,
@@ -341,6 +339,11 @@ fn ScoreWriter::write_routes(
                 clock,
                 depth,
                 context: if has_effect {
+                  // The steps that play one pattern share its effects, as one plays at a
+                  // time.
+                  let first = steps.search_by(other => {
+                    other is Some(other) && physical_equal(other.routes, routes)
+                  })
                   Some(effects.side(context, Step(first.unwrap_or(i))))
                 } else {
                   None

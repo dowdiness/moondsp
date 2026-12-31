@@ -22,6 +22,7 @@ pub(all) enum NodeRecord {
   Stack(Array[Node])
   Sequence(Array[Node])
   Weighted(Array[Node], weights~ : Array[Int32])
+  Turns(Array[Node], cycles~ : Array[Int32])
   Fast(Node, rate~ : (Int64, Int64))
   Shift(Node, cycles~ : (Int64, Int64))
   Rev(Node)
@@ -89,6 +90,16 @@ fn ControlKeys::push_to(self : ControlKeys, words : Array[Int32]) -> Unit {
 }
 
 ///|
+/// Where each of the `lengths` ends, if they follow one another.
+fn push_ends(values : Array[Int32], lengths : Array[Int32]) -> Unit {
+  let mut end = 0
+  for length in lengths {
+    end += length
+    values.push(end)
+  }
+}
+
+///|
 /// Its number, how many children, value words and source words it has, and then these.
 pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
   let values : Array[Int32] = []
@@ -147,12 +158,12 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
     Stack(children) => (Stack, children)
     Sequence(children) => (Sequence, children)
     Weighted(children, weights~) => {
-      let mut end = 0
-      for weight in weights {
-        end += weight
-        values.push(end)
-      }
+      push_ends(values, weights)
       (Weighted, children)
+    }
+    Turns(children, cycles~) => {
+      push_ends(values, cycles)
+      (Turns, children)
     }
     Fast(child, rate~) => {
       push_fraction(values, rate)

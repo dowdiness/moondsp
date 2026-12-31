@@ -791,6 +791,21 @@ fn NodeCost::slot(
 }
 
 ///|
+/// Of a part of `Turns` that plays `cycles` in each `lap`, if the others are silent.
+fn NodeCost::in_turn(
+  self : NodeCost,
+  cycles : @time.CycleCount,
+  lap : @time.CycleCount,
+) -> NodeCost {
+  let faster = self.map_time(
+    TimeGeom::for_scale(@pattern.TimeScale::whole(cycles)),
+  )
+  NodeCost::slot(lap.count.to_double(), cycles.count.to_double(), faster).map_time(
+    TimeGeom::for_scale(@pattern.TimeScale::whole(lap).inverse()),
+  )
+}
+
+///|
 fn NodeCost::to_query_cost(
   self : NodeCost,
   width : Double,

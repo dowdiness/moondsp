@@ -12,6 +12,7 @@ fn structure_node_cost(structure : PatternStructure[NodeCost]) -> NodeCost {
     Stack(items) =>
       NodeCost::stacked(shift_sibling_costs(items.iter().collect())).layers(2)
     Weighted(slots) => NodeCost::weighted(slots.members(), slots.weights())
+    Turns(turns) => structure_node_cost(turns.as_steps(structure_node_cost))
     Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
@@ -44,6 +45,7 @@ fn structure_signal_cost(
     Stack(items) => SignalCost::stacked(items.iter().collect())
     Weighted(slots) =>
       SignalCost::slots(slots.members(), WeightedSlots(weights=slots.weights()))
+    Turns(turns) => structure_signal_cost(turns.as_steps(structure_signal_cost))
     Reverse(child)
     | Fast(child, _)
     | Slow(child, _)
@@ -592,6 +594,32 @@ pub fn PatternExpr::cost_shares(
                 let weight = weights[idx].to_double()
                 let wrap = cost => NodeCost::slot(total_weight, weight, cost)
                 frames.push(eval_in(children[idx], delegate, width, wrap))
+              }
+              None => finish(key, CostShares::empty())
+            }
+          }
+          Combine(Turns({ parts, cycles, lap, })) => {
+            let shifts = expr_shift_flags(parts[:], memo)
+            match
+              heaviest_index(parts.length(), i => {
+                memo
+                .get(parts[i])
+                .map(cost => {
+                  cost
+                  .shifted_if(shifts[i])
+                  .in_turn(cycles[i], lap)
+                  .metric_value(metric, width, from_cycle_start)
+                })
+              }) {
+              Some(idx) => {
+                let wrap = (cost : NodeCost) => cost.in_turn(cycles[idx], lap)
+                frames.push(
+                  Apply(
+                    key~,
+                    op=WrapUnary(cost => wrap(cost.shifted_if(shifts[idx]))),
+                  ),
+                )
+                frames.push(eval_in(parts[idx], delegate, width, wrap))
               }
               None => finish(key, CostShares::empty())
             }

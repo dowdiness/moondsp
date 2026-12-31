@@ -399,6 +399,16 @@ fn TimeBounds::of_child(
       let slots = node.scramble_slots(image).to_int64()
       self.scaled(num=slots, den=slots)
     }
+    // The clock of a part stands still in the turns of the others, and goes on for a note
+    // that sounds on after its own. So it can be a whole lap further.
+    Turns => {
+      let count = node.step_count(image)
+      let lap = node.step_ends(image).end(image, count - 1).to_int64()
+      guard self.farthest_cycle <= @clock_grid.MAX_TIME - lap else {
+        raise MagnitudeLimit(None)
+      }
+      self.on_grid(self.grid, farthest_cycle=self.farthest_cycle + lap)
+    }
     // Only whole notes are divided. The child has the same window.
     Ply => self.divided(node.ply_copies(image).to_int64())
     Shift => self.shifted(num=node.shift_num(image), den=node.shift_den(image))
@@ -635,6 +645,7 @@ fn CostAnalyzer::cost_of_notes(
         time: asked.time.of_child(image, node, 0),
       })
       .and_each_note()
+    Turns => self.cost_of_turns(node, asked).and_each_note()
     Rev | LoopCycle => {
       let in_cycle = asked.cycle_by_cycle(asked.time.of_child(image, node, 0))
       let cost = self.cost_of_child(node, in_cycle)
@@ -757,6 +768,26 @@ fn CostAnalyzer::cost_of_steps(
     by_step.zip(by_cycle, Amount::min)
   }
   cost.and_steps(cycles_met(span))
+}
+
+///|
+/// One child plays in each cycle.
+fn CostAnalyzer::cost_of_turns(
+  self : CostAnalyzer,
+  node : @layout.Node,
+  asked : Question,
+) -> ScoreCost[Amount] raise CostError {
+  let image = self.image
+  let mut dearest = empty_cost
+  for i in 0..<node.child_count(image) {
+    let cost = self.cost_of_notes(node.child(image, i), {
+      ..asked.cycle_by_cycle(asked.time.of_child(image, node, i)),
+      layers: @layout.every_layer,
+      route: asked.route.branch(image, i),
+    })
+    dearest = dearest.max(cost)
+  }
+  asked.for_each_cycle(dearest)
 }
 
 ///|
@@ -943,7 +974,7 @@ fn CostAnalyzer::cost_of_value(
   }
   // A step is found by halving.
   let mut comparisons = 0
-  if operation is (Sequence | Weighted | Euclid) {
+  if operation is (Sequence | Weighted | Turns | Euclid) {
     for left = node.step_count(image) - 1; left > 0; left = left >> 1 {
       comparisons += 1
     }

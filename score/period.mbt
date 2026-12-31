@@ -143,6 +143,8 @@ fn structure_entry_period(
         combine_all(members[:], empty=Silent).aligned_to(@pattern.Period::one())
       }
     }
+    Turns(turns) =>
+      structure_entry_period(turns.as_steps(structure_entry_period))
     Reverse(child) => child.aligned_to(@pattern.Period::one())
     Fast(child, scale) => child.scaled_by(scale)
     Slow(child, scale) => child.scaled_by(scale.inverse())
@@ -258,6 +260,7 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
     Sequence(children) => fit_to_cycle_slots(children[:])
     Stack(children) => combine_all(children[:], empty=Silent)
     Weighted(slots) => fit_to_cycle_slots(slots.members()[:])
+    Turns(turns) => structure_repetition(turns.as_steps(structure_repetition))
     Reverse(child) => child.map(r => r.aligned_to(@pattern.Period::one()))
     Fast(child, scale) => child.map(r => r.scaled_by(scale))
     Slow(child, scale) => child.map(r => r.scaled_by(scale.inverse()))
@@ -490,6 +493,8 @@ fn structure_loop_summary(
         { whole, members, }
       }
     }
+    Turns(turns) =>
+      structure_loop_summary(turns.as_steps(structure_loop_summary))
     Reverse(child) =>
       if child.members.is_empty() {
         child

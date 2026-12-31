@@ -88,7 +88,7 @@ fn SourceMap::resolve_origins(
           definition: target,
         }
       }
-      Silence | Stack(_) | Apply(_, _) | Instruments(_, _) => ()
+      Silence | Stack(_) | Cat(_) | Apply(_, _) | Instruments(_, _) => ()
     }
   }
   result

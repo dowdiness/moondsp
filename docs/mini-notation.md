@@ -277,7 +277,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
 <p class="cheat-note"><code>&lt;C4 E4 G4&gt;</code> plays one step per cycle: C4, then E4, then G4, then C4 again. Inside it, <code>@n</code> is a number of cycles, so <code>&lt;C4@3 E4&gt;</code> holds C4 for three cycles and lasts four. A group with <code>@3</code> is stretched over three cycles, not played three times. A step that is itself in <code>&lt;…&gt;</code> counts its own turns: <code>&lt;C4 &lt;E4 G4&gt;&gt;</code> plays C4 E4 C4 G4. With commas, each part takes turns at its own length.</p>
 <p><code>s("bd &lt;sd [sd sd]&gt; bd &lt;sd cp&gt;")<br>chord("&lt;C Am F G7&gt;").voiceLead().s("pad")</code></p>
 <p class="cheat-note">An unweighted <code>~</code> occupies the same share of the cycle as an unweighted sounding atom; duration weights make either share proportional to its weight. Replacing an atom with a rest preserves onsets. Changing its weight can move subsequent onsets; gate shortens only the sounding part without moving them. Hear rests and gates in <strong>Space in the groove</strong>.</p>
-<p class="cheat-note"><code>@n</code> gives an atom, rest, chord, or group a relative integer duration; omitted weights count as 1. For example, <code>note("C4@2 Eb4 F4")</code> divides one cycle into four units: C4 lasts 1/2, Eb4 1/4, and F4 1/4. Weights must be 1–16 and a sequence containing a weight may total at most 256 units, keeping exact rational event boundaries bounded. Unweighted sequences retain their existing equal-slot timing.</p>
+<p class="cheat-note"><code>@n</code> gives an atom, rest, chord, or group a relative integer duration; omitted weights count as 1. For example, <code>note("C4@2 Eb4 F4")</code> divides one cycle into four units: C4 lasts 1/2, Eb4 1/4, and F4 1/4. A weight is 1–16. However many steps there are, their weights have no limit together.</p>
 
 <h2>Combine patterns</h2>
 <dl>
@@ -288,13 +288,17 @@ Change its words there, then run `moon test --target native cli/check --update`.
   <dt>a<br>b</dt><dd>overlay top-level pattern lines; each layer may continue over multiple lines with <code>.method(...)</code> or <code>+</code></dd>
   <dt>$: a<br>$: b</dt><dd>explicit Strudel-style top-level layers; <code>$:</code> is optional and can be mixed with bare lines</dd>
 </dl>
-<!-- vocabulary: stack .jux .off .superimpose -->
+<!-- vocabulary: stack cat .jux .off .superimpose -->
 <dl>
   <dt>stack(pattern, …)</dt><dd>play patterns together, as a + b does (layers)</dd>
+  <dt>cat(pattern, …)</dt><dd>play patterns in turn, one cycle each, or as many as the number before one says (fill, phrase, arrangement)</dd>
   <dt>.jux(f)</dt><dd>do f on the right side only (stereo, wide)</dd>
   <dt>.off(offset, f)</dt><dd>add a copy, later by part of a cycle, with f done to it (echo, canon, harmony)</dd>
   <dt>.superimpose(f)</dt><dd>add a copy on top, with f done to it (layer, double, harmony)</dd>
 </dl>
+<p><code>cat(3, s("bd hh sd hh"), s("bd sd*2 sd*4"))</code></p>
+<p class="cheat-note"><code>cat</code> does with whole patterns what <code>&lt;…&gt;</code> does with steps: three bars of the beat, one of the fill, and again. Each part keeps its own controls and effects, and counts only the cycles that it plays. So nothing in a part is skipped: in <code>cat(3, note("&lt;C4 D4&gt;"), note("G4"))</code> the first part plays C4 D4 C4, and D4 C4 D4 when its turn comes again. A <code>.fadeIn(8)</code> in a part takes eight cycles of that part.</p>
+<p class="cheat-note">A part can be a <code>cat</code> itself: <code>cat(16, verse, 8, chorus)</code>, where <code>verse</code> is <code>cat(3, beat, fill)</code>. A pattern that is longer than its turn is cut there and goes on in the next one; give it the number of its cycles to hear all of it at once.</p>
 <p><code>note("C4 E4 G4").jux(rev())</code></p>
 <p><code>note("C4 E4 G4").off(1/8, transpose(7))</code></p>
 <p><code>note("C4 E4 G4").superimpose(rev())</code></p>

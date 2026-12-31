@@ -239,16 +239,6 @@ priv enum SlotLength {
 }
 
 ///|
-/// The cycles that `slots` last together. Everything that differs in time
-/// between `[a b]` and `<a b>` follows from this number.
-fn[T] SlotLength::cycles_of(self : SlotLength, slots : Slots[T]) -> Int32 {
-  match self {
-    CycleShare => 1
-    WholeCycle => slots.count()
-  }
-}
-
-///|
 /// As written.
 fn SlotLength::brackets(self : SlotLength) -> (Char, Char) {
   match self {

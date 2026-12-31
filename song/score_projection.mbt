@@ -154,6 +154,15 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       }
     Sequence(nodes) => slots(nodes)
     Weighted(weighted) => slots(weighted.members())
+    Turns({ parts, cycles, lap, }) => {
+      let mut laps = Some(one_cycle)
+      for i, part in parts {
+        let turns = ClockMap::Scale(@pattern.TimeScale::whole(cycles[i]))
+        laps = common(laps, turns.apply(part.summary.whole))
+      }
+      let slowed = ClockMap::Scale(@pattern.TimeScale::whole(lap).inverse())
+      { ..unit_summary, whole: slowed.apply(laps), }
+    }
     Euclid(c, _) =>
       {
         ..unit_summary,
@@ -394,6 +403,7 @@ fn ScoreWriter::write_material(
       | Signal(_, _, _)
       | Sequence(_)
       | Weighted(_)
+      | Turns(_)
       | Euclid(_, _)
       | Every(_, _, _)
       | Jux(_, _)

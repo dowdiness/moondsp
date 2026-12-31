@@ -88,6 +88,7 @@ priv enum Instruction {
   Stack(Array[WrittenNode], WrittenStack?)
   Sequence(Array[WrittenNode])
   Weighted(@pattern.WeightedSlots[WrittenNode])
+  Turns(@score.Turns[WrittenNode])
   Fast(WrittenNode, @pattern.TimeScale)
   Slow(WrittenNode, @pattern.TimeScale)
   Shift(WrittenNode, @time.Rational)
@@ -180,6 +181,8 @@ fn Instruction::identity(
         slots.members(),
         slots.weights().map(w => w.to_string()).join(":"),
       )
+    Turns(turns) =>
+      branch("turns", turns.parts.iter().collect(), turns.lengths())
     Fast(child, rate) => branch("fast", [child], ratio(rate.factor))
     Slow(child, rate) => branch("slow", [child], ratio(rate.factor))
     Shift(child, delta) => branch("shift", [child], ratio(delta))
@@ -283,6 +286,11 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
         slots.members().map(child => child.node),
         weights=slots.weights(),
       )
+    Turns({ parts, cycles, .. }) =>
+      Turns(
+        parts.iter().map(part => part.node).collect(),
+        cycles=cycles.iter().map(cycles => cycles.count).collect(),
+      )
     Fast(child, rate) => Fast(child.node, rate=fraction(rate.factor))
     Slow(child, rate) => Fast(child.node, rate=fraction(rate.inverse().factor))
     Shift(child, delta) => Shift(child.node, cycles=fraction(delta))
@@ -346,6 +354,7 @@ fn ScoreWriter::emit(
     Fast(c, _) | Slow(c, _) | Rev(c) | Euclid(c, _) => c.has_ramp
     Stack(cs, _) | Sequence(cs) => cs.iter().any(c => c.has_ramp)
     Weighted(slots) => slots.members().iter().any(c => c.has_ramp)
+    Turns(turns) => turns.parts.any(part => part.has_ramp)
     _ => false
   }
   let has_effect = routes.has_effect()

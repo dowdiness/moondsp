@@ -143,8 +143,13 @@ fn outermost_stack(
           | Struct(_)
           | Effect(_),
         ) => find(child)
-        Stack(_) | Sounds(_) | Notes(_) | Chords(_) | Silence | Reference(_) =>
-          None
+        Stack(_)
+        | Cat(_)
+        | Sounds(_)
+        | Notes(_)
+        | Chords(_)
+        | Silence
+        | Reference(_) => None
       }
     })
   }

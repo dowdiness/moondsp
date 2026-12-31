@@ -2443,7 +2443,9 @@ test "unknown names are errors that list their position's names" {
       (
         "song(verse(\"a\"))", "expected bpm(...), section(...), part(...), part_id(...), or fill(...)",
       ),
-      ("+", "expected 's(', 'note(', 'chord(', 'silence()', 'stack(', or '('"),
+      (
+        "+", "expected 's(', 'note(', 'chord(', 'silence()', 'stack(', 'cat(', or '('",
+      ),
     ] {
     let (source, message) = case
     match compile_text(source) {

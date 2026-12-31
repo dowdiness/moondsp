@@ -267,6 +267,14 @@ fn[N] ScoreCompiler::compile_structure(
         }
       }
     }
+    Turns(turns) => {
+      let compile = structure => {
+        self.compile_structure(structure, id => id, _ => {
+          abort("only a degrade asks for a seed")
+        })
+      }
+      compile(turns.map(compile_child).as_steps(compile))
+    }
     Reverse(child) => {
       let id = compile_child(child)
       if self.is_silence(id) {

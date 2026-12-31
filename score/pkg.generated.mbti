@@ -175,6 +175,7 @@ pub(all) enum PatternStructure[Node] {
   Sequence(ReadOnlyArray[Node])
   Stack(ReadOnlyArray[Node])
   Weighted(@pattern.WeightedSlots[Node])
+  Turns(Turns[Node])
   Reverse(Node)
   Fast(Node, @pattern.TimeScale)
   Slow(Node, @pattern.TimeScale)
@@ -311,6 +312,15 @@ pub fn SourceAnchors::attach_signal(Self, PatternExpr, @identity.SourceAtomId) -
 pub fn SourceAnchors::binding_for(Self, PatternExpr) -> ReferenceBinding?
 pub fn SourceAnchors::frame_for(Self, PatternExpr) -> @identity.SourceFrameId?
 pub fn SourceAnchors::signal_for(Self, PatternExpr) -> @identity.SourceAtomId?
+
+pub struct Turns[A] {
+  parts : ReadOnlyArray[A]
+  cycles : ReadOnlyArray[@time.CycleCount]
+  lap : @time.CycleCount
+}
+pub fn[A] Turns::Turns(Array[(A, @time.CycleCount)]) -> Self[A]
+pub fn[A] Turns::lengths(Self[A]) -> String
+pub fn[A, B] Turns::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 
 // Type aliases
 

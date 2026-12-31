@@ -208,7 +208,7 @@ pub fn prepare_active_signal_pattern(observe : Int32) -> Unit {
 }
 
 ///|
-/// Sounds after a phrase: loops whose time moves, one that grows, one that sounds by
+/// Sounds after a phrase and in turns: loops whose time moves, one that grows, one that sounds by
 /// itself, one whose shape starts with each note, values that change, all methods about sound, and effects that fall asleep and wake where the sections change.
 #export_name("prepare_active_effects")
 pub fn prepare_active_effects(observe : Int32) -> Unit {
@@ -218,8 +218,9 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|}
     #|sound hiss(signal) { output signal + 0.01 * noise(); }
     #|sound swell(signal) { output signal * attack(0.01).release(0.05); }
-    #|bpm(240); song(section("a", 2, note("C2*4").echo("0.05 0.08", 0.2).swell().hiss()
-    #|    .gain("1 0.5").jux(lpf(sine.range(200, 900)).echo(sine.range(0.01, 0.02)))),
+    #|bpm(240); song(section("a", 2, cat(note("C2*4").echo("0.05 0.08", 0.2).swell().hiss()
+    #|    .gain("1 0.5").jux(lpf(sine.range(200, 900)).echo(sine.range(0.01, 0.02))),
+    #|    note("G2*4").gain(saw).echo(0.1))),
     #|  section("b", 4, stack(s("bd*4").room(0.3).echo(0.07, "1.4 0.5"), s("hh*8").delay(0.4)).room(0.2).echo(0.3)
     #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))

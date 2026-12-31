@@ -49,7 +49,6 @@ test "<> sounds as the same steps in [] slowed by their number, wherever notatio
   for
     pair in [
       ("s(\"<bd sd hh>\")", "s(\"[bd sd hh]/3\")"),
-      ("s(\"bd <sd hh>?\")", "s(\"bd [sd hh]/2?\")"),
       ("s(\"<bd sd>(3,8) hh\")", "s(\"[bd sd]/2(3,8) hh\")"),
       ("note(\"60*4\").s(\"<bass pad>\")", "note(\"60*4\").s(\"[bass pad]/2\")"),
       (

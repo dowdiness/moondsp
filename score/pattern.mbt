@@ -100,6 +100,7 @@ pub(all) enum PatternStructure[Node] {
   Sequence(ReadOnlyArray[Node])
   Stack(ReadOnlyArray[Node])
   Weighted(@pattern.WeightedSlots[Node])
+  Turns(Turns[Node])
   Reverse(Node)
   Fast(Node, @pattern.TimeScale)
   Slow(Node, @pattern.TimeScale)
@@ -128,6 +129,10 @@ pub fn[N] PatternStructure::each_child(
     Weighted(slots) =>
       for child in slots.members() {
         visit(child)
+      }
+    Turns(turns) =>
+      for part in turns.parts {
+        visit(part)
       }
     Reverse(child)
     | Fast(child, _)
@@ -162,6 +167,7 @@ pub fn[N] PatternStructure::any_child(
       }
       false
     }
+    Turns(turns) => turns.parts.any(pred)
     Weighted(slots) => {
       for child in slots.members() {
         if pred(child) {
@@ -195,6 +201,7 @@ pub fn[N, M] PatternStructure::map(
     Sequence(children) => Sequence(children.map(f))
     Stack(children) => Stack(children.map(f))
     Weighted(slots) => Weighted(slots.map(f))
+    Turns(turns) => Turns(turns.map(f))
     Reverse(child) => Reverse(f(child))
     Fast(child, scale) => Fast(f(child), scale)
     Slow(child, scale) => Slow(f(child), scale)

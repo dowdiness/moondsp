@@ -124,7 +124,7 @@ pub fn CostAnalyzer::most_follower_reads(
         for i in 0..<node.child_count(image) {
           visit(node.child(image, i), route.branch(image, i), players)
         }
-      Sequence | Weighted | Euclid =>
+      Sequence | Weighted | Turns | Euclid =>
         for i in 0..<node.child_count(image) {
           let route = route.of_step_child(image, node, i)
           visit(node.child(image, i), route, players)

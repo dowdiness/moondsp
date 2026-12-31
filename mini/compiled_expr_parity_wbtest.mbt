@@ -17,6 +17,7 @@ priv enum CompiledExprKind {
   KSequence
   KStack
   KWeighted
+  KTurns
   KRev
   KFast
   KSlow
@@ -51,6 +52,7 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KSequence,
   KStack,
   KWeighted,
+  KTurns,
   KRev,
   KFast,
   KSlow,
@@ -81,6 +83,7 @@ fn[N] record_pattern_structure_kinds(
     Sequence(_) => KSequence
     Stack(_) => KStack
     Weighted(_) => KWeighted
+    Turns(_) => KTurns
     Reverse(_) => KRev
     Fast(_, _) => KFast
     Slow(_, _) => KSlow
@@ -286,6 +289,7 @@ priv enum ParityOp {
   SignalLpf
   Slice(Int32, String)
   Struct(String)
+  Cat(Int32)
 }
 
 ///|
@@ -426,6 +430,7 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
     ),
     (1, @cqc.pure(ParityOp::Ply)),
     (1, @cqc.pure(ParityOp::Paren)),
+    (2, @cqc.elements([ParityOp::Cat(1), ParityOp::Cat(3)])),
     (1, factor.map(n => ParityOp::EveryRev(n))),
     (1, factor.map(n => ParityOp::EveryFast(n))),
     (1, @cqc.pure(ParityOp::JuxRev)),
@@ -540,6 +545,7 @@ fn apply_parity_op(
       }
     Ply => "\{expr}.ply(2)"
     Paren => "(\{expr})"
+    Cat(cycles) => "cat(\{cycles}, \{expr}, note(\"<G4 A4@2>\").gain(0.5))"
     EveryRev(n) => "\{expr}.every(\{n.0}, rev())"
     EveryFast(n) => "\{expr}.every(\{n.0}, fast(2))"
     JuxRev => "\{expr}.jux(rev())"

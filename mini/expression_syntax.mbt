@@ -135,6 +135,8 @@ priv enum MiniExprNode {
   /// `silence()`
   Silence
   Stack(Array[MiniExpr])
+  /// `cat(a, 3, b)`: each with the cycles that its turn lasts.
+  Cat(Array[(MiniExpr, @time.CycleCount)])
   Reference(String)
   /// A method, with the place of its dot.
   Apply(MiniExpr, MiniTransform, dot~ : Int32)
@@ -276,6 +278,26 @@ fn Parser::parse_syntax_primary(
       self.expect_close_paren(open_at)
       { span: { start, end: self.pos, }, node: Stack(args), }
     }
+    Some(Cat) => {
+      let open_at = self.pos - 1
+      self.mark_recognized_pattern()
+      self.skip_whitespace()
+      guard !self.at_end() && self.input[self.pos] != ')' else {
+        raise Mistake(start, "cat() requires at least one pattern")
+      }
+      let parts = [self.parse_part_of_cat(CAT_CYCLES_LIMIT, depth)]
+      let mut left = CAT_CYCLES_LIMIT - parts[0].1.count
+      self.skip_whitespace()
+      while !self.at_end() && self.input[self.pos] == ',' {
+        self.pos += 1
+        let part = self.parse_part_of_cat(left, depth)
+        left -= part.1.count
+        parts.push(part)
+        self.skip_whitespace()
+      }
+      self.expect_close_paren(open_at)
+      { span: { start, end: self.pos, }, node: Cat(parts), }
+    }
     Some(Silence) => {
       let open_at = self.pos - 1
       self.expect_close_paren(open_at)
@@ -294,6 +316,52 @@ fn Parser::parse_syntax_primary(
       { span: { start, end: self.pos, }, node: Literal(literal, notation), }
     }
   }
+}
+
+///|
+/// How many cycles the turns of a `cat` can last together.
+const CAT_CYCLES_LIMIT : Int32 = 10000000
+
+///|
+/// A pattern in `cat(…)`, after the number of its cycles if it has one. The whole `cat` can
+/// last `left` cycles more.
+fn Parser::parse_part_of_cat(
+  self : Parser,
+  left : Int32,
+  depth : Int32,
+) -> (MiniExpr, @time.CycleCount) raise SourceProblem {
+  self.skip_whitespace()
+  let at = self.pos
+  let cycles = if !self.at_end() && self.input[at] is ('0'..<='9' | '-' | '.') {
+    let count = self.read_number()
+    let count = require_integer(
+      count, at, "the number before a pattern in cat()",
+    )
+    self.skip_whitespace()
+    guard self.input[self.pos:] is [',', ..] else {
+      raise Mistake(
+        at,
+        "a number in cat() says how many cycles the pattern after it lasts; write a comma and that pattern after \{count}",
+      )
+    }
+    self.pos += 1
+    @time.CycleCount(count) catch {
+      NonPositiveCycleCount =>
+        raise Mistake(
+          at,
+          "a pattern in cat() lasts one cycle or more, got \{count}",
+        )
+    }
+  } else {
+    @time.CycleCount::one()
+  }
+  guard cycles.count <= left else {
+    raise Mistake(
+      at,
+      "the patterns in cat() last more than \{CAT_CYCLES_LIMIT} cycles together",
+    )
+  }
+  (self.parse_syntax_expr(depth=depth + 1), cycles)
 }
 
 ///|

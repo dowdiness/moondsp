@@ -92,13 +92,14 @@ fn ControlReader::enter_clock(
       let branch = if clock.is_plain_branch(image) { 0 } else { 1 }
       return node.branch_in_cycle(image, time.cycle_at(side)) == branch
     }
-    Sequence | Weighted | Euclid => {
+    Sequence | Weighted | Turns | Euclid => {
       let step = clock.step(image)
-      guard rings_on || node.step_at(image, time, side) == step else {
-        return false
-      }
-      let start = node.last_start(image, step, time, side)
-      node.enter_step(image, step, time, cycle=start)
+      let place = node.place_beside_step(image, step, time, side)
+      guard rings_on || place == 0 else { return false }
+      // Before it starts in this lap, the one of the last lap can sound.
+      let lap = node.lap_of(image, time.cycle_at(side))
+      let lap = if place < 0 { lap - 1L } else { lap }
+      node.enter_step(image, step, time, lap~)
       if is_one_shot {
         // What has gone by is what the step itself has played since the entry.
         self.enter_step_at_entry(image, node, step)
@@ -133,53 +134,78 @@ fn ControlReader::enter_step_at_entry(
   step : Int32,
 ) -> Unit {
   let { entry, entry_side: side, .. } = self
-  let cycle = entry.cycle_at(side)
-  let playing = node.step_at(image, entry, side)
-  if playing == step {
-    node.enter_step(image, step, entry, cycle~)
+  let lap = node.lap_of(image, entry.cycle_at(side))
+  let place = node.place_beside_step(image, step, entry, side)
+  if place == 0 {
+    node.enter_step(image, step, entry, lap~)
   } else {
-    entry.set_cycle(if playing < step { cycle } else { cycle + 1L }, 0L, 1L)
+    let laps = if place < 0 { lap } else { lap + 1L }
+    entry.set_cycle(laps * node.cycles_in_step(image, step), 0L, 1L)
   }
 }
 
 ///|
-/// The step that `time` is in.
-fn @layout.Node::step_at(
-  self : @layout.Node,
-  image : ScoreImage,
-  time : Position,
-  side : BoundarySide,
-) -> Int32 {
-  step_at(time, image, self.step_ends(image), self.step_count(image), side)
-}
-
-///|
-/// The last cycle in which `step` has started by `time`: that of `time` or the one before.
-fn @layout.Node::last_start(
+/// Whether `time` is before `step` in its lap (-1), in it (0) or after it (1). `step_at`
+/// has the same boundaries. It halves the steps, and this looks at one.
+fn @layout.Node::place_beside_step(
   self : @layout.Node,
   image : ScoreImage,
   step : Int32,
   time : Position,
   side : BoundarySide,
-) -> Int64 {
-  let cycle = time.cycle_at(side)
-  if self.step_at(image, time, side) < step {
-    cycle - 1L
+) -> Int32 {
+  let ends = self.step_ends(image)
+  let total = ends.end(image, self.step_count(image) - 1)
+  if self.operation(image) is Turns {
+    let cycle = rotation(time.cycle_at(side), total.to_int64())
+    return if cycle < ends.start(image, step).to_int64() {
+      -1
+    } else if cycle < ends.end(image, step).to_int64() {
+      0
+    } else {
+      1
+    }
+  }
+  if is_before(time, side, ends.start(image, step), total) {
+    -1
+  } else if is_before(time, side, ends.end(image, step), total) {
+    0
   } else {
-    cycle
+    1
   }
 }
 
 ///|
-/// Take `time` to the clock of the child in `step`, which plays one cycle in it. It is the
-/// step in `cycle` that counts, also for a time after it.
+/// Whether `time` is before `bound / total` in its cycle.
+fn is_before(
+  time : Position,
+  side : BoundarySide,
+  bound : Int32,
+  total : Int32,
+) -> Bool {
+  let order = compare_slot(
+    time.phase_at(side),
+    total.to_int64(),
+    time.den,
+    bound.to_int64(),
+  )
+  order < 0 || (side is Before && order == 0)
+}
+
+///|
+/// Take `time` to the clock of the child in `step`. It is the step in `lap` that counts,
+/// also for a time after it.
 fn @layout.Node::enter_step(
   self : @layout.Node,
   image : ScoreImage,
   step : Int32,
   time : Position,
-  cycle~ : Int64,
+  lap~ : Int64,
 ) -> Unit {
+  if self.operation(image) is Turns {
+    let offset = self.turn_offset(image, step, lap)
+    return change_rate(time, rate_num=1L, rate_den=1L, offset~)
+  }
   let ends = self.step_ends(image)
   let start = ends.start(image, step)
   change_rate(
@@ -187,7 +213,7 @@ fn @layout.Node::enter_step(
     rate_num=ends.end(image, self.step_count(image) - 1).to_int64(),
     rate_den=(ends.end(image, step) - start).to_int64(),
     offset=-start.to_int64(),
-    anchor=cycle,
+    anchor=lap,
   )
 }
 
@@ -348,12 +374,19 @@ fn ControlReader::value_of(
         }
         return @control.ControlValue::absent()
       }
-      Sequence | Weighted | Euclid => {
-        let step = node.step_at(image, time, self.side)
+      Sequence | Weighted | Turns | Euclid => {
+        let ends = node.step_ends(image)
+        let count = node.step_count(image)
+        let cycle = time.cycle_at(self.side)
+        let step = if node.operation(image) is Turns {
+          node.turn_in_cycle(image, cycle)
+        } else {
+          step_at(time, image, ends, count, self.side)
+        }
         guard node.child_at_step(image, step) is Some(child) else {
           return @control.ControlValue::absent()
         }
-        node.enter_step(image, step, time, cycle=time.cycle_at(self.side))
+        node.enter_step(image, step, time, lap=node.lap_of(image, cycle))
         continue child
       }
       Fast => {

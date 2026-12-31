@@ -67,6 +67,8 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
     Silence => 0
     Reference(_, definition) => visits(definition.body)
     Stack(ids, ..) => ids.fold(init=0, (sum, id) => add_visits(sum, visits(id)))
+    Cat(parts) =>
+      parts.fold(init=1, (sum, part) => add_visits(sum, visits(part.0)))
     Instruments(base, syntax) => add_visits(visits(base), syntax.visits(_ => 1))
     Apply(base, transform) => {
       let other = match transform {

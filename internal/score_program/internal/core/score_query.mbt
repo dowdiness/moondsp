@@ -168,6 +168,7 @@ fn ScoreQuery::find_notes(
     Shift => self.find_shifted(image, node, window, route, layers, depth)
     Rev => self.find_mirrored(image, node, window, route, layers, depth)
     Iter => self.find_rotated(image, node, window, route, layers, depth)
+    Turns => self.find_turns(image, node, window, route, depth)
     LoopCycle => self.find_looped(image, node, window, route, layers, depth)
     Scramble => self.find_scrambled(image, node, window, route, layers, depth)
     Ply => self.find_repeated(image, node, window, route, layers, depth)
@@ -426,6 +427,35 @@ fn ScoreQuery::find_rotated(
       rate_den=pieces,
       offset=rotation(cycle, pieces),
       anchor=cycle,
+    )
+  }
+}
+
+///|
+/// One child plays in each cycle, on a clock that stands still in the other ones.
+fn ScoreQuery::find_turns(
+  self : ScoreQuery,
+  image : ScoreImage,
+  turns : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  let in_cycle = self.windows[depth]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    let step = turns.turn_in_cycle(image, cycle)
+    self.find_at_rate(
+      image,
+      turns.child(image, step),
+      in_cycle,
+      route.branch(image, step),
+      every_layer,
+      depth + 2,
+      rate_num=1L,
+      rate_den=1L,
+      offset=turns.turn_offset(image, step, turns.lap_of(image, cycle)),
+      anchor=0L,
     )
   }
 }

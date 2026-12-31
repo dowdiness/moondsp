@@ -211,6 +211,7 @@ fn ScoreWriter::write_pattern_structure(
     Sequence(children) => self.emit(Sequence(children.iter().collect()), at)
     Stack(children) => self.emit(Stack(children.iter().collect(), None), at)
     Weighted(slots) => self.emit(Weighted(slots), at)
+    Turns(turns) => self.emit(Turns(turns), at)
     Reverse(child) => self.emit(Rev(child), at)
     Fast(child, scale) => self.emit(Fast(child, scale), at)
     Slow(child, scale) => self.emit(Slow(child, scale), at)

@@ -195,6 +195,7 @@ pub(all) enum NodeRecord {
   Stack(Array[Node])
   Sequence(Array[Node])
   Weighted(Array[Node], weights~ : Array[Int32])
+  Turns(Array[Node], cycles~ : Array[Int32])
   Fast(Node, rate~ : (Int64, Int64))
   Shift(Node, cycles~ : (Int64, Int64))
   Rev(Node)
@@ -226,6 +227,7 @@ pub(all) enum Operation {
   Stack
   Sequence
   Weighted
+  Turns
   Fast
   Rev
   Euclid

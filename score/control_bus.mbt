@@ -93,6 +93,8 @@ fn compile_control_structure(
     Sequence(children) => @pattern.ControlSignal::sequence(children[:])
     Weighted(slots) =>
       @pattern.ControlSignal::weighted(slots.members(), slots.weights())
+    Turns(turns) =>
+      compile_control_structure(turns.as_steps(compile_control_structure))
     Stack([only]) => only
     Stack(children) => @pattern.ControlSignal::stack(children[:])
     Fast(child, scale) => child.fast(scale)
@@ -121,6 +123,7 @@ fn structure_is_silence(structure : PatternStructure[Bool]) -> Bool {
   match structure {
     Silence => true
     Sequence(children) => children.is_empty() || children.all(s => s)
+    Turns(turns) => turns.parts.all(s => s)
     Weighted(slots) => {
       let members = slots.members()
       members.is_empty() || members.all(s => s)
@@ -168,6 +171,24 @@ fn[A] map_structure_signals(
           idx = idx + 1
           map_signal(item, s => {
             @pattern.ControlSignal::weighted_slot(weights, slot_index, s)
+          })
+        }),
+      )
+    }
+    Turns(turns) => {
+      let { cycles, lap, .. } = turns
+      let weights = cycles.iter().map(cycles => cycles.count).collect()
+      let mut i = 0
+      Turns(
+        turns.map(part => {
+          let turn = i
+          i += 1
+          map_signal(part, s => {
+            let faster = s.fast(@pattern.TimeScale::whole(cycles[turn]))
+            let step = @pattern.ControlSignal::weighted_slot(
+              weights, turn, faster,
+            )
+            step.slow(@pattern.TimeScale::whole(lap))
           })
         }),
       )
@@ -222,6 +243,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
     Silence => { is_silence: true, buses: [], }
     Sequence(children) => merge_bus_summaries(children[:])
     Weighted(slots) => merge_bus_summaries(slots.members())
+    Turns(turns) => merge_bus_summaries(turns.parts[:])
     Stack([only]) => only
     Stack(children) => merge_bus_summaries(children[:])
     Fast(child, _)
