@@ -100,19 +100,17 @@ pub fn Curve::most_gain(self : Curve, amount : Double) -> Double {
 }
 
 ///|
-/// How loud it can get if the input is at most `most` and the amount at most `amount`. With
-/// `Warm` and `Fold` that is full scale, or as loud as the input if that is louder. With `Crush`
+/// Where a signal is once it is bent, for a signal and an amount in these ranges. With `Warm`
+/// and `Fold` it gets as loud as full scale, or as the input if that is louder. With `Crush`
 /// it is half of the largest step more than the input, whatever the bits are.
-pub fn Curve::most_level(
-  self : Curve,
-  most : Double,
-  amount~ : Double,
-) -> Double {
+pub fn Curve::range(self : Curve, signal : Range, amount~ : Range) -> Range {
+  let most = signal.size()
   let limit = match self {
     Warm | Fold => most.max(1.0)
     Crush => most + 0.5
   }
-  (most * self.most_gain(amount)).min(limit)
+  let level = (most * self.most_gain(amount.most)).min(limit)
+  Range(-level, level)
 }
 
 ///|

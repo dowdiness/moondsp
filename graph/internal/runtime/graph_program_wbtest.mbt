@@ -114,7 +114,7 @@ fn RenderGen::cyclic_graph(self : RenderGen) -> Array[DspNode[Int32]] {
     match self.next(6) {
       0 => DspNode::noise(42U)
       1 => DspNode::mix(any(), any())
-      2 => DspNode::mul(any(), any())
+      2 => DspNode::calculate(any(), Multiply, any())
       3 => DspNode::envelope_gain(input=any(), envelope=any(), level=0.5)
       4 => DspNode::oscillator(any(), @dsp.Waveform::Sine, phase=any())
       _ =>

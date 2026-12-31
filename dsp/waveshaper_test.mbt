@@ -177,7 +177,10 @@ test "it gives a number whatever it is given, and no louder than it says" {
       let mut last = 0.0
       for sample in samples {
         let given = if sample.is_nan() { 0.0 } else { sample.abs().to_double() }
-        let most = curve.most_level(given.max(last), amount=amount.to_double())
+        let most = curve.range(
+            @dsp.Range::only(given.max(last)),
+            amount=@dsp.Range::only(amount.to_double()),
+          ).most
         let out = shaper.tick(sample, amount~).to_double()
         guard out.abs() <= most * 1.00001 + 1.0e-12 else {
           fail("\{amount}: \{last}, \{sample} give \{out}, more than \{most}")

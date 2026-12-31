@@ -70,6 +70,9 @@ test "a mistake about the past is told at its place" {
     it("sine(pitch).ago()"),
     it("sine(pitch).ago(1, 2)"),
     it("sine(pitch).ago(-1)"),
+    it("sine(pitch).ago(3 + noise().lpf(100))"),
+    "sound it(pitch, time = 0.1) { output sine(pitch).ago(2 * time); }",
+    it("sine(pitch).ago(min(3 + noise().lpf(100), 3.5))"),
     it("ago(sine(pitch), 1)"),
     "sound self(pitch) { output pitch; }",
     "sound it(ago = 1) { output ago; }",
@@ -87,6 +90,9 @@ test "a mistake about the past is told at its place" {
       #|'ago' needs 'time' | ago(); }
       #|'ago' takes no more than 1 values | 2); }
       #|a time ago is 0 seconds or more, not -1 | -1); }
+      #|nothing says how long this time can get; limit it, as in min(x, 0.5) | 3 + noise().
+      #|nothing says how long this time can get; limit it, as in min(x, 0.5) | 2 * time); }
+      #|accepted
       #|expected a value, found 'ago' | ago(sine(pit
       #|'self' is a word of the notation; choose another name | self(pitch) 
       #|'ago' is a word of the notation; choose another name | ago = 1) { o

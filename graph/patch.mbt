@@ -249,7 +249,6 @@ priv enum BuilderNodeSpec {
   SamplePlayer(Double, Double, Double, Double?, Double?, Double?, Int32?)
   Vibrato(Double, Double)
   Mix(Int32, Int32)
-  Mul(Int32, Int32)
   Calculate(Int32, @dsp.Calculation, Int32)
   Gain(Int32, Double)
   EnvelopeGain(Int32, Int32, Double)
@@ -521,7 +520,6 @@ fn materialize_indexed_node(
       )
     Vibrato(rate, depth) => @model.DspNode::vibrato(rate~, depth~)
     Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
-    Mul(a, b) => @model.DspNode::mul(dense[a], dense[b])
     Calculate(a, calculation, b) =>
       @model.DspNode::calculate(dense[a], calculation, dense[b])
     Gain(input, level) => @model.DspNode::gain(dense[input], level)
@@ -1048,12 +1046,7 @@ pub impl[K] Add for Signal[K] with fn add(self, other) {
 ///|
 /// Multiply two signals sample-wise (`a * b`), e.g. `osc * env`.
 pub impl[K] Mul for Signal[K] with fn mul(self, other) {
-  guard physical_equal(self.builder, other.builder) &&
-    self.id is Some(a) &&
-    other.id is Some(b) else {
-    return self.builder.fail_signal(CrossBuilderSignal)
-  }
-  self.builder.add_node(Mul(a, b))
+  self.calculate(Multiply, other)
 }
 
 ///|
