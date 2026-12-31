@@ -27,7 +27,7 @@ export function mountMovingScore(
   root: HTMLElement,
   view: EditorView,
   pattern: Pattern,
-  controls: { select(index: number): void; selectNode(node: number): void; boundary(node: number, ratio: number): void;
+  controls: { select(index: number): void; selectNode(node: number): void; boundary(node: number, at: number): void;
     clear(): void; structureOpen: boolean; structureChanged(open: boolean): void;
     tonesOpen: boolean; tonesChanged(open: boolean): void; sources: SourceElements },
 ): { update(pattern: Pattern): void; dispose(): void; selectionTools: HTMLElement; structureTools: HTMLElement } {

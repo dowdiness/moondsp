@@ -1,7 +1,7 @@
 // Functional core for the structure strip: a phrase's source steps, groups,
 // and weight boundaries laid out in rows, what a pointer selects there, and
 // the SVG that shows them.
-import { BOUNDARY_MAX, BOUNDARY_MIN, boundaryInfo, layoutNodes, type NotationProjection } from "./notation-structure";
+import { boundaryInfo, boundaryText, layoutNodes, type NotationProjection } from "./notation-structure";
 import type { Step } from "./pattern-controls";
 import { W, type PlotScale } from "./score-geometry";
 import type { SvgNode } from "./svg-patch";
@@ -30,7 +30,9 @@ export type StripBoundary = Readonly<{
   /** The node left of the boundary, which names it. */
   node: number;
   depth: number;
-  ratio: number;
+  /** Where it stands in its pair, as in `Boundary`. */
+  at: number;
+  of: number;
   x: number;
   /** Where the pair the boundary divides starts and ends. */
   start: number;
@@ -81,7 +83,7 @@ export function stripLayout(phrase: StripPhrase, scale: PlotScale, rowPixels: nu
     if (!info || !left || !right) return;
     const x = scale.fraction(left.end);
     boundaries.push({
-      node: index, depth: left.depth, ratio: info.ratio, x,
+      node: index, depth: left.depth, at: info.at, of: info.of, x,
       start: scale.fraction(left.start), end: scale.fraction(right.end),
       hit: target(scale, x, Math.max(44, minimum)),
       label: node.kind === "group" ? "Weight boundary after notation group"
@@ -91,9 +93,9 @@ export function stripLayout(phrase: StripPhrase, scale: PlotScale, rowPixels: nu
   return { rows: sourceRow + 1, sourceRow, sources, groups, boundaries };
 }
 
-/** The x of a boundary that divides its pair at `ratio`. */
-export function boundaryX(boundary: StripBoundary, ratio: number): number {
-  return boundary.start + (boundary.end - boundary.start) * ratio;
+/** The x of a boundary that stands `at` of its parts. */
+export function boundaryX(boundary: StripBoundary, at: number): number {
+  return boundary.start + (boundary.end - boundary.start) * at / boundary.of;
 }
 
 function within(span: Span, x: number): boolean { return x >= span.x && x <= span.x + span.width; }
@@ -141,8 +143,8 @@ export function hitStrip(layout: StripLayout, x: number, y: number): StripHit | 
 
 export type StripState = Readonly<{
   selected: number | null;
-  /** A boundary being dragged, drawn at its unapplied ratio. */
-  dragging: Readonly<{ node: number; ratio: number }> | null;
+  /** A boundary being dragged, drawn where it is not applied yet. */
+  dragging: Readonly<{ node: number; at: number }> | null;
 }>;
 
 /** What a drawn strip element stands for: a source step, a group, or the boundary after a node. */
@@ -197,14 +199,15 @@ export function stripNodes(layout: StripLayout, structure: NotationProjection, s
     },
   } }));
   const boundaries: StripDrawn[] = layout.boundaries.map((boundary): StripDrawn => {
-    const dragged = state.dragging?.node === boundary.node ? state.dragging.ratio : null;
-    const ratio = dragged ?? boundary.ratio;
+    const dragged = state.dragging?.node === boundary.node ? state.dragging.at : null;
+    const at = dragged ?? boundary.at;
     const x = dragged === null ? boundary.x : boundaryX(boundary, dragged);
     return { target: { kind: "boundary", node: boundary.node }, svg: {
       key: String(boundary.node), tag: "g", className: "moving-score__boundary",
       attrs: {
         tabindex: "0", role: "slider", "aria-orientation": "horizontal",
-        "aria-valuemin": String(BOUNDARY_MIN), "aria-valuemax": String(BOUNDARY_MAX), "aria-valuenow": String(ratio),
+        "aria-valuemin": "1", "aria-valuemax": String(boundary.of - 1), "aria-valuenow": String(at),
+        "aria-valuetext": boundaryText({ at, of: boundary.of }),
         "aria-label": boundary.label,
       },
       children: [

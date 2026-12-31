@@ -1,11 +1,11 @@
-import { boundaryInfo, boundaryRatio, clampBoundary } from "./notation-structure";
+import { boundaryInfo, boundaryUnder, clampBoundary } from "./notation-structure";
 import { W, plotScale, scoreGeometry } from "./score-geometry";
 import type { SourceElement, SourceElements } from "./source-elements";
 import { STRIP_ROW, hitStrip, stripLayout, stripNodes, stripPoint, stripRowPixels, type StripLayout, type StripPhrase, type StripTarget } from "./structure-layout";
 import { patchSvg } from "./svg-patch";
 import type { InteractionLock } from "./moving-score";
 
-type Drag = { pointer: number; node: number; initial: number; ratio: number };
+type Drag = { pointer: number; node: number; initial: number; at: number };
 
 /**
  * Mount the structure strip: select source steps and groups, and drag or nudge
@@ -15,7 +15,7 @@ export function mountStructureStrip(
   svg: SVGSVGElement,
   controls: Readonly<{
     select(node: number): void;
-    boundary(node: number, ratio: number): void;
+    boundary(node: number, at: number): void;
     setMessage(text: string): void;
     lock: InteractionLock;
     /** Where the drawn source steps are shown. */
@@ -92,8 +92,8 @@ export function mountStructureStrip(
     drag = null;
     controls.lock.holder = null;
     if (svg.hasPointerCapture(current.pointer)) svg.releasePointerCapture(current.pointer);
-    if (commit && Math.abs(current.initial - current.ratio) > .005) {
-      controls.boundary(current.node, current.ratio);
+    if (commit && Math.abs(current.initial - current.at) > .1) {
+      controls.boundary(current.node, current.at);
       controls.setMessage("");
     }
     render();
@@ -110,17 +110,17 @@ export function mountStructureStrip(
       svg.focus({ preventScroll: true });
       return;
     }
-    const { node, ratio } = hit.boundary;
+    const { node, at } = hit.boundary;
     focusedBoundary = node;
     boundaryElement(node)?.focus({ preventScroll: true });
-    drag = { pointer: event.pointerId, node, initial: ratio, ratio };
+    drag = { pointer: event.pointerId, node, initial: at, at };
     controls.lock.holder = "strip";
     svg.setPointerCapture(event.pointerId);
   }
   function pointermove(event: PointerEvent): void {
     const boundary = drag && layout?.boundaries.find(item => item.node === drag!.node);
     if (!drag || drag.pointer !== event.pointerId || !boundary) return;
-    drag.ratio = boundaryRatio(point(event).x, boundary.start, boundary.end);
+    drag.at = boundaryUnder(boundary, point(event).x, boundary.start, boundary.end);
     render();
   }
   function pointerend(event: PointerEvent): void {
@@ -135,7 +135,7 @@ export function mountStructureStrip(
     if (focusedBoundary !== null && (target === svg || handle !== null) && horizontal) {
       const info = boundaryInfo(phrase.structure, focusedBoundary);
       if (!info) { focusedBoundary = null; return; }
-      controls.boundary(focusedBoundary, clampBoundary(info.ratio + (event.key === "ArrowRight" ? info.step : -info.step)));
+      controls.boundary(focusedBoundary, clampBoundary(info, info.at + (event.key === "ArrowRight" ? 1 : -1)));
       svg.focus({ preventScroll: true });
       event.preventDefault();
       return;

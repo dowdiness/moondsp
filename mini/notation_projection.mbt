@@ -18,9 +18,8 @@ priv struct NotationProjectionNode {
   children : Array[Int32]
   /// The slots a step takes of its layer.
   mut weight : Int32
-  /// What one slot lasts: `"share"` of a cycle, or a whole `"cycle"`. An edit
-  /// that keeps the sum of the weights in a layer keeps how long it lasts.
-  mut slot : String
+  /// How long one slot of a sequence lasts; other nodes have no slots.
+  slot : SlotLength?
   modifiers : Array[NotationProjectionModifier]
 }
 
@@ -51,6 +50,7 @@ fn NotationProjection::node(
   span : MiniSpan,
   value : String,
   children : Array[Int32],
+  slot? : SlotLength,
 ) -> Int32 raise SourceProblem {
   guard self.nodes.length() < NOTATION_PROJECTION_NODE_LIMIT else {
     raise OverLimit(NotationNodes)
@@ -68,7 +68,7 @@ fn NotationProjection::node(
     parent: None,
     children,
     weight: 1,
-    slot: "share",
+    slot,
     modifiers: [],
   })
   if kind == "atom" {
@@ -95,7 +95,8 @@ fn[W] NotationProjection::layers(
 }
 
 ///|
-/// The node standing for a layer: its only step, or a sequence node.
+/// The node standing for a layer: its only step when a weight could not change
+/// how long that lasts, or else a sequence node.
 fn[W] NotationProjection::layer(
   self : NotationProjection,
   layer : NotationLayer[W],
@@ -104,17 +105,12 @@ fn[W] NotationProjection::layer(
   let steps = layer.steps.members()
   let children = steps.map(step => self.step(step))
   for index, step in steps {
-    let child = self.nodes[children[index]]
-    child.weight = step.slots().value
-    child.slot = match slot {
-      CycleShare => "share"
-      WholeCycle => "cycle"
-    }
+    self.nodes[children[index]].weight = step.slots().value
   }
-  guard children.length() > 1 || layer.steps is Relative(_) else {
+  if (slot, layer.steps) is (CycleShare, Equal([_])) {
     return children[0]
   }
-  self.node("sequence", layer.span, "", children)
+  self.node("sequence", layer.span, "", children, slot~)
 }
 
 ///|
@@ -196,7 +192,11 @@ fn projection_node_json(node : NotationProjectionNode) -> Json {
     },
     "children": Json::array(node.children.map(child => Json(child))),
     "weight": Json(node.weight),
-    "slot": Json(node.slot),
+    "slot": match node.slot {
+      Some(CycleShare) => "share"
+      Some(WholeCycle) => "cycle"
+      None => Json::null()
+    },
     "modifiers": Json::array(node.modifiers.map(projection_modifier_json)),
   }
 }

@@ -28,7 +28,9 @@ export type GridEdge = Readonly<{
   /** The notation time the two notes span together. */
   pairStart: number;
   pairEnd: number;
-  ratio: number;
+  /** Where the boundary stands in the pair, as in `Boundary`. */
+  at: number;
+  of: number;
   hit: Box;
   markX: number;
 }>;
@@ -99,7 +101,7 @@ function edgesOf(structure: NotationProjection, event: NotationEvent, end: numbe
       side, leftNode, rightNode,
       pairStart: side === "left" ? adjacent.start : event.start,
       pairEnd: side === "left" ? event.end : adjacent.end,
-      ratio: boundary.ratio,
+      at: boundary.at, of: boundary.of,
       hit: { x: center - Math.min(scale.px(4), width / 4), y: block.y, width: Math.max(1, Math.min(scale.px(8), width / 2)), height: block.height },
       // The grip sits just inside the note so it never reads as a stray tick.
       markX: center + (side === "left" ? 1 : -1) * Math.min(scale.px(5), width / 4),

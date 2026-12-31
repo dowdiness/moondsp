@@ -107,7 +107,7 @@ test("the weights in <> move by whole cycles, by key, slider and edge", async ({
   await expect.poll(() => readCode(page)).toBe(source);
 
   const share = page.getByRole("slider", { name: "Share with next step" });
-  await expect(share).toHaveValue("0.75");
+  await expect(share).toHaveValue("3");
   await share.focus();
   await share.press("ArrowLeft");
   await expect.poll(() => readCode(page)).toBe(moved);
@@ -130,7 +130,7 @@ test("the slider reaches the last cycle whatever the weights add up to", async (
     await page.locator(".moving-score__note-block").first().click();
     await page.locator(".moving-score__structure-details > summary").click();
     const share = page.getByRole("slider", { name: "Share with next step" });
-    await expect.poll(async () => Number(await share.inputValue())).toBeCloseTo((cycles - 1) / cycles, 6);
+    await expect(share).toHaveValue(String(cycles - 1));
     await share.focus();
     await share.press("ArrowLeft");
     await expect.poll(() => readCode(page)).toBe(`note("<C4@${cycles - 2} D4@2>")`);
@@ -152,4 +152,14 @@ test("a weight that would make <> longer than the editor shows is refused, and s
   await expect(page.locator(".note-properties > .step-feedback")).toContainText("up to 16 cycles; this one repeats after 17");
   expect(await readCode(page)).toBe(source);
   await expect(weight).toHaveValue("1");
+});
+
+test("a copy is refused when the editor could not show it, whatever the kind of notation", async ({ page }) => {
+  await page.goto("/");
+  const long = `note("<${Array.from({ length: 16 }, () => "C4").join(" ")}>")`;
+  await replaceCode(page, long);
+  await page.locator(".moving-score__note-block").first().click();
+  await page.getByRole("button", { name: "Duplicate" }).click();
+  await expect(page.locator(".moving-score")).toContainText("up to 16 cycles; this one repeats after 17");
+  expect(await readCode(page)).toBe(long);
 });

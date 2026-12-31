@@ -9,10 +9,10 @@ import { mountMovingScore } from "./moving-score";
 import { mountChordControls } from "./chord-controls";
 import { DEFAULT_CHORD } from "./chord-model";
 import {
-  applySourceChanges, projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
-  keepingSelection, mapPosition, BOUNDARY_STEP, type Edit, type NotationProjection, type SourceChange,
+  projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
+  keepingSelection, mapPosition, boundaryText, type Edit, type NotationProjection, type SourceChange,
 } from "./notation-structure";
-import { dispatchPatternEdit } from "./pattern-edit";
+import { applyNotationEdit, dispatchPatternEdit } from "./pattern-edit";
 import { columnFor } from "./roving-focus";
 import type { SourceElements, SourceSlot } from "./source-elements";
 import { noPhraseUpdates, phraseUpdateAt, trackPhraseUpdates, type PhraseUpdateFeedback, type PhraseUpdates } from "./phrase-update-status";
@@ -205,6 +205,7 @@ class PatternWidgetDOM {
     const repeatLabel = this.numberControl(this.repeat, "Repeat", "Repeat selected source", 1, 16, 1,
       () => this.editStructure("repeat", this.repeat.valueAsNumber));
     this.share.type = "range";
+    this.share.min = "1"; this.share.step = "1";
     this.share.setAttribute("aria-label", "Share with next step");
     this.share.addEventListener("change", () => this.changeBoundary(this.pattern.selectedNode, this.share.valueAsNumber));
     this.shareLabel.className = "structure-share";
@@ -454,7 +455,7 @@ class PatternWidgetDOM {
     this.length.value = String(node?.weight ?? 1);
     this.length.max = String(Math.min(16, 256 - total + (node?.weight ?? 1)));
     this.length.disabled = unsupportedSelection || multiple || !node;
-    this.length.title = node?.slot === "cycle" ? "Cycles this step lasts; changes how long its group lasts"
+    this.length.title = parent?.slot === "cycle" ? "Cycles this step lasts; changes how long its group lasts"
       : "Relative share within the parent group; changes the other shares too";
     const repeats = node?.modifiers.filter(m => m.kind === "repeat") ?? [];
     this.repeat.value = String(repeats.at(-1)?.value ?? 1);
@@ -464,12 +465,11 @@ class PatternWidgetDOM {
     const boundary = this.pattern.structure && this.pattern.selectedNode !== null
       ? boundaryInfo(this.pattern.structure, this.pattern.selectedNode) : null;
     this.shareLabel.hidden = unsupportedSelection || multiple || !boundary;
-    // A range input counts its steps from its least value. The greatest is half a step
-    // over the last one, which rounding could put out of reach.
-    const shareStep = boundary?.step ?? BOUNDARY_STEP;
-    this.share.min = String(shareStep); this.share.max = String(1 - shareStep / 2); this.share.step = String(shareStep);
-    this.share.value = String(boundary?.ratio ?? 0.5);
-    this.share.setAttribute("aria-valuetext", `${Math.round((boundary?.ratio ?? 0.5) * 100)}% of the pair`);
+    if (boundary) {
+      this.share.max = String(boundary.of - 1);
+      this.share.value = String(boundary.at);
+      this.share.setAttribute("aria-valuetext", boundaryText(boundary));
+    }
     this.share.title = "Move the boundary with the next sibling; keep all other boundaries fixed";
     const projection = this.pattern.structure;
     const events = projection?.events.filter(event => event.node === this.pattern.selectedNode) ?? [];
@@ -581,20 +581,15 @@ class PatternWidgetDOM {
 
   /** Applies a structural edit that keeps `nodeIndex` selected, or says why it cannot apply. */
   private commitStructure(edit: Edit<SourceChange[]>, nodeIndex: number): void {
-    const { structure, contentFrom, contentTo, doc, notationKind, names } = this.pattern;
+    const { structure } = this.pattern;
     if (!structure) return;
-    // What the editor could no longer show, it could not change back.
-    const refusal = edit.ok
-      ? projectNotation(notationKind, applySourceChanges(doc.sliceString(contentFrom, contentTo), edit.value), names).error
-      : edit.reason;
-    if (!edit.ok || refusal !== null) {
-      this.renderTools();
-      this.feedback.textContent = refusal;
-      this.view.requestMeasure();
-      return;
-    }
     this.feedback.textContent = "";
-    dispatchPatternEdit(this.view, keepingSelection(structure, nodeIndex, edit.value), contentFrom);
+    const refusal = applyNotationEdit(this.view, this.pattern,
+      edit.ok ? { ok: true, value: keepingSelection(structure, nodeIndex, edit.value) } : edit);
+    if (refusal === null) return;
+    this.renderTools();
+    this.feedback.textContent = refusal;
+    this.view.requestMeasure();
   }
 
   private editStructure(operation: "split" | "repeat" | "weight", value = 0): void {
@@ -606,10 +601,10 @@ class PatternWidgetDOM {
       : weightNode(content, structure, selectedNode, value), selectedNode);
   }
 
-  private changeBoundary(node: number | null, ratio: number): void {
+  private changeBoundary(node: number | null, at: number): void {
     const { structure, doc, contentFrom, contentTo } = this.pattern;
     if (!structure || node === null || this.view.state.doc !== doc) return;
-    this.commitStructure(moveBoundary(doc.sliceString(contentFrom, contentTo), structure, node, ratio), node);
+    this.commitStructure(moveBoundary(doc.sliceString(contentFrom, contentTo), structure, node, at), node);
   }
 
   private changeTiming(kind: "slow" | "gate", value: number): void {

@@ -1,12 +1,12 @@
 import type { EditorView } from "@codemirror/view";
 import type { Pattern, Step } from "./pattern-controls";
-import { applySourceChanges, boundaryInfo, boundaryRatio, clampBoundary, duplicateRange, extendSourceRange, keepingSelection,
+import { applySourceChanges, boundaryInfo, boundaryUnder, clampBoundary, duplicateRange, extendSourceRange, keepingSelection,
   mapPosition, moveBoundary, moveRange, projectNotation, relocateNode, sourceRangeNodes, transposeRange,
   type Edit, type NotationEvent, type NotationProjection, type SourceEdit } from "./notation-structure";
 import { EMPTY_GRID, bandNodes, gridLayout, hitGrid, isPhraseRange, moveTargets, nearestNode, nodeAt, noteMidi, noteNodes, pitchName,
   previewNodes, rangeSibling, restNodes, soundingNodes, strokePitches,
   type GridLayout, type PreviewBlock } from "./note-grid-layout";
-import { dispatchPatternEdit } from "./pattern-edit";
+import { applyNotationEdit, dispatchPatternEdit } from "./pattern-edit";
 import { PLOT_LEFT_PX, ROW_H, TIME_H, W, boundedPitch, isDrag, midiAtY, plotPoint, plotScale, revealScrollTop, scoreGeometry, viewBoxPoint,
   type PlotScale } from "./score-geometry";
 import type { SourceElements } from "./source-elements";
@@ -24,7 +24,7 @@ type Point = { x: number; y: number };
 type DrawGesture = { to: number; lastPitch: number; lastTime: number; pitches: Map<number, number>; dirty: boolean };
 type RestGesture = { to: number; occurrence: NotationEvent; midi: number };
 type MoveGesture = { pointer: number; origin: Point; source: number; target: number; pitch: number; initialPitch: number; dirty: boolean; range: number[] };
-type EdgeGesture = { pointer: number; node: number; leftNode: number; rightNode: number; pairStart: number; pairEnd: number; ratio: number; previewKey?: string };
+type EdgeGesture = { pointer: number; node: number; leftNode: number; rightNode: number; pairStart: number; pairEnd: number; at: number; of: number; previewKey?: string };
 type SelectionGesture = { pointer: number; anchor: number; focus: number; nodes: number[] };
 // Pointer interactions hold a captured pointer; keyboard interactions preview
 // an edit until Enter or Escape. The widget is rebuilt or updated on every
@@ -209,18 +209,15 @@ export function mountNoteGrid(
     return false;
   }
   function content(phrase: EditablePhrase): string { return view.state.doc.sliceString(phrase.contentFrom, phrase.contentTo); }
-  function dispatchSourceEdit(edit: SourceEdit): void {
-    if (active) dispatchPatternEdit(view, edit, active.contentFrom);
-  }
   /** Applies `edit`, or shows `refused` (or the edit's own reason) when the notation cannot take it. */
   function applyEdit(edit: Edit<SourceEdit>, refused?: string): boolean {
-    if (!edit.ok) { setMessage(refused ?? edit.reason); return false; }
-    dispatchSourceEdit(edit.value);
-    setMessage("");
-    return true;
+    if (!active) return false;
+    const reason = applyNotationEdit(view, active, edit);
+    setMessage(reason === null ? "" : refused ?? reason);
+    return reason === null;
   }
-  function boundaryEdit(phrase: EditablePhrase, leftNode: number, ratio: number, selected: number): Edit<SourceEdit> {
-    const changes = moveBoundary(content(phrase), phrase.structure, leftNode, ratio);
+  function boundaryEdit(phrase: EditablePhrase, leftNode: number, at: number, selected: number): Edit<SourceEdit> {
+    const changes = moveBoundary(content(phrase), phrase.structure, leftNode, at);
     return changes.ok ? { ok: true, value: keepingSelection(phrase.structure, selected, changes.value) } : changes;
   }
   function renderTimeLabel(phrase: EditablePhrase): void {
@@ -346,7 +343,7 @@ export function mountNoteGrid(
   /** Previews an edge drag, redrawing only when the edited text changes. */
   function previewEdge(phrase: EditablePhrase, drawing: EdgeGesture): void {
     const source = content(phrase);
-    const changes = moveBoundary(source, phrase.structure, drawing.leftNode, drawing.ratio);
+    const changes = moveBoundary(source, phrase.structure, drawing.leftNode, drawing.at);
     if (!changes.ok) {
       drawing.previewKey = undefined;
       showPreview([]);
@@ -365,7 +362,7 @@ export function mountNoteGrid(
     if (drawing.dirty) applyEdit(noteMoveEdit(phrase, drawing), MOVE_REFUSED);
   }
   function commitEdge(phrase: EditablePhrase, drawing: EdgeGesture): void {
-    const edit = boundaryEdit(phrase, drawing.leftNode, drawing.ratio, drawing.node);
+    const edit = boundaryEdit(phrase, drawing.leftNode, drawing.at, drawing.node);
     // An edge released where it started changes nothing, not even the selection.
     if (edit.ok && !edit.value.changes.length) setMessage("");
     else applyEdit(edit, EDGE_REFUSED);
@@ -416,7 +413,7 @@ export function mountNoteGrid(
       const { edge, note } = hit;
       capture({
         kind: "edge", pointer: event.pointerId, node: note.node, leftNode: edge.leftNode, rightNode: edge.rightNode,
-        pairStart: edge.pairStart, pairEnd: edge.pairEnd, ratio: edge.ratio,
+        pairStart: edge.pairStart, pairEnd: edge.pairEnd, at: edge.at, of: edge.of,
       });
       controls.selectSource(note.node); svg.focus({ preventScroll: true });
       return;
@@ -481,7 +478,7 @@ export function mountNoteGrid(
       }
       case "edge": {
         const time = scale.timeAt(canvasPoint(event).x);
-        current.ratio = boundaryRatio(time, current.pairStart, current.pairEnd);
+        current.at = boundaryUnder(current, time, current.pairStart, current.pairEnd);
         previewEdge(active, current);
         return;
       }
@@ -594,7 +591,7 @@ export function mountNoteGrid(
       }
       if (isPhraseRange(phrase.structure, range) && (vertical || horizontal && event.altKey)) {
         const direction = event.key === "ArrowUp" || event.key === "ArrowRight" ? 1 : -1;
-        applyEdit(vertical ? transposeRange(content(phrase), phrase.structure, range, direction)
+        applyEdit(vertical ? transposeRange(phrase.structure, range, direction)
           : moveRange(content(phrase), phrase.structure, range, direction));
         event.preventDefault(); return;
       }
@@ -695,7 +692,7 @@ export function mountNoteGrid(
     }
     const info = boundaryInfo(phrase.structure, nodeIndex);
     if (!info) { setMessage("This note has no right boundary to resize."); return true; }
-    const edit = boundaryEdit(phrase, nodeIndex, clampBoundary(info.ratio + direction * info.step), nodeIndex);
+    const edit = boundaryEdit(phrase, nodeIndex, clampBoundary(info, info.at + direction), nodeIndex);
     if (edit.ok && !edit.value.changes.length) setMessage("This note boundary cannot move further.");
     else applyEdit(edit, EDGE_REFUSED);
     return true;

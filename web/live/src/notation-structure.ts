@@ -20,11 +20,11 @@ export type NotationNode = Readonly<{
   /** The slots a step takes of its layer. */
   weight: number;
   /**
-   * What one slot lasts: a share of the cycle in `[a b]` and in the quotes
-   * themselves, a whole cycle in `<a b>`. There, a layer lasts as many cycles
-   * as its weights add up to.
+   * How long one slot of a sequence lasts: a share of the cycle in `[a b]` and
+   * in the quotes themselves, a whole cycle in `<a b>`, which so lasts as many
+   * cycles as its weights add up to. Null for every other kind.
    */
-  slot: "share" | "cycle";
+  slot: "share" | "cycle" | null;
   modifiers: NotationModifier[];
 }>;
 
@@ -210,7 +210,7 @@ function decodeProjection(value: unknown): NotationProjection {
         typeof raw.value !== "string" || !(raw.parent === null || isInt(raw.parent)) ||
         !Array.isArray(raw.children) || !raw.children.every(isInt) ||
         typeof raw.weight !== "number" || !Number.isFinite(raw.weight) ||
-        (raw.slot !== "share" && raw.slot !== "cycle") ||
+        (raw.kind === "sequence" ? raw.slot !== "share" && raw.slot !== "cycle" : raw.slot !== null) ||
         !Array.isArray(raw.modifiers)) return invalidProjection("Invalid notation node");
     const modifiers: NotationModifier[] = [];
     for (const mod of raw.modifiers) {
@@ -221,7 +221,7 @@ function decodeProjection(value: unknown): NotationProjection {
       modifiers.push(Object.freeze({ kind: mod.kind as NotationModifier["kind"], from: mod.from, to: mod.to, value: mod.value, args: [...mod.args] }));
     }
     nodes.push(Object.freeze({ kind: raw.kind as NotationNode["kind"], from: raw.from, baseTo: raw.baseTo, end: raw.end,
-      value: raw.value, parent: raw.parent, children: [...raw.children], weight: raw.weight, slot: raw.slot, modifiers }));
+      value: raw.value, parent: raw.parent, children: [...raw.children], weight: raw.weight, slot: raw.slot as NotationNode["slot"], modifiers }));
   }
   const roots = value.roots.filter(isInt);
   if (roots.length !== value.roots.length) return invalidProjection("Invalid notation roots");
@@ -259,19 +259,6 @@ function requireAtomOrGroup(node: NotationNode): void {
 /** A step has at most one `@`; the notation refuses a second. */
 function weightModifier(node: NotationNode): NotationModifier | undefined {
   return node.modifiers.find(mod => mod.kind === "weight");
-}
-function siblingNodes(projection: NotationProjection, node: NotationNode): { parent: NotationNode; index: number; children: NotationNode[] } {
-  if (node.parent === null) refuse("This notation has no adjacent sibling");
-  const parent = nodeAt(projection, node.parent);
-  if (parent.kind !== "sequence") refuse("Boundary edits require a sequence");
-  const children = parent.children.map(child => nodeAt(projection, child));
-  const index = parent.children.indexOf(projection.nodes.indexOf(node));
-  if (index < 0 || index + 1 >= children.length ||
-      (node.kind !== "atom" && node.kind !== "group") ||
-      (children[index + 1].kind !== "atom" && children[index + 1].kind !== "group")) {
-    refuse("Select adjacent atoms or groups in the same sequence");
-  }
-  return { parent, index, children };
 }
 function boundedWeight(value: number): void {
   if (!Number.isInteger(value) || value < 1 || value > 16) refuse("Weight must be an integer from 1 to 16");
@@ -338,87 +325,83 @@ export function weightNode(content: string, projection: NotationProjection, inde
   });
 }
 
-/** The share of a pair that boundary controls offer, adjusted in `BOUNDARY_STEP`s. */
-export const BOUNDARY_MIN = 0.05;
-export const BOUNDARY_MAX = 0.95;
-export const BOUNDARY_STEP = 0.05;
-export function clampBoundary(ratio: number): number { return Math.max(BOUNDARY_MIN, Math.min(BOUNDARY_MAX, ratio)); }
-/** The boundary ratio a pointer at `at` sets between a pair spanning `start` to `end`, in the same units. */
-export function boundaryRatio(at: number, start: number, end: number): number {
-  return clampBoundary((at - start) / Math.max(1e-9, end - start));
-}
-
 /**
- * The boundary after step `index`, which the pair around it can move while
- * their layer keeps its length. `step` is the least ratio it moves by. Whole
- * cycles do not divide, so two steps of one cycle each have no boundary.
+ * Where the boundary after a step stands: `at` of the `of` equal parts of the
+ * pair around it. In `<a b>` a part is a cycle, so `at` is a whole number.
+ * Steps that share a cycle divide anywhere; their parts are the distance that
+ * one press of a key moves the boundary.
  */
-export function boundaryInfo(projection: NotationProjection, index: number): { right: number; ratio: number; step: number } | null {
-  if (projection.error) return null;
-  const node = projection.nodes[index];
-  if (!node || node.kind !== "atom" && node.kind !== "group" || node.parent === null) return null;
-  const parent = projection.nodes[node.parent];
-  if (!parent || parent.kind !== "sequence") return null;
-  const at = parent.children.indexOf(index);
-  if (at < 0 || at + 1 >= parent.children.length) return null;
-  const right = projection.nodes[parent.children[at + 1]];
-  if (!right || (right.kind !== "atom" && right.kind !== "group")) return null;
-  const total = node.weight + right.weight;
-  if (!(node.weight > 0) || !(right.weight > 0) || !Number.isFinite(total)) return null;
-  if (node.slot === "cycle" && total <= 2) return null;
-  return { right: parent.children[at + 1], ratio: node.weight / total, step: node.slot === "cycle" ? 1 / total : BOUNDARY_STEP };
-}
+export type Boundary = Readonly<{ right: number; at: number; of: number }>;
+const SHARE_PARTS = 20;
 
-export function moveBoundary(content: string, projection: NotationProjection, index: number, ratio: number): Edit<SourceChange[]> {
+/** The boundary after step `index`, if it has somewhere to move while its layer keeps its length. */
+export function boundaryInfo(projection: NotationProjection, index: number): Boundary | null {
+  const node = projection.nodes[index];
+  if (!node || node.parent === null) return null;
+  const parent = projection.nodes[node.parent];
+  if (parent.kind !== "sequence") return null;
+  const right = parent.children[parent.children.indexOf(index) + 1];
+  if (right === undefined) return null;
+  const weights = node.weight + projection.nodes[right].weight;
+  const of = parent.slot === "cycle" ? weights : SHARE_PARTS;
+  return of > 2 ? { right, at: node.weight * of / weights, of } : null;
+}
+/** The nearest place to `at` that leaves both steps a part. */
+export function clampBoundary({ of }: Pick<Boundary, "of">, at: number): number { return Math.max(1, Math.min(of - 1, at)); }
+/** Where a pointer at `x` sets a boundary whose pair spans `start` to `end`, in the same units. */
+export function boundaryUnder(boundary: Pick<Boundary, "of">, x: number, start: number, end: number): number {
+  return clampBoundary(boundary, boundary.of * (x - start) / Math.max(1e-9, end - start));
+}
+export function boundaryText({ at, of }: Pick<Boundary, "at" | "of">): string { return `${Math.round(at / of * 100)}% of the pair`; }
+
+/** Moves the boundary after step `index` to `at` of its parts, or as near as weights come. */
+export function moveBoundary(content: string, projection: NotationProjection, index: number, at: number): Edit<SourceChange[]> {
   return attempt(() => {
-    if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) refuse("Boundary ratio must be between 0 and 1");
     const selected = nodeAt(projection, index);
-    requireAtomOrGroup(selected);
-    const { index: at, children } = siblingNodes(projection, selected);
-    const modifiers = children.map(weightModifier);
+    const boundary = boundaryInfo(projection, index);
+    if (!boundary) refuse("This step has no boundary to move");
+    if (!(at > 0 && at < boundary.of)) refuse("A boundary must stay between its two steps");
+    if (at === boundary.at) return [];
+    const parent = nodeAt(projection, selected.parent!);
+    const children = parent.children.map(child => nodeAt(projection, child));
     const original = children.map(child => child.weight);
-    for (let i = 0; i < original.length; i++) {
-      if (!Number.isFinite(original[i]) || original[i] <= 0 || original[i] > 16) refuse("Cannot edit invalid sibling weights");
-    }
-    // Steps that share a cycle keep their boundaries when all weights scale
-    // together. In `<a b>` a weight is a number of cycles, and stays.
-    const cycles = selected.slot === "cycle";
-    const divisor = cycles ? 1 : original.reduce((common, weight) => greatestCommonDivisor(common, weight));
-    const baseline = original.map(weight => weight / divisor);
-    const pairSum = baseline[at] + baseline[at + 1];
-    const currentRatio = baseline[at] / pairSum;
-    if (currentRatio === ratio) return [];
-    if (cycles && pairSum <= 2) refuse("These steps last one cycle each. Set the weight of one to hold it for more cycles");
-    let best: number[] | null = null;
-    let bestError = Infinity;
-    // Uniform scaling preserves every sibling boundary except the selected one.
-    const maxScale = cycles ? 1 : Math.min(...baseline.map(weight => Math.floor(16 / weight)), Math.floor(256 / baseline.reduce((a, b) => a + b, 0)));
-    for (let scale = 1; scale <= maxScale; scale++) {
-      const total = pairSum * scale;
-      for (let left = 1; left < total; left++) {
-        const right = total - left;
-        if (left > 16 || right > 16) continue;
-        const candidate = baseline.map(weight => weight * scale);
-        candidate[at] = left;
-        candidate[at + 1] = right;
-        if (candidate.reduce((a, b) => a + b, 0) > 256) continue;
-        const error = Math.abs(left / total - ratio);
-        if (error < bestError - Number.EPSILON || (Math.abs(error - bestError) <= Number.EPSILON && (!best || left < best[at]))) {
-          best = candidate;
-          bestError = error;
-        }
+    const left = parent.children.indexOf(index);
+    const moved = parent.slot === "cycle" ? moveCycles(original, left, at) : nearestShares(original, left, at / boundary.of);
+    return children.flatMap((child, i): SourceChange[] => {
+      if (moved[i] === original[i]) return [];
+      const modifier = weightModifier(child);
+      return [modifier ? replaceNumeric(modifier, content, moved[i]) : { from: child.end, to: child.end, insert: `@${moved[i]}` }];
+    });
+  });
+}
+/** `weights` with `at` of the pair's cycles given to step `left`, and the rest to the next. */
+function moveCycles(weights: readonly number[], left: number, at: number): number[] {
+  const cycles = weights[left] + weights[left + 1];
+  const first = Math.max(1, cycles - 16, Math.min(16, cycles - 1, Math.round(at)));
+  return weights.map((weight, i) => i === left ? first : i === left + 1 ? cycles - first : weight);
+}
+/**
+ * The least weights that divide the pair at `left` nearest to `ratio`. Scaling
+ * all weights together makes finer ratios possible and moves no other boundary.
+ */
+function nearestShares(weights: readonly number[], left: number, ratio: number): number[] {
+  const divisor = weights.reduce((common, weight) => greatestCommonDivisor(common, weight));
+  const baseline = weights.map(weight => weight / divisor);
+  const pair = baseline[left] + baseline[left + 1];
+  let best = baseline;
+  let bestError = Infinity;
+  const maxScale = Math.min(...baseline.map(weight => Math.floor(16 / weight)), Math.floor(256 / baseline.reduce((a, b) => a + b, 0)));
+  for (let scale = 1; scale <= maxScale; scale++) {
+    const total = pair * scale;
+    for (let first = Math.max(1, total - 16); first <= Math.min(16, total - 1); first++) {
+      const error = Math.abs(first / total - ratio);
+      if (error < bestError - Number.EPSILON || (Math.abs(error - bestError) <= Number.EPSILON && first < best[left])) {
+        best = baseline.map((weight, i) => i === left ? first : i === left + 1 ? total - first : weight * scale);
+        bestError = error;
       }
     }
-    if (!best) refuse("No representable boundary fits the weight limits");
-    const changes: SourceChange[] = [];
-    for (let i = 0; i < children.length; i++) {
-      if (best[i] === original[i]) continue;
-      const modifier = modifiers[i];
-      if (modifier) changes.push(replaceNumeric(modifier, content, best[i]));
-      else changes.push({ from: children[i].end, to: children[i].end, insert: `@${best[i]}` });
-    }
-    return changes.sort((a, b) => a.from - b.from);
-  });
+  }
+  return best;
 }
 function greatestCommonDivisor(left: number, right: number): number {
   while (right !== 0) [left, right] = [right, left % right];
@@ -509,7 +492,7 @@ export function extendSourceRange(projection: NotationProjection, anchor: number
 }
 
 /** Transpose all note atoms in complete selected tokens while preserving authored syntax. */
-export function transposeRange(content: string, projection: NotationProjection, nodes: number[], semitones: number): Edit<SourceEdit> {
+export function transposeRange(projection: NotationProjection, nodes: number[], semitones: number): Edit<SourceEdit> {
   return attempt(() => {
     const checked = checkedRange(projection, nodes);
     if (!Number.isInteger(semitones)) refuse("Transpose interval must be an integer");
@@ -528,8 +511,6 @@ export function transposeRange(content: string, projection: NotationProjection, 
       }
     };
     checked.forEach(visit);
-    const result = applySourceChanges(content, changes);
-    validateCandidate(result);
     return { changes, selection: { from, to: to + changes.reduce((delta, change) => delta + change.insert.length - (change.to - change.from), 0) } };
   });
 }
@@ -540,7 +521,7 @@ export function moveRange(content: string, projection: NotationProjection, nodes
     const checked = checkedRange(projection, nodes);
     if (!Number.isInteger(steps) || !Number.isInteger(semitones)) refuse("Move and transpose amounts must be integers");
     if (steps === 0) {
-      const transposed = transposeRange(content, projection, nodes, semitones);
+      const transposed = transposeRange(projection, nodes, semitones);
       return transposed.ok ? transposed.value : refuse(transposed.reason);
     }
     const parentIndex = projection.nodes[checked[0]].parent;
@@ -569,8 +550,6 @@ export function moveRange(content: string, projection: NotationProjection, nodes
       }
       if (content.slice(node.from, node.end) !== token) changes.push({ from: node.from, to: node.end, insert: token });
     }
-    const result = applySourceChanges(content, changes);
-    validateCandidate(result);
     const first = nodeAt(projection, parent.children[destination]);
     let selectionFrom = first.from;
     for (const change of changes) if (change.from < first.from) selectionFrom += change.insert.length - (change.to - change.from);
@@ -592,7 +571,6 @@ export function duplicateRange(content: string, projection: NotationProjection, 
     const separator = " ";
     const insert = separator + source;
     const changes = [{ from: insertAt, to: insertAt, insert }];
-    validateCandidate(applySourceChanges(content, changes));
     const selectionFrom = insertAt + separator.length;
     return { changes, selection: { from: selectionFrom, to: selectionFrom + source.length } };
   });
@@ -652,10 +630,6 @@ export function applySourceChanges(content: string, changes: readonly SourceChan
   );
 }
 
-function validateCandidate(content: string): void {
-  const candidate = projectNotation("note", content);
-  if (candidate.error) refuse(`Edited notation is invalid: ${candidate.error}`);
-}
 export function leafNodes(projection: NotationProjection): number[] {
   if (projection.error) return [];
   return projection.nodes.flatMap((node, index) => node.kind === "atom" ? [index] : []).sort((a, b) => projection.nodes[a].from - projection.nodes[b].from);

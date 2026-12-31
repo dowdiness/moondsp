@@ -174,7 +174,7 @@ test "voicing constraints name the bracket whose layers they refuse" {
 }
 
 ///|
-test "the projection says what a weight counts, step by step" {
+test "the projection says what the weights of each sequence count" {
   let slots = (notation : String) => {
     guard @mini.project_notation("note", notation) is Object(fields) &&
       fields.get("nodes") is Some(Array(nodes)) else {
@@ -183,43 +183,35 @@ test "the projection says what a weight counts, step by step" {
     nodes.filter_map(node => {
       guard node
         is {
-          "kind": String("atom" | "group"),
+          "kind": String("sequence"),
           "from": Number(from, ..),
           "end": Number(end, ..),
           "slot": String(slot),
-          "weight": Number(weight, ..),
           ..
         } else {
         None
       }
       let text = notation[from.to_int():end.to_int()].to_owned()
-      Some("\{text}: \{weight} \{slot}")
+      Some("\{text}: \{slot}")
     })
   }
   @debug.debug_inspect(
     slots("60 <61@3 [62 63]>@2"),
     content=(
-      #|[
-      #|  "60: 1 share",
-      #|  "61@3: 3 cycle",
-      #|  "62: 1 share",
-      #|  "63: 1 share",
-      #|  "[62 63]: 1 cycle",
-      #|  "<61@3 [62 63]>@2: 2 share",
-      #|]
+      #|["62 63: share", "61@3 [62 63]: cycle", "60 <61@3 [62 63]>@2: share"]
     ),
   )
-  // A step alone has no sequence around it, and still counts cycles.
+  // A step alone still counts cycles, and so has a sequence around it.
   @debug.debug_inspect(
     slots("<60>"),
     content=(
-      #|["60: 1 cycle", "<60>: 1 share"]
+      #|["60: cycle"]
     ),
   )
   @debug.debug_inspect(
     slots("<60 61, 62>"),
     content=(
-      #|["60: 1 cycle", "61: 1 cycle", "62: 1 cycle", "<60 61, 62>: 1 share"]
+      #|["60 61: cycle", "62: cycle"]
     ),
   )
 }
