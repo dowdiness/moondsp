@@ -20,8 +20,9 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
   let frames = @meter.BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
-    guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(value), ..) {
+    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(value), .. }) {
       sum += offset.to_int64() * value.to_int64()
     }
   }
@@ -51,8 +52,9 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
     } else {
       edited[block % 16] = other[block % 16]
     }
-    guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(value), ..) {
+    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(value), .. }) {
       sum += offset.to_int64() * value.to_int64()
     }
   }
@@ -115,9 +117,8 @@ test "bench/transport-polymeter" (b : @bench.T) {
           }
           steps.set_step_rate(if fill { dotted_eighths } else { sixteenths })
         }
-        guard clock.begin_block(frames) is Completed else { panic() }
-        guard track.begin_block() is Ready else { panic() }
-        while track.borrow_next_step() is Some(step) {
+        guard clock.next_block(frames) is Some(blk) else { panic() }
+        while track.next(blk) is Some(step) {
           sum += step.index + step.offset + step.payload.unwrap_or(0)
         }
       }
@@ -146,9 +147,8 @@ test "bench/transport-edit-size" (b : @bench.T) {
       let mut sum = 0
       for i in 0..<BENCH_BLOCKS {
         notes[i % count] = hits[i % 2]
-        guard clock.begin_block(frames) is Completed else { panic() }
-        guard track.begin_block() is Ready else { panic() }
-        while track.borrow_next_step() is Some(step) {
+        guard clock.next_block(frames) is Some(blk) else { panic() }
+        while track.next(blk) is Some(step) {
           sum += step.payload.unwrap_or(0)
         }
       }

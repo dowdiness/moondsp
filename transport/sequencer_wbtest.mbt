@@ -21,37 +21,50 @@ test "a block past the clock's range is refused and moves nothing, until a resta
       )
       let frames = @meter.BlockFrames(block_len)
       let mut exhausted = false
+      let mut last_block : Block? = None
       for _ in 0..<100000 {
-        let status = sequencer.begin_block(frames)
-        if !(status is Ready) {
-          assert_eq(status, BlockStatus::ClockExhausted)
-          assert_true(sequencer.track.next_onset() is End)
-          let after = (
-            sequencer.clock.sample(),
-            sequencer.clock.position().numerator,
-            sequencer.track.distance_to_next_step,
-          )
-          assert_true(after.0 >= before.0)
-          assert_eq(sequencer.begin_block(frames), BlockStatus::ClockExhausted)
-          assert_true(sequencer.track.next_onset() is End)
-          assert_true(
-            (
+        match sequencer.next_block(frames) {
+          None => {
+            assert_true(sequencer.is_running())
+            if last_block is Some(old) {
+              assert_true(sequencer.track.next_hit(old) is None)
+            }
+            let after = (
               sequencer.clock.sample(),
               sequencer.clock.position().numerator,
               sequencer.track.distance_to_next_step,
-            ) ==
-            after,
-          )
-          sequencer.start()
-          assert_true(sequencer.begin_block(frames) is Ready)
-          assert_true(
-            sequencer.track.next_onset() is Step(offset=0, payload=Some(1), ..),
-          )
-          exhausted = true
-          break
-        }
-        while sequencer.track.next_onset() is Step(..) {
+            )
+            assert_true(after.0 >= before.0)
+            assert_true(sequencer.next_block(frames) is None)
+            assert_true(sequencer.is_running())
+            if last_block is Some(old) {
+              assert_true(sequencer.track.next_hit(old) is None)
+            }
+            assert_true(
+              (
+                sequencer.clock.sample(),
+                sequencer.clock.position().numerator,
+                sequencer.track.distance_to_next_step,
+              ) ==
+              after,
+            )
+            sequencer.start()
+            guard sequencer.next_block(frames) is Some(fresh) else {
+              fail("expected fresh block after restart")
+            }
+            assert_true(
+              sequencer.track.next_hit(fresh)
+              is Some({ offset: 0, payload: Some(1), .. }),
+            )
+            exhausted = true
+            break
+          }
+          Some(block) => {
+            last_block = Some(block)
+            while sequencer.track.next_hit(block) is Some(_) {
 
+            }
+          }
         }
       }
       assert_true(exhausted)
@@ -89,14 +102,15 @@ test "prop: after a block is read to its end, the next step is less than one sam
       notes.set_step_rate(rate)
       let previous_width = sequencer.clock.last_sample_ticks
       let behind = previous_width * rate.steps.to_int64()
-      assert_true(
-        sequencer.begin_block(
+      guard sequencer.next_block(
           @meter.BlockFrames((frames % 4096U).reinterpret_as_int() + 1),
         )
-        is Ready,
-      )
+        is Some(block) else {
+        fail("expected block")
+      }
+      sequencer.track.open_block(block)
       assert_true(sequencer.track.distance_to_next_step > -behind)
-      while sequencer.track.next_onset() is Step(..) {
+      while sequencer.track.next_hit(block) is Some(_) {
 
       }
       sequencer.set_tempo(
@@ -110,33 +124,36 @@ test "prop: after a block is read to its end, the next step is less than one sam
 }
 
 ///|
-test "a track reuses one view and releases its hit on drain or clock reset" {
+test "a track reuses one view and releases its hit on drain, drop, or clock reset" {
   let clock = Clock::at_start(@meter.Tempo(120.0), @meter.SampleRate(48000.0))
   let notes = Steps([Some("kick"), Some("snare")], StepRate(steps=16))
   let track = Track(notes, clock)
   let frames = @meter.BlockFrames(6001)
   clock.start()
-  assert_true(clock.begin_block(frames).is_completed())
-  assert_true(track.begin_block().is_ready())
-  guard track.borrow_next_step() is Some(first) else { fail("missing kick") }
+  guard clock.next_block(frames) is Some(b0) else { fail("expected b0") }
+  guard track.next(b0) is Some(first) else { fail("missing kick") }
   assert_eq(first.payload, Some("kick"))
-  assert_eq(track.begin_block(), BlockUnread)
-  assert_eq(first.payload, Some("kick"))
-  guard track.borrow_next_step() is Some(second) else { fail("missing snare") }
+  guard track.next(b0) is Some(second) else { fail("missing snare") }
   // Inspect the expired view here to verify that the track reused it.
   assert_eq(second.payload, Some("snare"))
   assert_eq(first.payload, second.payload)
   assert_eq(first.offset, 6000)
-  assert_true(track.borrow_next_step() is None)
-  assert_true(track.borrowed_step.payload is None)
-  assert_eq(clock.begin_block(frames), Completed)
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.borrow_next_step() is Some(_))
-  assert_eq(track.borrowed_step.payload, Some("kick"))
+  assert_true(track.next(b0) is None)
+  assert_true(track.view.payload is None)
+  // Leave a step unread in b1, then open b2: unread step is dropped and b1 yields None.
+  guard clock.next_block(@meter.BlockFrames(12000)) is Some(b1) else {
+    fail("expected b1")
+  }
+  assert_true(track.next(b1) is Some(_))
+  assert_eq(track.view.payload, Some("kick"))
+  guard clock.next_block(frames) is Some(b2) else { fail("expected b2") }
+  assert_true(track.next(b1) is None)
+  assert_true(track.view.payload is None)
+  assert_true(track.next(b2) is Some(_))
+  assert_eq(track.view.payload, Some("kick"))
   clock.reset()
-  assert_eq(track.begin_block(), Ready)
-  assert_true(track.borrowed_step.payload is None)
-  assert_true(track.borrow_next_step() is None)
+  assert_true(track.next(b2) is None)
+  assert_true(track.view.payload is None)
 }
 
 ///|
@@ -164,14 +181,32 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
     clock.ticks = start
     clock.sample = start / width + 1L
     clock.last_sample_ticks = width
-    assert_eq(clock.begin_block(frames), Completed)
+    guard clock.next_block(frames) is Some(b0) else { fail("expected b0") }
     assert_eq(clock.tick(), clock.last_tick)
-    assert_eq(track.begin_block(), Ready)
     let steps = BigInt::from_int64(rate.steps.to_int64())
     let period = BigInt::from_int64(
       clock.ticks_per_cycle() * rate.cycles.to_int64(),
     )
     let end = BigInt::from_int64(clock.last_tick) * steps
+    let mut boundary = BigInt::from_int64(start - width) * steps / period + 1N
+    let stride = BigInt::from_int64(width) * steps
+    while boundary * period <= end - stride {
+      let event = track.next(b0)
+      let distance = boundary * period - BigInt::from_int64(start) * steps
+      let offset = if distance <= 0N {
+        0N
+      } else {
+        (distance + stride - 1N) / stride
+      }
+      guard event is Some({ index, offset: sample, payload, }) else {
+        fail("missing boundary")
+      }
+      assert_eq(index, (boundary % 65535N).to_int64().to_int())
+      assert_eq(payload, Some(index))
+      assert_eq(sample, offset.to_int64().to_int())
+      boundary += 1N
+    }
+    assert_true(track.next(b0) is None)
     assert_eq(
       track.playhead.index(),
       (end / period % 65535N).to_int64().to_int(),
@@ -180,40 +215,22 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
       track.playhead.phase(),
       @time.Rational((end % period).to_int64(), period.to_int64()),
     )
-    let mut boundary = BigInt::from_int64(start - width) * steps / period + 1N
-    let stride = BigInt::from_int64(width) * steps
-    while boundary * period <= end - stride {
-      let event = track.next_step()
-      let distance = boundary * period - BigInt::from_int64(start) * steps
-      let offset = if distance <= 0N {
-        0N
-      } else {
-        (distance + stride - 1N) / stride
-      }
-      guard event is Step(index~, offset=sample, payload~) else {
-        fail("missing boundary")
-      }
-      assert_eq(index, (boundary % 65535N).to_int64().to_int())
-      assert_eq(payload, Some(index))
-      assert_eq(sample, offset.to_int64().to_int())
-      boundary += 1N
-    }
-    assert_true(track.next_step() is End)
     notes[0] = Some(123)
     assert_eq(notes.set_loop_length(7), Accepted)
     notes.set_step_rate(StepRate(steps=16))
-    assert_eq(clock.begin_block(@meter.BlockFrames(1)), Exhausted)
-    assert_eq(track.begin_block(), Ready)
+    assert_true(clock.next_block(@meter.BlockFrames(1)) is None)
+    assert_true(clock.is_running())
     assert_eq(track.playhead.step_rate(), rate)
     assert_eq(track.playhead.length(), 65535)
     assert_eq(track.playhead.slots[0], Some(0))
-    assert_true(track.next_step() is End)
+    assert_true(track.next(b0) is None)
     clock.start()
-    assert_eq(clock.begin_block(@meter.BlockFrames(1)), Completed)
-    assert_eq(track.begin_block(), Ready)
+    guard clock.next_block(@meter.BlockFrames(1)) is Some(b1) else {
+      fail("expected b1")
+    }
+    assert_true(track.next(b1) is Some({ payload: Some(123), .. }))
     assert_eq(track.playhead.length(), 7)
     assert_eq(track.playhead.step_rate(), StepRate(steps=16))
-    assert_true(track.next_step() is Step(payload=Some(123), ..))
   }
 }
 

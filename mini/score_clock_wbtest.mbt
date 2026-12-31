@@ -15,7 +15,7 @@ test "a legal transport tick crossing a fast onset survives absolute numerator o
   clock.start()
   assert_true(clock.advance(7686163U * 128U) is Completed)
   let lo = clock.position()
-  assert_true(clock.begin_block(block) is Completed)
+  assert_true(clock.next_block(block) is Some(_))
   let hi = clock.position()
   let onset = @time.Rational(102483000000L, 9999997L)
   assert_true(lo < onset && onset < hi)

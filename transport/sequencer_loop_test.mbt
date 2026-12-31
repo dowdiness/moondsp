@@ -79,17 +79,21 @@ test "a new pattern starts at the current clock position in the next block" {
   )
   sequencer.start()
   advance_to(sequencer, [1024], 118000L)
-  assert_true(sequencer.begin_block(@meter.BlockFrames(4000)) is Ready)
+  guard sequencer.next_block(@meter.BlockFrames(4000)) is Some(b0) else {
+    fail("expected b0")
+  }
+  assert_true(
+    sequencer.track.next_hit(b0) is Some({ offset: 2000, payload: Some(1), .. }),
+  )
   fill.play()
   assert_eq(sequencer.track.playhead.index(), 1)
-  assert_true(
-    sequencer.track.next_onset() is Step(offset=2000, payload=Some(1), ..),
-  )
-  assert_true(sequencer.track.next_onset() is End)
-  assert_true(sequencer.begin_block(@meter.BlockFrames(2000)) is Ready)
+  assert_true(sequencer.track.next_hit(b0) is None)
+  guard sequencer.next_block(@meter.BlockFrames(2000)) is Some(b1) else {
+    fail("expected b1")
+  }
+  assert_true(sequencer.track.next_hit(b1) is None)
   assert_eq(sequencer.track.playhead.index(), 5)
   assert_eq(sequencer.track.playhead.phase(), @time.Rational(1L, 6L))
-  assert_true(sequencer.track.next_onset() is End)
   // Playback is now at frame 124000. The next step is at 144000, not at the
   // start of the replacement block or one step after the swap.
   assert_eq(played(sequencer, [127], 20001L), [(20000L, 16)])
@@ -138,9 +142,12 @@ test "a long loop reaches its exact high step at the maximum sample rate" {
   )
   clock.start()
   assert_true(clock.advance(1105966080U) is Completed)
-  assert_true(clock.begin_block(@meter.BlockFrames(1)) is Completed)
-  assert_true(track.begin_block() is Ready)
+  guard clock.next_block(@meter.BlockFrames(1)) is Some(block) else {
+    fail("expected block")
+  }
+  assert_true(
+    track.next_hit(block) is Some({ offset: 0, payload: Some(48002), .. }),
+  )
   assert_eq(track.playhead.index(), 48002)
-  assert_true(track.next_onset() is Step(offset=0, payload=Some(48002), ..))
-  assert_true(track.next_onset() is End)
+  assert_true(track.next_hit(block) is None)
 }

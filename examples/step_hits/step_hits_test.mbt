@@ -13,7 +13,7 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let output = context.make_buffer()
   let pcm : Array[Double] = []
   while pcm.length() < samples {
-    assert_true(hits.render_block(output) is Ready)
+    assert_true(hits.render_block(output))
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -68,7 +68,7 @@ test "a fill and the main pattern both survive a stop and restart" {
   let output = context.make_buffer()
   let first_block = () => {
     hits.start()
-    assert_eq(hits.render_block(output), Ready)
+    assert_true(hits.render_block(output))
     hits.stop()
     [
       for i in 0..<128 => output.get(i)
@@ -127,7 +127,7 @@ fn played_hits(
         (edit.1)(hits, steps)
       }
     }
-    assert_true(hits.render_block(output) is Ready)
+    assert_true(hits.render_block(output))
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -267,8 +267,11 @@ fn onsets(
         (edit.1)(sequencer, steps)
       }
     }
-    assert_true(sequencer.begin_block(frames) is Ready)
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(name), ..) {
+    guard sequencer.next_block(frames) is Some(block) else {
+      fail("expected block")
+    }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(name), .. }) {
       played.push("\{sample + offset}:\{name}")
     }
   }

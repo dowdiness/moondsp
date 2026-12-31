@@ -103,9 +103,9 @@ fn parity_played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @meter.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.begin_block(frames) is Ready else { fail("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(payload), .. }) {
       trace.push((sample + offset.to_int64(), payload))
     }
     sample += length

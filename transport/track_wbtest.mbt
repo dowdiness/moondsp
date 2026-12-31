@@ -11,12 +11,14 @@ test "edit revisions can wrap while a track is playing a three-step pattern" {
   notes[0] = Some(10)
   assert_eq(notes.revision, 1UL)
   player.start()
-  assert_eq(player.begin_block(@meter.BlockFrames(200)), Ready)
+  guard player.next_block(@meter.BlockFrames(200)) is Some(block) else {
+    fail("expected block")
+  }
   for value in [10, 2, 30] {
-    guard player.track.next_step() is Step(payload=Some(actual), ..) else {
+    guard player.track.next(block) is Some({ payload: Some(actual), .. }) else {
       fail("missing hit")
     }
     assert_eq(actual, value)
   }
-  assert_true(player.track.next_step() is End)
+  assert_true(player.track.next(block) is None)
 }

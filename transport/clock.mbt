@@ -1,4 +1,10 @@
 ///|
+/// Names one block opened by `Clock::next_block`. Pass it to `Track::next` or
+/// `Track::next_hit`. Once the clock has moved on, it yields no steps.
+#derive(Eq, Debug)
+struct Block(UInt32)
+
+///|
 struct Clock {
   mut sample : Int64
   mut ticks : Int64
@@ -10,9 +16,11 @@ struct Clock {
   mut block_start : Int64
   mut block_prev_sample_ticks : Int64
   mut block_milli : Int64
+  /// Block sizes are positive. Zero means there is no open block.
   mut block_frames : Int32
+  /// The last block opened, or `Block(0)` before the first one.
+  mut block : Block
   mut transport_epoch : UInt64
-  mut block_gen : UInt64
 }
 
 ///|
@@ -33,8 +41,8 @@ pub fn Clock::at_start(
     block_prev_sample_ticks: 1L,
     block_milli: 1L,
     block_frames: 0,
+    block: Block(0U),
     transport_epoch: 0UL,
-    block_gen: 0UL,
   }
 }
 
@@ -107,24 +115,32 @@ pub fn Clock::is_running(self : Clock) -> Bool {
 }
 
 ///|
-pub fn Clock::begin_block(
-  self : Clock,
-  frames : @meter.BlockFrames,
-) -> @meter.ClockStatus {
-  guard self.running else { return Completed }
+/// Move time past the next block and open it for the tracks to read. Returns
+/// `None` when the clock is stopped, and when the block does not fit before
+/// the clock's limit: the clock then keeps running, but time does not move.
+pub fn Clock::next_block(self : Clock, frames : @meter.BlockFrames) -> Block? {
+  guard self.running else { return None }
   let start = self.ticks
   // The preceding sample may have used a different tempo.
   let previous_sample_ticks = self.last_sample_ticks
   let count = frames.count()
   guard self.advance(count.reinterpret_as_uint()) is Completed else {
-    return Exhausted
+    return None
   }
+  let serial = self.block.0 + 1U
+  let block = Block(if serial == 0U { 1U } else { serial })
   self.block_start = start
   self.block_prev_sample_ticks = previous_sample_ticks
   self.block_milli = self.tempo.milli_bpm().to_int64()
   self.block_frames = count
-  self.block_gen += 1UL
-  Completed
+  self.block = block
+  Some(block)
+}
+
+///|
+/// Whether `block` is the one the tracks can read now.
+fn Clock::is_open(self : Clock, block : Block) -> Bool {
+  self.block_frames > 0 && self.block == block
 }
 
 ///|
@@ -165,16 +181,21 @@ pub fn Clock::block_end(
 }
 
 ///|
-/// Skip samples at the current tempo without opening a block. The next
-/// block picks up after the last skipped sample. A zero count changes nothing.
+/// Skip samples at the current tempo and close any open block. The next
+/// block picks up after the last skipped sample. A zero count moves no time
+/// but still closes an open block.
 pub fn Clock::advance(self : Clock, count : UInt32) -> @meter.ClockStatus {
-  guard count > 0U else { return Completed }
+  if count == 0U {
+    self.block_frames = 0
+    return Completed
+  }
   let count = count.to_uint64().reinterpret_as_int64()
   guard self.can_advance(count) else { return Exhausted }
   let to = self.sample + count
   self.ticks = self.ticks_at(to)
   self.sample = to
   self.last_sample_ticks = self.tempo.milli_bpm().to_int64()
+  self.block_frames = 0
   Completed
 }
 

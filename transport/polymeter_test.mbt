@@ -31,12 +31,12 @@ test "the kick starts its second bar on the third hi-hat step" {
     while clock.sample() < 672001L {
       let start = clock.sample()
       let frames = block_size.min((672001L - start).to_int())
-      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
-      assert_true(kick.begin_block() is Ready)
-      assert_true(hi_hat.begin_block() is Ready)
-      while kick.next_step() is Step(index~, offset~, payload~) {
-        guard hi_hat.next_step()
-          is Step(index=hat_index, offset=hat_offset, payload=hat) else {
+      guard clock.next_block(@meter.BlockFrames(frames)) is Some(block) else {
+        fail("expected block")
+      }
+      while kick.next(block) is Some({ index, offset, payload, }) {
+        guard hi_hat.next(block)
+          is Some({ index: hat_index, offset: hat_offset, payload: hat, }) else {
           fail("missing hi-hat boundary")
         }
         assert_eq(hat_offset, offset)
@@ -48,7 +48,7 @@ test "the kick starts its second bar on the third hi-hat step" {
         assert_eq(index == 0 && hat_index == 0, elapsed == 0 || elapsed == 112)
         elapsed += 1
       }
-      assert_true(hi_hat.next_step() is End)
+      assert_true(hi_hat.next(block) is None)
       assert_eq(kick.playhead.phase(), hi_hat.playhead.phase())
     }
     assert_eq(elapsed, 113)

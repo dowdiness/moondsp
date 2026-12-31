@@ -19,8 +19,11 @@ fn sequenced_drums(
   let onsets = []
   for frame = 0; frame <= through_frame; frame = frame + 127 {
     let block = @meter.BlockFrames((through_frame - frame + 1).min(127))
-    assert_true(sequencer.begin_block(block) is Ready)
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(drum), ..) {
+    guard sequencer.next_block(block) is Some(blk) else {
+      fail("expected block")
+    }
+    while sequencer.track.next_hit(blk)
+          is Some({ offset, payload: Some(drum), .. }) {
       onsets.push((frame + offset, drum.name()))
     }
   }

@@ -102,6 +102,11 @@ pub fn StepHits::stop(self : StepHits) -> Unit {
 }
 
 ///|
+pub fn StepHits::is_running(self : StepHits) -> Bool {
+  self.sequencer.is_running()
+}
+
+///|
 /// Bind another pattern before rendering. Call cue.play() to switch loops.
 pub fn StepHits::cue(
   self : StepHits,
@@ -116,19 +121,23 @@ pub fn StepHits::set_tempo(self : StepHits, tempo : @meter.Tempo) -> Unit {
 }
 
 ///|
+/// Render one block. Returns whether playback moved. When it did not, only
+/// the last hit's decay is rendered: the player is stopped, or `is_running()`
+/// is still true and the clock has reached its limit.
 pub fn StepHits::render_block(
   self : StepHits,
   output : @dsp.AudioBuffer,
-) -> @transport.BlockStatus {
-  let status = self.sequencer.begin_block(self.frames)
+) -> Bool {
+  let block = self.sequencer.next_block(self.frames)
   let mut rendered = 0
-  while self.sequencer.track.borrow_next_step() is Some({ offset, payload, .. }) {
-    if payload is Some(hit) {
+  if block is Some(block) {
+    while self.sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(hit), .. }) {
       self.voice.render(output, rendered, offset)
       self.voice.strike(hit)
       rendered = offset
     }
   }
   self.voice.render(output, rendered, self.length)
-  status
+  block is Some(_)
 }

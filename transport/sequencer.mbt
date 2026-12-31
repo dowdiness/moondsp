@@ -1,6 +1,6 @@
 ///|
-/// A single track with a private clock. Read events from `track`.
-/// Advancing the clock and opening the track's block form one operation.
+/// A single track with a private clock. Read steps from `track` using the
+/// `Block` returned by `next_block`.
 pub struct Sequencer[T] {
   priv clock : Clock
   track : Track[T]
@@ -28,6 +28,11 @@ pub fn[T] Sequencer::stop(self : Sequencer[T]) -> Unit {
 }
 
 ///|
+pub fn[T] Sequencer::is_running(self : Sequencer[T]) -> Bool {
+  self.clock.is_running()
+}
+
+///|
 pub fn[T] Sequencer::set_tempo(
   self : Sequencer[T],
   tempo : @meter.Tempo,
@@ -36,14 +41,10 @@ pub fn[T] Sequencer::set_tempo(
 }
 
 ///|
-pub fn[T] Sequencer::begin_block(
+/// `Clock::next_block` on the private clock.
+pub fn[T] Sequencer::next_block(
   self : Sequencer[T],
   frames : @meter.BlockFrames,
-) -> BlockStatus {
-  guard self.clock.running else { return Ready }
-  guard self.track.can_begin_block() else { return BlockUnread }
-  guard self.clock.begin_block(frames) is Completed else {
-    return ClockExhausted
-  }
-  self.track.begin_block()
+) -> Block? {
+  self.clock.next_block(frames)
 }

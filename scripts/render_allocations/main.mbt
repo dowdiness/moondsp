@@ -770,9 +770,9 @@ pub fn transport_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard sequencer.next_block(frames) is Some(block) else { abort("block") }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(payload), .. }) {
       sum = sum + payload * (offset + 1).to_double()
     }
   }
@@ -819,9 +819,9 @@ pub fn transport_edits(blocks : Int32) -> Double {
     if block % 32 == 31 {
       cues[block / 32 % 2].play()
     }
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard sequencer.next_block(frames) is Some(blk) else { abort("block") }
+    while sequencer.track.next_hit(blk)
+          is Some({ offset, payload: Some(payload), .. }) {
       sum = sum + payload * (offset + 1).to_double()
       edited[0] = hits[block % 3]
     }
@@ -843,9 +843,9 @@ pub fn transport_struct_steps(blocks : Int32) -> Double {
   let frames = frames()
   let mut sum = 0.0
   for _ in 0..<blocks {
-    guard sequencer.begin_block(frames) is Ready else { abort("block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(accent), ..) {
+    guard sequencer.next_block(frames) is Some(block) else { abort("block") }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(accent), .. }) {
       sum = sum + (accent.level + accent.pitch) * (offset + 1).to_double()
     }
   }
@@ -898,7 +898,7 @@ pub fn transport_hits(blocks : Int32) -> Double {
   let output = context.make_buffer()
   let mut sum = 0.0
   for i in 0..<blocks {
-    guard hits.render_block(output) is Ready else { abort("block") }
+    guard hits.render_block(output) else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum
@@ -934,7 +934,7 @@ pub fn transport_hits_edited(blocks : Int32) -> Double {
     if i % 50 == 49 {
       hits.set_tempo(tempos[i / 50 % 2])
     }
-    guard hits.render_block(output) is Ready else { abort("block") }
+    guard hits.render_block(output) else { abort("block") }
     sum = sum + output.get(i % 128).to_double()
   }
   sum

@@ -53,9 +53,11 @@ fn compile_test_sequencer_trace(
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @meter.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.begin_block(frames) is Ready else { fail("begin_block") }
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
+    guard sequencer.next_block(frames) is Some(block) else {
+      fail("next_block")
+    }
+    while sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(payload), .. }) {
       trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
@@ -644,13 +646,13 @@ test "compiled Steps play in lockstep on shared Clock via Track" {
     let wanted = partition[i % partition.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @meter.BlockFrames::BlockFrames(length.to_int())
-    assert_true(clock.begin_block(frames) is Completed)
-    assert_true(kick_track.begin_block() is Ready)
-    assert_true(hat_track.begin_block() is Ready)
-    while kick_track.next_onset() is Step(offset~, payload=Some(v), ..) {
+    guard clock.next_block(frames) is Some(block) else {
+      fail("expected block")
+    }
+    while kick_track.next_hit(block) is Some({ offset, payload: Some(v), .. }) {
       kick_trace.push((sample + offset.to_int64(), v))
     }
-    while hat_track.next_onset() is Step(offset~, payload=Some(v), ..) {
+    while hat_track.next_hit(block) is Some({ offset, payload: Some(v), .. }) {
       hat_trace.push((sample + offset.to_int64(), v))
     }
     sample += length

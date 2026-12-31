@@ -11,10 +11,10 @@
 #   per-sample, empty/paused, and observer-delta paths, and a tight O(1)/block
 #   ceiling on block-rendering and transport probes where MoonBit `ArrayView` /
 #   `MutArrayView` / `StereoView` slices and `#valtype` value returns
-#   (`Rational`, `NextStep`, `NoteOnResult`) construct small GC
+#   (`Rational`, `NoteOnResult`) construct small GC
 #   structs per block/step (never O(samples) or buffer allocations).
-# - The live loop path and the step-hits instrument use borrowed step reads.
-#   Both have a strict zero limit on wasm-gc after setup.
+# - The transport probes, the live loop path and the step-hits instrument have a
+#   strict zero limit on wasm-gc after setup.
 # Every probe's output must match an uninstrumented build's.
 
 set -euo pipefail
@@ -73,9 +73,8 @@ async function runPlayer(path, prepare, n, ...args) {
   return { result, setup, observed, voices, total: constructed(exports), sites };
 }
 
-// Both readers must produce the same steps. A retained value can cost one
-// construction per boundary, including rests. Borrowed reads must cost zero.
-async function checkPolymeter(blocks, borrow, maxSteps = 16) {
+// Live edits and step reads must cost zero.
+async function checkPolymeter(blocks, maxSteps = 16) {
   const counted = await instantiate(`${work}/render_allocations.counted.wasm`);
   const original = await instantiate(`${work}/render_allocations.wasm`);
   const sites = counters(counted);
@@ -101,24 +100,17 @@ async function checkPolymeter(blocks, borrow, maxSteps = 16) {
   assert.ok(display > 0, "display setup must count constructions");
   reset();
   let checksum = 0;
-  let boundaries = 0;
   for (let block = 0; block < blocks; block++) {
     assert.equal(counted.edit_loop(block), original.edit_loop(block));
     assert.equal(counted.read_display(block), original.read_display(block));
-    if (!borrow) assertZero("loop edits and publication");
-    const hits = counted.read_loop(Number(borrow));
-    assert.equal(hits, original.read_loop(0), `step trace at block ${block}`);
+    const hits = counted.read_loop();
+    assert.equal(hits, original.read_loop(), `step trace at block ${block}`);
     checksum += hits;
-    const end = counted.loop_boundaries();
-    if (!borrow) {
-      assert.ok(constructed(counted) <= end - boundaries, `retained steps at block ${block}`);
-      reset();
-    }
-    boundaries = end;
   }
+  const boundaries = counted.loop_boundaries();
   assert.equal(boundaries, original.loop_boundaries());
   assert.ok(boundaries > 0 && Number.isFinite(checksum) && checksum > 0);
-  const phase = borrow ? "loop edits and borrowed reads" : "loop edits";
+  const phase = "loop edits and reads";
   assertZero(phase);
   console.log(`ok ${phase}: 0 constructions in ${blocks} blocks, ${boundaries} boundaries` +
     ` (setup: ${setup}, display: ${display} constructions for ${maxSteps} steps)`);
@@ -126,11 +118,10 @@ async function checkPolymeter(blocks, borrow, maxSteps = 16) {
 }
 
 for (const blocks of [1000, 2000]) {
-  await checkPolymeter(blocks, false);
-  await checkPolymeter(blocks, true);
+  await checkPolymeter(blocks);
 }
-const smallLoop = await checkPolymeter(2000, true, 64);
-const largeLoop = await checkPolymeter(2000, true, 65536);
+const smallLoop = await checkPolymeter(2000, 64);
+const largeLoop = await checkPolymeter(2000, 65536);
 assert.equal(largeLoop, smallLoop, "playback setup must not construct a view per length");
 
 let failed = false;
@@ -150,9 +141,9 @@ for (const [probe, n, maxPerIter] of [
   ["voice_held_onsets", 1000, 32],
   ["voice_controls", 1000, 20],
   ["voice_controls_rejected", 1000, 20],
-  ["transport_steps", 1000, 4],
-  ["transport_edits", 1000, 4],
-  ["transport_struct_steps", 1000, 4],
+  ["transport_steps", 1000, 0],
+  ["transport_edits", 1000, 0],
+  ["transport_struct_steps", 1000, 0],
   ["transport_hits", 1000, 0],
   ["transport_hits_edited", 1000, 0],
   ["euclid_random_hot_path", 1000, 0],

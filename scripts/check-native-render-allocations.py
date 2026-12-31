@@ -38,6 +38,7 @@ TYPES = (
          "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
+    ("9transport", "5Block", ()),
     ("9transport", "6Timing", ("6Timing6Timing", "6Timing14Timing_2einner")),
     (
         "3dsp",
@@ -101,10 +102,9 @@ TYPES = (
     ("5score", "9SignalBus", ()),
 )
 METHODS = (
-    "begin__block",
-    "next__onset",
-    "next__step",
-    "borrow__next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set__loop__length",
     "set__step__rate",
     "timing",
@@ -161,9 +161,9 @@ METHODS = (
     "hold",
 )
 REQUIRED = (
-    "begin__block",
-    "next__onset",
-    "next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set",
     "read",
     "tick__with__delay",
@@ -176,7 +176,8 @@ REQUIRED = (
 # Methods a type must contribute itself, where another audited type has a
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
-    ("9transport", "5Track", ("begin__block", "borrow__next__step")),
+    ("9transport", "5Track", ("next", "next__hit")),
+    ("9transport", "5Clock", ("next__block",)),
     ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
     ("9transport", "4Clip", ("sync",)),
     ("9transport", "8LoopView", ("read",)),
@@ -232,7 +233,7 @@ NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
     # The two moonbit_runtime.h macros pack and read inline enum tags
-    # using only bit shifts and masks, including NextStep's payload tag.
+    # using only bit shifts and masks, including an Option's payload tag.
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
     # Count bits, with __builtin_popcount where the C compiler has it.

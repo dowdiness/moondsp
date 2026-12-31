@@ -150,11 +150,14 @@ fn[T] played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = (if wanted < limit - sample { wanted } else { limit - sample }).to_int()
     i += 1
-    assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
-    while sequencer.track.next_onset()
-          is Step(offset~, payload=Some(payload), ..) {
-      assert_true(offset >= 0 && offset < length)
-      trace.push((sample + offset.to_int64(), payload))
+    if sequencer.next_block(@meter.BlockFrames(length)) is Some(block) {
+      while sequencer.track.next_hit(block)
+            is Some({ offset, payload: Some(payload), .. }) {
+        assert_true(offset >= 0 && offset < length)
+        trace.push((sample + offset.to_int64(), payload))
+      }
+    } else {
+      assert_false(sequencer.is_running())
     }
     sample += length.to_int64()
   }
@@ -219,9 +222,11 @@ test "prop: block boundaries on onset samples change nothing" {
     let mut sample = 0L
     for length in lengths {
       guard sample < until else { break }
-      assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
-      while sequencer.track.next_onset()
-            is Step(offset~, payload=Some(payload), ..) {
+      guard sequencer.next_block(@meter.BlockFrames(length)) is Some(block) else {
+        fail("expected block")
+      }
+      while sequencer.track.next_hit(block)
+            is Some({ offset, payload: Some(payload), .. }) {
         let at = sample + offset.to_int64()
         if at < until {
           trace.push((at, payload))
@@ -313,10 +318,12 @@ test "prop: a tempo change while a block is read takes effect from the next bloc
       let mut sample = 0L
       for i = 0; sample < until; i = i + 1 {
         let length = lengths[i % lengths.length()]
-        assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
+        guard sequencer.next_block(@meter.BlockFrames(length)) is Some(block) else {
+          fail("expected block")
+        }
         let mut read = 0
-        while sequencer.track.next_onset()
-              is Step(offset~, payload=Some(payload), ..) {
+        while sequencer.track.next_hit(block)
+              is Some({ offset, payload: Some(payload), .. }) {
           trace.push((sample + offset.to_int64(), payload))
           read += 1
           if mid_block && i == change_block && read == change_after {
@@ -346,21 +353,26 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
     let until = config.until(20000L)
     let sequencer = config.started()
     let last = (before % 8U).reinterpret_as_int()
+    let mut last_block : @transport.Block? = None
     for i in 0..<=last {
       let frames = @meter.BlockFrames(lengths[i % lengths.length()])
-      assert_true(sequencer.begin_block(frames) is Ready)
+      guard sequencer.next_block(frames) is Some(block) else {
+        fail("expected block")
+      }
+      last_block = Some(block)
       if i < last {
-        while sequencer.track.next_onset() is Step(..) {
+        while sequencer.track.next_hit(block) is Some(_) {
 
         }
       } else {
         for _ in 0..<(reads % 4U).reinterpret_as_int() {
-          ignore(sequencer.track.next_onset())
+          ignore(sequencer.track.next_hit(block))
         }
       }
     }
     sequencer.stop()
-    assert_true(sequencer.track.next_onset() is End)
+    guard last_block is Some(stale) else { fail("missing block") }
+    assert_true(sequencer.track.next_hit(stale) is None)
     assert_eq(played(sequencer, lengths, until), [])
     sequencer.start()
     assert_eq(
@@ -372,49 +384,54 @@ test "prop: a restart plays what a fresh sequencer plays; a stopped one plays no
 }
 
 ///|
-test "prop: a block is refused until the last one is read to its end, and no onset plays late" {
+test "prop: a reader of hits that stops early loses the rest of that block, and no onset plays late" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt32]),
   ) => {
     let (rate, milli, steps, rests, raw, limits) = values
     let config = config(rate, milli, steps, rests)
-    let lengths = lengths(raw)
+    let partition = lengths(raw)
     let limits = if limits.is_empty() { [3U] } else { limits }
     let until = config.until(20000L)
     let sequencer = config.started()
+    let all = config.expected(until)
     let trace = []
+    let expected = []
+    let mut stale : @transport.Block? = None
     let mut sample = 0L
+    let mut k = 0
     for i = 0; sample < until; i = i + 1 {
-      let wanted = lengths[i % lengths.length()].to_int64()
+      let wanted = partition[i % partition.length()].to_int64()
       let length = (if wanted < until - sample {
         wanted
       } else {
         until - sample
       }).to_int()
-      let frames = @meter.BlockFrames(length)
-      assert_true(sequencer.begin_block(frames) is Ready)
-      let mut ended = false
-      for _ in 0..<(limits[i % limits.length()] % 4U).reinterpret_as_int() {
-        match sequencer.track.next_onset() {
-          Step(offset~, payload=Some(payload), ..) =>
-            trace.push((sample + offset.to_int64(), payload))
-          Step(payload=None, ..) => fail("next_onset returned a rest")
-          End => {
-            ended = true
-            break
-          }
+      let limit = (limits[i % limits.length()] % 4U).reinterpret_as_int()
+      guard sequencer.next_block(@meter.BlockFrames(length)) is Some(block) else {
+        fail("expected block")
+      }
+      for _ in 0..<limit {
+        guard sequencer.track.next_hit(block)
+          is Some({ offset, payload: Some(payload), .. }) else {
+          break
+        }
+        trace.push((sample + offset.to_int64(), payload))
+        if stale is Some(old) {
+          assert_true(sequencer.track.next_hit(old) is None)
         }
       }
-      if !ended {
-        assert_eq(sequencer.begin_block(frames), BlockUnread)
+      let first = k
+      while k < all.length() && all[k].0 < sample + length.to_int64() {
+        if k - first < limit {
+          expected.push(all[k])
+        }
+        k += 1
       }
-      while sequencer.track.next_onset()
-            is Step(offset~, payload=Some(payload), ..) {
-        trace.push((sample + offset.to_int64(), payload))
-      }
+      stale = Some(block)
       sample += length.to_int64()
     }
-    assert_eq(trace, config.expected(until))
+    assert_eq(trace, expected)
     true
   })
 }

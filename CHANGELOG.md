@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A clock's block is read through the block
+
+- **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or
+  `None`. `Track::next(block)` and `Track::next_hit(block)` read it. A track cannot be read without the block, so a part that
+  follows another part's clock can no longer read before the clock has moved: that gave every step one block late, with no sign (#882).
+- **Breaking:** `Track::begin_block`, `borrow_next_step`, `next_step`, `next_onset` and the `NextStep` type are gone. Both reads
+  return the track's reused `StepView`: match `Some({ index, offset, payload })` and `None`, and copy what you keep.
+- **Breaking:** `BlockStatus` is gone, and so is `BlockUnread`, for a `Sequencer` too. A step arrives in its own block or not at
+  all: steps left unread when the clock moves on are dropped and never played late. `Sequencer::begin_block` is `next_block`.
+- **Breaking:** a stopped clock and a clock at its limit both give `None`. At the limit `is_running()` is still true;
+  `Sequencer::is_running` is new for that.
+- **Breaking:** a track takes edits, its cue and its timing at its first read of a block, for a `Sequencer` too. Its playhead's
+  `length()`, `step_rate()` and `payload()` are those of the last block it read; `index()` and `phase()` follow the clock as before.
+- `Clock::advance` closes the open block.
+- Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
+
 ### The programs are modules of their own
 
 - **Breaking:** the command line, the browser programs and the CLAP prototype are the modules `dowdiness/moondsp-cli`,
