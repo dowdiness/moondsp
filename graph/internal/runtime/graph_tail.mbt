@@ -56,34 +56,28 @@ fn Heard::times(
     // What is in both is multiplied with itself, and nothing says how much that is.
     loops[ago] = if loops.contains(ago) { (never, never) } else { loop_ }
   }
-  let end = match (self.is_over(), factor.is_over()) {
-    _ if !starts_anew && self.end.max(factor.end) < never =>
-      self.end.max(factor.end)
-    (true, true) => self.end.min(factor.end)
-    (true, false) => self.end
-    (false, true) => factor.end
-    (false, false) => self.end.max(factor.end)
-  }
-  let rest = if self.is_over() || factor.is_over() {
-    Some((0.0 : Float))
+  let latest = self.end.max(factor.end)
+  let end = if !starts_anew && latest < never {
+    latest
   } else {
-    known(self.rest, factor.rest, (x, y) => x * y)
+    match (self.is_over(), factor.is_over()) {
+      (true, true) => self.end.min(factor.end)
+      (true, false) => self.end
+      (false, true) => factor.end
+      (false, false) => latest
+    }
   }
+  let rest = @dsp.Calculation::Multiply.rest(self.rest, factor.rest)
   { end, rest, loops, }
 }
 
 ///|
 fn Heard::plus(self : Heard, other : Heard) -> Heard {
-  self.beside(other, known(self.rest, other.rest, (x, y) => x + y))
-}
-
-///|
-/// `f` of two numbers, if both are known.
-fn known(a : Float?, b : Float?, f : (Float, Float) -> Float) -> Float? {
-  match (a, b) {
-    (Some(a), Some(b)) => Some(f(a, b))
+  let rest = match (self.rest, other.rest) {
+    (Some(a), Some(b)) => Some(a + b)
     _ => None
   }
+  self.beside(other, rest)
 }
 
 ///|
@@ -289,26 +283,21 @@ pub fn tail(
       Mix(left~, right~) => heard[left].plus(heard[right])
       Calculate(left~, right~, calculation~) => {
         let (a, b) = (heard[left], heard[right])
-        let rest = known(a.rest, b.rest, (x, y) => calculation.of(x, y))
+        let most = ranges[left].size()
         match calculation {
-          Multiply =>
-            a.times(ranges[left].size(), b, ranges[right].size(), starts_anew~)
-          Max | Min => a.beside(b, rest)
+          Multiply => a.times(most, b, ranges[right].size(), starts_anew~)
+          Max | Min => a.beside(b, calculation.rest(a.rest, b.rest))
           Divide => {
-            // A product with 1 over the divisor, which is never 0. Nothing says how much
-            // louder that gets by a loop.
+            // A product with 1 over the divisor. Nothing says how much louder that gets by
+            // a loop.
             let over = {
               ..b,
-              rest: Some((1.0 : Float)),
+              rest: calculation.rest(Some(1.0), b.rest),
               loops: b.loops.map((_, loop_) => (never, loop_.1)),
             }
-            let most = 1.0 / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
-            let part = a.times(ranges[left].size(), over, most, starts_anew~)
-            if a.is_over() {
-              part
-            } else {
-              { ..part, rest, }
-            }
+            let over_most = 1.0 /
+              ranges[right].nearest().max(@dsp.LEAST_DIVISOR)
+            a.times(most, over, over_most, starts_anew~)
           }
         }
       }
