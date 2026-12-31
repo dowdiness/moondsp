@@ -205,3 +205,165 @@ test "mini voicing: each layer of chords is led by itself, and its chords stay i
   )
   assert_eq(together, apart)
 }
+
+///|
+test "mini arp & bassline: Cm9 -> Bmaj9 shares voice-led progression while bassline tracks harmonic roots" {
+  let src_pad = "let prog = chord(\"Cm9 Bmaj9\").range(\"C3 D5\").voiceLead(); prog"
+  let src_arp = "let prog = chord(\"Cm9 Bmaj9\").range(\"C3 D5\").voiceLead(); prog.arp(\"0 1 2 3\")"
+  let src_bass = "let prog = chord(\"Cm9 Bmaj9\").range(\"C3 D5\").voiceLead(); prog.bassline(\"E1 G2\")"
+
+  let pad = chord_step_pitches(src_pad)
+  // Cm9 is voiced [58(Bb3), 60(C4), 62(D4), 63(Eb4), 67(G4)] — lowest voicing note is Bb3,
+  // while harmonic root is C.
+  @debug.assert_eq(pad, [[58, 60, 62, 63, 67], [58, 59, 61, 63, 66]])
+
+  let arp = chord_step_pitches(src_arp)
+  @debug.assert_eq(arp, [[58], [60], [62], [63], [58], [59], [61], [63]])
+
+  let bass = chord_step_pitches(src_bass)
+  // Bassline tracks harmonic roots C2 (36) -> B1 (35), not the inverted Bb3 bottom.
+  @debug.assert_eq(bass, [[36], [35]])
+}
+
+///|
+test "mini arp & bassline: slash cliché C C/B Am Am/G with rootless upper voicing and smooth bassline" {
+  let src =
+    #|let prog = chord("C C/B Am Am/G").range("E3 G4").rootless().voiceLead();
+    #|$: prog.s("pad")
+    #|$: prog.bassline("E1 G2").s("bass")
+  let pat = @mini.parse(src)
+  assert_true(pat.events().length() > 0)
+
+  let bass = chord_step_pitches("chord(\"C C/B Am Am/G\").bassline(\"E1 G2\")")
+  @debug.assert_eq(bass, [[36], [35], [33], [31]])
+}
+
+///|
+test "mini arp: mixed 3-note and 5-note chords wrap by octave and support default ascending arp()" {
+  // Default C4 triad [60, 64, 67], Cm9 [60, 63, 67, 70, 74]
+  let wrapped = chord_step_pitches("chord(\"C Cm9\").arp(\"0 1 2 3\")")
+  @debug.assert_eq(wrapped, [[60], [64], [67], [72], [60], [63], [67], [70]])
+
+  let neg = chord_step_pitches("chord(\"C\").arp(\"-1 0 1 2\")")
+  @debug.assert_eq(neg, [[55], [60], [64], [67]])
+
+  let bare = chord_step_pitches("chord(\"C Cm9\").arp()")
+  @debug.assert_eq(bare, [[60], [64], [67], [60], [63], [67], [70], [74]])
+}
+
+///|
+test "mini arp & bassline: preserves weights (@3), rests (~), struct(), and <...> alternation" {
+  let with_rest = chord_step_pitches("chord(\"C ~ Am\").bassline(\"E1 G2\")")
+  @debug.assert_eq(with_rest, [[36], [33]])
+
+  let arp_rest = chord_step_pitches("chord(\"C ~ Am\").arp(\"0 1\")")
+  @debug.assert_eq(arp_rest, [[60], [64], [69], [72]])
+
+  // Alternating <Cm9 Bmaj9> over 2 cycles
+  let alt_bass = chord_step_pitches(
+    "chord(\"<Cm9 Bmaj9>\").bassline(\"E1 G2\")",
+    cycles=2,
+  )
+  @debug.assert_eq(alt_bass, [[36], [35]])
+
+  // Weighted C@3 Am preserves 3:1 duration ratio
+  let weighted_events = @mini.parse("chord(\"C@3 Am\").bassline(\"E1 G2\")").events()
+  assert_eq(weighted_events.length(), 2)
+  assert_eq(weighted_events[0].part.start, @time.Rational(0L, 1L))
+  assert_eq(weighted_events[1].part.start, @time.Rational(3L, 4L))
+
+  // Composes cleanly with .struct(...)
+  let structured = chord_step_pitches(
+    "chord(\"C Am\").arp(\"0 1 2 3\").struct(\"t ~ t t\")",
+  )
+  assert_eq(structured.length(), 3)
+}
+
+///|
+test "mini transpose sync: prog.transpose(n) stays Harmony and shifts chords, arp, and bassline equally" {
+  let base_chords = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead(); p",
+  )
+  let base_arp = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead(); p.arp(\"0 1 2 3\")",
+  )
+  let base_bass = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead(); p.bassline(\"E1 G2\")",
+  )
+
+  let shift_chords = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead().transpose(3); p",
+  )
+  let shift_arp = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead().transpose(3); p.arp(\"0 1 2 3\")",
+  )
+  let shift_bass = chord_step_pitches(
+    "let p = chord(\"Cm9 Bmaj9\").range(\"E3 G4\").rootless().voiceLead().transpose(3); p.bassline(\"E1 G2\")",
+  )
+
+  let plus3 = (xs : Array[Array[Int32]]) => xs.map(g => g.map(p => p + 3))
+  @debug.assert_eq(shift_chords, plus3(base_chords))
+  @debug.assert_eq(shift_arp, plus3(base_arp))
+  @debug.assert_eq(shift_bass, plus3(base_bass))
+}
+
+///|
+test "mini arp & bassline: explicit voicing {Eb3,G3,Bb3,C4,D4}" {
+  let arp = chord_step_pitches("chord(\"{Eb3,G3,Bb3,C4,D4}\").arp(\"0 2 4\")")
+  @debug.assert_eq(arp, [[51], [58], [62]])
+
+  let bass = chord_step_pitches(
+    "chord(\"{Eb3,G3,Bb3,C4,D4}\").bassline(\"E1 G2\")",
+  )
+  @debug.assert_eq(bass, [[39]])
+}
+
+///|
+test "mini arp & bassline: methods_after and invalid combinations" {
+  let after_chord = @mini.methods_after("chord(\"Cm9 Bmaj9\")").map(c => c.name)
+  assert_true(after_chord.contains("rootless"))
+  assert_true(after_chord.contains("arp"))
+  assert_true(after_chord.contains("bassline"))
+
+  // Mutual exclusion between .bass() and .rootless()
+  let after_rootless = @mini.methods_after("chord(\"Cm9\").rootless()").map(c => {
+    c.name
+  })
+  assert_false(after_rootless.contains("rootless"))
+  assert_false(after_rootless.contains("bass"))
+  assert_true(after_rootless.contains("arp"))
+  assert_true(after_rootless.contains("bassline"))
+
+  let after_transpose = @mini.methods_after(
+    "chord(\"Cm9\").voiceLead().transpose(2)",
+  ).map(c => c.name)
+  assert_true(after_transpose.contains("arp"))
+  assert_true(after_transpose.contains("bassline"))
+
+  // Rejects illegal combinations & out-of-range inputs
+  assert_true(mini_compile_error("note(\"C4 E4\").arp(\"0 1\")") is Some(_))
+  assert_true(mini_compile_error("note(\"C4 E4\").bassline()") is Some(_))
+  assert_true(
+    mini_compile_error("chord(\"C Am\").bass(\"root\").rootless()") is Some(_),
+  )
+  assert_true(
+    mini_compile_error("chord(\"C Am\").rootless().bass(\"root\")") is Some(_),
+  )
+  assert_true(
+    mini_compile_error("chord(\"C Am\").rootless().rootless()") is Some(_),
+  )
+  assert_true(
+    mini_compile_error("chord(\"C\").arp(\"0 1\").arp(\"0 1\")") is Some(_),
+  )
+  assert_true(mini_compile_error("chord(\"C\").arp(\"0 1.5\")") is Some(_))
+  assert_true(mini_compile_error("chord(\"C\").arp(\"0 99\")") is Some(_))
+  assert_true(mini_compile_error("chord(\"C\").bassline(\"E1 F1\")") is Some(_))
+}
+
+///|
+test "mini bass(): suggests .bassline() when given a two-pitch register" {
+  guard mini_compile_error("chord(\"C Am\").bass(\"E1 G2\")") is Some(msg) else {
+    fail("expected compile error for .bass(\"E1 G2\")")
+  }
+  assert_true(msg.contains(".bassline(\"E1 G2\")"), msg~)
+}

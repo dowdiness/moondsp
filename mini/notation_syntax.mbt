@@ -113,6 +113,15 @@ fn struct_steps() -> NotationVocabulary[Bool] {
 }
 
 ///|
+fn arp_indices() -> NotationVocabulary[Int32] {
+  {
+    read_word: NotationCursor::read_arp_index,
+    random_drop: Allowed,
+    allow_ties: false,
+  }
+}
+
+///|
 /// The numbers of `(pulses,steps[,rotation])` as written.
 #valtype
 priv struct EuclidArguments {
@@ -296,23 +305,45 @@ fn[W] NotationSyntax::each_word(
 }
 
 ///|
-/// The same notation with every word changed, in source order.
-fn[W, V] NotationSyntax::map_words(
+/// The same notation with every word expanded into an arbitrary body (such as
+/// a subgroup of pitches), in source order, preserving rests, weights, and
+/// step modifiers.
+fn[W, V] NotationSyntax::expand_words(
   self : NotationSyntax[W],
-  change : (W, MiniSpan) -> V raise?,
+  expand : (W, MiniSpan) -> NotationBody[V] raise?,
 ) -> NotationSyntax[V] raise? {
   let layers : Array[NotationLayer[V]] = self.layers.map(fn(layer) raise? {
     let steps = layer.steps.map(fn(step) raise? {
       let body : NotationBody[V] = match step.body {
         Rest(span) => Rest(span)
-        Word(word, span) => Word(change(word, span), span)
-        Group(inner) => Group(inner.map_words(change))
+        Word(word, span) => expand(word, span)
+        Group(inner) => Group(inner.expand_words(expand))
       }
       NotationStep::{ body, modifiers: step.modifiers, weight: step.weight, }
     })
     { steps, span: layer.span, }
   })
   { span: self.span, slot: self.slot, layers, }
+}
+
+///|
+/// The same notation with every word changed, in source order.
+fn[W, V] NotationSyntax::map_words(
+  self : NotationSyntax[W],
+  change : (W, MiniSpan) -> V raise?,
+) -> NotationSyntax[V] raise? {
+  self.expand_words((word, span) => Word(change(word, span), span))
+}
+
+///|
+/// The same notation with every word changed and every word's span anchored
+/// to `target_span`.
+fn[W, V] NotationSyntax::map_words_to_span(
+  self : NotationSyntax[W],
+  target_span : MiniSpan,
+  change : (W, MiniSpan) -> V raise?,
+) -> NotationSyntax[V] raise? {
+  self.expand_words((word, span) => Word(change(word, span), target_span))
 }
 
 ///|
@@ -918,6 +949,34 @@ fn NotationCursor::read_slice_index(
     )
   }
   rounded.to_int()
+}
+
+///|
+fn NotationCursor::read_arp_index(
+  self : NotationCursor,
+) -> Int32 raise SourceProblem {
+  let start = self.pos
+  lexmatch self.ahead() with longest {
+    (re"^-?[0-9]+" as token, after=rest) => {
+      if rest.has_prefix(".") {
+        raise self.mistake(
+          start, "arp() index must be an integer (e.g. 0, 1, 2, -1)",
+        )
+      }
+      let word = self.take(token)
+      @string.parse_int(word) catch {
+        _ =>
+          raise self.mistake(
+            start,
+            "arp() index must be a 32-bit integer, got '\{word}'",
+          )
+      }
+    }
+    _ =>
+      raise self.mistake(
+        start, "arp() index must be an integer (e.g. 0, 1, 2, -1)",
+      )
+  }
 }
 
 ///|

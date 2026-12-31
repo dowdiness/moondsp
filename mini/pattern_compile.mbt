@@ -202,7 +202,7 @@ fn build_pattern_expr_graph(
         record_frame(literal, syntax.span)
         literal
       }
-      Notes(syntax) => {
+      Notes(syntax, ..) => {
         let literal = lower_notation_with_positions(syntax, expr_pos, (
           pitch,
           span,

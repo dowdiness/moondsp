@@ -221,7 +221,7 @@ fn Parser::sounds_apart(self : Parser, base : ExprId, changed : ExprId) -> Bool 
       Apply(child, Every(_, branch)) => differs(child) || differs(branch)
       Apply(child, _) | Instruments(child, _) => differs(child)
       Stack(children, ..) => children.any(differs)
-      Reference(_) | Sounds(_) | Notes(_) | Chords(_) | Silence => false
+      Reference(_) | Sounds(_) | Notes(_, ..) | Chords(_) | Silence => false
     }
   }
   differs(changed)

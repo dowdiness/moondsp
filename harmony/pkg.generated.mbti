@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub fn place_bass_in_range(PitchClass, PitchRange, previous? : @pitch.MidiNote) -> @pitch.MidiNote?
+
+pub fn plan_bassline(ArrayView[HarmonicStep], range? : PitchRange) -> Array[@pitch.MidiNote] raise ProgressionPlanError
+
 pub fn plan_progression(ArrayView[HarmonicStep], VoicingConstraints, VoiceLeadingMode, budget? : PlanBudget) -> (Array[Voicing], PlanStats) raise ProgressionPlanError
 
 // Errors
@@ -71,6 +75,7 @@ pub(all) enum Alteration {
 pub(all) enum BassConstraint {
   Root
   Class(PitchClass)
+  Rootless
 }
 
 #derive(Eq, @debug.Debug)
@@ -131,6 +136,7 @@ pub(all) enum HarmonicStep {
   Named(Chord)
   Explicit(Voicing)
 }
+pub fn HarmonicStep::effective_bass(Self) -> PitchClass
 
 #derive(Eq, @debug.Debug)
 pub struct Key {
@@ -170,6 +176,7 @@ pub struct PitchRange {
   high : @pitch.MidiNote
 }
 pub fn PitchRange::PitchRange(@pitch.MidiNote, @pitch.MidiNote) -> Self raise InvalidPitchRange
+pub fn PitchRange::bass_default() -> Self
 pub impl Default for PitchRange
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -204,6 +211,7 @@ pub(all) enum PlanErrorKind {
   ExplicitTopMismatch
   ExplicitBassMismatch
   ExplicitHasNoRoot
+  NoBassInRange(PitchClass)
   BudgetExceeded(String)
 }
 pub impl Show for PlanErrorKind
@@ -251,6 +259,7 @@ pub(all) enum VoiceMove {
 #derive(Eq, @debug.Debug)
 type Voicing
 pub fn Voicing::Voicing(ArrayView[@pitch.MidiNote]) -> Self raise InvalidVoicing
+pub fn Voicing::at_wrapped(Self, Int32) -> @pitch.MidiNote?
 pub fn Voicing::highest(Self) -> @pitch.MidiNote
 pub fn Voicing::lead_to(Self, Array[Self], cost? : (Transition) -> Int32) -> Transition?
 pub fn Voicing::lowest(Self) -> @pitch.MidiNote

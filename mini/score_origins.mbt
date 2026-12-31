@@ -47,9 +47,13 @@ fn SourceMap::resolve_origins(
         frame(syntax.span)
         syntax.each_word((_, span) => atom("sound", span))
       }
-      Notes(syntax) => {
+      Notes(syntax, origin~) => {
         frame(syntax.span)
-        syntax.each_word((_, span) => atom("note", span))
+        let kind = match origin {
+          NoteAtom => "note"
+          ChordAtom => "chord"
+        }
+        syntax.each_word((_, span) => atom(kind, span))
       }
       Chords(syntax) => {
         frame(syntax.span)

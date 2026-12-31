@@ -22,7 +22,7 @@ fn MiniSources::build_step_node(
           ),
         )
       Apply(child, _) | Instruments(child, _) => Chain(build(child, dot))
-      Sounds(_) | Notes(_) | Chords(_) | Silence | Stack([], ..) => End
+      Sounds(_) | Notes(_, ..) | Chords(_) | Silence | Stack([], ..) => End
     }
     let is_step = match dot {
       // Another half of the same call.

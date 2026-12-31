@@ -15,6 +15,15 @@ pub impl Default for PitchRange with fn default() -> PitchRange {
 }
 
 ///|
+/// Default bassline register when no range is specified (`E1..G2`).
+pub fn PitchRange::bass_default() -> PitchRange {
+  {
+    low: @pitch.MidiNote::assume_valid(28),
+    high: @pitch.MidiNote::assume_valid(43),
+  }
+}
+
+///|
 /// Constraint on the highest sounding pitch of a voicing.
 #derive(Eq, Debug)
 pub(all) enum TopConstraint {
@@ -32,6 +41,9 @@ pub(all) enum BassConstraint {
   Root
   /// Lowest sounding pitch must have this pitch class.
   Class(PitchClass)
+  /// Omit the chord's root from the upper voicing (when at least 4 chord tones
+  /// are present) and leave root/slash bass realization to a dedicated bass role.
+  Rootless
 }
 
 ///|
@@ -120,6 +132,7 @@ pub(all) enum PlanErrorKind {
   ExplicitTopMismatch
   ExplicitBassMismatch
   ExplicitHasNoRoot
+  NoBassInRange(PitchClass)
   BudgetExceeded(String)
 }
 
@@ -162,6 +175,10 @@ pub impl Show for PlanErrorKind with fn output(self, logger) {
       logger.write_string(
         ".bass(\"root\") cannot infer a harmonic root for an explicit {...} voicing",
       )
+    NoBassInRange(_) =>
+      logger.write_string(
+        "no bass pitch for this chord fits the requested range",
+      )
     BudgetExceeded(detail) => logger.write_string(detail)
   }
 }
@@ -203,7 +220,7 @@ fn validate_explicit(
     raise ProgressionPlanError(step=step_idx, kind=ExplicitTopMismatch)
   }
   match constraints.bass {
-    None => ()
+    None | Some(Rootless) => ()
     Some(Root) =>
       raise ProgressionPlanError(step=step_idx, kind=ExplicitHasNoRoot)
     Some(Class(pc)) =>
@@ -277,7 +294,21 @@ pub fn plan_progression(
         prev = Some(voicing)
       }
       Named(chord) => {
-        let bass_pc : PitchClass? = match (chord.bass, constraints.bass) {
+        let (target_chord, bass_pc, omit_pc) : (Chord, PitchClass?, PitchClass?) = match
+          (chord.bass, constraints.bass) {
+          (_, Some(Rootless)) => {
+            let upper = chord.without_bass()
+            let omit : PitchClass? = if upper
+              .pitch_set()
+              .remove(upper.root)
+              .count() >=
+              3 {
+              Some(upper.root)
+            } else {
+              None
+            }
+            (upper, None, omit)
+          }
           (Some(cb), Some(Root)) if cb != chord.root =>
             raise ProgressionPlanError(
               step=step_idx,
@@ -288,14 +319,16 @@ pub fn plan_progression(
               step=step_idx,
               kind=ConflictingBass(chord_bass=cb, requested=rb),
             )
-          (Some(cb), _) => Some(cb)
-          (None, Some(Root)) => Some(chord.root)
-          (None, Some(Class(rb))) => Some(rb)
-          (None, None) => None
+          (Some(cb), Some(Root) | Some(Class(_)) | None) =>
+            (chord, Some(cb), None)
+          (None, Some(Root)) => (chord, Some(chord.root), None)
+          (None, Some(Class(rb))) => (chord, Some(rb), None)
+          (None, None) => (chord, None, None)
         }
-        let raw_candidates = chord.voicings(
+        let raw_candidates = target_chord.voicings(
           constraints.range,
           bass?=bass_pc,
+          omit?=omit_pc,
           spacing=constraints.spacing,
         ) catch {
           err =>
@@ -348,4 +381,70 @@ pub fn plan_progression(
     }
   }
   (realized, { steps: steps.length(), evaluations, })
+}
+
+///|
+/// Effective harmonic bass pitch class for a step:
+/// - `Named(chord)` uses the slash bass when present, otherwise the chord root.
+/// - `Explicit(voicing)` uses the pitch class of the lowest sounding pitch.
+pub fn HarmonicStep::effective_bass(self : HarmonicStep) -> PitchClass {
+  match self {
+    Named(chord) => chord.bass.unwrap_or(chord.root)
+    Explicit(voicing) => PitchClass::of_note(voicing.lowest())
+  }
+}
+
+///|
+/// Place `pc` inside `range` as close as possible to `previous` (or nearest
+/// to the midpoint of `range` when `previous` is `None`).
+/// Ties break deterministically downward. Returns `None` if no instance of
+/// `pc` lies within `range`.
+pub fn place_bass_in_range(
+  pc : PitchClass,
+  range : PitchRange,
+  previous? : @pitch.MidiNote,
+) -> @pitch.MidiNote? {
+  let two_target = match previous {
+    Some(prev) => prev.number * 2
+    None => range.low.number + range.high.number
+  }
+  let mut best : @pitch.MidiNote? = None
+  let mut best_dist : Int32 = 0
+  for octave = -1; octave <= 9; octave = octave + 1 {
+    let candidate = pc.in_octave(octave) catch { _ => continue }
+    guard candidate >= range.low && candidate <= range.high else { continue }
+    let dist = (candidate.number * 2 - two_target).abs()
+    match best {
+      None => {
+        best = Some(candidate)
+        best_dist = dist
+      }
+      Some(_) if dist < best_dist => {
+        best = Some(candidate)
+        best_dist = dist
+      }
+      Some(_) => ()
+    }
+  }
+  best
+}
+
+///|
+/// Plan a smooth bassline across `steps` using greedy 1-step nearest placement
+/// in `range`. Independent of upper-voicing chord-tone constraints, so
+/// non-chord-tone slash chords such as `C/B` always resolve to their bass.
+pub fn plan_bassline(
+  steps : ArrayView[HarmonicStep],
+  range~ : PitchRange = PitchRange::bass_default(),
+) -> Array[@pitch.MidiNote] raise ProgressionPlanError {
+  let notes : Array[@pitch.MidiNote] = Array(capacity=steps.length())
+  for step_idx, step in steps; prev = (None : @pitch.MidiNote?) {
+    let pc = step.effective_bass()
+    guard place_bass_in_range(pc, range, previous?=prev) is Some(note) else {
+      raise ProgressionPlanError(step=step_idx, kind=NoBassInRange(pc))
+    }
+    notes.push(note)
+    continue Some(note)
+  }
+  notes
 }
