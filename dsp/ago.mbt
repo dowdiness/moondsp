@@ -97,6 +97,12 @@ pub(all) enum AgoLoop {
 }
 
 ///|
+/// Where the past of a signal in this range is. Before the signal began it is silent.
+pub fn Ago::range(signal : Range) -> Range {
+  Range(signal.least.min(0.0), signal.most.max(0.0))
+}
+
+///|
 /// `longest_s` is the longest time that can be asked for, in seconds. Longer ones
 /// count as that. Aborts unless
 /// `Ago::is_valid_longest(longest_s, sample_rate)`.

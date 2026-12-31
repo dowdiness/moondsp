@@ -46,7 +46,6 @@ pub(all) enum DspNode[I] {
   Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
   Ago(input~ : I, time~ : I, longest~ : Double)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
-  Mul(left~ : I, right~ : I)
   Mix(left~ : I, right~ : I)
   Calculate(left~ : I, right~ : I, calculation~ : @dsp.Calculation)
   Clip(input~ : I, threshold~ : Double)
@@ -73,7 +72,6 @@ pub fn[I] DspNode::gain(I, Double) -> Self[I]
 pub fn[I] DspNode::inputs(Self[I]) -> Array[I]
 pub fn[I] DspNode::kind(Self[I]) -> @vocab.NodeKind
 pub fn[I] DspNode::mix(I, I) -> Self[I]
-pub fn[I] DspNode::mul(I, I) -> Self[I]
 pub fn[I] DspNode::noise(UInt32) -> Self[I]
 pub fn[I] DspNode::oscillator(I, @dsp.Waveform, phase? : I, pitch_mod? : I) -> Self[I]
 pub fn[I] DspNode::output(I) -> Self[I]

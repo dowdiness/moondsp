@@ -225,17 +225,12 @@ pub fn tail(
           None => signal
         }
       }
-      Mul(left~, right~) =>
-        heard[left].times(
-          ranges[left].size(),
-          heard[right],
-          ranges[right].size(),
-        )
       Mix(left~, right~) => heard[left].plus(heard[right])
       Calculate(left~, right~, calculation~) => {
         let (a, b) = (heard[left], heard[right])
         let rest = calculation.of(a.rest, b.rest)
         match calculation {
+          Multiply => a.times(ranges[left].size(), b, ranges[right].size())
           Max | Min => a.beside(b, rest)
           Divide => {
             // A product with 1 over the divisor, which is never 0. Nothing says how much

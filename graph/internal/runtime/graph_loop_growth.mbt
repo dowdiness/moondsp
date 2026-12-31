@@ -131,12 +131,11 @@ fn LoopGrowth::stands(self : LoopGrowth, index : Int32) -> Bool {
 fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
   let { ranges, .. } = self
   match self.nodes[index] {
-    Oscillator(_) | Noise(_) => @dsp.Range(-1.0, 1.0)
-    Adsr(_) | Decay(_) | Shape(_) => @dsp.Range(0.0, 1.0)
-    Ago(input~, ..) => ranges[input].or_silence()
+    Oscillator(_) | Noise(_) => @dsp.Range::of_wave()
+    Adsr(_) | Decay(_) | Shape(_) => @dsp.Range::of_envelope()
+    Ago(input~, ..) => @dsp.Ago::range(ranges[input])
     SampleHold(input~, ..) | Output(input~) => ranges[input]
     Mix(left~, right~) => ranges[left] + ranges[right]
-    Mul(left~, right~) => ranges[left] * ranges[right]
     Calculate(left~, right~, calculation~) =>
       calculation.range(ranges[left], ranges[right])
     Constant(value=own) | Param(default=own) =>
@@ -151,13 +150,8 @@ fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
         .max(@dsp.Range::only(0.0))
       ranges[input].max(threshold * @dsp.Range::only(-1.0)).min(threshold)
     }
-    Waveshape(input~, curve~, amount~) => {
-      let most = curve.most_level(
-        ranges[input].size(),
-        amount=ranges[amount].most,
-      )
-      @dsp.Range(-most, most)
-    }
+    Waveshape(input~, curve~, amount~) =>
+      curve.range(ranges[input], amount=ranges[amount])
     _ => @dsp.Range::anything()
   }
 }
@@ -202,7 +196,7 @@ fn LoopGrowth::level_of(
   match node {
     Output(input~) => levels[input]
     Mix(left~, right~) => levels[left] + levels[right]
-    Mul(left~, right~) => product(left, right)
+    Calculate(left~, right~, calculation=Multiply) => product(left, right)
     Calculate(left~, right~, calculation=Divide) =>
       if levels[right] == 0.0 {
         levels[left] / ranges[right].nearest().max(@dsp.LEAST_DIVISOR)

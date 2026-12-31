@@ -172,7 +172,7 @@ fn param_cases() -> Array[ParamCase] {
       shape: PSamplePlayer,
     },
     { kind: Mix, stereo: false, gated: false, params: [], shape: PMix, },
-    { kind: Mul, stereo: false, gated: false, params: [], shape: PMul, },
+    { kind: Calculate, stereo: false, gated: false, params: [], shape: PMul, },
     {
       kind: StereoMixDown,
       stereo: false,

@@ -92,7 +92,7 @@ longest time of an `.ago`, it asks whether that end is finite.
 
 **`dsp.Calculation`**, new: `Divide`, `Max`, `Min`. It has the sample loop and what `Range` it gives.
 
-**One graph node**, `Calculate(left, right, calculation)`, without state. `Mix` and `Mul` stay as they are.
+**One graph node**, `Calculate(left, right, calculation)`, without state. `Mix` stays as it is, and `Mul` later became a `Calculate` too.
 
 | Question | Answer for the node |
 |---|---|

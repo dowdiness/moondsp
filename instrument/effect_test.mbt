@@ -362,7 +362,7 @@ test "why a sound cannot stand after a phrase" {
       #|34: in 'a': a shape, such as decay(0.2), cannot start with the notes before it yet | decay(0.
       #|88: 'a' cannot follow a pattern: a shape, such as decay(0.2), cannot start with the notes before it yet | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
-      #|42: in 'a': nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5) | 0.1 + si
+      #|42: in 'a': nothing says how long this time can get; limit it, as in min(x, 0.5) | 0.1 + si
       #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(200
       #|plays
       #|32: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(173

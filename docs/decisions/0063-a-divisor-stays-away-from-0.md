@@ -40,4 +40,4 @@ nobody can say how loud `x / y` gets when `y` comes to 0.
 - An input always needs a limit before something is divided by it, even if no score sets it near 0.
 - `0.8 * max(self.ago(0.1), -self.ago(0.1))` counts as a loop that could grow, though it does not.
 - A hard edge at a high pitch has tones that belong to no pitch.
-- `Calculate` is one more `NodeKind`.
+- `Calculate` is a `NodeKind`, also for a product. A sum is a `Mix`, as it can have two channels.

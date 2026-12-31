@@ -674,9 +674,8 @@ Current graph node support:
 - `Filter`: `lowpass`, `highpass`, `bandpass` and `filter` take their `cutoff_hz` as an oscillator takes its frequency: a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Svf`, which stays stable while its cutoff moves. A cutoff outside 10 Hz to 0.49 of the sample rate (23,520 Hz at 48 kHz) plays at the nearest end
 - `Delay`
 - `Gain`
-- `Mul`
 - `Mix`
-- `Calculate`: `a / b`, `a.max(b)` and `a.min(b)` of two signals, exact at each sample. A divisor nearer to 0 than 0.001 counts as 0.001 on its side (ADR-0063)
+- `Calculate`: `a * b`, `a / b`, `a.max(b)` and `a.min(b)` of two signals, exact at each sample. A divisor nearer to 0 than 0.001 counts as 0.001 on its side (ADR-0063)
 - `Clip`
 - `Waveshape`: `warm`, `fold` and `crush` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample (ADR-0061)
 - `SampleHold`: `rate` takes its rate the same way. It runs as a `@dsp.SampleHold`, whose moments fall between samples. A rate outside 0.1 Hz to the sample rate counts as the nearest end
@@ -801,7 +800,6 @@ Current settable-parameter matrix:
 | `Filter` | `Q` | From 0.0001 to 1000. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
 | `Delay` | `Feedback`, `DelayTime` | `Feedback` is finite values in `[-0.99, 0.99]` only. `DelayTime` is seconds in `[0, max_delay]`, rounded to whole samples at the compile-time sample rate; compile refuses a `max_delay` whose line would hold more than 2^24 samples at that rate. Both are applied to the live `DelayLine` state (left and right for a stereo delay). Params and domains are the same for mono and stereo `Gain`, `Clip`, `Filter` and `Delay` |
 | `Gain` (with or without envelope) | `Gain` | Must remain finite when rounded to binary32 |
-| `Mul` | none | No runtime params |
 | `Mix` | none | No runtime params |
 | `Calculate` | none | No runtime params |
 | `Clip` | `Threshold` | Must be positive and finite after conversion to `Float` |
@@ -1314,9 +1312,7 @@ Minimum set needed for a useful synthesizer:
 | Node | Description |
 |------|-------------|
 | `Add` | a + b |
-| `Mul` | a * b |
 | `Sub` | a - b |
-| `Div` | a / b (with div-by-zero protection) |
 
 ### Effects
 | Node | Params | State | Description |
@@ -1325,7 +1321,7 @@ Minimum set needed for a useful synthesizer:
 | `Gain` | amount | — | Volume control (`envelope_gain` adds an optional envelope input) |
 | `Pan` | position | — | Stereo panning |
 | `Clip` | threshold | — | Hard clipping / distortion |
-| `Calculate` | calculation | — | The first over the second signal, or the larger or the smaller of them |
+| `Calculate` | calculation | — | Two signals multiplied, the first over the second, or the larger or the smaller of them |
 | `Waveshape` | curve, amount | last sample | `warm` rounds what is loud, `fold` turns it back, `crush` rounds to steps |
 | `SampleHold` | rate | phase, last sample, held value | Takes a value so many times a second and holds it |
 
