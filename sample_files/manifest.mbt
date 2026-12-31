@@ -27,13 +27,8 @@ impl @json.FromJson for FileName with fn from_json(json, ctx) {
 }
 
 ///|
-pub(all) enum ChannelPolicy {
-  Mono
-  Preserve
-}
-
-///|
-pub fn ChannelPolicy::parse(value : String) -> ChannelPolicy? {
+/// The policy that a manifest writes as `value`.
+pub fn parse_channels(value : String) -> @pcm.ChannelPolicy? {
   match value {
     "preserve" => Some(Preserve)
     "mono" => Some(Mono)
@@ -42,25 +37,29 @@ pub fn ChannelPolicy::parse(value : String) -> ChannelPolicy? {
 }
 
 ///|
-pub fn ChannelPolicy::name(self : ChannelPolicy) -> String {
-  match self {
+pub fn channels_name(channels : @pcm.ChannelPolicy) -> String {
+  match channels {
     Preserve => "preserve"
     Mono => "mono"
   }
 }
 
 ///|
-impl ToJson for ChannelPolicy with fn to_json(self) {
-  Json::string(self.name())
-}
-
-///|
-#derive(ToJson)
 pub(all) struct Entry {
   name : String
   file : FileName
   root : String
-  channels : ChannelPolicy
+  channels : @pcm.ChannelPolicy
+}
+
+///|
+impl ToJson for Entry with fn to_json(self) {
+  {
+    "name": self.name,
+    "file": self.file,
+    "root": self.root,
+    "channels": channels_name(self.channels),
+  }
 }
 
 ///|
@@ -69,8 +68,8 @@ impl @json.FromJson for Entry with fn from_json(json, ctx) {
     raise ctx.error("expected a sample with name, file and root")
   }
   let channels = match json {
-    { "channels": String(value), .. } if ChannelPolicy::parse(value)
-      is Some(policy) => policy
+    { "channels": String(value), .. } if parse_channels(value) is Some(policy) =>
+      policy
     { "channels": _, .. } =>
       raise ctx.add_key("channels").error("expected 'mono' or 'preserve'")
     _ => Preserve
@@ -90,33 +89,45 @@ priv struct Manifest {
 }
 
 ///|
-pub fn encode_manifest(samples : Array[Entry]) -> Result[Bytes, String] {
+/// Why a manifest or one of its samples cannot be used, in words for its author.
+pub suberror ManifestError {
+  ManifestError(String)
+}
+
+///|
+pub impl Show for ManifestError with fn output(self, logger) {
+  let ManifestError(reason) = self
+  logger.write_string(reason)
+}
+
+///|
+pub fn encode_manifest(samples : Array[Entry]) -> Bytes raise ManifestError {
   let manifest : Manifest = { samples, }
   let bytes = @utf8.encode(ToJson::to_json(manifest).stringify())
   guard bytes.length() <= MAX_MANIFEST_BYTES else {
-    return Err(
+    raise ManifestError(
       "Sample manifest exceeds \{MAX_MANIFEST_MIB} MiB. Reconnect files with shorter names or reopen with fewer samples before exporting.",
     )
   }
-  Ok(bytes)
+  bytes
 }
 
 ///|
 /// Decode the wire format without interpreting paths or assuming a catalog.
-pub fn parse_manifest(bytes : Bytes) -> Result[Array[Entry], String] {
+pub fn parse_manifest(bytes : Bytes) -> Array[Entry] raise ManifestError {
   guard bytes.length() <= MAX_MANIFEST_BYTES else {
-    return Err("Sample manifest exceeds \{MAX_MANIFEST_MIB} MiB")
+    raise ManifestError("Sample manifest exceeds \{MAX_MANIFEST_MIB} MiB")
   }
   let text = @utf8.decode(bytes[:]) catch {
-    _ => return Err("sample manifest must be UTF-8")
+    _ => raise ManifestError("sample manifest must be UTF-8")
   }
   try {
     let manifest : Manifest = @json.from_json(
       @json.parse(text, reject_duplicate_keys=true),
     )
-    Ok(manifest.samples)
+    manifest.samples
   } catch {
-    error => Err("invalid sample bank JSON: \{error}")
+    error => raise ManifestError("invalid sample bank JSON: \{error}")
   }
 }
 
@@ -126,11 +137,11 @@ pub fn declare_sample(
   catalog : @palette.Catalog,
   name : String,
   pitch : String,
-) -> Result[@palette.Catalog, String] {
+) -> @palette.Catalog raise ManifestError {
   guard @pitch.RootPitch::parse(pitch) is Some(root) else {
-    return Err("sample '\{name}' needs a root note such as A4")
+    raise ManifestError("sample '\{name}' needs a root note such as A4")
   }
-  Ok(catalog.add_sample(name[:], root~)) catch {
-    error => Err("\{error}")
+  catalog.add_sample(name[:], root~) catch {
+    error => raise ManifestError("\{error}")
   }
 }

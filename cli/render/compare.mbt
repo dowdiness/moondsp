@@ -46,7 +46,7 @@ fn @plan.RenderSpec::frames_of(
   part : Int32?,
 ) -> (Int32, Int32) {
   match part {
-    None => (0, self.window.onsets_until)
+    None => (0, self.frames)
     Some(i) => (self.parts[i].start, self.parts[i].end)
   }
 }
@@ -64,7 +64,7 @@ fn Comparison::is_aligned(self : Comparison, stretch : Stretch) -> Bool {
 /// what rings between and after them can be compared too.
 fn Comparison::is_parallel(self : Comparison) -> Bool {
   let { new, old, stretches, .. } = self
-  new.spec.window.onsets_until == old.spec.window.onsets_until &&
+  new.spec.frames == old.spec.frames &&
   new.spec.parts.length() == old.spec.parts.length() &&
   stretches.length() == new.spec.parts.length().max(1) &&
   stretches.iter().all(stretch => self.is_aligned(stretch))
@@ -93,7 +93,8 @@ fn Comparison::places(self : Comparison) -> Array[(Int32, Int32, Place)] {
   }
   places.sort_by((a, b) => a.0.compare(b.0))
   let between = if self.is_parallel() { Elsewhere } else { Moved }
-  let end = self.new.spec.window.frames.max(self.old.spec.window.frames)
+  let most = (spec : @plan.RenderSpec) => spec.frames + spec.longest_ring
+  let end = most(self.new.spec).max(most(self.old.spec))
   let gaps = []
   let from = for place in places; from = 0 {
     if place.0 > from {
@@ -369,11 +370,11 @@ pub fn Comparison::play(
   defer self.old.stop()
   let next_old = () => old.next_block() catch { error => raise Old(error) }
   for new_plays = true, old_plays = true; new_plays || old_plays; {
-    let (new_from, old_from) = (new.take.written(), old.take.written())
+    let (new_from, old_from) = (new.written, old.written)
     let new_plays = new_plays && new.next_block()
     let old_plays = old_plays && next_old()
-    let new_frames = new.take.written() - new_from
-    let old_frames = old.take.written() - old_from
+    let new_frames = new.written - new_from
+    let old_frames = old.written - old_from
     // One may play for longer. The other is silent then.
     if new_frames == 0 {
       new.meter.begin_block()

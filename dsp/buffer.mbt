@@ -298,6 +298,21 @@ pub fn StereoView::empty() -> StereoView {
 }
 
 ///|
+/// Copy it to `into`, left and right in turn, from the stereo frame `at` on. Allocates
+/// nothing.
+pub fn StereoView::interleave(
+  self : StereoView,
+  into~ : FixedArray[Float],
+  at~ : Int32,
+) -> Unit {
+  let { left, right, } = self
+  for i in 0..<left.length() {
+    into[(at + i) * 2] = left[i]
+    into[(at + i) * 2 + 1] = right[i]
+  }
+}
+
+///|
 /// Return an empty zero-length mutable stereo view. Allocates nothing.
 pub fn MutStereoView::empty() -> MutStereoView {
   { left: empty_float_array.mut_view(), right: empty_float_array.mut_view(), }

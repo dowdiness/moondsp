@@ -73,7 +73,7 @@ pub impl Show for SetupError
 
 #derive(@debug.Debug)
 pub suberror StartError {
-  StartFaulted(FaultReason)
+  Faulted(FaultReason)
   PlaybackChanged
   Sample(@scheduler.SampleError)
 }
@@ -87,8 +87,8 @@ pub struct Cue {
 pub fn Cue::replace(Self, between? : () -> Unit) -> Unit raise ReplaceError
 pub fn Cue::samples(Self) -> ArrayView[@palette.Sample]
 pub fn Cue::score(Self) -> Score
-pub fn Cue::start(Self, between? : () -> Unit) -> Unit raise StartError
-pub fn Cue::start_at(Self, @song.Song, Int64) -> Lead raise StartError
+pub fn Cue::start(Self, until? : Int64, between? : () -> Unit) -> Unit raise StartError
+pub fn Cue::start_at(Self, @song.Song, Int64, until? : Int64) -> Lead raise StartError
 pub fn Cue::with_tempo(Self, @meter.Tempo) -> Self raise @scheduler.FitError
 pub fn Cue::words(Self) -> FixedArray[Int32]
 
@@ -168,7 +168,6 @@ pub fn Player::sounds(Self) -> @sound_bank.Sounds
 pub fn Player::state(Self) -> PlayState
 pub fn Player::tempo(Self) -> @meter.Tempo
 pub impl @cuts.Cursor for Player
-pub impl @cuts.Performance for Player
 
 pub struct Score {
   tempo : @meter.Tempo

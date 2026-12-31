@@ -49,14 +49,10 @@ pub fn Repeating::loop_span(
 ) -> LoopSpan raise LoopTooLong {
   let { spec, settles, pass, } = self
   // An excerpt does not tell how long the pass rings.
-  let ring = if spec.extent is LongPass(..) {
-    spec.window.tail_frames()
-  } else {
-    ring
-  }
+  let ring = if spec.extent is LongPass(..) { spec.longest_ring } else { ring }
   fn frame_at(cycle : @time.Rational) -> Int32 raise LoopTooLong {
     match (spec.frame_at)(cycle) {
-      Some(frame) if frame <= @cuts.MAX_FRAMES => frame.to_int()
+      Some(frame) if frame <= @render.MAX_FRAMES => frame.to_int()
       _ => raise LoopTooLong
     }
   }

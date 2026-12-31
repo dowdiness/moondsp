@@ -36,9 +36,11 @@ pub fn Looping::play(
   ) catch {
     @plan.LoopTooLong => raise LoopTooLong
   }
-  let { player, info, .. } = self.job.accepted
+  let { player, cue, info, .. } = self.job.accepted
   let log = if log { Some(OnsetLog(info, from=start, until=end)) } else { None }
-  ignore(self.job.start_cue(0L))
+  cue.start() catch {
+    error => raise RenderFailure::Start(error)
+  }
   let rejected = player.rejected_notes()
   player.observe_onsets(
     log.map(log => (at, onset) => log.record(at.to_int(), onset)),
@@ -54,12 +56,8 @@ pub fn Looping::play(
     if log is Some(log) {
       log.end_block()
     }
-    let block = player.output()
-    let (left, right) = (block.left, block.right)
-    for i in (start - at).clamp(min=0, max=size)..<size {
-      samples[(at + i - start) * 2] = left[i]
-      samples[(at + i - start) * 2 + 1] = right[i]
-    }
+    let skipped = (start - at).clamp(min=0, max=size)
+    player.output()[skipped:].interleave(into=samples, at=at + skipped - start)
     continue at + size
   }
   let dropped = player.rejected_notes() - rejected

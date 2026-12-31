@@ -162,7 +162,7 @@ fn seam(text : String) -> (Rendering, Loop, Double) raise {
 /// The samples of a performance from one frame to another.
 fn Job::stretch(self : Job, from : Int32, to : Int32) -> Array[Float] raise {
   let player = self.accepted.player
-  ignore(self.start_cue(0L))
+  self.accepted.cue.start()
   let samples = []
   for at = 0; at < to; {
     let size = (to - at).min(BLOCK)

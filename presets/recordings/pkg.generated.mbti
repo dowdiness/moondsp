@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/internal/recordings"
+package "dowdiness/moondsp/presets/recordings"
 
 // Values
 pub fn capacity(Double) -> Int32

@@ -7,7 +7,6 @@ import {
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/identity",
-  "dowdiness/moondsp/internal/cuts",
   "dowdiness/moondsp/internal/port",
   "dowdiness/moondsp/meter",
   "dowdiness/moondsp/palette",
@@ -99,7 +98,7 @@ pub fn EndPosition::sample(Self) -> Int64
 
 type Exchange
 pub fn Exchange::replacement(Self, @port.Comparison) -> Replacement raise ReplaceError
-pub fn Exchange::start(Self, from? : Int64) -> Unit
+pub fn Exchange::start(Self, from? : Int64, until? : Int64) -> Unit
 pub fn Exchange::take(Self) -> Unit
 
 type Onset
@@ -146,7 +145,6 @@ pub fn PatternScheduler::sample_rate(Self) -> @meter.SampleRate
 pub fn PatternScheduler::set_tempo(Self, @meter.Tempo) -> Unit raise FitError
 pub fn PatternScheduler::tempo(Self) -> @meter.Tempo
 pub fn PatternScheduler::voices(Self, Int32) -> @voice.VoicePool[@control.Control]
-pub impl @cuts.Performance for PatternScheduler
 
 pub(all) struct PlayableEffect {
   id : @identity.EffectId

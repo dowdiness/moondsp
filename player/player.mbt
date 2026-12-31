@@ -127,11 +127,6 @@ pub impl @cuts.Cursor for Player with fn commit(self, span) {
 }
 
 ///|
-pub impl @cuts.Performance for Player with fn finish_score(self) {
-  @cuts.Performance::finish_score(self.scheduler)
-}
-
-///|
 pub fn Player::sample_at(
   self : Player,
   score : Score,
@@ -371,7 +366,7 @@ pub fn Cue::with_tempo(self : Cue, tempo : @meter.Tempo) -> Cue raise FitError {
 ///|
 #derive(Debug)
 pub suberror StartError {
-  StartFaulted(FaultReason)
+  Faulted(FaultReason)
   PlaybackChanged
   Sample(SampleError)
 }
@@ -379,7 +374,7 @@ pub suberror StartError {
 ///|
 pub impl Show for StartError with fn output(self, logger) {
   match self {
-    StartFaulted(reason) => Show::output(reason, logger)
+    Faulted(reason) => Show::output(reason, logger)
     PlaybackChanged =>
       logger.write_string("playback changed before this score was ready")
     Sample(error) => Show::output(error, logger)
@@ -406,7 +401,7 @@ fn Player::missing_sample(
 ///|
 fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
-    raise StartFaulted(reason)
+    raise Faulted(reason)
   }
   let current = self.load_samples() catch { error => raise Sample(error) }
   guard current else { raise PlaybackChanged }
@@ -429,11 +424,15 @@ fn Cue::exchange(self : Cue, between : () -> Unit) -> @scheduler.Exchange? {
 /// sounds. Allocates, so not on the audio thread.
 /// If the loader or `between` changes playback, leave that change in place and raise
 /// `PlaybackChanged`. `between` is as in `Cue::replace`.
+///
+/// From the frame `until` on no note starts: the player is `Ended`, and what sounds rings
+/// out. A score that takes over before then ends there too.
 pub fn Cue::start(
   self : Cue,
+  until? : Int64,
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
-  self.start_from(0L, between)
+  self.start_from(0L, until, between)
 }
 
 ///|
@@ -442,13 +441,15 @@ pub fn Cue::start(
 fn Cue::start_from(
   self : Cue,
   from : Int64,
+  until : Int64?,
   between : () -> Unit,
 ) -> Unit raise StartError {
   self.check_start()
   guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
-  exchange.start(from~)
-  self.player.reset_mix(self.score())
-  self.select(Playing)
+  exchange.start(from~, until?)
+  let { player, selection: { playback, .. }, .. } = self
+  player.reset_mix(self.score())
+  self.select(if playback.capture_end(player.end) { Ended } else { Playing })
 }
 
 ///|
@@ -645,7 +646,6 @@ pub fn Player::process(
 ///|
 /// Whether an effect of the text still sounds, or something of the past is on its way in
 /// it, whatever the voices do.
-#internal(offline_rendering)
 pub fn Player::effects_sound(self : Player) -> Bool {
   self.scheduler.effects_sound()
 }
