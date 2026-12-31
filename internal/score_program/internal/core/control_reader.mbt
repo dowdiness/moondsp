@@ -5,10 +5,12 @@ struct ControlReader {
   /// The moment on the clock that is entered last, and which side of a boundary it is on.
   time : Position
   mut side : BoundarySide
-  /// The same for when the note started, or the member of the pattern that it is in. Only a
-  /// control that runs once has it.
+  /// The same moment, if nothing changed the order of time: `.rev` or `.loopCycle` around a
+  /// step does not change how much of the step has gone by. Only a control that runs once
+  /// has this, `entry` and an age.
+  unturned : Position
+  /// When the note started, or the member of the pattern that it is in.
   entry : Position
-  mut entry_side : BoundarySide
   /// How long ago that was. Its own clock goes at `age_rate_num / age_rate_den`.
   age : Position
   mut age_rate_num : Int64
@@ -22,8 +24,8 @@ pub fn control_reader() -> ControlReader {
   {
     time: Position(),
     side: After,
+    unturned: Position(),
     entry: Position(),
-    entry_side: After,
     age: Position(),
     age_rate_num: 1L,
     age_rate_den: 1L,
@@ -69,7 +71,9 @@ fn ControlReader::ramp_progress(
 /// A note can sound for longer than its step. For it the clock of the step goes on past the
 /// end, into the cycle that comes next there: the note is changed as it would be if the step
 /// played alone. So a value that is fixed never changes, and nothing jumps when the step
-/// ends. An `.every` is not like this. Its branches play the same cycles of one clock, and so
+/// ends. A note that sounds until its step comes again is then read where the step is.
+///
+/// An `.every` is not like this. Its branches play the same cycles of one clock, and so
 /// a control in one has no value for a note that sounds on in the other.
 fn ControlReader::enter_clock(
   self : ControlReader,
@@ -85,7 +89,7 @@ fn ControlReader::enter_clock(
   guard self.enter_clock(image, clock.outward(image), is_one_shot~, rings_on~) else {
     return false
   }
-  let { time, side, entry, .. } = self
+  let { time, side, unturned, entry, .. } = self
   let node = clock.node(image)
   match node.operation(image) {
     Every => {
@@ -96,27 +100,25 @@ fn ControlReader::enter_clock(
       let step = clock.step(image)
       let place = node.place_beside_step(image, step, time, side)
       guard rings_on || place == 0 else { return false }
-      // Before it starts in this lap, the one of the last lap can sound.
-      let lap = node.lap_of(image, time.cycle_at(side))
-      let lap = if place < 0 { lap - 1L } else { lap }
-      node.enter_step(image, step, time, lap~)
+      node.enter_started_step(image, step, time, side)
       if is_one_shot {
-        // What has gone by is what the step itself has played since the entry.
-        self.enter_step_at_entry(image, node, step)
-        self.age.set_cycle(time.cycle - entry.cycle, time.num, time.den)
-        subtract(self.age, entry.num, entry.den)
-        self.age_rate_num = 1L
-        self.age_rate_den = 1L
+        self.age_in_step(image, node, step)
       }
     }
     operation => {
       self.side = node.enter_operation(image, time, side)
       if is_one_shot {
-        self.entry_side = node.enter_operation(image, entry, self.entry_side)
         match operation {
-          Fast => self.age_at_rate(image, node)
-          Shift =>
+          Fast => {
+            ignore(node.enter_operation(image, unturned, After))
+            ignore(node.enter_operation(image, entry, After))
+            self.age_at_rate(image, node)
+          }
+          // The note started when it did, and what it plays comes later.
+          Shift => {
+            ignore(node.enter_operation(image, unturned, After))
             subtract(self.age, node.shift_num(image), node.shift_den(image))
+          }
           _ => ()
         }
       }
@@ -126,22 +128,43 @@ fn ControlReader::enter_clock(
 }
 
 ///|
-/// Take `entry` to the clock of the step. Outside of the step nothing goes by there.
-fn ControlReader::enter_step_at_entry(
+/// Take the age to the clock of the step: what the step itself has played since the note
+/// started. Outside of the step nothing had gone by there when it started.
+fn ControlReader::age_in_step(
   self : ControlReader,
   image : ScoreImage,
   node : Node,
   step : Int32,
 ) -> Unit {
-  let { entry, entry_side: side, .. } = self
-  let lap = node.lap_of(image, entry.cycle_at(side))
-  let place = node.place_beside_step(image, step, entry, side)
+  let { unturned, entry, .. } = self
+  node.enter_started_step(image, step, unturned, After)
+  let lap = node.lap_of(image, entry.cycle)
+  let place = node.place_beside_step(image, step, entry, After)
   if place == 0 {
     node.enter_step(image, step, entry, lap~)
   } else {
     let laps = if place < 0 { lap } else { lap + 1L }
     entry.set_cycle(laps * node.cycles_in_step(image, step), 0L, 1L)
   }
+  self.age.set_cycle(unturned.cycle - entry.cycle, unturned.num, unturned.den)
+  subtract(self.age, entry.num, entry.den)
+  self.age_rate_num = 1L
+  self.age_rate_den = 1L
+}
+
+///|
+/// Take `time` to the clock of the step. Before the step starts in this lap, the one of the
+/// last lap can sound.
+fn @layout.Node::enter_started_step(
+  self : @layout.Node,
+  image : ScoreImage,
+  step : Int32,
+  time : Position,
+  side : BoundarySide,
+) -> Unit {
+  let lap = self.lap_of(image, time.cycle_at(side))
+  let is_early = self.place_beside_step(image, step, time, side) < 0
+  self.enter_step(image, step, time, lap=if is_early { lap - 1L } else { lap })
 }
 
 ///|
@@ -424,7 +447,7 @@ fn ControlReader::read_control(
     // In a song the moment is already since the start of the section, and the tick is 0.
     self.age.copy_from(moment)
     self.entry.from_tick(entry_tick, ticks)
-    self.entry_side = After
+    self.unturned.copy_from(moment)
     if entry_tick != 0L {
       subtract(self.age, entry_tick, ticks)
     }

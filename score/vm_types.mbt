@@ -312,6 +312,44 @@ fn Affine::identity() -> Affine {
 }
 
 ///|
+/// One step of a structure: `start..end` of `total` equal pieces of each cycle, or, in
+/// `turns`, of each `total` cycles.
+#valtype
+priv struct StepBounds {
+  start : Int64
+  end : Int64
+  total : Int64
+  turns : Bool
+}
+
+///|
+fn ScoreProgram::weighted_bounds(
+  self : ScoreProgram,
+  weight_start : Int32,
+  index : Int32,
+  total : Int32,
+  turns~ : Bool,
+) -> StepBounds {
+  let ends = self.cumulative_weights
+  {
+    start: if index == 0 {
+      0L
+    } else {
+      ends[weight_start + index - 1].to_int64()
+    },
+    end: ends[weight_start + index].to_int64(),
+    total: total.to_int64(),
+    turns,
+  }
+}
+
+///|
+fn StepBounds::equal(index : Int32, total : Int32) -> StepBounds {
+  let start = index.to_int64()
+  { start, end: start + 1L, total: total.to_int64(), turns: false, }
+}
+
+///|
 fn Affine::is_reversed(self : Affine) -> Bool {
   self.scale.is_negative()
 }
@@ -423,6 +461,8 @@ priv enum Instruction {
     count~ : Int32,
     total_weight~ : Int32,
   )
+  /// The cumulative weights are the whole cycles at which the turns end in each `lap`.
+  Turns(start~ : Int32, weight_start~ : Int32, count~ : Int32, lap~ : Int32)
   Stack(start~ : Int32, count~ : Int32)
   Affine(
     child~ : InstructionId,
@@ -1023,6 +1063,8 @@ priv struct EvalFrame {
   voices : TrailRange
   references : TrailRange
   clocks : TrailRange
+  /// In a pattern of values no step has an age of its own.
+  steps_have_age : Bool
   retrigger : RetriggerId
   retrigger_end : Int32
   kind : QueryKind
@@ -1050,6 +1092,7 @@ fn EvalFrame::interval(
     voices: empty,
     references: empty,
     clocks: empty,
+    steps_have_age: true,
     retrigger: RetriggerId::none(),
     retrigger_end: 0,
     kind: Interval,
@@ -1064,6 +1107,7 @@ fn EvalFrame::point(
   time~ : Affine,
   age~ : Affine,
   marks~ : TrailMarks,
+  steps_have_age~ : Bool,
 ) -> EvalFrame {
   {
     node,
@@ -1079,6 +1123,7 @@ fn EvalFrame::point(
     voices: TrailRange::at(marks.voices),
     references: TrailRange::at(marks.references),
     clocks: TrailRange::at(marks.clocks),
+    steps_have_age,
     retrigger: RetriggerId::none(),
     retrigger_end: marks.retriggers,
     kind,

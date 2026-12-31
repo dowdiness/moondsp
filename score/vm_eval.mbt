@@ -504,85 +504,136 @@ fn find_weighted_slot_ge(
 }
 
 ///|
-fn ScoreVM::push_scaled_subslot(
-  self : ScoreVM,
-  frame : EvalFrame,
-  child~ : InstructionId,
-  cycle_start~ : @time.Rational,
-  slot_start~ : @time.Rational,
-  slot_end~ : @time.Rational,
-  slot_fraction~ : @time.Rational,
-  slot_rate~ : @time.Rational,
-) -> Unit raise VmQueryError {
-  if frame.kind.is_point() {
-    let next_time = frame.time.within_slot(
-      cycle_start, slot_start, slot_fraction,
-    )
-    let local_point = checked_add(
-      checked_mul(checked_sub(frame.query.start, slot_start), slot_rate),
-      cycle_start,
-    )
-    self.frames.push({
-      ..frame,
-      node: child,
-      query: @time.Span(local_point, local_point),
-      time: next_time,
-    })
+/// Which lap of the step `point` counts for: the last one in which the step has started.
+fn StepBounds::lap_at(
+  self : StepBounds,
+  point : @time.Rational,
+  kind : QueryKind,
+) -> Int64 raise VmQueryError {
+  let cycle = cycle_containing(point, kind)
+  if self.turns {
+    let since = cycle - self.start
+    return (since - @clock_grid.rotation(since, self.total)) / self.total
+  }
+  let slots = checked_mul(
+    checked_sub(point, @time.Rational::from_int64(cycle)),
+    @time.Rational::from_int64(self.total),
+  )
+  let start = @time.Rational::from_int64(self.start)
+  if slots > start || (slots == start && !kind.is_before()) {
+    cycle
   } else {
-    let slot_span = @time.Span(slot_start, slot_end)
-    if spans_overlap(frame.query, slot_span) {
-      let next_time = frame.time.within_slot(
-        cycle_start, slot_start, slot_fraction,
-      )
-      let clipped_slot = intersect_spans(frame.query, slot_span)
-      let local_start = if clipped_slot.start == slot_start {
-        cycle_start
-      } else {
-        checked_add(
-          checked_mul(checked_sub(clipped_slot.start, slot_start), slot_rate),
-          cycle_start,
-        )
-      }
-      let local_end = if clipped_slot.end == slot_end {
-        checked_add(cycle_start, @time.Rational::one())
-      } else {
-        checked_add(
-          checked_mul(checked_sub(clipped_slot.end, slot_start), slot_rate),
-          cycle_start,
-        )
-      }
-      self.frames.push({
-        ..frame,
-        node: child,
-        query: @time.Span(local_start, local_end),
-        time: next_time,
-      })
-    }
+    cycle - 1L
   }
 }
 
 ///|
-fn ScoreVM::push_subslot(
+/// The clock of the child of the step, from the clock outside. The step goes on past its end
+/// as if it played alone.
+fn StepBounds::enter(
+  self : StepBounds,
+  clock : Affine,
+  lap~ : Int64,
+) -> Affine raise VmQueryError {
+  let { start, end, total, turns, } = self
+  if turns {
+    let offset = @clock_grid.turn_offset(lap, start~, end~, total~)
+    clock.shifted_by(@time.Rational::from_int64(offset))
+  } else {
+    let cycle_start = @time.Rational::from_int64(lap)
+    clock.within_slot(
+      cycle_start,
+      checked_add(cycle_start, checked_ratio(start, total)),
+      checked_ratio(end - start, total),
+    )
+  }
+}
+
+///|
+/// The clock of the child in the lap that counts at `at`, on the clock of the output.
+fn StepBounds::enter_at(
+  self : StepBounds,
+  clock : Affine,
+  at : @time.Rational,
+) -> Affine raise VmQueryError {
+  let kind = QueryKind::from_point_direction(clock.is_reversed())
+  self.enter(clock, lap=self.lap_at(clock.to_local(at), kind))
+}
+
+///|
+/// `frame` on the clocks of the child of `step`, for the `piece` of its query that lies in
+/// `lap` of the step. What an operation outside does to the order of
+/// time does not count for an age: it goes by how often the step would have played without.
+fn ScoreVM::enter_step(
   self : ScoreVM,
   frame : EvalFrame,
-  child~ : InstructionId,
-  cycle_start~ : @time.Rational,
-  slot_start~ : @time.Rational,
-  slot_end~ : @time.Rational,
-  weight~ : Int64,
-  total_weight~ : Int64,
+  step : StepBounds,
+  index~ : Int32,
+  lap~ : Int64,
+  piece~ : @time.Span,
+) -> EvalFrame raise VmQueryError {
+  let time = step.enter(frame.time, lap~)
+  let age = if !frame.steps_have_age {
+    frame.age
+  } else {
+    let from = frame.time.map_span(piece).start
+    step.enter_at(frame.age, from)
+  }
+  let clocks = if frame.kind.is_point() && !frame.clocks.is_empty() {
+    self.clock_trail.push({ node: frame.node, branch: index, })
+    frame.clocks.with_end(self.clock_trail.length)
+  } else {
+    frame.clocks
+  }
+  { ..frame, time, age, clocks, }
+}
+
+///|
+fn in_slot(
+  time : @time.Rational,
+  slot_start : @time.Rational,
+  rate : @time.Rational,
+  cycle_start : @time.Rational,
+) -> @time.Rational raise VmQueryError {
+  checked_add(checked_mul(checked_sub(time, slot_start), rate), cycle_start)
+}
+
+///|
+/// Ask the child in the step `index` for what of the query lies in that step of `cycle`.
+fn ScoreVM::push_step(
+  self : ScoreVM,
+  program : ScoreProgram,
+  frame : EvalFrame,
+  child : InstructionId,
+  step : StepBounds,
+  index~ : Int32,
+  cycle~ : Int64,
 ) -> Unit raise VmQueryError {
-  let slot_fraction = checked_ratio(weight, total_weight)
-  let slot_rate = checked_ratio(total_weight, weight)
-  self.push_scaled_subslot(
-    frame,
-    child~,
-    cycle_start~,
-    slot_start~,
-    slot_end~,
-    slot_fraction~,
-    slot_rate~,
-  )
+  if program.instructions[child.0] is Silence {
+    return
+  }
+  let { start, end, total, .. } = step
+  let cycle_start = @time.Rational::from_int64(cycle)
+  let slot_start = checked_add(cycle_start, checked_ratio(start, total))
+  let rate = checked_ratio(total, end - start)
+  let (piece, query) = if frame.kind.is_point() {
+    let point = in_slot(frame.query.start, slot_start, rate, cycle_start)
+    (frame.query, @time.Span(point, point))
+  } else {
+    let slot_end = checked_add(cycle_start, checked_ratio(end, total))
+    let slot = @time.Span(slot_start, slot_end)
+    guard spans_overlap(frame.query, slot) else { return }
+    let piece = intersect_spans(frame.query, slot)
+    (
+      piece,
+      @time.Span(
+        in_slot(piece.start, slot_start, rate, cycle_start),
+        in_slot(piece.end, slot_start, rate, cycle_start),
+      ),
+    )
+  }
+  let entered = self.enter_step(frame, step, index~, lap=cycle, piece~)
+  self.frames.push({ ..entered, node: child, query, })
 }
 
 ///|
@@ -621,11 +672,22 @@ fn ScoreVM::run_point_query(
   kind~ : QueryKind,
   time~ : Affine,
   age~ : Affine,
+  steps_have_age~ : Bool = true,
   into~ : EventBuffer,
 ) -> Unit raise VmQueryError {
   let saved_frame_depth = self.frames.length
   let marks = self.save_marks()
-  self.frames.push(EvalFrame::point(node=root, at~, kind~, time~, age~, marks~))
+  self.frames.push(
+    EvalFrame::point(
+      node=root,
+      at~,
+      kind~,
+      time~,
+      age~,
+      marks~,
+      steps_have_age~,
+    ),
+  )
   self.eval_stack(program, saved_frame_depth, into)
   self.restore_marks(marks)
 }
@@ -708,6 +770,36 @@ fn ScoreVM::resolve_control_clock(
           return { time, age, active: false, }
         }
       }
+      Sequence(count~, ..) => {
+        let bounds = StepBounds::equal(step.branch, count)
+        time = bounds.enter_at(time, at)
+        age = bounds.enter_at(age, at)
+      }
+      Euclid(rhythm~, ..) => {
+        let bounds = StepBounds::equal(step.branch, rhythm.steps())
+        time = bounds.enter_at(time, at)
+        age = bounds.enter_at(age, at)
+      }
+      Weighted(weight_start~, total_weight~, ..) => {
+        let bounds = program.weighted_bounds(
+          weight_start,
+          step.branch,
+          total_weight,
+          turns=false,
+        )
+        time = bounds.enter_at(time, at)
+        age = bounds.enter_at(age, at)
+      }
+      Turns(weight_start~, lap~, ..) => {
+        let bounds = program.weighted_bounds(
+          weight_start,
+          step.branch,
+          lap,
+          turns=true,
+        )
+        time = bounds.enter_at(time, at)
+        age = bounds.enter_at(age, at)
+      }
       _ => ()
     }
   }
@@ -766,6 +858,7 @@ fn ScoreVM::apply_control_layer(
         kind=point_kind,
         time=resolved_time,
         age=resolved_age,
+        steps_have_age=false,
         into~,
       )
       // Within a single ModulateControl layer, simultaneous matches on the same
@@ -1421,16 +1514,12 @@ fn ScoreVM::step_instruction(
       }
     }
     Sequence(start~, count~) => {
-      guard count > 0 else { return }
-      let total = count.to_int64()
-      let slot_fraction = checked_ratio(1L, total)
-      let slot_rate = @time.Rational::from_int64(total)
+      let total = @time.Rational::from_int(count)
       if frame.kind.is_point() {
         let cycle = cycle_containing(frame.query.start, frame.kind)
-        let cycle_start = @time.Rational::from_int64(cycle)
         let position = checked_mul(
-          checked_sub(frame.query.start, cycle_start),
-          slot_rate,
+          checked_sub(frame.query.start, @time.Rational::from_int64(cycle)),
+          total,
         )
         let index = if frame.kind.is_before() {
           (position.ceil() - 1L).to_int()
@@ -1439,144 +1528,116 @@ fn ScoreVM::step_instruction(
         }
         guard index >= 0 && index < count else { return }
         let child = program.children[start + index]
-        if program.instructions[child.0] is Silence {
-          return
-        }
-        let slot_i = index.to_int64()
-        self.push_scaled_subslot(
-          frame,
-          child~,
-          cycle_start~,
-          slot_start=checked_add(cycle_start, checked_ratio(slot_i, total)),
-          slot_end=checked_add(cycle_start, checked_ratio(slot_i + 1L, total)),
-          slot_fraction~,
-          slot_rate~,
-        )
+        let step = StepBounds::equal(index, count)
+        self.push_step(program, frame, child, step, index~, cycle~)
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
-        let cycle_start = @time.Rational::from_int64(cycle)
-        let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let slots = uniform_slot_range(cycle_query, cycle_start, slot_rate)
-        let first_index = slots.first.to_int()
-        let last_index = slots.last.to_int()
-        let cycle_frame = { ..frame, query: cycle_query, }
-        let mut index = last_index
-        while index >= first_index {
+        let query = intersect_spans(frame.query, unit_cycle_span(cycle))
+        let slots = uniform_slot_range(
+          query,
+          @time.Rational::from_int64(cycle),
+          total,
+        )
+        let cycle_frame = { ..frame, query, }
+        let mut index = slots.last.to_int()
+        while index >= slots.first.to_int() {
           let child = program.children[start + index]
-          if !(program.instructions[child.0] is Silence) {
-            let slot_i = index.to_int64()
-            self.push_scaled_subslot(
-              cycle_frame,
-              child~,
-              cycle_start~,
-              slot_start=checked_add(cycle_start, checked_ratio(slot_i, total)),
-              slot_end=checked_add(
-                cycle_start,
-                checked_ratio(slot_i + 1L, total),
-              ),
-              slot_fraction~,
-              slot_rate~,
-            )
-          }
+          let step = StepBounds::equal(index, count)
+          self.push_step(program, cycle_frame, child, step, index~, cycle~)
           index -= 1
         }
       }
     }
     Weighted(start~, weight_start~, count~, total_weight~) => {
-      guard count > 0 && total_weight > 0 else { return }
-      let total = total_weight.to_int64()
-      let total_rat = @time.Rational::from_int64(total)
+      let total = @time.Rational::from_int(total_weight)
+      let ends = program.cumulative_weights
       if frame.kind.is_point() {
         let cycle = cycle_containing(frame.query.start, frame.kind)
-        let cycle_start = @time.Rational::from_int64(cycle)
         let position = checked_mul(
-          checked_sub(frame.query.start, cycle_start),
-          total_rat,
+          checked_sub(frame.query.start, @time.Rational::from_int64(cycle)),
+          total,
         )
         let index = if frame.kind.is_before() {
-          find_weighted_slot_ge(
-            program.cumulative_weights,
-            weight_start,
-            count,
-            position.ceil(),
-          )
+          find_weighted_slot_ge(ends, weight_start, count, position.ceil())
         } else {
-          find_weighted_slot_gt(
-            program.cumulative_weights,
-            weight_start,
-            count,
-            position.floor(),
-          )
+          find_weighted_slot_gt(ends, weight_start, count, position.floor())
         }
         let child = program.children[start + index]
-        if program.instructions[child.0] is Silence {
-          return
-        }
-        let w_lo = if index == 0 {
-          0L
-        } else {
-          program.cumulative_weights[weight_start + index - 1].to_int64()
-        }
-        let w_hi = program.cumulative_weights[weight_start + index].to_int64()
-        self.push_subslot(
-          frame,
-          child~,
-          cycle_start~,
-          slot_start=checked_add(cycle_start, checked_ratio(w_lo, total)),
-          slot_end=checked_add(cycle_start, checked_ratio(w_hi, total)),
-          weight=w_hi - w_lo,
-          total_weight=total,
+        let step = program.weighted_bounds(
+          weight_start,
+          index,
+          total_weight,
+          turns=false,
         )
+        self.push_step(program, frame, child, step, index~, cycle~)
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
         let cycle_start = @time.Rational::from_int64(cycle)
-        let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let start_pos = checked_mul(
-          checked_sub(cycle_query.start, cycle_start),
-          total_rat,
-        )
-        let end_pos = checked_mul(
-          checked_sub(cycle_query.end, cycle_start),
-          total_rat,
-        )
+        let query = intersect_spans(frame.query, unit_cycle_span(cycle))
+        let first = checked_mul(checked_sub(query.start, cycle_start), total)
+        let last = checked_mul(checked_sub(query.end, cycle_start), total)
         let first_index = find_weighted_slot_gt(
-          program.cumulative_weights,
+          ends,
           weight_start,
           count,
-          start_pos.floor(),
+          first.floor(),
         )
-        let last_index = find_weighted_slot_ge(
-          program.cumulative_weights,
+        let cycle_frame = { ..frame, query, }
+        let mut index = find_weighted_slot_ge(
+          ends,
           weight_start,
           count,
-          end_pos.ceil(),
+          last.ceil(),
         )
-        let cycle_frame = { ..frame, query: cycle_query, }
-        let mut index = last_index
         while index >= first_index {
           let child = program.children[start + index]
-          if !(program.instructions[child.0] is Silence) {
-            let w_lo = if index == 0 {
-              0L
-            } else {
-              program.cumulative_weights[weight_start + index - 1].to_int64()
-            }
-            let w_hi = program.cumulative_weights[weight_start + index].to_int64()
-            self.push_subslot(
-              cycle_frame,
-              child~,
-              cycle_start~,
-              slot_start=checked_add(cycle_start, checked_ratio(w_lo, total)),
-              slot_end=checked_add(cycle_start, checked_ratio(w_hi, total)),
-              weight=w_hi - w_lo,
-              total_weight=total,
-            )
-          }
+          let step = program.weighted_bounds(
+            weight_start,
+            index,
+            total_weight,
+            turns=false,
+          )
+          self.push_step(program, cycle_frame, child, step, index~, cycle~)
           index -= 1
         }
       }
+    }
+    Turns(start~, weight_start~, count~, lap~) => {
+      let cycle = cycle_containing(frame.query.start, frame.kind)
+      let index = find_weighted_slot_gt(
+        program.cumulative_weights,
+        weight_start,
+        count,
+        @clock_grid.rotation(cycle, lap.to_int64()),
+      )
+      let step = program.weighted_bounds(weight_start, index, lap, turns=true)
+      let lap = step.lap_at(frame.query.start, frame.kind)
+      let end = lap * step.total + step.end
+      self.push_remaining_cycles(frame, end)
+      let child = program.children[start + index]
+      if program.instructions[child.0] is Silence {
+        return
+      }
+      let piece = if frame.kind.is_point() {
+        frame.query
+      } else {
+        let turn = @time.Span(
+          @time.Rational::from_int64(lap * step.total + step.start),
+          @time.Rational::from_int64(end),
+        )
+        intersect_spans(frame.query, turn)
+      }
+      let entered = self.enter_step(frame, step, index~, lap~, piece~)
+      let offset = @clock_grid.turn_offset(
+        lap,
+        start=step.start,
+        end=step.end,
+        total=step.total,
+      )
+      let query = shift_span(piece, @time.Rational::from_int64(offset))
+      self.frames.push({ ..entered, node: child, query, })
     }
     Reverse(child~) =>
       if frame.kind.is_point() {
@@ -1711,73 +1772,40 @@ fn ScoreVM::step_instruction(
         self.frames.push({ ..frame, node: selected, query: cycle_query, })
       }
     Euclid(child~, rhythm~) => {
-      let step_count = rhythm.steps()
-      let steps_i64 = step_count.to_int64()
+      let steps = rhythm.steps()
+      let total = @time.Rational::from_int(steps)
       if frame.kind.is_point() {
         let cycle = cycle_containing(frame.query.start, frame.kind)
-        let cycle_start = @time.Rational::from_int64(cycle)
         let scaled = checked_mul(
-          checked_sub(frame.query.start, cycle_start),
-          @time.Rational::from_int64(steps_i64),
+          checked_sub(frame.query.start, @time.Rational::from_int64(cycle)),
+          total,
         )
-        let mut step = if frame.kind.is_before() && scaled.is_integer() {
-          scaled.numerator.to_int() - 1
+        let index = if frame.kind.is_before() {
+          (scaled.ceil() - 1L).to_int()
         } else {
           scaled.floor().to_int()
         }
-        if step < 0 {
-          step = 0
-        } else if step >= step_count {
-          step = step_count - 1
-        }
-        if rhythm[step] {
-          self.push_subslot(
-            frame,
-            child~,
-            cycle_start~,
-            slot_start=checked_add(
-              cycle_start,
-              checked_ratio(step.to_int64(), steps_i64),
-            ),
-            slot_end=checked_add(
-              cycle_start,
-              checked_ratio(step.to_int64() + 1L, steps_i64),
-            ),
-            weight=1L,
-            total_weight=steps_i64,
-          )
+        if rhythm[index] {
+          let step = StepBounds::equal(index, steps)
+          self.push_step(program, frame, child, step, index~, cycle~)
         }
       } else {
         let cycle = frame.query.start.floor()
         self.push_remaining_cycles(frame, cycle + 1L)
-        let cycle_start = @time.Rational::from_int64(cycle)
-        let cycle_query = intersect_spans(frame.query, unit_cycle_span(cycle))
-        let slot_fraction = checked_ratio(1L, steps_i64)
-        let slot_rate = @time.Rational::from_int64(steps_i64)
-        let step_range = uniform_slot_range(cycle_query, cycle_start, slot_rate)
-        let cycle_frame = { ..frame, query: cycle_query, }
-        let mut step = step_range.last.to_int()
-        let first_i = step_range.first.to_int()
-        while step >= first_i {
-          if rhythm[step] {
-            let step_i64 = step.to_int64()
-            self.push_scaled_subslot(
-              cycle_frame,
-              child~,
-              cycle_start~,
-              slot_start=checked_add(
-                cycle_start,
-                checked_ratio(step_i64, steps_i64),
-              ),
-              slot_end=checked_add(
-                cycle_start,
-                checked_ratio(step_i64 + 1L, steps_i64),
-              ),
-              slot_fraction~,
-              slot_rate~,
-            )
+        let query = intersect_spans(frame.query, unit_cycle_span(cycle))
+        let slots = uniform_slot_range(
+          query,
+          @time.Rational::from_int64(cycle),
+          total,
+        )
+        let cycle_frame = { ..frame, query, }
+        let mut index = slots.last.to_int()
+        while index >= slots.first.to_int() {
+          if rhythm[index] {
+            let step = StepBounds::equal(index, steps)
+            self.push_step(program, cycle_frame, child, step, index~, cycle~)
           }
-          step -= 1
+          index -= 1
         }
       }
     }

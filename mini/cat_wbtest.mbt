@@ -123,6 +123,7 @@ test "what a cat costs covers what its controls read" {
     "cat(note(\"c4*4\").every(2, gain(tri)), 2, cat(note(\"g4\").gain(saw), note(\"a4\").jux(gain(sine)))).fast(2)",
     "cat(note(\"c4\").fadeIn(4), note(\"d4\") + note(\"e4\").pan(sine)).rev().gain(cosine)",
     "cat(note(\"c4 e4\").iter(2).gain(sine), s(\"bd sd\").gain(isaw)).scramble(4).late(1/8)",
+    "cat(note(\"c4*3\").fadeIn(4).fast(1.37), 2, note(\"d4\").pan(sine)).loopCycle(1, 5).late(1/3)",
   ]
   for text in texts {
     let (_, visits, followed) = verify_score_cost_invariants(text, cycles=8)
@@ -175,8 +176,94 @@ test "phrases, their fills and the parts of a song fit in one another" {
     cycles=44,
   )
   assert_true(reads > 0)
-  let nested = Array::make(5, ()).fold(init=beat, (inner, _) => {
-    "cat(3, \{inner}, \{fill})"
-  })
-  ignore(finish_score(PlaybackInput::text(nested)))
+}
+
+///|
+test "a score that repeats in turns of turns can be played live" {
+  let beat = "(s(\"bd ~ sd ~\") + s(\"hh*8\") + note(\"c2*4 g2*4\"))"
+  let fill = "(s(\"bd sd sd*2 sd*4\") + s(\"hh*16\"))"
+  let in_turns = (levels : Int32, start : String, step : (String) -> String) => {
+    Array::make(levels, ()).fold(init=start, (inner, _) => step(inner))
+  }
+  let quoted = in_turns(10, "c4", inner => "<\{inner} d4>")
+  let texts = [
+    in_turns(5, beat, inner => "cat(3, \{inner}, \{fill})"),
+    in_turns(3, "note(\"c4\")", inner => "cat(8, \{inner}, note(\"d4\"))"),
+    "song(section(\"s\", 16, note(\"\{quoted}\")), part(\"p\", \"s\"))",
+    "note(\"c4\").gain(\"\{in_turns(10, "1", inner => "<\{inner} .5>")}\")",
+  ]
+  for text in texts {
+    if parse_play_source(text, query_window=calibrated_window()) is Err(problem) {
+      fail("\{problem}: \{text}")
+    }
+    ignore(finish_score(PlaybackInput::text(text)))
+  }
+  // The parts still count: too much in one of them is too much.
+  let crowd = Array::make(60, "s(\"hh*4096\")").join(" + ")
+  for text in [crowd, "cat(note(\"c4\"), \{crowd})"] {
+    let answer = parse_play_source(text, query_window=calibrated_window())
+    assert_true(answer is Err(OverLimit(_)))
+  }
+}
+
+///|
+test "a fade in a part goes forward, whatever is done to the order of time around it" {
+  let fading = "cat(note(\"C4\").fadeIn(4), note(\"D4\"))"
+  let gains = change => {
+    let score = finish_score(PlaybackInput::text(fading + change))
+    Array::makei(6, cycle => gains_in(score, cycle.to_int64()))
+  }
+  let quarters = (n : Int32) => [Some(n.to_double() / 4.0)]
+  let forward = [quarters(0), [None], quarters(1), [None], quarters(2), [None]]
+  assert_eq(gains(""), forward)
+  assert_eq(gains(".loopCycle(0, 2)"), forward)
+  assert_eq(gains(".rev()"), forward)
+  let late = [quarters(0), [None], quarters(0), [None], quarters(1), [None]]
+  assert_eq(gains(".late(2)"), late)
+  let score = finish_score(
+    PlaybackInput::text(
+      "cat(note(\"C4 E4 G4 B4\").fadeIn(1), note(\"D4\")).rev()",
+    ),
+  )
+  // In the order of the text. The last one is heard first.
+  assert_eq(gains_in(score, 0L), [Some(0.75), Some(0.5), Some(0.25), Some(0.0)])
+}
+
+///|
+test "capture hears the controls of parts and steps as the player does" {
+  let texts = [
+    "cat(note(\"C4*4\").fadeIn(3), 2, note(\"D4*2\").gain(saw.slow(3)))", "cat(note(\"C4*4\").fadeIn(3), note(\"D4*2\").fadeOut(2)).late(1)",
+    "cat(note(\"C4*4\").fadeIn(3), note(\"D4*3\").gain(saw.slow(4))).rev()", "cat(3, note(\"C4 E4\").fadeIn(5), note(\"D4*2\")).loopCycle(1, 3)",
+    "cat(2, note(\"C4\").gain(saw.slow(4)), note(\"D4\").fadeIn(2)).rev().struct(\"x x\")",
+    "cat(cat(note(\"C4*2\").fadeIn(3), note(\"E4\")), note(\"D4\")).fast(3)", "note(\"C4*2\").gain(\"<0.1 0.2 [0.3 0.4]>\")",
+  ]
+  let vm = @score.ScoreVM()
+  for text in texts {
+    let score = finish_score(PlaybackInput::text(text))
+    let program = PlaybackInput::text(text).compile_program()
+    for cycle in 0L..<12L {
+      let start = @time.Rational::from_int64(cycle)
+      let span = @time.Span(start, start + @time.Rational::one())
+      let captured = vm
+        .events(program, during=span)
+        .iter()
+        .filter(event => {
+          event.part.start == event.whole.start && event.whole.start >= start
+        })
+        .map(event => event.value.controls.get(Gain))
+        .collect()
+      let played = gains_in(score, cycle)
+      assert_eq(captured.length(), played.length(), msg=text)
+      for i, gain in captured {
+        let near = match (gain, played[i]) {
+          (Some(a), Some(b)) => (a - b).abs() < 1.0e-9
+          (a, b) => a == b
+        }
+        assert_true(
+          near,
+          msg="\{text} in \{cycle}: \{Repr(gain)}, \{Repr(played[i])}",
+        )
+      }
+    }
+  }
 }

@@ -167,7 +167,10 @@ fn @layout.Node::turn_offset(
   lap : Int64,
 ) -> Int64 {
   let ends = self.step_ends(image)
-  let total = ends.end(image, self.step_count(image) - 1).to_int64()
-  let start = ends.start(image, step).to_int64()
-  lap * (self.cycles_in_step(image, step) - total) - start
+  @clock_grid.turn_offset(
+    lap,
+    start=ends.start(image, step).to_int64(),
+    end=ends.end(image, step).to_int64(),
+    total=ends.end(image, self.step_count(image) - 1).to_int64(),
+  )
 }

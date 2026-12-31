@@ -267,13 +267,21 @@ fn[N] ScoreCompiler::compile_structure(
         }
       }
     }
-    Turns(turns) => {
-      let compile = structure => {
-        self.compile_structure(structure, id => id, _ => {
-          abort("only a degrade asks for a seed")
-        })
+    Turns({ parts, cycles, lap, }) => {
+      let ids : Array[InstructionId] = []
+      for part in parts {
+        ids.push(compile_child(part))
       }
-      compile(turns.map(compile_child).as_steps(compile))
+      if ids.all(id => self.is_silence(id)) {
+        self.silence_id
+      } else {
+        let start = self.push_children(ids)
+        let weights = cycles.iter().map(cycles => cycles.count).collect()
+        let (weight_start, _) = self.push_cumulative_weights(weights)
+        self.emit(
+          Turns(start~, weight_start~, count=ids.length(), lap=lap.count),
+        )
+      }
     }
     Reverse(child) => {
       let id = compile_child(child)
@@ -687,6 +695,10 @@ fn ScoreCompiler::verify_and_cost(
       // A sequence also keeps a frame to continue over more than one cycle.
       Sequence(start~, count~) | Weighted(start~, count~, ..) =>
         widest_child(start, count, count)
+      Turns(start~, count~, ..) => {
+        let child_budget = widest_child(start, count, 0)
+        { ..child_budget, stack: 1 + child_budget.stack, }
+      }
       Affine(child~, ..) | Ply(child~, ..) => verify(child)
       Reverse(child~) | Iter(child~, ..) | LoopCycle(child~, ..) => {
         let child_budget = verify(child)
@@ -770,8 +782,8 @@ fn ScoreCompiler::verify_and_cost(
     budget
   }
   // The widest of `count` children from `start`. `waiting` frames lie on the
-  // stack below the first child, and one fewer below each next: the siblings
-  // still to run.
+  // stack below the first child, and one fewer below each next while there are
+  // any: the siblings still to run.
   and widest_child = fn(
     start : Int32,
     count : Int32,
@@ -780,7 +792,10 @@ fn ScoreCompiler::verify_and_cost(
     let mut budget = NodeBudget::leaf()
     for index in 0..<count {
       let child = verify(children[start + index])
-      budget = budget.widest({ ..child, stack: waiting - index + child.stack, })
+      budget = budget.widest({
+        ..child,
+        stack: (waiting - index).max(0) + child.stack,
+      })
     }
     budget
   }
@@ -805,7 +820,9 @@ fn ScoreCompiler::verify_and_cost(
         }
         total
       }
-      Sequence(start~, count~) | Weighted(start~, count~, ..) => {
+      Sequence(start~, count~)
+      | Weighted(start~, count~, ..)
+      | Turns(start~, count~, ..) => {
         let mut widest = 0L
         for index in 0..<count {
           let child_fanout = point_fanout(children[start + index])
@@ -859,6 +876,13 @@ fn ScoreCompiler::verify_and_cost(
           total += static_cost(children[start + index])
         }
         total
+      }
+      Turns(start~, count~, ..) => {
+        let mut most = 0L
+        for index in 0..<count {
+          most = most.max(static_cost(children[start + index]))
+        }
+        most
       }
       Affine(child~, factor~, ..) => static_cost(child) * rate_ceil(factor)
       Scramble(child~, slots~, ..) => static_cost(child) * slots

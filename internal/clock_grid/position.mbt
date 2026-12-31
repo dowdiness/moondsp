@@ -330,6 +330,18 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
+/// Where a step that is `start..end` of each `total` cycles is in its own cycles: add this to
+/// the cycle outside. It has played `lap` times before, and goes on where it stopped.
+pub fn turn_offset(
+  lap : Int64,
+  start~ : Int64,
+  end~ : Int64,
+  total~ : Int64,
+) -> Int64 {
+  lap * (end - start - total) - start
+}
+
+///|
 /// Compare phase / den with bound / total without forming a signed product.
 pub fn compare_slot(
   phase : Int64,

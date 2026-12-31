@@ -90,6 +90,16 @@ pub fn Repeat::aligned_to(self : Repeat, grid : Period) -> Repeat {
 }
 
 ///|
+/// Of a step that plays in some part of each cycle. By the end of the cycle the change has
+/// finished, wherever in the cycle the step is.
+#internal(score_compilation)
+pub fn Repeat::settled_with_cycle(self : Repeat) -> Repeat {
+  guard self.settles is At(end) else { return self }
+  let whole = Settling::from(() => @time.Rational::from_int64(end.ceil()))
+  { ..self, settles: whole, }
+}
+
+///|
 pub fn Repeat::scaled_by(self : Repeat, scale : TimeScale) -> Repeat {
   let settles = match self.settles {
     At(end) => Settling::from(() => end.div_checked(scale.factor))

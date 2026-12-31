@@ -224,6 +224,7 @@ pub fn Repeat::every_cycle() -> Self
 pub fn Repeat::looped(Self, @time.CycleCount) -> Self
 pub fn Repeat::once_until(@time.Rational) -> Self
 pub fn Repeat::scaled_by(Self, TimeScale) -> Self
+pub fn Repeat::settled_with_cycle(Self) -> Self
 pub fn Repeat::shifted(Self, @time.Rational) -> Self
 pub fn Repeat::steady() -> Self
 pub fn Repeat::varying(Self) -> Self

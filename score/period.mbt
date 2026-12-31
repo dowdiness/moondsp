@@ -249,7 +249,8 @@ fn fit_to_cycle_slots(slots : ArrayView[Repetition]) -> Repetition {
   if slots.is_empty() {
     Silent
   } else {
-    Repetition::one_cycle() & combine_all(slots, empty=Silent)
+    Repetition::one_cycle() &
+    combine_all(slots, empty=Silent).map(@pattern.Repeat::settled_with_cycle)
   }
 }
 
@@ -283,7 +284,7 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
       if rhythm.is_silent() {
         Silent
       } else {
-        Repetition::one_cycle() & child
+        fit_to_cycle_slots([child])
       }
     Degrade(child, probability, _) =>
       if probability.value == 0.0 || probability.value == 1.0 {
