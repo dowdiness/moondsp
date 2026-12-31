@@ -248,6 +248,6 @@ Compilation, analysis, and graph replacement may allocate. `process` on an
 `PatchRuntime` operates on preallocated runtime state and renders
 into the buffers it owns.
 
-- [Technical reference](../docs/technical-reference.md#351-compiled-graph--runtime-control-surface)
-- [Graph boundary ADR](../docs/decisions/0010-compiled-template-runtime-boundary.md)
-- [External DSL lowering](../docs/external-dsl-lowering.md)
+- [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#351-compiled-graph--runtime-control-surface)
+- [Graph boundary ADR](https://github.com/dowdiness/moondsp/blob/main/docs/decisions/0010-compiled-template-runtime-boundary.md)
+- [External DSL lowering](https://github.com/dowdiness/moondsp/blob/main/docs/external-dsl-lowering.md)

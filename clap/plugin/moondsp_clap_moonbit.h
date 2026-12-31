@@ -2,7 +2,7 @@
 #define MOONDSP_CLAP_MOONBIT_H
 
 /*
- * Stable C ABI exported by the MoonBit payload in clap_plugin/clap_payload.mbt
+ * Stable C ABI exported by the MoonBit payload in clap/plugin/clap_payload.mbt
  * through `#export_name`. Keep these declarations in sync with that file; the
  * CLAP build scripts compile the payload C with this header included, so a
  * mismatched signature fails the build.

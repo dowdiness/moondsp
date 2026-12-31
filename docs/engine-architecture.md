@@ -154,7 +154,8 @@ Shared authoring identity:
 | [`palette/`](../palette/) | Built-in sound vocabulary for score events and consumers that do not need the pattern engine, such as embedded sequencers | `Sound`, `Kind`, `Note`, `Catalog` |
 | [`score/`](../score/) | Composes playable patterns from notes, sounds played by name, and rests | `Pattern`, `note`, `sound`, `play`, `rest`, `sequence`, `stack`, `ScoreEvent` |
 | [`mini/`](../mini/README.mbt.md) | Mini-notation parsing, causal draft editing, and frozen playback inputs with exact pattern origins | `parse`, `parse_song`, `parse_doc`, `Draft`, `PlaybackInput` |
-| [`song/`](../song/README.mbt.md) | Places layered sections on a timeline and lists their playback entries | `section`, `arrange`, `Song[C]`, `Section[C]`, `SectionLayer[C]`, `SongPart[C]`, `SongEntry[O]` |
+| [`timeline/`](../timeline/README.mbt.md) | Places layered sections on a timeline | `section`, `arrange`, `Section`, `Timeline` |
+| [`song/`](../song/) | A pattern or a timeline with its tempo, effects and sounds, checked against the playback budgets | `Song`, `from_pattern`, `from_timeline`, `SongInfo`, `SongProblem` |
 | [`meter/`](../meter/) | Pure immutable musical time coordinates and exact sample/cycle grid conversions (zero mutable clock state) | `SampleRate`, `Tempo`, `BlockFrames`, `TickGrid`, `InvalidSampleRate`, `InvalidBlockSize`, `TempoOutOfRange` |
 | [`transport/`](../transport/README.mbt.md) | One musical clock, exact sample and position conversions, and independent step loops with live edits | `Clock`, `Reachable`, `StepRate`, `StepLayout`, `Steps[T]`, `Track[T]`, `Playhead[T]`, `Cue[T]`, `StepView[T]`, `NextStep[T]`, `LoopView[T]`, `Sequencer[T]`, `StepLayoutError`, `LoopLengthChange`, `ClockStatus`, `BlockStatus` |
 | [`step_score/`](../step_score/) | Step grids of up to 64 slots, each a sound or a rest, with equal subdivisions in each cycle, for embedded playback | `GridShape`, `GridError`, `StepScore` |
@@ -171,14 +172,14 @@ Shared authoring identity:
 | [`browser/`](../browser/README.md) | Exports for JavaScript: graphs in an AudioWorklet, scores in a worker | `graph_host_*`, `score_*`, `player_*`, `browser_abi.baseline` |
 | [`packages/browser/`](../packages/browser/README.md) | Local distribution bundle for `@moondsp/browser` (TypeScript declarations, JS API wrapper, processor, release Wasm) | `PatchEngine`, `Patch`, `PatchUpdate` |
 | [`examples/basic-synth/`](../examples/basic-synth/README.md) | Shared synth core with framework-free TypeScript and Svelte 5 UI adapters | `AudioView`, `AudioActions`, `App.svelte`, `startApplication` |
-| [`clap_engine/`](../clap_engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynth`, `PARAM_*`, `default_patch` |
-| [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
-| [`clap_plugin/`](../clap_plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
+| [`clap/engine/`](../clap/engine/README.mbt.md) | Polyphonic subtractive synth engine core tailored for CLAP plugins (preallocated voices, note ID / wildcard matching) | `ClapSynth`, `PARAM_*`, `default_patch` |
+| [`clap/host/`](../clap/host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
+| [`clap/plugin/`](../clap/plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
 | [`render/`](../render/README.mbt.md) | Records Mini or MoonBit music and captures player output as stereo samples or WAV bytes | `audio`, `capture`, `player`, `Audio` |
 | [`presets/recordings/`](../presets/recordings/) | Factory FLAC files shared by `render` and CLI | `file`, `files` |
 | [`sample_files/`](../sample_files/README.mbt.md) | The manifest that names the samples of a project | `parse_manifest`, `load` |
 | [`codec/pcm/`](../codec/pcm/README.mbt.md) | A WAV or FLAC recording as PCM at the rate of its host. Offline only | `decode` |
-| [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/) | The `moondsp` command line, with behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `@render.Job` |
+| [`cli/main/`](../cli/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/) | The `moondsp` command line, with behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `@render.Job` |
 
 ---
 
@@ -202,18 +203,18 @@ Shared authoring identity:
 │   ├── song/           Long-form song layout: sections, layers, parts, playback entries
 │   └── scheduler/      Bridges pattern events to voice pool and DSP parameter binding
 │
-├── Platform Adapters & Frontends
+├── Platform Adapters & Frontends (`cli/`, `browser/` and `clap/` are modules of their own, joined by `moon.work`)
 │   ├── browser/        Exports for AudioWorklets and workers (wasm-gc)
 │   ├── web/            Browser demo UI and AudioWorklet processor
-│   ├── browser_test/   Browser integration test wrapper (Playwright)
+│   ├── browser/probes/ Browser integration test wrapper (Playwright)
 │   ├── packages/browser/       Packaged JS/TS API, Worklet, and release Wasm
 │   ├── packages/browser/host/  Separate JS-target MoonBit lifetime binding
 │   ├── examples/basic-synth/   Shared core with vanilla and Svelte adapters
-│   ├── clap_engine/    Native CLAP synth engine core around graph + voice pool
-│   ├── clap_host/      Primitive integer-handle bridge for C CLAP shims
-│   ├── clap_plugin/    Native CLAP prototype payload and C ABI shim (passes clap-validator)
+│   ├── clap/engine/   Native CLAP synth engine core around graph + voice pool
+│   ├── clap/host/     Primitive integer-handle bridge for C CLAP shims
+│   ├── clap/plugin/   Native CLAP prototype payload and C ABI shim (passes clap-validator)
 │   ├── cli/            The `moondsp` command line
-│   └── cmd/main/       Its executable
+│   └── cli/main/       Its executable
 │
 └── docs/               Architecture blueprint, technical reference, ADRs, performance findings
 ```
@@ -255,7 +256,7 @@ moon test pattern
 moon info && moon fmt
 
 # Check a score from the command line (also --target wasm)
-moon run cmd/main -- examples/kalimba-garden.mini
+moon run cli/main -- examples/kalimba-garden.mini
 ```
 
 ### Live Application Development (`web/live`)

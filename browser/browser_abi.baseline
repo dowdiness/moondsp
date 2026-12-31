@@ -4,7 +4,7 @@
 
 ## browser/pkg.generated.mbti
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/browser"
+package "dowdiness/moondsp-browser"
 
 import {
   "moonbitlang/core/debug",

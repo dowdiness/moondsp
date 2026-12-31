@@ -1,21 +1,21 @@
 # CLAP synth engine
 
-`clap_engine` provides the core polyphonic synthesizer engine backing moondsp's
+`clap/engine` provides the core polyphonic synthesizer engine backing moondsp's
 native CLAP plugin prototype. It orchestrates a voice pool (`VoicePool`),
 parameter management, note lifecycle tracking, voice stealing, and stereo
 sample rendering without depending on host-specific C types.
 
 ## Architecture context
 
-In moondsp's layered design, `clap_engine` sits between native host bindings
+In moondsp's layered design, `clap/engine` sits between native host bindings
 and the DSP graph / voice subsystem:
 
 ```text
 [ moondsp_clap.c ] (C CLAP ABI plugin entry point)
    ↓
-[ clap_host ] (flat primitive handle bridge)
+[ clap/host ] (flat primitive handle bridge)
    ↓
-[ clap_engine ] ← (polyphonic CLAP synth engine, voice lifecycle, params)
+[ clap/engine ] ← (polyphonic CLAP synth engine, voice lifecycle, params)
    ↓
 [ voice ] (VoicePool, voice allocation, stealing)
    ↓
@@ -24,11 +24,11 @@ and the DSP graph / voice subsystem:
 [ dsp ] (oscillators, filters, envelopes, buffers)
 ```
 
-- **Upstream consumers**: [`clap_host/`](../clap_host/) wraps this engine in
-  a flat integer-handle C ABI for use by `moondsp_clap.c` / `clap_plugin/`.
-- **Downstream dependencies**: [`voice/`](../voice/) manages polyphony and
-  voice stealing; [`graph/`](../graph/) compiles and runs the default stereo
-  synth template; [`dsp/`](../dsp/) executes sample-level DSP operations.
+- **Upstream consumers**: [`clap/host/`](../host/) wraps this engine in
+  a flat integer-handle C ABI for use by `moondsp_clap.c` / `clap/plugin/`.
+- **Downstream dependencies**: [`voice/`](../../voice/) manages polyphony and
+  voice stealing; [`graph/`](../../graph/) compiles and runs the default stereo
+  synth template; [`dsp/`](../../dsp/) executes sample-level DSP operations.
 
 ## API quick reference
 
@@ -48,7 +48,7 @@ voice count. The engine preallocates all buffers and voice slots up front.
 ```mbt check
 ///|
 test "initialize clap synth engine and process audio" {
-  let engine = @clap_engine.ClapSynth(
+  let engine = @engine.ClapSynth(
     sample_rate=48000.0,
     max_block_size=128,
     max_voices=8,
@@ -115,11 +115,11 @@ returns 0 and every sample reads 0.
 ```mbt check
 ///|
 test "out-of-range host values leave the engine unchanged" {
-  let engine = @clap_engine.ClapSynth(max_block_size=128) catch {
+  let engine = @engine.ClapSynth(max_block_size=128) catch {
     _ => fail("failed to initialize clap engine")
   }
-  assert_true(engine.set_param(@clap_engine.PARAM_PAN, 0.5))
-  assert_true(!engine.set_param(@clap_engine.PARAM_PAN, 2.0))
+  assert_true(engine.set_param(@engine.PARAM_PAN, 0.5))
+  assert_true(!engine.set_param(@engine.PARAM_PAN, 2.0))
   assert_eq(engine.pan(), 0.5)
   assert_true(!engine.note_on(note_id=1, key=60, velocity=1.5))
   assert_eq(engine.process(256), 0)

@@ -84,7 +84,7 @@ def build(tmp):
         ["moon", "build", "--release", "--target", "native", "--quiet", PACKAGE],
         cwd=ROOT, env=ENV, check=True,
     )
-    c = ROOT / "_build/native/release/build" / PACKAGE / "m33_count.c"
+    c = ROOT / "_build/native/release/build/dowdiness/moondsp" / PACKAGE / "m33_count.c"
     # The package's marker.c is the host's marker; STUBS defines this one.
     stubs = tmp / "stubs.c"
     stubs.write_text(STUBS)

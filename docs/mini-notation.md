@@ -439,7 +439,7 @@ atoms use the complete brace token as their core span; all compiled chord voices
 and repeats retain that single source atom. Nodes retain parents, children,
 relative weights, and ordered modifier spans.
 
-The main-thread `browser_authoring.project_notation` export adds compiled
+The main-thread `authoring.project_notation` export adds compiled
 `events` with source-node indices, start/end cycle positions, and pitches.
 Exact event origins link repeated events and chord voices back to the same
 written atom. Rests remain selectable source nodes without fabricated events.

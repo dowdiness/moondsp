@@ -5,7 +5,7 @@ repo_root=$(cd "$(dirname "$0")/.." && pwd)
 moon_home=${MOON_HOME:-$HOME/.moon}
 cc=${WINDOWS_CC:-x86_64-w64-mingw32-gcc}
 out_dir="$repo_root/_build/windows/release/clap"
-payload_c="$repo_root/_build/native/release/build/clap_plugin/clap_plugin.c"
+payload_c="$repo_root/_build/native/release/build/dowdiness/moondsp-clap/plugin/plugin.c"
 clap_include="$repo_root/third_party/clap/include"
 output="$out_dir/moondsp-synth.clap"
 
@@ -44,7 +44,7 @@ if [[ ! -f "$clap_include/clap/entry.h" ]]; then
   exit 1
 fi
 
-MOONBIT_NEW_NATIVE=0 moon -C "$repo_root" build --target native --release clap_plugin
+MOONBIT_NEW_NATIVE=0 moon -C "$repo_root" build --target native --release clap/plugin
 mkdir -p "$out_dir"
 
 runtime_objects=()
@@ -59,8 +59,8 @@ done
   -I"$clap_include" \
   -I"$moon_home/include" \
   -o "$output" \
-  "$repo_root/clap_plugin/moondsp_clap.c" \
-  -include "$repo_root/clap_plugin/moondsp_clap_moonbit.h" \
+  "$repo_root/clap/plugin/moondsp_clap.c" \
+  -include "$repo_root/clap/plugin/moondsp_clap_moonbit.h" \
   "$payload_c" \
   "${runtime_objects[@]}" \
   -static-libgcc \

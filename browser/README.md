@@ -32,8 +32,8 @@ In moondsp's layered design, `browser` is what a page, a worker or an AudioWorkl
   `web/live/`, and the `@moondsp/browser` package.
 - **Downstream dependencies**: Delegates graph compilation and mounting to
   [`engine/`](../engine/) (`PatchEngine`); delegates pattern/song playback to
-  [`player/`](../player/) (ADR-0029) through its adapter
-  `browser/internal/playback_host`, and `player` drives
+  [`player/`](../player/) (ADR-0029) in
+  `playback_host.mbt`, and `player` drives
   [`scheduler/`](../scheduler/); uses
   [`dsp/`](../dsp/) and [`graph/`](../graph/) for demo and probe templates.
 
@@ -232,7 +232,7 @@ Submit tempo changes with the score.
 
 Fixed compiled-graph proof harnesses (`init_compiled_*`, `queue_compiled_*`,
 `init_demo`, `tick`, `tick_source`, `reset_phase`, `get_browser_*`) live in
-`browser_test/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
+`browser/probes/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
 artifact exports only the Graph Host and Scheduler Playback APIs.
 
 ## Threading and call order

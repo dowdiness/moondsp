@@ -112,7 +112,7 @@ def run(*args, cwd=ROOT):
 
 def m33(tmp):
     run("moon", "build", "--target", "native", "--release", "--quiet", PROBE)
-    c = ROOT / "_build/native/release/build" / PROBE / "native_render_allocations.c"
+    c = ROOT / "_build/native/release/build/dowdiness/moondsp" / PROBE / "native_render_allocations.c"
     include = pathlib.Path.home() / ".moon/include"
     obj = tmp / "probe.o"
     run("arm-none-eabi-gcc", *M33_FLAGS, f"-I{include}", "-c", str(c), "-o", str(obj))
@@ -253,7 +253,7 @@ def web():
         failures.append(f"backends disagree: {outputs}")
     print(f"\nProbe output on native, wasm-gc and JS: {outputs['native']}")
     run("moon", "build", "--release", "--target", "wasm-gc", "--output-wat", WEB_PROBE)
-    wat = next((ROOT / "_build/wasm-gc/release/build" / WEB_PROBE).glob("*.wat")).read_text()
+    wat = next((ROOT / "_build/wasm-gc/release/build/dowdiness/moondsp" / WEB_PROBE).glob("*.wat")).read_text()
     # Parse each WAT function as a balanced form; instruction indentation varies
     # by compiler version and shallow instructions can resemble top-level forms.
     funcs, balanced = bodies(wat, r"^\s*\(func \$(\S+)")
@@ -285,7 +285,7 @@ def web():
         if f64 or mixed or allocs:
             failures.append(f"wasm-gc {name}: f64={f64} f32<->f64={mixed} allocations={allocs}")
     run("moon", "build", "--release", "--target", "js", WEB_PROBE)
-    js = next((ROOT / "_build/js/release/build" / WEB_PROBE).glob("*.js")).read_text()
+    js = next((ROOT / "_build/js/release/build/dowdiness/moondsp" / WEB_PROBE).glob("*.js")).read_text()
     funcs = {}
     js_pattern = re.compile(r"^function (\S+)\(", re.M)
     js_matches = list(js_pattern.finditer(js))

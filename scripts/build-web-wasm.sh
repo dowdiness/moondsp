@@ -6,10 +6,10 @@
 set -eu
 
 repo_dir="$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)"
-build_dir="$repo_dir/_build/wasm-gc/release/build"
+build_dir="$repo_dir/_build/wasm-gc/release/build/dowdiness/moondsp-browser"
 web_dir="$repo_dir/web"
 
-(cd "$repo_dir" && moon build browser browser_test --target wasm-gc --release)
+(cd "$repo_dir" && moon build browser browser/probes --target wasm-gc --release)
 
-cp "$build_dir/browser/browser.wasm" "$web_dir/moonbit_dsp.wasm"
-cp "$build_dir/browser_test/browser_test.wasm" "$web_dir/moonbit_dsp_test.wasm"
+cp "$build_dir/moondsp-browser.wasm" "$web_dir/moonbit_dsp.wasm"
+cp "$build_dir/probes/probes.wasm" "$web_dir/moonbit_dsp_test.wasm"

@@ -1,5 +1,5 @@
 // A text with sounds is the same music in the editor as on the command line.
-//   node web/live/scripts/sync-assets.mjs && moon build cmd/main --target native --release
+//   node web/live/scripts/sync-assets.mjs && moon build cli/main --target native --release
 //   node web/live/scripts/compare-with-command-line.mjs <moondsp>
 // tests/playback-output.spec.ts shows that a browser gives out what the engine renders.
 import assert from "node:assert/strict";

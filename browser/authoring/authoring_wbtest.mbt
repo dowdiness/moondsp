@@ -234,6 +234,7 @@ test "rest probes share the projection event and expansion bounds" {
 
 ///|
 /// The first literal in the text that `input` was made from, for a row.
+#warnings("-alert_two_instances")
 fn first_literal_frame_serial(
   draft : @mini.Draft,
   input : @mini.PlaybackInput,
@@ -248,6 +249,7 @@ fn first_literal_frame_serial(
 }
 
 ///|
+#warnings("-alert_score_compilation")
 test "onset lookup keeps exact references but retires edited literal geometry" {
   let draft = @mini.Draft("let motif = note(\"60\"); motif") catch {
     _ => fail("expected draft")

@@ -8,6 +8,7 @@ let bank : Lazy[@sound_bank.Sounds] = Lazy(() => @presets.standard())
 /// `on_read` gets it, unless the sounds cannot be read: then the draft of the whole text
 /// has the reason and its place.
 #export_name("catalog_below")
+#warnings("-alert_sound_bank")
 pub fn catalog_below(
   sounds : String,
   samples : @palette.Catalog,

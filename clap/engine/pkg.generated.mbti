@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/clap_engine"
+package "dowdiness/moondsp-clap/engine"
 
 import {
   "dowdiness/moondsp/graph",

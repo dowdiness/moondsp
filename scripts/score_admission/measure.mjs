@@ -10,10 +10,10 @@ const cases = [
   ...readdirSync('examples').filter(name => name.endsWith('.mini')).sort()
     .map(name => [name, readFileSync(`examples/${name}`, 'utf8'), true]),
 ];
-const build = '_build/wasm-gc/release/build/';
+const build = '_build/wasm-gc/release/build/dowdiness/';
 const moduleAt = path => new WebAssembly.Module(readFileSync(build + path));
-const browser = moduleAt('browser/browser.wasm');
-const probe = moduleAt('scripts/score_admission/score_admission.wasm');
+const browser = moduleAt('moondsp-browser/moondsp-browser.wasm');
+const probe = moduleAt('moondsp/scripts/score_admission/score_admission.wasm');
 const times = [];
 const imports = {
   benchmark: { mark() { times.push(performance.now()); } },

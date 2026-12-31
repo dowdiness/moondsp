@@ -6,7 +6,7 @@
 
 - Compile DSP graphs; do not interpret them on the render path.
 - **No audio-thread allocation: pre-allocated buffers only.**
-- Keep CLAP C ABI details in `clap_plugin/`, primitive handles in `clap_host/`, synth state in `clap_engine/`, and reusable DSP below them.
+- Keep CLAP C ABI details in `clap/plugin/`, primitive handles in `clap/host/`, synth state in `clap/engine/`, and reusable DSP below them.
 - Do not let CLAP host/plugin details leak into graph, voice, pattern, scheduler, or browser packages.
 - Never call the CLAP prototype DAW-ready without stable bridge symbols, a real host/DAW load, and an audio-thread allocation audit.
 - `Patch[K]` (named `Node`s + validated `Binding`s) is the public authoring/runtime blueprint; `AnalyzedGraph` is maintained internally behind `graph/internal/` as the compilation exchange boundary. Nodes are addressed by name everywhere outside analysis and compile. See ADR-0010, ADR-0043, and `scripts/check-public-boundary.sh` when changing this boundary.
@@ -34,7 +34,7 @@ moon build --target wasm-gc
 scripts/smoke-clap-prototype.sh
 ```
 
-- Before every push: always run the Boundary Check job's steps, whatever the change touches: `moon check --target all --deny-warn`, `scripts/check-public-boundary.sh`, `scripts/check-architecture-boundaries.sh`, `scripts/check-hosts-outside.py`, `scripts/check-incr-import-boundaries.sh`, `scripts/check-browser-abi.sh`, and `scripts/check-native-render-allocations.py`. Run the other `.github/workflows/` jobs for the surfaces the change touches.
+- Before every push: always run the Boundary Check job's steps, whatever the change touches: `moon check --target all --deny-warn`, `scripts/check-public-boundary.sh`, `scripts/check-architecture-boundaries.sh`, `scripts/check-incr-import-boundaries.sh`, `scripts/check-browser-abi.sh`, and `scripts/check-native-render-allocations.py`. Run the other `.github/workflows/` jobs for the surfaces the change touches.
 - MoonBit behavior changes: check coherent changes with `moon check` and run the affected test file or package, including sibling tests; use the full suite when shared behavior or public APIs change. Fix failures before building on the change, not by running checks after every individual file edit.
 - Public API changes: run `moon info` and inspect `.mbti` diffs. Before committing MoonBit source changes, run `moon info && moon fmt`; investigate unexpected generated changes.
 - Browser changes: build the relevant target and exercise the actual browser surface when available.

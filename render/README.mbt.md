@@ -24,7 +24,7 @@ A source error is available as `Compile(Source(problem))`.
 `samples` is a read-only view of interleaved stereo floats in left,
 right order. `wav()` returns bytes in 16-bit PCM by default. Use
 `audio.wav(format=PcmI24)` for 24-bit output. See
-[render-to-file](../examples/render-to-file/README.md) for file I/O.
+[render-to-file](https://github.com/dowdiness/moondsp/blob/main/examples/render-to-file/README.md) for file I/O.
 
 ## Play your own recording
 
@@ -214,7 +214,7 @@ keeping the tempo and full length so recordings line up. It returns `None`
 for an id absent from the song.
 
 For a complete piece written in MoonBit, try the
-[piano and kalimba example](../examples/compose/main.mbt).
+[piano and kalimba example](https://github.com/dowdiness/moondsp/blob/main/examples/compose/main.mbt).
 From the repository root, run `moon run examples/compose --target native --release`.
 Open `phrase.wav` to hear the four sections. An optional argument after
 `--` sets the output path.
