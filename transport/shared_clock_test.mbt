@@ -661,7 +661,7 @@ test "resetting a running clock discards unread steps" {
 }
 
 ///|
-test "check 1: order of shared clock block and track reads matches four-block scenario" {
+test "a track read with the clock's block gets each step in its own block" {
   let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
     @meter.SampleRate(48000.0),
@@ -699,7 +699,7 @@ test "check 1: order of shared clock block and track reads matches four-block sc
 }
 
 ///|
-test "check 2: two rates on one clock, stop opens no block, start replays identically" {
+test "two rates on one clock, stop opens no block, start replays identically" {
   let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
     @meter.SampleRate(48000.0),
@@ -761,7 +761,7 @@ test "check 2: two rates on one clock, stop opens no block, start replays identi
 }
 
 ///|
-test "check 3: non-integer step widths at 22050 Hz and 256-frame blocks on one clock" {
+test "non-integer step widths at 22050 Hz and 256-frame blocks on one clock" {
   let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
     @meter.SampleRate(22050.0),
@@ -808,7 +808,7 @@ test "check 3: non-integer step widths at 22050 Hz and 256-frame blocks on one c
 }
 
 ///|
-test "check 4: tempo change 120 to 60 BPM at sample 6000 across two tracks" {
+test "tempo change 120 to 60 BPM at sample 6000 across two tracks" {
   let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
     @meter.SampleRate(48000.0),
@@ -856,7 +856,7 @@ test "check 4: tempo change 120 to 60 BPM at sample 6000 across two tracks" {
 ///|
 /// Reads one step of a 6001-frame block, then takes the next 6000 frames,
 /// samples 6001 up to 12001.
-fn check_unread_step_is_dropped(
+fn unread_step_is_dropped(
   track : @transport.Track[Int32],
   next_block : (Int32) -> @transport.Block? raise,
 ) -> Unit raise {
@@ -879,7 +879,7 @@ fn check_unread_step_is_dropped(
 }
 
 ///|
-test "check 5: an unread step is dropped, on a shared track and on a sequencer" {
+test "an unread step is dropped, on a shared track and on a sequencer" {
   let steps = @transport.Steps(
     [
       for i in 0..<16 => Some(i)
@@ -891,12 +891,12 @@ test "check 5: an unread step is dropped, on a shared track and on a sequencer" 
   let clock = @transport.Clock::at_start(tempo, sample_rate)
   let track = @transport.Track(steps, clock)
   clock.start()
-  check_unread_step_is_dropped(track, frames => {
+  unread_step_is_dropped(track, frames => {
     clock.next_block(@meter.BlockFrames(frames))
   })
   let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
   sequencer.start()
-  check_unread_step_is_dropped(sequencer.track, frames => {
+  unread_step_is_dropped(sequencer.track, frames => {
     sequencer.next_block(@meter.BlockFrames(frames))
   })
 }
@@ -907,7 +907,7 @@ test "check 5: an unread step is dropped, on a shared track and on a sequencer" 
 /// samples the track does not read. The next block starts at sample 6050: a
 /// cursor kept from the first block would deliver step 1 there at offset 0;
 /// a re-synced one delivers step 2, at 12000 - 6050 = 5950.
-fn check_step_in_a_gap_is_dropped(
+fn step_in_a_gap_is_dropped(
   gap : (@transport.Clock) -> Unit raise,
 ) -> Unit raise {
   let clock = @transport.Clock::at_start(
@@ -942,22 +942,20 @@ fn check_step_in_a_gap_is_dropped(
 }
 
 ///|
-test "check 6: a step in skipped samples is dropped" {
-  check_step_in_a_gap_is_dropped(clock => {
-    assert_eq(clock.advance(100U), Completed)
-  })
+test "a step in skipped samples is dropped" {
+  step_in_a_gap_is_dropped(clock => assert_eq(clock.advance(100U), Completed))
 }
 
 ///|
-test "check 6: a step in a block the track did not read is dropped" {
-  check_step_in_a_gap_is_dropped(clock => {
+test "a step in a block the track did not read is dropped" {
+  step_in_a_gap_is_dropped(clock => {
     assert_true(clock.next_block(@meter.BlockFrames(100)) is Some(_))
   })
 }
 
 ///|
-test "check 6: advance closes the open block, even by zero samples" {
-  for skipped in [0U, 100U] {
+test "advance ends the open block, and by zero samples changes nothing" {
+  let playing = () => {
     let clock = @transport.Clock::at_start(
       @meter.Tempo(120.0),
       @meter.SampleRate(48000.0),
@@ -972,22 +970,32 @@ test "check 6: advance closes the open block, even by zero samples" {
       clock,
     )
     clock.start()
-    guard clock.next_block(@meter.BlockFrames(12001)) is Some(b0) else {
-      fail("expected b0")
-    }
-    assert_true(track.next(b0) is Some({ index: 0, offset: 0, .. }))
-    assert_eq(clock.advance(skipped), Completed)
-    // Steps 1 and 2 of b0 are lost.
-    assert_true(track.next(b0) is None)
-    guard clock.next_block(@meter.BlockFrames(6000)) is Some(b1) else {
-      fail("expected b1")
-    }
-    // Step 3 is at sample 18000.
-    let offset = 5999 - skipped.reinterpret_as_int()
-    assert_true(
-      track.next(b1) is Some({ index: 3, offset: at, .. }) && at == offset,
-    )
+    (clock, track)
   }
+  // The block holds steps 0, 1 and 2, at samples 0, 6000 and 12000.
+  let (clock, track) = playing()
+  guard clock.next_block(@meter.BlockFrames(12001)) is Some(b0) else {
+    fail("expected b0")
+  }
+  assert_true(track.next(b0) is Some({ index: 0, offset: 0, .. }))
+  assert_eq(clock.advance(100U), Completed)
+  // Steps 1 and 2 are lost.
+  assert_true(track.next(b0) is None)
+  guard clock.next_block(@meter.BlockFrames(6000)) is Some(b1) else {
+    fail("expected b1")
+  }
+  // The block begins at sample 12101, and step 3 is at 18000.
+  assert_true(track.next(b1) is Some({ index: 3, offset: 5899, .. }))
+
+  let (clock, track) = playing()
+  guard clock.next_block(@meter.BlockFrames(12001)) is Some(b0) else {
+    fail("expected b0")
+  }
+  assert_true(track.next(b0) is Some({ index: 0, offset: 0, .. }))
+  assert_eq(clock.advance(0U), Completed)
+  assert_true(track.next(b0) is Some({ index: 1, offset: 6000, .. }))
+  assert_true(track.next(b0) is Some({ index: 2, offset: 12000, .. }))
+  assert_true(track.next(b0) is None)
 }
 
 ///|
@@ -1053,7 +1061,7 @@ fn Bass::render(self : Bass, block : @transport.Block) -> Unit {
 }
 
 ///|
-test "check 10: a drum part opens each block and a bass part reads with it" {
+test "a drum part opens each block and a bass part reads with it" {
   let drums = Drums::new()
   let line = @transport.Steps(
     [Some(40), Some(43)],
@@ -1068,7 +1076,7 @@ test "check 10: a drum part opens each block and a bass part reads with it" {
       bass.render(block)
     }
   }
-  // Drums: steps 0, 2 and 4 of 16. Bass: steps 0 to 3 of 11, as in check 3.
+  // Drums: steps 0, 2 and 4 of 16. Bass: steps 0 to 3 of 11.
   assert_eq(drums.heard, [(0, "kick"), (137, "kick"), (17, "kick")])
   assert_eq(bass.heard, [(0, 40), (170, 43), (83, 40), (252, 43)])
 }
@@ -1165,4 +1173,34 @@ test "before the first read of a block the playhead has the new position in the 
   assert_eq(track.playhead.index(), 2)
   assert_true(track.next(block) is Some({ index: 0, offset: 0, .. }))
   assert_eq(track.playhead.index(), 1)
+}
+
+///|
+test "after a restart a block that begins where an earlier one ended starts from the clock" {
+  // The first 6,000 samples after the restart are a block the track does not
+  // read, or are skipped.
+  for skipped in [false, true] {
+    let (clock, notes) = four_sixteenths()
+    let track = @transport.Track(notes, clock)
+    let frames = @meter.BlockFrames(6000)
+    clock.start()
+    guard clock.next_block(frames) is Some(first) else { fail("no block") }
+    assert_true(track.next(first) is Some({ index: 0, offset: 0, .. }))
+    assert_true(track.next(first) is None)
+    // Step 1 moves from sample 6,000 back to 3,600, step 2 to 9,600.
+    track.set_timing(@transport.Timing(delay=-0.4))
+    clock.stop()
+    clock.start()
+    if skipped {
+      assert_eq(clock.advance(6000U), Completed)
+    } else {
+      assert_true(clock.next_block(frames) is Some(_))
+    }
+    // Samples 6,000 to 11,999, as the block after `first` would have been. Had
+    // the track kept its place from before the restart, step 1 would play at
+    // once. Its time is past: step 2 is the first, 3,600 into the block.
+    guard clock.next_block(frames) is Some(block) else { fail("no block") }
+    assert_true(track.next(block) is Some({ index: 2, offset: 3600, .. }))
+    assert_true(track.next(block) is None)
+  }
 }

@@ -1,4 +1,4 @@
-# ADR-0065: A track is read through the clock's block
+# ADR-0066: A track is read through the clock's block
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

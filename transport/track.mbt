@@ -12,14 +12,13 @@ pub struct Track[T] {
   priv mut opened : UInt64
   /// The end of that block once none of its steps is left to read, or -1
   /// while some are. The cursor below is kept only for a block that starts at
-  /// this tick.
+  /// this tick, before any restart.
   priv mut read_to : Int64
   priv mut next_period_index : Int64
   priv mut next_local_k : Int64
   priv mut next_step_index : Int32
   priv mut distance_to_next_step : Int64
   priv mut distance_per_sample : Int64
-  priv mut seen_epoch : UInt64
 }
 
 ///|
@@ -41,7 +40,6 @@ pub fn[T] Track::Track(
     next_step_index: 0,
     distance_to_next_step: 0L,
     distance_per_sample: 1L,
-    seen_epoch: clock.transport_epoch,
   }
 }
 
@@ -90,12 +88,10 @@ pub fn[T] Cue::play(self : Cue[T]) -> Unit {
 /// Take pending edits, cue selection and timing for the clock's open block.
 fn[T] Track::open_block(self : Track[T]) -> Unit {
   let clock = self.playhead.clock
-  if self.seen_epoch != clock.transport_epoch {
-    self.read_to = -1L
-    self.seen_epoch = clock.transport_epoch
-  }
+  // After a restart a block can begin at a tick where an earlier one ended.
+  let follows = self.playhead.has_floor() && self.read_to == clock.block_start
   let same_rate = self.playhead.take_pending()
-  self.sync_to_clock(same_rate)
+  self.sync_to_clock(follows && same_rate)
   self.playhead.ratchet_min_step()
   self.read_to = -1L
   self.opened = clock.blocks
@@ -103,12 +99,12 @@ fn[T] Track::open_block(self : Track[T]) -> Unit {
 }
 
 ///|
-/// Find the first boundary for this block. When it starts where the track has
-/// read to, with an unchanged `StepRate`, keep the monotonic global step
-/// cursor so live `set_timing()` updates neither duplicate nor drop steps;
-/// otherwise re-sync from the clock, which drops every step before this block.
+/// Find the first boundary for this block. With `keep_cursor`, continue from
+/// the monotonic global step cursor so live `set_timing()` updates neither
+/// duplicate nor drop steps; otherwise re-sync from the clock, which drops
+/// every step before this block.
 /// Distances are in ticks scaled by the rate's step count.
-fn[T] Track::sync_to_clock(self : Track[T], same_rate : Bool) -> Unit {
+fn[T] Track::sync_to_clock(self : Track[T], keep_cursor : Bool) -> Unit {
   let clock = self.playhead.clock
   let period_ticks = self.playhead.period_ticks
   let steps_per_period = self.playhead.rate.steps.to_int64()
@@ -116,7 +112,7 @@ fn[T] Track::sync_to_clock(self : Track[T], same_rate : Bool) -> Unit {
   let swing_scaled = self.playhead.swing_scaled
   let delay_scaled = self.playhead.delay_scaled
   self.distance_per_sample = clock.block_milli * steps_per_period
-  if same_rate && clock.block_start == self.read_to {
+  if keep_cursor {
     let block_period_index = floor_div(clock.block_start, period_ticks)
     let block_start_scaled = (
         clock.block_start - block_period_index * period_ticks

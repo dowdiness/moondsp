@@ -69,6 +69,13 @@ fn[T] Playhead::clear_min_step(self : Playhead[T]) -> Unit {
 }
 
 ///|
+/// Whether the track has read a block since the clock last started, stopped
+/// or was reset. `min_step` is the floor that block left.
+fn[T] Playhead::has_floor(self : Playhead[T]) -> Bool {
+  self.has_min_step && self.min_epoch == self.clock.transport_epoch
+}
+
+///|
 /// Normalize `(period_index, local_k)` and advance the monotonic floor to at
 /// least that global step.
 fn[T] Playhead::ratchet_to(
@@ -87,8 +94,7 @@ fn[T] Playhead::ratchet_to(
     k -= steps_per_period
     p += 1L
   }
-  if !self.has_min_step ||
-    self.min_epoch != self.clock.transport_epoch ||
+  if !self.has_floor() ||
     step_is_before(
       self.min_period_index,
       self.min_local_k,
@@ -131,8 +137,7 @@ fn[T] Playhead::is_clamped(
   local_k : Int64,
   steps_per_period : Int64,
 ) -> Bool {
-  self.has_min_step &&
-  self.min_epoch == self.clock.transport_epoch &&
+  self.has_floor() &&
   step_is_before(
     period_index,
     local_k,

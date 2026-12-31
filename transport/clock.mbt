@@ -191,14 +191,11 @@ pub fn Clock::block_end(
 }
 
 ///|
-/// Skip samples at the current tempo and close any open block. The next
-/// block picks up after the last skipped sample. A zero count moves no time
-/// but still closes an open block.
+/// Skip samples at the current tempo. The next block picks up after the
+/// last skipped sample. Once time has moved, the block that was open is over.
+/// A zero count, or a count that does not fit, changes nothing.
 pub fn Clock::advance(self : Clock, count : UInt32) -> @meter.ClockStatus {
-  if count == 0U {
-    self.block_frames = 0
-    return Completed
-  }
+  guard count > 0U else { return Completed }
   let count = count.to_uint64().reinterpret_as_int64()
   guard self.can_advance(count) else { return Exhausted }
   let to = self.sample + count

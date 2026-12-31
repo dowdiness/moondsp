@@ -20,7 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Sequencer::is_running` is new for that.
 - **Breaking:** a track takes edits, its cue and its timing at its first read of a block, for a `Sequencer` too. Its playhead
   is the clock's position in the pattern of the last block it read, so after an edit it shows the old pattern until that read.
-- `Clock::advance` closes the open block.
+- `Clock::advance` ends the open block once it has moved time.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
 
 ### The programs are modules of their own
