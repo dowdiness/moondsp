@@ -6,7 +6,8 @@ import { applySourceChanges, boundaryInfo, boundaryUnder, clampBoundary, duplica
 import { EMPTY_GRID, bandNodes, gridLayout, hitGrid, isPhraseRange, moveTargets, nearestNode, nodeAt, noteMidi, noteNodes, pitchName,
   previewNodes, rangeSibling, restNodes, soundingNodes, strokePitches,
   type GridLayout, type PreviewBlock } from "./note-grid-layout";
-import { applyNotationEdit, dispatchPatternEdit } from "./pattern-edit";
+import { applyNotationEdit } from "./notation-edit";
+import { dispatchPatternEdit } from "./pattern-edit";
 import { PLOT_LEFT_PX, ROW_H, TIME_H, W, boundedPitch, isDrag, midiAtY, plotPoint, plotScale, revealScrollTop, scoreGeometry, viewBoxPoint,
   type PlotScale } from "./score-geometry";
 import type { SourceElements } from "./source-elements";

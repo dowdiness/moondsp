@@ -12,7 +12,8 @@ import {
   projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
   keepingSelection, mapPosition, boundaryText, type Edit, type NotationProjection, type SourceChange,
 } from "./notation-structure";
-import { applyNotationEdit, dispatchPatternEdit } from "./pattern-edit";
+import { applyNotationEdit } from "./notation-edit";
+import { dispatchPatternEdit } from "./pattern-edit";
 import { columnFor } from "./roving-focus";
 import type { SourceElements, SourceSlot } from "./source-elements";
 import { noPhraseUpdates, phraseUpdateAt, trackPhraseUpdates, type PhraseUpdateFeedback, type PhraseUpdates } from "./phrase-update-status";

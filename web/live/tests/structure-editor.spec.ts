@@ -154,7 +154,7 @@ test("a weight that would make <> longer than the editor shows is refused, and s
   await expect(weight).toHaveValue("1");
 });
 
-test("a copy is refused when the editor could not show it, whatever the kind of notation", async ({ page }) => {
+test("a copy is refused when the editor could not show it", async ({ page }) => {
   await page.goto("/");
   const long = `note("<${Array.from({ length: 16 }, () => "C4").join(" ")}>")`;
   await replaceCode(page, long);
