@@ -415,6 +415,7 @@ priv enum Instruction {
   ControlValue(slots~ : ControlMask, value~ : Double)
   ControlSignal(slots~ : ControlMask, bus~ : BusId)
   SliceIndex(begin~ : Double, end~ : Double)
+  Pulse
   Sequence(start~ : Int32, count~ : Int32)
   Weighted(
     start~ : Int32,

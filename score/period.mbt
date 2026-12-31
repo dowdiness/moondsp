@@ -193,26 +193,8 @@ pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
       Reference(_, target, ..) => eval(target)
       Combine(structure) => structure_entry_period(structure.map(eval))
       Jux(base, _) | Instruments(base, _) | Control(base, _, _) => eval(base)
-      Slice(base, indices, _) => {
-        let base_period = eval(base)
-        let selector_period = indices.fold(combine=structure_entry_period, leaf=_ => {
-          EntryPeriod::one_cycle()
-        })
-        match (base_period, selector_period) {
-          (Silent, _) | (_, Silent) => Silent
-          (_, selector) => selector
-        }
-      }
-      Struct(base, rhythm) => {
-        let base_period = eval(base)
-        let selector_period = rhythm.fold(combine=structure_entry_period, leaf=_ => {
-          EntryPeriod::one_cycle()
-        })
-        match (base_period, selector_period) {
-          (Silent, _) | (_, Silent) => Silent
-          (_, selector) => selector
-        }
-      }
+      Slice(base, indices, _) => retriggered_entry_period(eval(base), indices)
+      Struct(base, rhythm) => retriggered_entry_period(eval(base), rhythm)
     }
   })
   .to_period()
@@ -354,26 +336,8 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
         })
         eval(base) & voice_repeat
       }
-      Slice(base, indices, _) => {
-        let base_repeat = eval(base)
-        let selector_repeat = indices.fold(combine=structure_repetition, leaf=_ => {
-          Repetition::one_cycle()
-        })
-        match (base_repeat, selector_repeat) {
-          (Silent, _) | (_, Silent) => Silent
-          (sounding, selector) => sounding & selector
-        }
-      }
-      Struct(base, rhythm) => {
-        let base_repeat = eval(base)
-        let selector_repeat = rhythm.fold(combine=structure_repetition, leaf=_ => {
-          Repetition::one_cycle()
-        })
-        match (base_repeat, selector_repeat) {
-          (Silent, _) | (_, Silent) => Silent
-          (sounding, selector) => sounding & selector
-        }
-      }
+      Slice(base, indices, _) => retriggered_repetition(eval(base), indices)
+      Struct(base, rhythm) => retriggered_repetition(eval(base), rhythm)
       Control(base, _, Leaf(Value(_))) => eval(base)
       Control(base, _, values) => {
         let modulation = values.fold(
@@ -579,30 +543,53 @@ pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
           LoopSummary::single(b.whole)
         }
       }
-      Slice(base, indices, _) => {
-        let b = eval(base)
-        let provider = indices.fold(combine=structure_loop_summary, leaf=_ => {
-          LoopSummary::unit()
-        })
-        if b.members.is_empty() || provider.members.is_empty() {
-          LoopSummary::silent()
-        } else {
-          LoopSummary::single(provider.whole)
-        }
-      }
-      Struct(base, rhythm) => {
-        let b = eval(base)
-        let provider = rhythm.fold(combine=structure_loop_summary, leaf=_ => {
-          LoopSummary::unit()
-        })
-        if b.members.is_empty() || provider.members.is_empty() {
-          LoopSummary::silent()
-        } else {
-          LoopSummary::single(provider.whole)
-        }
-      }
+      Slice(base, indices, _) => retriggered_loop_summary(eval(base), indices)
+      Struct(base, rhythm) => retriggered_loop_summary(eval(base), rhythm)
     }
   })
   let max_period = @time.Rational(@pattern.MAX_PERIOD, 1L)
   summary.members.iter().all(period => period is Some(p) && p <= max_period)
+}
+
+///|
+fn[T] retriggered_entry_period(
+  base_period : EntryPeriod,
+  selector : PatternTree[T],
+) -> EntryPeriod {
+  let selector_period = selector.fold(combine=structure_entry_period, leaf=_ => {
+    EntryPeriod::one_cycle()
+  })
+  match (base_period, selector_period) {
+    (Silent, _) | (_, Silent) => Silent
+    (_, selector) => selector
+  }
+}
+
+///|
+fn[T] retriggered_repetition(
+  base_repeat : Repetition,
+  selector : PatternTree[T],
+) -> Repetition {
+  let selector_repeat = selector.fold(combine=structure_repetition, leaf=_ => {
+    Repetition::one_cycle()
+  })
+  match (base_repeat, selector_repeat) {
+    (Silent, _) | (_, Silent) => Silent
+    (sounding, selector) => sounding & selector
+  }
+}
+
+///|
+fn[T] retriggered_loop_summary(
+  b : LoopSummary,
+  selector : PatternTree[T],
+) -> LoopSummary {
+  let provider = selector.fold(combine=structure_loop_summary, leaf=_ => {
+    LoopSummary::unit()
+  })
+  if b.members.is_empty() || provider.members.is_empty() {
+    LoopSummary::silent()
+  } else {
+    LoopSummary::single(provider.whole)
+  }
 }

@@ -671,12 +671,12 @@ fn ScoreQuery::find_replaced(
 }
 
 ///|
-/// The second child says which slice plays when, and for how long. The first one has what
-/// is sliced.
+/// The second child supplies trigger timing; the first supplies what sounds.
+/// When `set_slice` is true, each trigger also records its slice step.
 fn ScoreQuery::find_retriggered(
   self : ScoreQuery,
   image : ScoreImage,
-  slice : Node,
+  node : Node,
   window : Window,
   route : Route,
   depth : Int32,
@@ -685,7 +685,7 @@ fn ScoreQuery::find_retriggered(
   let base = self.note_count
   self.find_notes(
     image,
-    slice.child(image, 1),
+    node.child(image, 1),
     window,
     no_route,
     every_layer,
@@ -700,7 +700,7 @@ fn ScoreQuery::find_retriggered(
     moment.set_moment(step.starts)
     self.find_notes(
       image,
-      slice.child(image, 0),
+      node.child(image, 0),
       moment,
       route,
       every_layer,

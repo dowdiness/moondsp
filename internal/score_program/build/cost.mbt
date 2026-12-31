@@ -616,7 +616,7 @@ fn CostAnalyzer::cost_of_notes(
     Frame | Reference | Degrade =>
       self.cost_of_child(node, asked.through()).and_each_note()
     Instruments => self.cost_of_replacing(node, asked).and_each_note()
-    Slice | Struct => self.cost_of_slices(node, asked)
+    Slice | Struct => self.cost_of_retriggered(node, asked)
     Control => self.cost_of_setting(node, asked)
     Number | Signal => abort("not a pattern of notes")
   }
@@ -833,7 +833,7 @@ fn CostAnalyzer::cost_of_replacing(
 }
 
 ///|
-fn CostAnalyzer::cost_of_slices(
+fn CostAnalyzer::cost_of_retriggered(
   self : CostAnalyzer,
   node : @layout.Node,
   asked : Question,
@@ -844,8 +844,8 @@ fn CostAnalyzer::cost_of_slices(
     layers: @layout.every_layer,
     route: @layout.no_route,
   })
-  let (cost, sliced) = self.with_lookups(steps, node.child(image, 0), asked)
-  let notes = steps.notes.times(sliced)
+  let (cost, body) = self.with_lookups(steps, node.child(image, 0), asked)
+  let notes = steps.notes.times(body)
   {
     ..cost,
     notes,

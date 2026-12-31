@@ -98,6 +98,11 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> NodeCost {
 }
 
 ///|
+fn[T] retrigger_structure_cost(selector : PatternTree[T]) -> NodeCost {
+  atom_tree_node_cost(selector).layers(1)
+}
+
+///|
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
@@ -123,9 +128,9 @@ fn expr_node_cost_table(
           eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
         }
       Slice(base, indices, _) =>
-        eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
+        eval(base).retriggered_by(retrigger_structure_cost(indices))
       Struct(base, rhythm) =>
-        eval(base).retriggered_by(atom_tree_node_cost(rhythm).layers(1))
+        eval(base).retriggered_by(retrigger_structure_cost(rhythm))
       Control(base, control, values) =>
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
@@ -192,11 +197,11 @@ fn unary_wrapper_cost(expr : PatternExpr) -> (NodeCost) -> NodeCost {
         cost => cost.merged_at_onset(provider)
       }
     Slice(_, indices, _) => {
-      let structure = atom_tree_node_cost(indices).layers(1)
+      let structure = retrigger_structure_cost(indices)
       cost => cost.retriggered_by(structure)
     }
     Struct(_, rhythm) => {
-      let structure = atom_tree_node_cost(rhythm).layers(1)
+      let structure = retrigger_structure_cost(rhythm)
       cost => cost.retriggered_by(structure)
     }
     Combine(

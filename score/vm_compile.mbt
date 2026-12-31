@@ -428,11 +428,7 @@ fn ScoreCompiler::compile_struct_tree(
   self : ScoreCompiler,
   tree : PatternTree[Unit],
 ) -> InstructionId raise VmCompileError {
-  self.compile_tree(
-    tree,
-    _ => self.emit(SliceIndex(begin=0.0, end=1.0)),
-    seed_struct_leaf,
-  )
+  self.compile_tree(tree, _ => self.emit(Pulse), seed_struct_leaf)
 }
 
 ///|
@@ -677,7 +673,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | SliceIndex(..) => NodeBudget::leaf()
+      | SliceIndex(..)
+      | Pulse => NodeBudget::leaf()
       Stack(start~, count~) => widest_child(start, count, count - 1)
       // A sequence also keeps a frame to continue over more than one cycle.
       Sequence(start~, count~) | Weighted(start~, count~, ..) =>
@@ -788,7 +785,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | SliceIndex(..) => 1L
+      | SliceIndex(..)
+      | Pulse => 1L
       Stack(start~, count~) => {
         let mut total = 0L
         for index in 0..<count {
@@ -840,7 +838,7 @@ fn ScoreCompiler::verify_and_cost(
     }
     let cost = match instructions[node.0] {
       Silence | Voice(..) | ControlValue(..) | ControlSignal(..) => 0L
-      Play(..) | SliceIndex(..) => 1L
+      Play(..) | SliceIndex(..) | Pulse => 1L
       Stack(start~, count~)
       | Sequence(start~, count~)
       | Weighted(start~, count~, ..) => {

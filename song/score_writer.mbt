@@ -81,7 +81,7 @@ priv enum Instruction {
   Voice(@palette.Sound, String)
   Number(String, Double)
   SliceIndex(Int32, Int32, String)
-  Pulse(String)
+  Pulse
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
@@ -154,7 +154,7 @@ fn Instruction::identity(
         semantic_atom_name("control", "\{control}:\{value}"),
       )
     SliceIndex(count, index, name) => atom("slice:\{count}:\{index}", name)
-    Pulse(name) => atom("struct", name)
+    Pulse => atom("struct", semantic_atom_name("struct", "pulse"))
     Signal(control, signal, _) => {
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
@@ -256,7 +256,7 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
     Voice(sound, _) => Voice(sound=sound.code())
     Number(_, value) => Number(value)
     SliceIndex(count, index, _) => SliceIndex(count~, index~)
-    Pulse(_) => Pulse
+    Pulse => Pulse
     Signal(_, { shape, low, high, rate, }, atom) =>
       Signal(
         shape=signal_shape_code(shape),

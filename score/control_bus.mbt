@@ -263,20 +263,8 @@ pub fn PatternExpr::control_buses(
         { is_silence: left.is_silence && right.is_silence, buses, }
       }
       Instruments(base, _) => eval(base)
-      Slice(base, indices, _) => {
-        let left = eval(base)
-        let selector_silent = indices.fold(combine=structure_is_silence, leaf=_ => {
-          false
-        })
-        { is_silence: left.is_silence || selector_silent, buses: left.buses, }
-      }
-      Struct(base, rhythm) => {
-        let left = eval(base)
-        let selector_silent = rhythm.fold(combine=structure_is_silence, leaf=_ => {
-          false
-        })
-        { is_silence: left.is_silence || selector_silent, buses: left.buses, }
-      }
+      Slice(base, indices, _) => retriggered_buses(eval(base), indices)
+      Struct(base, rhythm) => retriggered_buses(eval(base), rhythm)
       Control(base, control, values) => {
         let inner = eval(base)
         if !control_tree_has_keys(values) {
@@ -309,4 +297,15 @@ pub fn PatternExpr::control_traces(
   anchors? : SourceAnchors,
 ) -> Array[@pattern.ControlTrace] {
   @pattern.ControlBus::traces_for(self.control_buses(anchors?)[:], source)
+}
+
+///|
+fn[T] retriggered_buses(
+  left : BusSummary,
+  selector : PatternTree[T],
+) -> BusSummary {
+  let selector_silent = selector.fold(combine=structure_is_silence, leaf=_ => {
+    false
+  })
+  { is_silence: left.is_silence || selector_silent, buses: left.buses, }
 }

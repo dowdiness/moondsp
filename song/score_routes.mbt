@@ -91,7 +91,7 @@ fn Instruction::route_plan(
     | Voice(_, _)
     | Number(_, _)
     | SliceIndex(_, _, _)
-    | Pulse(_)
+    | Pulse
     | Signal(_, _, _) => Plain
   }
 }

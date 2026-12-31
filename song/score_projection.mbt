@@ -97,11 +97,8 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
   }
   match self {
     Silence(_) => silent_summary
-    Note(_, _, _)
-    | Voice(_, _)
-    | Number(_, _)
-    | SliceIndex(_, _, _)
-    | Pulse(_) => unit_summary
+    Note(_, _, _) | Voice(_, _) | Number(_, _) | SliceIndex(_, _, _) | Pulse =>
+      unit_summary
     Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
     Signal(_, signal, _) =>
       { ..unit_summary, whole: Some(signal.rate.inverse().factor), }
@@ -395,7 +392,7 @@ fn ScoreWriter::write_material(
       | Voice(_, _)
       | Number(_, _)
       | SliceIndex(_, _, _)
-      | Pulse(_)
+      | Pulse
       | Signal(_, _, _)
       | Sequence(_)
       | Weighted(_)

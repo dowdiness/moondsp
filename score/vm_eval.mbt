@@ -961,12 +961,11 @@ fn ScoreVM::emit_sound_events(
 }
 
 ///|
-fn ScoreVM::emit_sliced_events(
+fn ScoreVM::emit_retriggered_events(
   self : ScoreVM,
   program : ScoreProgram,
   frame : EvalFrame,
-  slice_begin : Double,
-  slice_end : Double,
+  slice_range : (Double, Double)?,
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
   guard frame.slice.is_present() else { return }
@@ -1079,16 +1078,18 @@ fn ScoreVM::emit_sliced_events(
           event_index,
           into,
         )
-        if slice.begin_slot.is_present() {
-          into.apply_control(
-            event_index,
-            program,
-            slice.begin_slot,
-            slice_begin,
-          )
-        }
-        if slice.end_slot.is_present() {
-          into.apply_control(event_index, program, slice.end_slot, slice_end)
+        if slice_range is Some((slice_begin, slice_end)) {
+          if slice.begin_slot.is_present() {
+            into.apply_control(
+              event_index,
+              program,
+              slice.begin_slot,
+              slice_begin,
+            )
+          }
+          if slice.end_slot.is_present() {
+            into.apply_control(event_index, program, slice.end_slot, slice_end)
+          }
         }
         self.apply_control_range(
           program,
@@ -1388,7 +1389,17 @@ fn ScoreVM::step_instruction(
           self.slice_index_wholes.push(index_whole)
         }
       } else {
-        self.emit_sliced_events(program, frame, begin, end, into)
+        self.emit_retriggered_events(program, frame, Some((begin, end)), into)
+      }
+    Pulse =>
+      if frame.kind.is_point() {
+        if self.point_passes_degrades(frame) {
+          let cycle = cycle_containing(frame.query.start, frame.kind)
+          let index_whole = frame.time.map_span(unit_cycle_span(cycle))
+          self.slice_index_wholes.push(index_whole)
+        }
+      } else {
+        self.emit_retriggered_events(program, frame, None, into)
       }
     Stack(start~, count~) => {
       let mut index = count - 1
