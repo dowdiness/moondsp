@@ -22,8 +22,8 @@ its sound, and the drums and the built-in recordings were missing.
 4. **A player knows a recording by itself, not by its number.** The number of a sample is its place in one catalog. A player
    that loads its samples remembers the sample in each entry of its store, and gives a cue the entry for each number when the
    cue starts or replaces another. So scores need no common catalog. Each note takes its entry when it is read.
-5. **The loader only returns a waveform.** The player finds room for it, writes it, and frees what neither the score that plays nor
-   the next one needs. What was in use at the same frame stays, as one of its notes can wait for the next block.
+5. **The loader only returns a waveform.** The player finds room for it, writes it, and frees what neither the score that plays, nor
+   the next one, nor the one that was heard last needs. A note of that one can wait for the next block.
 6. **The page writes to the store itself**, while the score plays. There a player gets the catalog of its host, an entry has the
    number of its sample, and a note without its waveform is silent.
 7. **The store grows as a player loads.** It starts empty, and `make_room` gives it larger memory between two blocks. Voices

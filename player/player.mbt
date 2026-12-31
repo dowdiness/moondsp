@@ -20,8 +20,11 @@ struct Player {
   end : @scheduler.EndPosition
   mut last_sanitized_count : Int32
   mut output_frames : Int32
-  /// The frames that it rendered in its life. No start takes it back.
-  mut rendered : Int64
+  /// Whether a block was rendered since the last cue was selected.
+  mut is_heard : Bool
+  /// The samples of the cue that was heard before that. One of its notes can wait for the
+  /// next block, whatever takes its place until then.
+  mut heard : ArrayView[@palette.Sample]
   mut cut_ticks : Int64
 }
 
@@ -70,7 +73,8 @@ pub fn Player::Player(
     end: @scheduler.EndPosition(),
     last_sanitized_count: 0,
     output_frames: ctx.block_size,
-    rendered: 0L,
+    is_heard: false,
+    heard: [][:],
     cut_ticks: 0L,
   }
 }
@@ -406,7 +410,14 @@ pub fn Cue::start(
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
   self.check_player()
-  guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
+  let { player, .. } = self
+  let state = player.state()
+  let tempo = player.tempo()
+  guard self.exchange(between) is Some(exchange) &&
+    player.tempo() == tempo &&
+    (player.state() == state || (state, player.state()) is (Playing, Ended)) else {
+    raise PlaybackChanged
+  }
   self.begin(exchange, self.entries(), 0L, until)
 }
 
@@ -465,6 +476,10 @@ fn apply_mix(
 /// Transport commands keep their existing session and only update its phase.
 fn Cue::select(self : Cue, phase : Phase) -> Unit {
   let player = self.player
+  if player.is_heard && player.session is Selected(selection~, ..) {
+    player.heard = selection.samples
+  }
+  player.is_heard = false
   match player.session {
     Empty | Selected(..) =>
       player.session = Selected(selection=self.selection, phase~)
@@ -590,7 +605,7 @@ pub fn Player::process(
     Selected(phase=Playing | Ended, ..) => ()
   }
   guard size > 0 else { return None }
-  self.rendered += size.to_int64()
+  self.is_heard = true
   // A manual read breaks the sequence of musical cuts. A completed
   // recording installs its new endpoint after its last block.
   self.cut_ticks = 0L

@@ -4,7 +4,8 @@
 fn level_player(
   loads : Array[String],
   frames~ : Int32 = 4800,
-  entries~ : Int32 = 128,
+  entries~ : Int32 = ENTRIES,
+  during_load~ : () -> Unit raise = () => (),
 ) -> Player raise {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(48000),
@@ -23,7 +24,8 @@ fn level_player(
         .sample_player(
           number=b.bind(SampleNumber),
           pitch=b.bind(Note),
-          speed=1.0,
+          speed=b.bind(Speed),
+          loop_samples=b.bind(LoopCycles),
         )
         .mixdown()
       })
@@ -34,6 +36,7 @@ fn level_player(
     sounds,
     samples=Loaded(sample => {
       loads.push(sample.sound.name())
+      during_load()
       guard sample.waveform is File({ bytes, .. }) else { return None }
       let level = Float::from_int(bytes[0].to_int()) / 128
       Some({ values: FixedArray::make(frames, level), layout: Mono, })
@@ -184,4 +187,122 @@ test "a store without room refuses the cue, and what plays goes on" {
     raised(() => level_cue(long, "s(\"a\")", [("a", b'\x40')]).start())
     is Some(StartError::Sample(Refused(_, Limit(Length)))),
   )
+}
+
+///|
+test "edits without a block between them use up nothing" {
+  for paused in [true, false] {
+    let player = level_player([], frames=256)
+    level_cue(player, "s(\"own\")", [("own", b'\x40')]).start()
+    assert_eq(heard_level(player), 64.0)
+    if paused {
+      player.pause()
+    }
+    for i in 0..<300 {
+      let cue = level_cue(player, "s(\"own_\{i}\")", [("own_\{i}", b'\x20')])
+      if paused {
+        cue.replace()
+        assert_eq(player.process(), None)
+      } else {
+        cue.start()
+      }
+    }
+    // One for the cue that was heard, the one that plays and the one that came.
+    assert_true(player.context.samples.scalar_capacity().0 <= 4 * 256)
+  }
+}
+
+///|
+test "a waveform that is refused takes no memory and no entry" {
+  let player = level_player([], frames=128)
+  let store = player.context.samples
+  let load : (@palette.Sample) -> @moondsp.Pcm? raise = sample => {
+    match sample.sound.name() {
+      "long" => Some({ values: FixedArray::make(50000, 0.5), layout: Mono, })
+      "odd" => Some({ values: FixedArray::make(3, 0.5), layout: Stereo, })
+      "bad" => Some({ values: [0.0 / 0.0], layout: Mono, })
+      _ => Some({ values: FixedArray::make(128, 0.5), layout: Mono, })
+    }
+  }
+  let player = Player(player.context, player.sounds, samples=Loaded(load))
+  level_cue(player, "s(\"a\")", [("a", b'\x40')]).start()
+  assert_eq(heard_level(player), 64.0)
+  for i in 0..<100 {
+    for name in ["long", "odd", "bad"] {
+      let good = "good_\{i}"
+      let cue = level_cue(player, "s(\"[\{good},\{name}]\")", [
+        (good, b'\x40'),
+        (name, b'\x40'),
+      ])
+      assert_true(
+        raised(() => cue.replace())
+        is Some(ReplaceError::Sample(Refused(sample, _))) &&
+        sample.sound.name() == name,
+      )
+    }
+  }
+  assert_eq(store.scalar_capacity().0, 128)
+  level_cue(player, "s(\"[b,c]\")", [("b", b'\x40'), ("c", b'\x40')]).start()
+  assert_eq(heard_level(player), 128.0)
+}
+
+///|
+test "what the loader did to the player stays, even if the load fails" {
+  let hook : Ref[() -> Unit raise] = Ref(() => ())
+  let player = level_player([], during_load=() => (hook.val)())
+  let other = level_cue(player, "s(\"b\")", [("b", b'\x20')])
+  let cue = level_cue(player, "s(\"a\")", [("a", b'\x40')])
+  hook.val = () => {
+    hook.val = () => ()
+    other.start()
+    fail("offline")
+  }
+  assert_true(raised(() => cue.start()) is Some(StartError::PlaybackChanged))
+  assert_eq(heard_level(player), 32.0)
+}
+
+///|
+test "a note tells the rate of its own recording" {
+  let rates = []
+  let player = level_player([])
+  player.observe_onsets(
+    Some((_, onset) => {
+      rates.push(onset.playback().slice().unwrap().rate.unwrap_or(0.0))
+    }),
+  )
+  // In entry 0, whatever its number is in the catalog.
+  level_cue(player, "note(\"c4\").s(\"b\").loopAt(1)", [
+    ("a", b'\x20'),
+    ("b", b'\x40'),
+  ]).start()
+  assert_eq(player.process(), None)
+  // 4800 frames in a cycle of 96000.
+  assert_eq(rates, [0.05])
+}
+
+///|
+test "a score that takes the place of one that is over plays its own recordings" {
+  let player = level_player([])
+  let song = "song(section(\"a\",1/1000,s(\"a\")),part(\"p\",\"a\"))"
+  level_cue(player, song, [("a", b'\x40')]).start()
+  play_until(player, 1024L)
+  assert_eq(player.state(), Ended)
+  level_cue(player, "s(\"[a,b]\")", [("b", b'\x10'), ("a", b'\x20')]).replace()
+  player.play()
+  assert_eq(heard_level(player), 48.0)
+}
+
+///|
+test "samples of the host are told apart by their names" {
+  let base = level_player([])
+  let load : (@palette.Sample) -> @moondsp.Pcm? raise = sample => {
+    let level : Float = if sample.sound.name() == "a" { 0.5 } else { 0.25 }
+    Some({ values: FixedArray::make(4800, level), layout: Mono, })
+  }
+  let player = Player(base.context, base.sounds, samples=Loaded(load))
+  let catalog = @palette.Catalog::standard()
+    .add_sample("a", root="C4")
+    .add_sample("b", root="C4")
+  player.compile(@mini.compile("s(\"[a,b]\")", catalog~)).start()
+  assert_eq(heard_level(player), 96.0)
 }

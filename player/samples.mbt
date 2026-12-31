@@ -17,24 +17,16 @@ priv enum Samples {
 }
 
 ///|
-/// What is in each entry of the store.
 priv struct Shelf {
   load : (@palette.Sample) -> @moondsp.Pcm? raise
-  entries : FixedArray[Held?]
+  /// What is in each entry of the store.
+  entries : FixedArray[@palette.Sample?]
 }
 
 ///|
-priv struct Held {
-  sample : @palette.Sample
-  /// `Player::rendered` when a cue that plays or is to play last had it. A note can wait
-  /// until the next block, so nothing is given up before that.
-  mut used_at : Int64
-}
-
-///|
-/// The entries of a store for a player that loads its samples: enough for a cue and the
-/// one that it replaces.
-const ENTRIES : Int32 = 2 * @palette.SAMPLE_ENTRIES
+/// The entries of a store for a player that loads its samples: enough for a cue, the one
+/// that it replaces, and the one that was heard last.
+const ENTRIES : Int32 = 3 * @palette.SAMPLE_ENTRIES
 
 ///|
 /// An empty store for a player that loads its samples. It grows with them.
@@ -51,50 +43,45 @@ pub fn sample_store() -> @moondsp.SampleStore {
 ///|
 /// The place of the sample, whatever its number is in the catalog of a score.
 fn Shelf::find(self : Shelf, sample : @palette.Sample) -> Int32? {
-  for i, held in self.entries {
-    if held is Some(held) && held.sample.is_same_recording(sample) {
-      return Some(i)
+  for id, held in self.entries {
+    if held is Some(held) && held.is_same_recording(sample) {
+      return Some(id)
     }
   }
   None
 }
 
 ///|
-fn Shelf::use_at(self : Shelf, sample : @palette.Sample, now : Int64) -> Bool {
-  guard self.find(sample) is Some(i) && self.entries[i] is Some(held) else {
-    return false
-  }
-  held.used_at = now
-  true
-}
-
-///|
-fn Shelf::put(
-  self : Shelf,
-  store : @moondsp.SampleStore,
-  sample : @palette.Sample,
-  pcm : @moondsp.Pcm,
-  now : Int64,
+/// Put the waveforms in the store, in place of what is not in `kept`. If there are not
+/// enough entries, everything stays as it is.
+fn Player::shelve(
+  self : Player,
+  shelf : Shelf,
+  loaded : Array[(@palette.Sample, @moondsp.Pcm)],
+  kept~ : Array[@palette.Sample],
 ) -> Unit raise SampleError {
-  let free = for id, held in self.entries {
-    if held is None {
-      break Some(id)
+  let store = self.context.samples
+  let free = [
+    for id, held in shelf.entries if !(held is Some(held) &&
+    kept.any(sample => sample.is_same_recording(held))) => id
+  ]
+  guard loaded.get(free.length()) is None else {
+    raise Refused(loaded[free.length()].0, Limit(Entries))
+  }
+  for id in free {
+    store.clear(id~)
+    shelf.entries[id] = None
+  }
+  self.reclaim_samples()
+  for i, each in loaded {
+    let (sample, { values, layout, }) = each
+    store.make_room(ScalarCount(values.length()))
+    if store.register(id=free[i], values, layout~, root_pitch=sample.sound.root)
+      is Some(error) {
+      raise Refused(sample, error)
     }
-  } nobreak {
-    None
+    shelf.entries[free[i]] = Some(sample)
   }
-  guard free is Some(id) else { raise Refused(sample, Limit(Entries)) }
-  store.make_room(ScalarCount(pcm.values.length()))
-  if store.register(
-      id~,
-      pcm.values,
-      layout=pcm.layout,
-      root_pitch=sample.sound.root,
-    )
-    is Some(error) {
-    raise Refused(sample, error)
-  }
-  self.entries[id] = Some({ sample, used_at: now, })
 }
 
 ///|
@@ -108,48 +95,45 @@ fn Cue::load_samples(self : Cue) -> ReadOnlyArray[Int32]? raise SampleError {
     return Some(ReadOnlyArray::makei(slots, slot => slot))
   }
   let session = player.session
-  // Advancing even one block can change the voices admitted for replacement.
   let state = player.state()
-  let now = player.rendered
   let tempo = player.tempo()
-  if session is Selected(selection~, ..) {
-    for sample in selection.samples {
-      ignore(shelf.use_at(sample, now))
-    }
-  }
+  // Advancing even one block can change the voices admitted for replacement.
+  let position = player.scheduler.sample_counter()
   let loaded = []
   for sample in self.samples() {
-    if shelf.use_at(sample, now) {
+    if shelf.find(sample) is Some(_) {
       continue
     }
-    let pcm = (shelf.load)(sample) catch {
-      reason => raise LoadFailed(sample, reason)
+    let answer : Result[@moondsp.Pcm, SampleError] = try
+      (shelf.load)(sample)
+    catch {
+      reason => Err(LoadFailed(sample, reason))
+    } noraise {
+      Some(pcm) =>
+        match player.context.samples.check(pcm.values, layout=pcm.layout) {
+          None => Ok(pcm)
+          Some(error) => Err(Refused(sample, error))
+        }
+      None => Err(Missing(sample))
     }
     guard physical_equal(player.session, session) &&
       player.state() == state &&
-      player.rendered == now &&
-      player.tempo() == tempo else {
+      player.tempo() == tempo &&
+      player.scheduler.sample_counter() == position else {
       return None
     }
-    guard pcm is Some(pcm) else { raise Missing(sample) }
-    loaded.push((sample, pcm))
+    match answer {
+      Ok(pcm) => loaded.push((sample, pcm))
+      Err(error) => raise error
+    }
   }
   // From here on no code of the host runs.
   if !loaded.is_empty() {
-    let store = player.context.samples
-    for id, held in shelf.entries {
-      if held is Some(held) && held.used_at != now {
-        store.clear(id~)
-        shelf.entries[id] = None
-      }
+    let kept = [..player.heard, ..self.samples()]
+    if session is Selected(selection~, ..) {
+      kept.append(selection.samples)
     }
-    player.reclaim_samples()
-    for each in loaded {
-      let (sample, pcm) = each
-      if !shelf.use_at(sample, now) {
-        shelf.put(store, sample, pcm, now)
-      }
-    }
+    player.shelve(shelf, loaded, kept~)
   }
   let entries = FixedArray::make(slots, -1)
   for sample in self.samples() {

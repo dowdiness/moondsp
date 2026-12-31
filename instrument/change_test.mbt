@@ -545,3 +545,26 @@ test "a change is given up if another score is taken while it is made" {
   cue_of(expected, plain).start()
   assert_true(play_both(player, 1.0) == play_both(expected, 1.0))
 }
+
+///|
+test "a pause or another tempo while a start is made is not undone" {
+  let changes : Array[(@player.Player) -> Unit raise] = [
+    player => player.pause(),
+    player => player.set_tempo(@meter.Tempo(180)),
+  ]
+  for change in changes {
+    let player = player_for_changes()
+    cue_of(player, "note(\"c4 e4\").s(\"ping\")").start()
+    ignore(play_both(player, 0.1))
+    let cue = cue_of(player, pad("saw", 900) + "note(\"c4\").s(\"pad\")")
+    let started = try
+      cue.start(between=() => change(player) catch { _ => abort("it plays") })
+    catch {
+      error => error is PlaybackChanged
+    } noraise {
+      _ => false
+    }
+    assert_true(started)
+    assert_true(player.state() is Paused || player.bpm() == 180.0)
+  }
+}

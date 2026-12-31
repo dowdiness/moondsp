@@ -149,7 +149,14 @@ test "a live player takes each score with its own recordings" {
     "s(\"air\")",
   )
   assert_true(other != first)
-  let mono = base.add_recording("air", file, root="A4", channels=Mono)
+  let wide = @wav.encode(
+    format=PcmI16,
+    sample_rate=48000,
+    channels=2,
+    samples=Array::makei(9600, i => if i % 2 == 0 { 0.5 } else { -0.25 }),
+  )
+  ignore(heard(base.add_recording("air", wide, root="A4"), "s(\"air\")"))
+  let mono = base.add_recording("air", wide, root="A4", channels=Mono)
   ignore(heard(mono, "s(\"air\")"))
   let low = heard(base.add_recording("air", file, root="A5"), "s(\"air\")")
   assert_true(low.length() == first.length())

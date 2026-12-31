@@ -471,6 +471,24 @@ pub fn SampleStore::commit(self : SampleStore) -> Bool {
 }
 
 ///|
+/// What keeps the waveform out of any entry, also if there were enough memory.
+pub fn SampleStore::check(
+  self : SampleStore,
+  data : FixedArray[Float],
+  layout~ : PcmLayout,
+) -> SampleRegistrationError? {
+  let width = layout.width()
+  guard data.length() % width == 0 &&
+    self.scalar_length(layout, FrameCount(data.length() / width)) > 0 else {
+    return Some(Limit(Length))
+  }
+  if data.iter().any(sample => sample.is_nan() || sample.is_inf()) {
+    return Some(NotFinite)
+  }
+  None
+}
+
+///|
 /// Copy one non-empty waveform atomically. Stereo data must contain complete
 /// L/R pairs. A refused registration leaves the registered waveforms unchanged
 /// and nothing pending.
@@ -481,25 +499,17 @@ pub fn SampleStore::register(
   layout~ : PcmLayout,
   root_pitch~ : @pitch.RootPitch,
 ) -> SampleRegistrationError? {
-  let width = layout.width()
-  guard data.length() > 0 && data.length() % width == 0 else {
+  if self.check(data, layout~) is Some(error) {
     self.abandon()
-    return Some(Limit(Length))
+    return Some(error)
   }
-  if self.begin(
-      layout~,
-      frames=FrameCount(data.length() / width),
-      id~,
-      root_pitch~,
-    )
-    is Some(limit) {
+  let frames = FrameCount(data.length() / layout.width())
+  if self.begin(layout~, frames~, id~, root_pitch~) is Some(limit) {
     return Some(Limit(limit))
   }
-  for sample in data {
-    if self.append(sample) is Some(_) {
-      return Some(NotFinite)
-    }
-  }
+  let tx = self.transaction
+  data.blit_to(self.memory, len=data.length(), dst_offset=tx.next)
+  tx.next = tx.until
   ignore(self.commit())
   None
 }

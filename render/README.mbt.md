@@ -349,10 +349,10 @@ or cycles reports `InvalidLength(length)` for the phrase or
 duration or the sum of two valid lengths exceeds the limit.
 Catch `RenderError` and format it with `"\{error}"` or `Show::to_string(error)` for a
 diagnostic. A `Sample(LoadFailed(sample, cause))` retains the original
-error from the decoder or the sample store. `wav()` can also raise a codec error.
+error from the decoder. `wav()` can also raise a codec error.
 
-A rest is valid audio. If the bank cannot play a requested note, both
-`audio` and `audio` raise `RejectedNotes(count)` after recording the
+A rest is valid audio. If the bank cannot play a requested note,
+`audio` raises `RejectedNotes(count)` after recording the
 requested interval. The count includes every refused note, even when
 other notes played or the song ended on the last frame.
 

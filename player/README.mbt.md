@@ -47,8 +47,8 @@ continue, `replace()` reports the reason before calling the sample loader.
 
 Use `cue.start_at(frame)` to hear a range with its preceding notes and
 effects. It returns how many frames were played before the requested one.
-A cue compiled locally can skip the earlier history using the bounds from
-its own song. A cue received as words replays from frame zero.
+It skips the earlier history where the bounds of its song show that nothing of it
+is heard any more.
 
 ## Changing sounds while they play
 
