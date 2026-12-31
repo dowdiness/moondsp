@@ -88,7 +88,7 @@ test "prop: twelve semitones up is exactly twice the frequency" {
 }
 
 ///|
-test "midi_to_hz: a pitch too far to fold is the limit of its frequency" {
+test "midi_to_hz: a pitch too far has the limit of its frequency" {
   assert_eq(@dsp.midi_to_hz(1.0e300), @double.infinity)
   assert_eq(@dsp.midi_to_hz(@double.infinity), @double.infinity)
   assert_eq(@dsp.midi_to_hz(-1.0e300), 0.0)
@@ -144,21 +144,6 @@ test "from_midi: steps at the lowest and highest notes and around an octave" {
         rate,
       )
       assert_eq(step_units(step), units[i])
-    }
-  }
-}
-
-///|
-test "from_midi: every note is the step of 440 × 2^((n − 69) / 12) Hz at four rates" {
-  let rates : Array[Double] = [22050.0, 32000.0, 44100.0, 48000.0]
-  for hz in rates {
-    let rate = @dsp.SampleRate(hz)
-    for number in 0..<=127 {
-      let unfolded = 440.0 * @math.pow(2.0, (number.to_double() - 69.0) / 12.0)
-      assert_eq(
-        @dsp.PhaseStep::from_midi(@pitch.MidiNote::assume_valid(number), rate),
-        @dsp.PhaseStep::from_hz(unfolded, rate),
-      )
     }
   }
 }
@@ -242,7 +227,38 @@ test "from_cents: cents too far down are the ratio 0" {
 }
 
 ///|
-test "midi_to_hz: the farthest pitches that are folded reach the same limits" {
+test "midi_to_hz: the limits are reached before the farthest pitch" {
   assert_eq(@dsp.midi_to_hz(999999.5), @double.infinity)
   assert_eq(@dsp.midi_to_hz(-999999.5), 0.0)
+}
+
+///|
+test "from_midi: at four rates no rounding moves a step from its exact frequency" {
+  // The frequency f has f¹² = 440¹² × 2^(n − 69), and the step is the whole
+  // number u of units of 2⁻³² turn at or below f / rate × 2³², less whole
+  // turns. In whole numbers, times 2⁶⁹:
+  // (u × rate)¹² × 2⁶⁹ ≤ 440¹² × 2^(n + 384) < ((u + 1) × rate)¹² × 2⁶⁹.
+  let twelve = @bigint.BigInt::from_int(12)
+  let rates : Array[Int32] = [22050, 32000, 44100, 48000]
+  for hz in rates {
+    let rate = @dsp.SampleRate(hz.to_double())
+    let per_unit = @bigint.BigInt::from_int(hz)
+    for number in 0..<=127 {
+      let units = (@dsp.midi_to_hz(number.to_double()) /
+      hz.to_double() *
+      4294967296.0).to_int64()
+      let step = @dsp.PhaseStep::from_midi(
+        @pitch.MidiNote::assume_valid(number),
+        rate,
+      )
+      assert_eq(step_units(step), units.to_int().to_int64())
+      let below = (@bigint.BigInt::from_int64(units) * per_unit).pow(twelve) <<
+        69
+      let above = (@bigint.BigInt::from_int64(units + 1) * per_unit).pow(twelve) <<
+        69
+      let frequency = @bigint.BigInt::from_int(440).pow(twelve) <<
+        (number + 384)
+      assert_true(below <= frequency && frequency < above)
+    }
+  }
 }

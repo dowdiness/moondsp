@@ -332,7 +332,8 @@ def main():
     roots.extend(note_changes)
     # `pow` allocates nothing, so the audit below lets it pass. A note's step
     # must not ask for one: on a single-precision FPU it is software floating
-    # point. A `Shape`'s times ask for it, so the program has it under this name.
+    # point. The probe's own detune asks for it before the render, so the program
+    # has it under this name.
     if not any(POW in name for name in functions):
         sys.exit(f"{PACKAGE}: no math.pow in the program to tell a note change from")
     powers = sorted(

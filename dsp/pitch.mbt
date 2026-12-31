@@ -1,8 +1,10 @@
 ///|
-/// 440 × 2^((n − 69) / 12) Hz, as the nearest `Double`, for the note n that is
-/// `in_octave` semitones, 0 to 11, above 60.
-fn middle_octave_hz(in_octave : Int32) -> Double {
-  match in_octave {
+/// 440 × 2^((n − 69) / 12) Hz for the note n that is `in_octave` semitones,
+/// 0 to 11, above the start of `octave`, where octave 5 starts at note 60.
+/// The twelve of octave 5 are each the nearest `Double`, and another octave
+/// is exactly a power of two away.
+fn semitone_hz(in_octave : Int32, octave : Int32) -> Double {
+  let middle = match in_octave {
     0 => 261.6255653005986
     1 => 277.1826309768721
     2 => 293.6647679174076
@@ -14,13 +16,16 @@ fn middle_octave_hz(in_octave : Int32) -> Double {
     8 => 415.3046975799451
     9 => 440.0
     10 => 466.1637615180899
-    _ => 493.8833012561241
+    11 => 493.8833012561241
+    _ => panic()
   }
+  @math.scalbn(middle, octave - 5)
 }
 
 ///|
-/// Past this many semitones from 0, a frequency is 0 or infinite.
-const FARTHEST_FOLDED_PITCH : Double = 1.0e6
+/// A pitch this far from 0 has the frequency 0 or infinity, and so has any
+/// pitch farther.
+const FARTHEST_PITCH : Double = 1.0e6
 
 ///|
 /// The frequency of a MIDI pitch, with 69 at 440 Hz: that of the semitone at
@@ -29,25 +34,18 @@ const FARTHEST_FOLDED_PITCH : Double = 1.0e6
 /// A pitch within rounding below a semitone can be one unit in the last
 /// place above that semitone.
 pub fn midi_to_hz(pitch : Double) -> Double {
-  guard pitch.abs() < FARTHEST_FOLDED_PITCH else {
-    return 440.0 * @math.pow(2.0, (pitch - 69.0) / 12.0)
-  }
+  guard pitch == pitch else { return pitch }
+  let pitch = pitch.clamp(min=-FARTHEST_PITCH, max=FARTHEST_PITCH)
   let semitone = pitch.floor()
   let octave = (semitone / 12.0).floor()
   let in_octave = (semitone - 12.0 * octave).to_int()
-  let rest = @math.pow(2.0, (pitch - semitone) / 12.0)
-  @math.scalbn(middle_octave_hz(in_octave) * rest, octave.to_int() - 5)
+  semitone_hz(in_octave, octave.to_int()) *
+  @math.pow(2.0, (pitch - semitone) / 12.0)
 }
 
 ///|
 pub fn hz_to_midi(hz : Double) -> Double {
   69.0 + 12.0 * @math.log2(hz / 440.0)
-}
-
-///|
-/// `midi_to_hz` of a note, without its `pow`.
-fn hz_of_note(note : @pitch.MidiNote) -> Double {
-  @math.scalbn(middle_octave_hz(note.number % 12), note.number / 12 - 5)
 }
 
 ///|
@@ -69,5 +67,6 @@ pub fn PhaseStep::from_midi(
   note : @pitch.MidiNote,
   sample_rate : SampleRate,
 ) -> PhaseStep {
-  step_of_turns(hz_of_note(note) / sample_rate.hz)
+  let hz = semitone_hz(note.number % 12, note.number / 12)
+  step_of_turns(hz / sample_rate.hz)
 }
