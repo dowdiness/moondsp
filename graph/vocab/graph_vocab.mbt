@@ -6,7 +6,6 @@ pub(all) enum NodeKind {
   Oscillator
   Noise
   Adsr
-  Decay
   Shape
   Filter
   Delay

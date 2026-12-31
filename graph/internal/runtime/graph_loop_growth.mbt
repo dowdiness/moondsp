@@ -132,7 +132,7 @@ fn LoopGrowth::range_of(self : LoopGrowth, index : Int32) -> @dsp.Range {
   let { ranges, .. } = self
   match self.nodes[index] {
     Oscillator(_) | Noise(_) => @dsp.Range::of_wave()
-    Adsr(_) | Decay(_) | Shape(_) => @dsp.Range::of_envelope()
+    Adsr(_) | Shape(_) => @dsp.Range::of_envelope()
     Ago(input~, ..) => @dsp.Ago::range(ranges[input])
     SampleHold(input~, ..) | Output(input~) => ranges[input]
     Mix(left~, right~) => ranges[left] + ranges[right]

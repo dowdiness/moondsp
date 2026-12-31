@@ -76,11 +76,21 @@ fn shaped_input(sample : Float) -> Float {
 }
 
 ///|
+/// The amounts that it takes. One outside counts as the nearest end.
+pub fn Curve::amounts(self : Curve) -> Range {
+  match self {
+    Warm | Fold => Range(0.0, MOST_AMOUNT.to_double())
+    Crush => Range(1.0, MOST_BITS.to_double())
+  }
+}
+
+///|
 /// Whether this amount leaves a wave as it is, but for the half sample.
 pub fn Curve::bends_nothing(self : Curve, amount : Double) -> Bool {
+  let { least, most, } = self.amounts()
   match self {
-    Warm | Fold => amount <= 0.0
-    Crush => amount >= MOST_BITS.to_double()
+    Warm | Fold => amount <= least
+    Crush => amount >= most
   }
 }
 

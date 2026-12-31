@@ -33,8 +33,6 @@ pub(all) enum DspNode[I] {
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
-  /// A level that falls from 1, whatever the length of the note.
-  Decay(time~ : Double)
   /// `@dsp.Shape`.
   Shape(
     attack~ : Double,
@@ -126,7 +124,6 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       same_value(decay, other_decay) &&
       same_value(sustain, other_sustain) &&
       same_value(release, other_release)
-    (Decay(time~), Decay(time=other_time)) => same_value(time, other_time)
     (
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~),
       Shape(
@@ -249,7 +246,6 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Noise(_) => Noise
     ExternalInput(_) => ExternalInput
     Adsr(_) => Adsr
-    Decay(_) => Decay
     Shape(_) => Shape
     Filter(_) => Filter
     Delay(_) => Delay
@@ -283,13 +279,8 @@ pub fn[I] DspNode::each_input(
   f : (InputSlot, I) -> Unit,
 ) -> Unit {
   match self {
-    Constant(_)
-    | Param(_)
-    | Noise(_)
-    | ExternalInput(_)
-    | Adsr(_)
-    | Decay(_)
-    | Shape(_) => ()
+    Constant(_) | Param(_) | Noise(_) | ExternalInput(_) | Adsr(_) | Shape(_) =>
+      ()
     Vibrato(_) => ()
     SamplePlayer(pitch_mod=Some(mod), ..) => f(Input0, mod)
     SamplePlayer(pitch_mod=None, ..) => ()
@@ -366,7 +357,6 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
         pitch_mod=pitch_mod.map(f),
       )
     Vibrato(rate~, depth~) => Vibrato(rate~, depth~)
-    Decay(time~) => Decay(time~)
     Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) =>
       Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
     Filter(input~, mode~, cutoff~, q~) => {
@@ -409,198 +399,6 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
     Pan(input~, position~) => Pan(input=f(input), position~)
     StereoMixDown(input~) => StereoMixDown(input=f(input))
   }
-}
-
-///|
-/// Create a constant-value node.
-pub fn[I] DspNode::constant(value : Double) -> DspNode[I] {
-  Constant(value~)
-}
-
-///|
-pub fn[I] DspNode::param(default : Double) -> DspNode[I] {
-  Param(default~)
-}
-
-///|
-/// Create an oscillator node that reads its frequency from node `input` and,
-/// when given, its phase offset from node `phase`.
-pub fn[I] DspNode::oscillator(
-  input : I,
-  waveform : Waveform,
-  phase? : I,
-  pitch_mod? : I,
-) -> DspNode[I] {
-  Oscillator(input~, waveform~, phase~, pitch_mod~)
-}
-
-///|
-/// Create a white-noise source node.
-pub fn[I] DspNode::noise(seed : UInt32) -> DspNode[I] {
-  Noise(seed~)
-}
-
-///|
-/// Create a node that plays a recorded waveform from the compile context's
-/// sample store (ADR-0026): sample `number`, a whole number from 0, at MIDI
-/// `pitch`, times `speed`, from `begin` to `end` as fractions of the
-/// waveform, each from 0 to 1. At the waveform's root pitch and speed 1 it
-/// plays the waveform as recorded; a number the store has no waveform for
-/// yet plays silence (ADR-0026 Decision 5).
-pub fn[I] DspNode::sample_player(
-  number~ : Double,
-  pitch~ : Double,
-  speed~ : Double,
-  begin~ : Double = 0.0,
-  end~ : Double = 1.0,
-  loop_samples~ : Double = 0.0,
-  pitch_mod? : I,
-) -> DspNode[I] {
-  SamplePlayer(number~, pitch~, speed~, begin~, end~, loop_samples~, pitch_mod~)
-}
-
-///|
-/// Create a pitch vibrato LFO node outputting the pitch ratio `2^(depth * sin(phase) / 12)`.
-pub fn[I] DspNode::vibrato(
-  rate~ : Double = @dsp.DEFAULT_VIBRATO_RATE,
-  depth~ : Double = 0.0,
-) -> DspNode[I] {
-  Vibrato(rate~, depth~)
-}
-
-///|
-/// Create an ADSR envelope source node; times are in seconds.
-pub fn[I] DspNode::adsr(
-  attack~ : Double,
-  decay~ : Double,
-  sustain~ : Double,
-  release~ : Double,
-) -> DspNode[I] {
-  Adsr(attack~, decay~, sustain~, release~)
-}
-
-///|
-/// Create a decay source node that falls 60 dB in `time` seconds.
-pub fn[I] DspNode::decay(time~ : Double) -> DspNode[I] {
-  Decay(time~)
-}
-
-///|
-/// Create a node for `@dsp.Shape`; times are in seconds.
-pub fn[I] DspNode::shape(
-  attack~ : Double,
-  hold~ : Double,
-  decay~ : Double,
-  sustain~ : Double,
-  release~ : Double,
-  ends_with_note~ : Bool,
-) -> DspNode[I] {
-  Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~)
-}
-
-///|
-/// Create a filter node that reads its cutoff in Hz from node `cutoff`.
-pub fn[I] DspNode::filter(
-  input~ : I,
-  mode~ : FilterMode,
-  cutoff~ : I,
-  q~ : Double,
-) -> DspNode[I] {
-  Filter(input~, mode~, cutoff~, q~)
-}
-
-///|
-/// Create a fixed-delay node from one upstream node; times are in seconds.
-pub fn[I] DspNode::delay(
-  input~ : I,
-  max_delay~ : Double,
-  delay~ : Double = max_delay,
-  feedback~ : Double = 0.0,
-) -> DspNode[I] {
-  Delay(input~, max_delay~, delay_time=delay, feedback~)
-}
-
-///|
-/// Create a node that gives what node `input` was as many seconds ago as node
-/// `time` says, at most `longest`.
-pub fn[I] DspNode::ago(input~ : I, time~ : I, longest~ : Double) -> DspNode[I] {
-  Ago(input~, time~, longest~)
-}
-
-///|
-/// Create an in-place gain node from one upstream node.
-pub fn[I] DspNode::gain(input : I, amount : Double) -> DspNode[I] {
-  Gain(input~, envelope=None, amount~)
-}
-
-///|
-/// Create a gain node with envelope modulation from two upstream nodes.
-/// The output is: input_signal * envelope_buffer * amount.
-pub fn[I] DspNode::envelope_gain(
-  input~ : I,
-  envelope~ : I,
-  level~ : Double,
-) -> DspNode[I] {
-  Gain(input~, envelope=Some(envelope), amount=level)
-}
-
-///|
-/// Create a mix node from two upstream nodes.
-pub fn[I] DspNode::mix(left : I, right : I) -> DspNode[I] {
-  Mix(left~, right~)
-}
-
-///|
-/// Create a clip node from one upstream node.
-pub fn[I] DspNode::clip(input : I, threshold : Double) -> DspNode[I] {
-  Clip(input~, threshold~)
-}
-
-///|
-/// Create a node that calculates of two upstream nodes sample by sample.
-pub fn[I] DspNode::calculate(
-  left : I,
-  calculation : @dsp.Calculation,
-  right : I,
-) -> DspNode[I] {
-  Calculate(left~, right~, calculation~)
-}
-
-///|
-/// Create a node that bends the wave of node `input` by `curve`, by as much as node
-/// `amount` gives.
-pub fn[I] DspNode::waveshape(
-  input : I,
-  curve : @dsp.Curve,
-  amount : I,
-) -> DspNode[I] {
-  Waveshape(input~, curve~, amount~)
-}
-
-///|
-/// Create a node that takes node `input` as many times a second as node `rate` gives, and
-/// holds each value.
-pub fn[I] DspNode::sample_hold(input : I, rate : I) -> DspNode[I] {
-  SampleHold(input~, rate~)
-}
-
-///|
-/// Mark the final output node.
-pub fn[I] DspNode::output(input : I) -> DspNode[I] {
-  Output(input~)
-}
-
-///|
-/// Create a pan node: one mono upstream node, panned to stereo.
-pub fn[I] DspNode::pan(input : I, position : Double) -> DspNode[I] {
-  Pan(input~, position~)
-}
-
-///|
-/// Create a fixed-policy stereo-to-mono fold-down node from one stereo
-/// upstream node.
-pub fn[I] DspNode::stereo_mixdown(input : I) -> DspNode[I] {
-  StereoMixDown(input~)
 }
 
 ///|
@@ -653,7 +451,6 @@ pub fn[I] param_value(node : DspNode[I], param : NodeParam) -> Double? {
     (Adsr(decay~, ..), Decay) => Some(decay)
     (Adsr(sustain~, ..), Sustain) => Some(sustain)
     (Adsr(release~, ..), Release) => Some(release)
-    (Decay(time~), Decay) => Some(time)
     (Shape(attack~, ..), Attack) => Some(attack)
     (Shape(hold~, ..), Hold) => Some(hold)
     (Shape(decay~, ..), Decay) => Some(decay)
@@ -695,7 +492,6 @@ pub fn[I] with_param(
       Adsr(attack~, decay~, sustain=value, release~)
     (Adsr(attack~, decay~, sustain~, ..), Release) =>
       Adsr(attack~, decay~, sustain~, release=value)
-    (Decay(_), Decay) => Decay(time=value)
     (Shape(hold~, decay~, sustain~, release~, ends_with_note~, ..), Attack) =>
       Shape(attack=value, hold~, decay~, sustain~, release~, ends_with_note~)
     (Shape(attack~, decay~, sustain~, release~, ends_with_note~, ..), Hold) =>
@@ -966,8 +762,8 @@ pub fn mark_reachable(
 ///|
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
-/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Decay`,
-/// `Shape`, `SamplePlayer`, `Filter`, `Delay`, `Ago`, `Waveshape`, `SampleHold`) are
+/// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Shape`,
+/// `SamplePlayer`, `Filter`, `Delay`, `Ago`, `Waveshape`, `SampleHold`) are
 /// `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.
@@ -991,7 +787,6 @@ pub fn classify_rates(
       | Noise(_)
       | ExternalInput(_)
       | Adsr(_)
-      | Decay(_)
       | Shape(_)
       | SamplePlayer(_)
       | Filter(_)
@@ -1017,9 +812,4 @@ pub fn classify_rates(
     ignore(eval(i))
   }
   rates
-}
-
-///|
-pub fn[I] DspNode::external_input(channels~ : Channels = Mono) -> DspNode[I] {
-  ExternalInput(channels~)
 }

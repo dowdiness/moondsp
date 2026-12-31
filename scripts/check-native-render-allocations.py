@@ -59,7 +59,6 @@ TYPES = (
     # graph sets a parameter.
     ("3dsp", "4Adsr", ("4Adsr4Adsr",)),
     ("3dsp", "7Segment", ("7Segment7resting",)),
-    ("3dsp", "5Decay", ("5Decay5Decay",)),
     ("3dsp", "5Shape", ("5Shape5Shape",)),
     ("3dsp", "3Svf", ("3Svf3Svf",)),
     # The Q0.32 oscillator since #458 stage C2. `PhaseStep::from_hz(freq_hz, rate)`
@@ -199,7 +198,6 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "10SampleHold", ("tick",)),
     ("3dsp", "11Calculation", ("run",)),
     ("3dsp", "12LoopLoudness", ("limit",)),
-    ("3dsp", "5Decay", ("tick", "set__time")),
     (
         "3dsp",
         "5Shape",
@@ -338,7 +336,7 @@ def main():
     audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
-          "FractionalDelayLine, Adsr, Decay, Shape, Svf, Oscillator, PhaseStep, "
+          "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
 
 

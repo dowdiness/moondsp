@@ -86,7 +86,6 @@ priv enum CompiledNode {
   )
   Vibrato(vibrato~ : @dsp.Vibrato)
   Adsr(env~ : Adsr)
-  Decay(decay~ : @dsp.Decay)
   Shape(shape~ : @dsp.Shape)
   /// One filter per channel.
   Filter(
@@ -235,12 +234,6 @@ fn compile_node(
           release=@dsp.StageTime::assume_valid_seconds(release, sample_rate),
         ),
       )
-    Decay(time~) =>
-      Decay(
-        decay=@dsp.Decay(
-          time=@dsp.StageTime::assume_valid_seconds(time, sample_rate),
-        ),
-      )
     Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~) => {
       let time = seconds => {
         @dsp.ShapeTime::assume_valid_seconds(seconds, sample_rate)
@@ -379,8 +372,6 @@ fn CompiledNode::assign(
       env.set_sustain(@dsp.SustainLevel::assume_valid(value))
     (Adsr(env~), Release) =>
       env.set_release(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
-    (Decay(decay~), Decay) =>
-      decay.set_time(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
     (Shape(shape~), Attack) =>
       shape.set_attack(@dsp.StageTime::assume_valid_seconds(value, sample_rate))
     (Shape(shape~), Hold) =>
@@ -476,7 +467,6 @@ fn CompiledNode::reset(
     SamplePlayer(player~, ..) => player.reset()
     Vibrato(vibrato~) => vibrato.reset()
     Adsr(env~) => env.reset()
-    Decay(decay~) => decay.reset()
     Shape(shape~) => shape.reset()
     GlidingParam(glide~) => glide.arrive()
     Ago(ago~, ..) => ago.reset()

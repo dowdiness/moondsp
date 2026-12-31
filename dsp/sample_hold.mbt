@@ -18,7 +18,10 @@ struct SampleHold {
 ///|
 /// The lowest rate, in hertz. Lower ones count as this. A wave that is over then goes on
 /// for 10 seconds at most.
-pub const MIN_HOLD_RATE_HZ : Float = 0.1
+pub const MIN_HOLD_RATE_HZ : Double = 0.1
+
+///|
+const MIN_HOLD_RATE_HZ_F : Float = 0.1
 
 ///|
 pub fn SampleHold::SampleHold(sample_rate : SampleRate) -> SampleHold {
@@ -72,7 +75,7 @@ pub fn SampleHold::tick(
 /// How much of the way to the next moment a sample is, in Q0.32.
 fn hold_step(rate : Float, period : Float) -> UInt32 {
   // False for what is not a number.
-  let rate = if rate > MIN_HOLD_RATE_HZ { rate } else { MIN_HOLD_RATE_HZ }
+  let rate = if rate > MIN_HOLD_RATE_HZ_F { rate } else { MIN_HOLD_RATE_HZ_F }
   let turns = rate * period
   if turns < 1.0 {
     units_of_turns(turns).unwrap_or(0)

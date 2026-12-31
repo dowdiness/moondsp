@@ -15,17 +15,17 @@ fn random_acyclic_nodes(seed : Int32) -> Array[@model.DspNode[Int32]] {
     perm[i] = perm[j]
     perm[j] = tmp
   }
-  let nodes = Array::make(count, @model.DspNode::constant(0.0))
+  let nodes = Array::make(count, @model.DspNode::Constant(value=0.0))
   for rank in 0..<count {
     let idx = perm[rank]
     nodes[idx] = if rank == 0 {
-      @model.DspNode::constant(rank.to_double())
+      @model.DspNode::Constant(value=rank.to_double())
     } else if rank == count - 1 {
-      @model.DspNode::output(perm[rank - 1])
+      @model.DspNode::Output(input=perm[rank - 1])
     } else if rank >= 2 && next(2) == 0 {
-      @model.DspNode::mix(perm[next(rank)], perm[next(rank)])
+      @model.DspNode::Mix(left=perm[next(rank)], right=perm[next(rank)])
     } else {
-      @model.DspNode::gain(perm[next(rank)], 0.5)
+      @model.DspNode::Gain(input=perm[next(rank)], amount=0.5, envelope=None)
     }
   }
   nodes
@@ -62,10 +62,10 @@ test "prop: analysis places every input of an acyclic graph before its reader" {
 /// which `optimize_graph` eliminates.
 fn gain_with_dead_envelope() -> (AnalyzedGraph, FixedArray[Int32]) {
   AnalyzedGraph::analyze([
-    @model.DspNode::noise(1U),
-    @model.DspNode::gain(0, 0.5),
-    @model.DspNode::adsr(attack=0.01, decay=0.1, sustain=0.5, release=0.2),
-    @model.DspNode::output(1),
+    @model.DspNode::Noise(seed=1U),
+    @model.DspNode::Gain(input=0, amount=0.5, envelope=None),
+    @model.DspNode::Adsr(attack=0.01, decay=0.1, sustain=0.5, release=0.2),
+    @model.DspNode::Output(input=1),
   ])
 }
 

@@ -138,3 +138,50 @@ test "a number of an input is a matter of the call, wherever the input stands" {
     assert_eq(told(sound + "s(\"bd\")"), None, msg=inputs)
   }
 }
+
+///|
+test "a part refuses a number that it cannot take, also from a score" {
+  let refused = [
+    ("warm(0 - 3)", "'amount' has to be from 0 to 100, not -3"),
+    ("warm(500)", "'amount' has to be from 0 to 100, not 500"),
+    ("fold(101)", "'amount' has to be from 0 to 100, not 101"),
+    ("crush(0)", "'bits' has to be from 1 to 24, not 0"),
+    ("crush(25)", "'bits' has to be from 1 to 24, not 25"),
+    ("rate(0)", "'hertz' has to be 0.1 or more, not 0"),
+    ("lpf(0 - 5)", "'cutoff' has to be 10 or more, not -5"),
+    ("hpf(9)", "'cutoff' has to be 10 or more, not 9"),
+  ]
+  for each in refused {
+    let (part, why) = each
+    let text = "sound p(pitch) { output saw(pitch).\{part}; }\ns(\"bd\")"
+    guard told(text) is Some((at, told)) else { fail("not told: \{part}") }
+    assert_eq(told, why, msg=part)
+    assert_true(text[at:].has_prefix(part[part.find("(").unwrap() + 1:]))
+  }
+  // The ends are taken, and so is what moves: the part keeps that within them.
+  for
+    part in [
+      "warm(0)", "warm(100)", "fold(100)", "crush(1)", "crush(24)", "rate(0.1)",
+      "rate(96000)", "lpf(10)", "lpf(96000)", "warm(200 * sine(1))", "crush(0 * pitch)",
+      "lpf(0 - pitch)",
+    ] {
+    let text = "sound p(pitch) { output saw(pitch).\{part}; }\ns(\"bd\")"
+    assert_true(told(text) is None, msg=part)
+  }
+  // An input takes what the part does that it goes to.
+  let of_score = part => {
+    "sound p(pitch, x = 20) { output saw(pitch).\{part}; }\nnote(\"c4\").s(\"p\")"
+  }
+  for
+    each in [
+      ("warm(x)", "101", "a value between 0 and 100, got 101"),
+      ("crush(x)", "0", "a value between 1 and 24, got 0"),
+      ("lpf(x)", "9", "between 10 and"),
+      ("rate(x)", "0", "between 0.1 and"),
+    ] {
+    let (part, given, why) = each
+    let told = problem("\{of_score(part)}.x(\{given})")
+    assert_true(told.contains(why), msg="\{part}: \{told}")
+    assert_eq(problem("\{of_score(part)}.x(20)"), "plays")
+  }
+}

@@ -587,7 +587,6 @@ fn probe_voice_parts() -> Double {
     @dsp.FilterMode::BandPass,
   ]
   let swept = @dsp.Svf(q=qs[0])
-  let struck = @dsp.Decay(time=decays[0])
   let shape_times = [
     @dsp.ShapeTime::assume_valid_seconds(0.02, rate),
     @dsp.ShapeTime::assume_valid_seconds(@dsp.FOREVER, rate),
@@ -630,8 +629,6 @@ fn probe_voice_parts() -> Double {
       env.set_attack(attack)
       env.set_release(release)
       swept.set_q(qs[b % 2])
-      struck.set_time(decays[b / 20 % 2])
-      struck.start()
     } else if b % 20 == 15 {
       // A restrike with a new shape from the level the envelope is at.
       env.gate_on_with(
@@ -643,7 +640,7 @@ fn probe_voice_parts() -> Double {
     }
     let waveform = waveforms[b % 4]
     for _ in 0..<128 {
-      let level = struck.tick() * shape.tick()
+      let level = shape.tick()
       let cutoff = @dsp.CutoffFrequency::nearest_hz(
         480.0 + 14400.0 * level,
         rate,
