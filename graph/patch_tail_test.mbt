@@ -534,6 +534,7 @@ test "what counts on from when it started forgets nothing" {
     // Times that can be too fast to follow.
     p => p.input().ago(p.input(), longest_s=0.2),
     p => p.input().ago(p.shape(decay=0.1), longest_s=0.2),
+    p => p.input().ago(p.adsr(), longest_s=0.2),
     p => {
       let late = p.input().ago(0.5, longest_s=0.5)
       p.feedback(past => p.input() + past.ago(late, longest_s=0.1).gain(0.5))

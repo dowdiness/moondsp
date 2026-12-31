@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Rests before a sound after a phrase
 
-- How long a rest was does not change what an effect does to the next note. After a long one the past of an effect was
-  silent, also where it is not, as in `signal * (1 - signal).ago(0.3)`: the note was heard only after 0.3 seconds.
+- While a section plays, how long a rest in it was does not change what an effect does to the next note. After a long one
+  the past of an effect was silent, also where it is not, as in `signal * (1 - signal).ago(0.3)`: the note was heard only
+  after 0.3 seconds.
 
 ### A host needs only public packages
 

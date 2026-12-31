@@ -252,6 +252,23 @@ test "what sounds by itself stops with its section, and comes back with it" {
 }
 
 ///|
+test "what sounds by itself fades with its section, and does not click" {
+  let samples = heard(
+    "sound steady(signal) { output 0 * signal + 0.3; } bpm(240); song(section(\"a\", 1, note(\"60\").s(\"drop\").steady()), section(\"b\", 1, note(\"60\").s(\"drop\").gain(0)), part(\"1\", \"a\"), part(\"2\", \"b\"))",
+    2.0,
+  )
+  let most = samples.iter().fold(init=(0.0 : Float), (x, y) => x.max(y))
+  assert_true(most > 0.05)
+  let mut step : Float = 0.0
+  for i in 1..<samples.length() {
+    step = step.max((samples[i] - samples[i - 1]).abs())
+  }
+  // It fades for 5 ms, which are 40 samples.
+  assert_true(step < most / 39.0)
+  assert_true(samples[samples.length() - 1] == 0.0)
+}
+
+///|
 test "a loop that would never end fades out after the score, one that ends is left alone" {
   let song = (effect : String) => {
     "bpm(240); song(section(\"a\", 1, note(\"60 ~ ~ ~\").s(\"drop\").\{effect}), part(\"1\", \"a\"))"
