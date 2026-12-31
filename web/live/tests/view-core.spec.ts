@@ -186,3 +186,14 @@ test("a stopped engine's silence has no tone, and a sounding output is coloured 
   expect(tone).toBe(brightness(air, 48_000));
   expect(tone).toBeGreaterThan(0.5);
 });
+
+test("the grid offers an edge between steps of <> only where a whole cycle can move", () => {
+  const edges = (content: string) => {
+    const { structure, steps } = phrase(content);
+    const { notes } = gridLayout({ structure, steps, notationKind: "note" }, plotScale(scoreGeometry(960, [60, 62]), structure.span));
+    return notes.map(note => [note.start, note.end, note.edges.map(edge => [edge.side, edge.pairStart, edge.pairEnd, edge.ratio])]);
+  };
+  expect(edges("C4 D4")).toEqual([[0, 0.5, [["right", 0, 1, 0.5]]], [0.5, 1, [["left", 0, 1, 0.5]]]]);
+  expect(edges("<C4 D4>")).toEqual([[0, 1, []], [1, 2, []]]);
+  expect(edges("<C4@3 D4>")).toEqual([[0, 3, [["right", 0, 4, 0.75]]], [3, 4, [["left", 0, 4, 0.75]]]]);
+});

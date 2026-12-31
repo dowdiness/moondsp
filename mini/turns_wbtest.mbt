@@ -22,7 +22,7 @@ test "turns nested too deep are refused, by the score's limits or the reader's" 
       _ => None
     }
   }
-  assert_eq(problem(5), None)
+  assert_true(problem(5) is None)
   assert_true(problem(31) is Some(OverLimit(_)))
-  assert_eq(problem(33), Some(OverLimit(Nesting(32))))
+  assert_true(problem(33) is Some(OverLimit(Nesting(32))))
 }
