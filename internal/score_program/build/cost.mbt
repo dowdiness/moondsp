@@ -413,8 +413,11 @@ fn TimeBounds::of_child(
     Ply => self.divided(node.ply_copies(image).to_int64())
     Shift => self.shifted(num=node.shift_num(image), den=node.shift_den(image))
     LoopCycle => {
-      // Every cycle becomes one of these, however far away it is.
-      let farthest_cycle = node.loop_start(image) + node.loop_length(image)
+      // Time is in one of these cycles, however far away it was. The progress of the
+      // pattern does not go through the loop.
+      let farthest_cycle = self.farthest_cycle.max(
+        node.loop_start(image) + node.loop_length(image),
+      )
       guard farthest_cycle <= @clock_grid.MAX_TIME / self.finest_division else {
         raise MagnitudeLimit(None)
       }

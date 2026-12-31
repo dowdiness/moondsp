@@ -87,10 +87,9 @@ pub fn sounding_mark(
 ) -> Int32? {
   let { program: { image, .. }, reader, time, .. } = reader
   for mark in marks {
-    reader.time.copy_from(time)
-    reader.side = After
+    reader.moment.start(time, After, has_progress=false)
     let clock = RouteStep(mark).clock(image)
-    if reader.enter_clock(image, clock, is_one_shot=false, rings_on=false) {
+    if reader.enter_clock(image, clock, rings_on=false) {
       return Some(mark)
     }
   }

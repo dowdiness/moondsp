@@ -14,6 +14,8 @@ pub fn ceil_div(Int64, Int64) -> Int64
 
 pub fn compare_slot(Int64, Int64, Int64, Int64) -> Int32
 
+pub fn cycle_in_turn(Int64, start~ : Int64, end~ : Int64, lap~ : Int64) -> Int64
+
 pub fn gcd(Int64, Int64) -> Int64
 
 pub fn last_tick(Int64) -> Int64
@@ -40,6 +42,25 @@ pub(all) enum BoundarySide {
 }
 pub fn BoundarySide::flipped(Self) -> Self
 
+pub(all) struct Moment {
+  time : Position
+  mut side : BoundarySide
+  mut outer_side : BoundarySide
+  progress : Position
+  entry : Position
+  mut has_progress : Bool
+}
+pub fn Moment::Moment() -> Self
+pub fn Moment::copy(Self) -> Self
+pub fn Moment::cycle(Self) -> Int64
+pub fn Moment::is_in_step(Self, start~ : Int64, end~ : Int64, total~ : Int64, by_cycles~ : Bool) -> Bool
+pub fn Moment::start(Self, Position, BoundarySide, has_progress~ : Bool) -> Unit
+pub fn Moment::try_change_rate(Self, rate_num~ : Int64, rate_den~ : Int64) -> Bool
+pub fn Moment::try_delay(Self, Int64, Int64) -> Bool
+pub fn Moment::try_enter_step(Self, start~ : Int64, end~ : Int64, total~ : Int64, by_cycles~ : Bool) -> Bool
+pub fn Moment::try_mirror(Self) -> Bool
+pub fn Moment::try_move(Self, Int64, pieces~ : Int64) -> Bool
+
 pub struct Position {
   mut cycle : Int64
   mut num : Int64
@@ -61,14 +82,6 @@ pub fn Position::try_change_rate(Self, rate_num~ : Int64, rate_den~ : Int64, off
 pub fn Position::try_mirror(Self, anchor~ : Int64) -> Bool
 pub fn Position::try_shift(Self, Int64, Int64, subtract~ : Bool) -> Bool
 pub fn Position::within(Self, Int64) -> Double
-
-pub(all) struct Turn {
-  start : Int64
-  end : Int64
-  lap : Int64
-}
-pub fn Turn::count(Self, Int64) -> Int64
-pub fn Turn::own_cycle(Self, Int64) -> Int64
 
 // Type aliases
 

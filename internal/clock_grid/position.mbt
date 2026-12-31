@@ -330,35 +330,12 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
-/// One of some parts that play in turn: it plays the cycles `start..end` of each `lap`.
-#valtype
-pub(all) struct Turn {
-  start : Int64
-  end : Int64
-  lap : Int64
-}
-
-///|
-/// How often the turn has come before the one of `cycle`. After the end of a turn it is
-/// still that one, until the next starts.
-pub fn Turn::count(self : Turn, cycle : Int64) -> Int64 {
-  let since = cycle - self.start
-  (since - rotation(since, self.lap)) / self.lap
-}
-
-///|
-/// The part counts only the cycles of its turns, and goes on where it stopped: this is the
-/// one that it plays in `cycle`. After the end of a turn it counts on.
-pub fn Turn::own_cycle(self : Turn, cycle : Int64) -> Int64 {
-  let { start, end, lap, } = self
-  cycle - start - self.count(cycle) * (lap - (end - start))
-}
-
-///|
 /// The cycles from `earlier` to this one, or 0.0 before it. The phases can have any grids:
 /// their difference is formed in 128 bits, and is exact until it becomes a `Double`.
 pub fn Position::since(self : Position, earlier : Position) -> Double {
-  let mut whole = self.cycle - earlier.cycle
+  guard self.cycle >= earlier.cycle else { return 0.0 }
+  // `UInt64` holds the distance of any two cycles.
+  let mut whole = (self.cycle - earlier.cycle).reinterpret_as_uint64()
   // The phases on the grid `self.den * earlier.den`.
   let mut high = wide_high(self.num, earlier.den)
   let mut low = (self.num * earlier.den).reinterpret_as_uint64()
@@ -367,12 +344,12 @@ pub fn Position::since(self : Position, earlier : Position) -> Double {
   let grid_high = wide_high(self.den, earlier.den)
   let grid_low = (self.den * earlier.den).reinterpret_as_uint64()
   if high < less_high || (high == less_high && low < less_low) {
-    whole -= 1L
+    guard whole > 0UL else { return 0.0 }
+    whole -= 1UL
     let sum = low + grid_low
     high = high + grid_high + (if sum < low { 1UL } else { 0UL })
     low = sum
   }
-  guard whole >= 0L else { return 0.0 }
   high = high - less_high - (if low < less_low { 1UL } else { 0UL })
   low = low - less_low
   let two_to_64 = 18446744073709551616.0

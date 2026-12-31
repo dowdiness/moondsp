@@ -24,8 +24,11 @@ gains, had to be refused.
 3. **`cat` and `<…>` are one operation in a score**, which goes by whole cycles. `<a@3 b>` stretches a by 3 and gives it 3 cycles.
 4. **A note that sounds on after its turn is changed as if its part played alone**, until the turn comes again. So a fixed gain stays what
    it is. From then on the note is changed as the part is in that turn, since a part has one clock. A note longer than a lap can jump there.
-5. **A fade in a part goes by how far the part has come.** What only changes the order of time, as `.rev` or `.loopCycle` of the whole
-   does, does not turn it back: each cycle outside counts once. So a loop that is not as long as some laps can count a turn twice.
+5. **A fade in a part goes by how much of the part has been played.** What changes the order of time, as `.rev` or `.loopCycle` of the
+   whole does, does not turn it back: the cycles outside are counted as they pass. If they are played in another order, or not in whole
+   cycles, the fade can come at another moment than the part does, but it never goes backwards.
+6. **What a moment is on the clock of a part is defined once**, in `internal/clock_grid`. The player, the capture of a score and the
+   graphs of the editor all go through it.
 
 ## Alternatives considered
 

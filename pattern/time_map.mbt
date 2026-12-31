@@ -64,14 +64,6 @@ fn TimeMap::turns(cycles : Array[@time.CycleCount]) -> TimeMap {
 }
 
 ///|
-fn lap_of(cycles : Array[@time.CycleCount]) -> @time.CycleCount {
-  let lap = cycles.fold(init=0, (sum, cycles) => sum + cycles.count)
-  @time.CycleCount(lap) catch {
-    NonPositiveCycleCount => abort("turns without a part")
-  }
-}
-
-///|
 /// Where each of the `lengths` starts, and where the last one ends.
 fn bounds_of(lengths : Array[Int32]) -> Array[Int64] {
   let bounds = [0L]
@@ -79,26 +71,6 @@ fn bounds_of(lengths : Array[Int32]) -> Array[Int64] {
     bounds.push(bounds[bounds.length() - 1] + length.to_int64())
   }
   bounds
-}
-
-///|
-/// The turn of child `slot` in `bounds`.
-fn turn_of(bounds : Array[Int64], slot : Int32) -> @clock_grid.Turn {
-  {
-    start: bounds[slot],
-    end: bounds[slot + 1],
-    lap: bounds[bounds.length() - 1],
-  }
-}
-
-///|
-/// The cycle that the child in `slot` plays in `cycle`.
-fn TimeMap::cycle_in_slot(self : TimeMap, slot : Int32, cycle : Int64) -> Int64 {
-  if self is Turns(bounds~, ..) {
-    turn_of(bounds, slot).own_cycle(cycle)
-  } else {
-    cycle
-  }
 }
 
 ///|
@@ -248,13 +220,15 @@ fn TimeMap::segment_at(
       )
       Scaled(rate_num=slots, rate_den=slots, offset~, anchor~)
     }
-    Turns(..) =>
-      Scaled(
-        rate_num=1L,
-        rate_den=1L,
-        offset=self.cycle_in_slot(slot, anchor) - anchor,
-        anchor~,
+    Turns(bounds~, ..) => {
+      let own_cycle = @clock_grid.cycle_in_turn(
+        anchor,
+        start=bounds[slot],
+        end=bounds[slot + 1],
+        lap=bounds[bounds.length() - 1],
       )
+      Scaled(rate_num=1L, rate_den=1L, offset=own_cycle - anchor, anchor~)
+    }
     Slots(bounds) =>
       Scaled(
         rate_num=bounds[bounds.length() - 1],
@@ -310,6 +284,39 @@ fn TimeSegment::convert_position(
 }
 
 ///|
+/// Go from the clock of the parent to that of the child in `slot`, which plays at `moment`.
+fn TimeMap::enter(
+  self : TimeMap,
+  moment : @clock_grid.Moment,
+  slot : Int32,
+) -> Unit raise QueryError {
+  let fits = match self {
+    Affine({ origin, rate: { factor, }, }) =>
+      moment.try_delay(origin.numerator, origin.denominator) &&
+      moment.try_change_rate(
+        rate_num=factor.numerator,
+        rate_den=factor.denominator,
+      )
+    MirrorCycles => moment.try_mirror()
+    Slots(bounds) | Turns(bounds~, ..) =>
+      moment.try_enter_step(
+        start=bounds[slot],
+        end=bounds[slot + 1],
+        total=bounds[bounds.length() - 1],
+        by_cycles=self is Turns(..),
+      )
+    RotateCycles(_) | LoopCycles(_) | ScrambleSlots(_) => {
+      guard self.segment_at(moment.cycle(), slot)
+        is Scaled(rate_num=pieces, offset~, ..) else {
+        abort("not an order of time")
+      }
+      moment.try_move(offset, pieces~)
+    }
+  }
+  guard fits else { raise TimeOverflow }
+}
+
+///|
 fn TimeSegment::convert_span(
   self : TimeSegment,
   span : @time.Span,
@@ -358,7 +365,9 @@ fn TimeMap::period_of(self : TimeMap, children : Iter[Period?]) -> Period? {
   let children = match self {
     Turns(cycles~, ..) =>
       children.mapi((i, period) => {
-        period.bind(p => p.in_turn(cycles[i], lap=lap_of(cycles)))
+        period.bind(p => {
+          p.in_turn(cycles[i], lap=@time.CycleCount::total(cycles))
+        })
       })
     _ => children
   }
@@ -370,7 +379,9 @@ fn TimeMap::period_of(self : TimeMap, children : Iter[Period?]) -> Period? {
 fn TimeMap::repeat_of(self : TimeMap, children : Iter[Repeat]) -> Repeat {
   let children = match self {
     Turns(cycles~, ..) =>
-      children.mapi((i, repeat) => repeat.in_turn(cycles[i], lap=lap_of(cycles)))
+      children.mapi((i, repeat) => {
+        repeat.in_turn(cycles[i], lap=@time.CycleCount::total(cycles))
+      })
     _ => children
   }
   self.repeat(Repeat::all(children))

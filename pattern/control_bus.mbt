@@ -73,96 +73,50 @@ fn BusSignal::eval(
   time : @time.Rational,
   side : @clock_grid.BoundarySide,
 ) -> @control.ControlValue raise QueryError {
-  let t = position(time)
-  self.eval_at(t, side, t, side)
+  let moment = @clock_grid.Moment()
+  moment.start(position(time), side, has_progress=true)
+  self.eval_at(moment)
 }
 
 ///|
-/// Reflection changes which side of the position is sampled. It does not
-/// reverse the age of a one-shot. A branch owns only its transformed clocks.
+/// A branch owns only its transformed clocks, so `moment` is as it was.
 fn BusSignal::eval_at(
   self : BusSignal,
-  t : @clock_grid.Position,
-  side : @clock_grid.BoundarySide,
-  age : @clock_grid.Position,
-  age_side : @clock_grid.BoundarySide,
+  moment : @clock_grid.Moment,
 ) -> @control.ControlValue raise QueryError {
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue(value)
-    Continuous(f, _) => @control.ControlValue(f(signal_time(t, side)))
-    Once(f, _) => @control.ControlValue(f(signal_time(age, age_side)))
+    Continuous(f, _) => {
+      let { time, side, .. } = moment
+      @control.ControlValue(f(signal_time(time, side)))
+    }
+    Once(f, _) => @control.ControlValue(f(signal_time(moment.progress, After)))
     Mapped(map, children) => {
-      let cycle = if map is Affine(_) { 0L } else { cycle_at(t, side) }
-      let slot = map.slot_at(t, side)
-      let segment = map.segment_at(cycle, slot)
-      let child = t.copy()
-      segment.convert_position(child, to=Local)
-      let elapsed = match map {
-        Affine(_) => {
-          let next = age.copy()
-          segment.convert_position(next, to=Local)
-          next
-        }
-        Slots(_) | Turns(..) => {
-          // In each cycle outside the child comes as far as is heard, whichever cycle that
-          // is of. In a mirrored cycle it still goes forward.
-          let own_cycle = map.cycle_in_slot(slot, cycle)
-          let next = child.copy()
-          if side != age_side && !next.try_mirror(anchor=own_cycle) {
-            raise TimeOverflow
-          }
-          let further = map.cycle_in_slot(slot, cycle_at(age, age_side)) -
-            own_cycle
-          next.set_cycle(next.cycle + further, next.num, next.den)
-          next
-        }
-        _ => age
-      }
-      children[map.child_index(slot)].eval_at(
-        child,
-        if segment is Reflected(..) {
-          side.flipped()
-        } else {
-          side
-        },
-        elapsed,
-        age_side,
-      )
+      let slot = map.slot_at(moment.time, moment.side)
+      let entered = moment.copy()
+      map.enter(entered, slot)
+      children[map.child_index(slot)].eval_at(entered)
     }
     Every(n, plain, transformed) => {
-      let child = if cycle_at(t, side) % n.count.to_int64() == 0L {
+      let child = if moment.cycle() % n.count.to_int64() == 0L {
         transformed
       } else {
         plain
       }
-      child.eval_at(t, side, age, age_side)
+      child.eval_at(moment)
     }
     Stack(children) => {
       for i = children.length() - 1; i >= 0; i = i - 1 {
-        let value = children[i].eval_at(t, side, age, age_side)
+        let value = children[i].eval_at(moment)
         if !value.is_absent() {
           return value
         }
       }
       @control.ControlValue::absent()
     }
-    Product(inner, outer) =>
-      inner
-      .eval_at(t, side, age, age_side)
-      .times(outer.eval_at(t, side, age, age_side))
+    Product(inner, outer) => inner.eval_at(moment).times(outer.eval_at(moment))
   }
-}
-
-///|
-fn cycle_at(
-  t : @clock_grid.Position,
-  side : @clock_grid.BoundarySide,
-) -> Int64 raise QueryError {
-  if side is Before && t.cycle == -9223372036854775808L && t.numerator() == 0L {
-    raise TimeOverflow
-  }
-  t.cycle_at(side)
 }
 
 ///|

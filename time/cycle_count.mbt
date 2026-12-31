@@ -34,6 +34,17 @@ pub fn CycleCount::one() -> CycleCount {
 }
 
 ///|
+/// All of `counts` one after the other. There must be one, and `Int32` must hold the total.
+#internal(score_compilation)
+pub fn CycleCount::total(counts : ArrayView[CycleCount]) -> CycleCount {
+  let total = counts.fold(init=0L, (sum, next) => sum + next.count.to_int64())
+  guard total <= 0x7fffffffL else { abort("too many cycles") }
+  CycleCount(total.to_int()) catch {
+    NonPositiveCycleCount => abort("no cycles")
+  }
+}
+
+///|
 pub impl Default for CycleCount with fn default() -> CycleCount {
   CycleCount::one()
 }

@@ -37,8 +37,8 @@ let comparisons : Ref[Int] = Ref(0)
     count_query(query.node_visits, query.note_visits, query.notes_made, query.note_count, query.deepest_visit)`);
   // Looking for the step of a control counts as reads, looking for that of a note does not.
   hook(core + 'score_time', 'while lo < hi {', 'while lo < hi { comparisons.val += 1');
-  hook(core + 'control_reader', 'let step = node.step_playing(image, time, self.side)', `comparisons.val = 0
-        let step = node.step_playing(image, time, self.side)
+  hook(core + 'control_reader', 'let step = node.step_playing(image, moment)', `comparisons.val = 0
+        let step = node.step_playing(image, moment)
         self.visits += comparisons.val`);
   hook('internal/score_program/read/read', '  onset_reads,', '  onset_reads, control_visits, report_limits,');
   // VoicePool is push-only and retains no follower references by construction.

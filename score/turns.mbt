@@ -14,14 +14,11 @@ pub struct Turns[A] {
 /// There must be a part, and `Int32` must hold the length of a lap.
 #internal(score_compilation)
 pub fn[A] Turns::Turns(parts : Array[(A, @time.CycleCount)]) -> Turns[A] {
-  let lap = parts.fold(init=0L, (sum, part) => sum + part.1.count.to_int64())
-  guard lap <= 0x7fffffffL else { abort("a lap is too long") }
+  let cycles = parts.map(part => part.1)
   {
     parts: ReadOnlyArray::from_iter(parts.iter().map(part => part.0)),
-    cycles: ReadOnlyArray::from_iter(parts.iter().map(part => part.1)),
-    lap: @time.CycleCount(lap.to_int()) catch {
-      NonPositiveCycleCount => abort("turns without a part")
-    },
+    cycles: ReadOnlyArray::from_array(cycles),
+    lap: @time.CycleCount::total(cycles),
   }
 }
 

@@ -294,6 +294,8 @@ type Span
 // Type aliases
 pub using @clock_grid {type BoundarySide}
 
+pub using @clock_grid {type Moment}
+
 pub using @clock_grid {type Position}
 
 // Traits

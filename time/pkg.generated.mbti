@@ -32,6 +32,7 @@ pub struct CycleCount {
 pub fn CycleCount::CycleCount(Int32) -> Self raise NonPositiveCycleCount
 pub fn CycleCount::one() -> Self
 pub fn CycleCount::to_rational(Self) -> Rational
+pub fn CycleCount::total(ArrayView[Self]) -> Self
 pub impl Default for CycleCount
 pub impl Show for CycleCount
 

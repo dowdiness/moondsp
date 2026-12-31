@@ -230,64 +230,122 @@ test "a fade in a part goes forward, whatever is done to the order of time aroun
 }
 
 ///|
+/// The gains of the notes that start in each of the first `cycles`, as they are played, after
+/// a check that the capture of the same score has the same ones.
+fn gains_played_and_captured(
+  text : String,
+  score : CompiledScore,
+  program : @score.ScoreProgram,
+  cycles : Int32,
+) -> Array[Array[Double?]] raise {
+  let vm = @score.ScoreVM()
+  Array::makei(cycles, cycle => {
+    let cycle = cycle.to_int64()
+    let start = @time.Rational::from_int64(cycle)
+    let captured = vm
+      .events(program, during=@time.Span(start, start + @time.Rational::one()))
+      .map(event => event.value.controls.get(Gain))
+    let played = gains_in(score, cycle)
+    // They come in the same order only if nothing is mirrored.
+    captured.sort()
+    let sorted = played.copy()
+    sorted.sort()
+    assert_eq(
+      captured,
+      sorted,
+      msg="\{text} in \{cycle}: \{Repr(captured)} \{Repr(sorted)}",
+    )
+    for i, gain in captured {
+      let near = match (gain, sorted[i]) {
+        (Some(a), Some(b)) => (a - b).abs() < 1.0e-9
+        (a, b) => a == b
+      }
+      assert_true(
+        near,
+        msg="\{text} in \{cycle}: \{Repr(captured)}, \{Repr(sorted)}",
+      )
+    }
+    played
+  })
+}
+
+///|
 test "capture hears the controls of parts and steps as the player does" {
   let texts = [
     "cat(note(\"C4*4\").fadeIn(3), 2, note(\"D4*2\").gain(saw.slow(3)))", "cat(note(\"C4*4\").fadeIn(3), note(\"D4*2\").fadeOut(2)).late(1)",
     "cat(note(\"C4*4\").fadeIn(3), note(\"D4*3\").gain(saw.slow(4))).rev()", "cat(3, note(\"C4 E4\").fadeIn(5), note(\"D4*2\")).loopCycle(1, 3)",
     "cat(2, note(\"C4\").gain(saw.slow(4)), note(\"D4\").fadeIn(2)).rev().struct(\"x x\")",
     "cat(cat(note(\"C4*2\").fadeIn(3), note(\"E4\")), note(\"D4\")).fast(3)", "note(\"C4*2\").gain(\"<0.1 0.2 [0.3 0.4]>\")",
+    "cat(note(\"C4*2\").fadeIn(3), 2, note(\"D4*2\").fadeOut(2)).iter(3)", "cat(note(\"C4*8\").fadeIn(3), note(\"D4\")).scramble(4)",
+    "cat(note(\"C4*4\").fadeIn(3), note(\"D4*2\")).every(3, rev())", "cat(s(\"ping\").slice(4, \"0 [1 2] 3\").fadeIn(3), 2, note(\"D4*2\")).rev()",
   ]
-  let vm = @score.ScoreVM()
   for text in texts {
     let score = finish_score(PlaybackInput::text(text))
     let program = PlaybackInput::text(text).compile_program()
-    for cycle in 0L..<12L {
-      let start = @time.Rational::from_int64(cycle)
-      let span = @time.Span(start, start + @time.Rational::one())
-      let captured = vm
-        .events(program, during=span)
-        .iter()
-        .filter(event => {
-          event.part.start == event.whole.start && event.whole.start >= start
-        })
-        .map(event => event.value.controls.get(Gain))
-        .collect()
-      let played = gains_in(score, cycle)
-      assert_eq(captured.length(), played.length(), msg=text)
-      for i, gain in captured {
-        let near = match (gain, played[i]) {
-          (Some(a), Some(b)) => (a - b).abs() < 1.0e-9
-          (a, b) => a == b
-        }
-        assert_true(
-          near,
-          msg="\{text} in \{cycle}: \{Repr(gain)}, \{Repr(played[i])}",
-        )
+    ignore(gains_played_and_captured(text, score, program, 12))
+  }
+}
+
+///|
+test "a fade in a part goes forward where a turn is not in one piece" {
+  // The clock around the parts is not whole where they are mirrored, moved or looped.
+  let texts = [
+    "cat(2, note(\"C4\").gain(ramp.slow(4)), 2, note(\"D4\")).fast(5).rev()", "cat(2, note(\"C4\").gain(ramp.slow(4)), note(\"D4\")).fast(4).rev()",
+    "cat(note(\"C4*4\").gain(ramp.slow(2)), note(\"D4\")).early(1/4).rev()", "cat(note(\"C4*4\").gain(ramp.slow(2)), note(\"D4\")).late(1/8).rev()",
+    "cat(note(\"C4*2\").gain(ramp.slow(3)), 2, note(\"D4*2\")).iter(3)", "cat(note(\"C4*2\").gain(ramp.slow(3)), 2, note(\"D4*2\")).loopCycle(1, 2)",
+    "cat(2, note(\"C4*4\").gain(ramp.slow(3)), note(\"D4\")).scramble(4)",
+  ]
+  for text in texts {
+    let score = finish_score(PlaybackInput::text(text))
+    let program = PlaybackInput::text(text).compile_program()
+    // The player is asked for the notes of a cycle in the order of the text, and so only
+    // what is heard in whole cycles is compared.
+    let mut before = 0.0
+    for gains in gains_played_and_captured(text, score, program, 12) {
+      let gains = gains.filter_map(gain => gain)
+      gains.sort()
+      for gain in gains[:1] {
+        assert_true(gain >= before, msg="\{text}: \{gain} after \{before}")
+      }
+      if gains.last() is Some(gain) {
+        before = gain
       }
     }
   }
 }
 
 ///|
-/// The graph of the one signal in `text`, sampled once for each eighth of a cycle.
-fn graphed(text : String, cycles : Int32) -> Array[Double?] raise {
+/// The graph of the one signal in `text` for the first 7 cycles, sampled once for each eighth
+/// of a cycle.
+fn graphed(text : String) -> Array[Double?] raise {
   let draft = Draft(text)
-  let buckets = cycles * 8
-  let graph = draft.signal_graphs(buckets~)[0]
-  assert_eq(graph.window(), @time.Rational::from_int(cycles))
-  graph.curves()[0].lows().iter().map(value => value.get()).collect()
+  let window = draft.signal_graphs(buckets=8)[0].window()
+  let eighths = window * @time.Rational::from_int(8)
+  assert_eq(eighths.denominator, 1L, msg=text)
+  assert_true(eighths.numerator >= 56L, msg=text)
+  let graph = draft.signal_graphs(buckets=eighths.numerator.to_int())[0]
+  graph.curves()[0].lows().iter().map(value => value.get()).take(56).collect()
 }
 
 ///|
 test "the graph of a fade in a part shows what is played" {
-  let text = "cat(note(\"C4*8\").gain(ramp.slow(4)), 2, note(\"D4*8\"))"
-  let shown = graphed(text, 12)
-  let score = finish_score(PlaybackInput::text(text))
-  let played = Array::makei(12, cycle => gains_in(score, cycle.to_int64()))
-    .iter()
-    .flat_map(gains => gains.iter())
-    .collect()
-  assert_eq(shown, played)
+  let texts = [
+    "cat(note(\"C4*8\").gain(ramp.slow(4)), 2, note(\"D4*8\"))", "cat(note(\"C4*8\").gain(ramp.slow(4)), 2, note(\"D4*8\")).rev()",
+    "cat(note(\"C4*8\").gain(ramp.slow(4)), note(\"D4*8\")).early(1/4).rev()", "cat(note(\"C4*8\").gain(ramp.slow(4)), note(\"D4*8\")).iter(4)",
+  ]
+  // The notes come in the order of the text, and a fade goes forward.
+  let in_order = (gains : Iter[Double?]) => {
+    let gains = gains.filter_map(gain => gain).collect()
+    gains.sort()
+    gains
+  }
+  for text in texts {
+    let score = finish_score(PlaybackInput::text(text))
+    let played = Array::makei(7, cycle => gains_in(score, cycle.to_int64()))
+      .iter()
+      .flat_map(gains => gains.iter())
+    assert_eq(in_order(graphed(text).iter()), in_order(played), msg=text)
+  }
 }
 
 ///|

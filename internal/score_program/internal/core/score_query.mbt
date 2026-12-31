@@ -441,10 +441,18 @@ fn ScoreQuery::find_turns(
   route : Route,
   depth : Int32,
 ) -> Unit {
+  let ends = turns.step_ends(image)
+  let lap = ends.end(image, turns.step_count(image) - 1).to_int64()
   let in_cycle = self.windows[depth]
   for cycle in window.first_cycle()..<=window.last_cycle() {
     in_cycle.take_cycle(window, cycle)
     let step = turns.turn_in_cycle(image, cycle)
+    let own_cycle = @clock_grid.cycle_in_turn(
+      cycle,
+      start=ends.start(image, step).to_int64(),
+      end=ends.end(image, step).to_int64(),
+      lap~,
+    )
     self.find_at_rate(
       image,
       turns.child(image, step),
@@ -454,7 +462,7 @@ fn ScoreQuery::find_turns(
       depth + 2,
       rate_num=1L,
       rate_den=1L,
-      offset=turns.cycle_in_step(image, step, cycle) - cycle,
+      offset=own_cycle - cycle,
       anchor=0L,
     )
   }
