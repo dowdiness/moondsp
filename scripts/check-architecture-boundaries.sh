@@ -212,7 +212,7 @@ check_manifest \
   '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|pattern|presets|sound_bank|time))$'
 # Any recording as PCM at the rate of its host, and the manifest of a project (ADR-0045).
 check_manifest "codec/pcm/moon.pkg" '^dowdiness/moondsp/(codec/(flac|wav)|dsp)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|dsp|palette|presets))$'
-check_manifest "sample_files/moon.pkg" '^dowdiness/moondsp/(codec/pcm|palette|pitch)$'
+check_manifest "sample_files/moon.pkg" '^dowdiness/moondsp/(codec/pcm|palette|pitch)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|mini|palette|pitch|player|presets|render))$'
 check_manifest \
   "render/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|internal/cuts|meter|palette|player|presets|presets/recordings|scheduler|song|sound_bank|time))$' \

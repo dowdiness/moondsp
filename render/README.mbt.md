@@ -240,6 +240,41 @@ exact number of extra frames. Two consecutive cycle lengths share the
 same clock, so their sum lands on the same frame as one longer length.
 Seconds round to the nearest frame at the recording rate.
 
+## Work with the sound while it is made
+
+To measure a recording, show its progress or stream it, play a cue yourself.
+`until` is the frame from which on no note starts. What sounds then rings
+out, so keep reading for as long as you want to hear it.
+
+```mbt check
+///|
+test "make a phrase and its tail one block at a time" {
+  let song = @mini.compile("bpm(120); chord(\"Dm7 G7\").s(\"piano_c4\")")
+  let (phrase, tail) = (96000, 48000)
+  let player = @render.player()
+  player.compile(song).start(until=phrase.to_int64())
+  let samples = FixedArray::make((phrase + tail) * 2, 0.0F)
+  for at = 0; at < phrase + tail; {
+    let size = (phrase + tail - at).min(player.block_size())
+    if player.process(up_to=size) is Some(reason) {
+      fail("\{reason}")
+    }
+    // Measure or send this block here.
+    let block = player.output()
+    block.interleave(into=samples, at~)
+    continue at + block.length()
+  }
+  assert_true(player.state() is Ended)
+  assert_eq(player.rejected_notes(), 0)
+  let whole = @render.audio(song, ending=LetRing(Seconds(1)))
+  assert_true(samples[:] == whole.samples)
+}
+```
+
+`rejected_notes` counts notes that found no free voice. `audio` raises
+`RejectedNotes` for them. Without `until` the score plays on, as `KeepPlaying`
+does.
+
 ## Recording limits
 
 Both entry points query only the interval that can start notes. A phrase can take

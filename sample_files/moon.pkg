@@ -5,3 +5,12 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
+
+import {
+  "dowdiness/moondsp",
+  "dowdiness/moondsp/codec/wav",
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/player",
+  "dowdiness/moondsp/presets",
+  "dowdiness/moondsp/render",
+} for "test"
