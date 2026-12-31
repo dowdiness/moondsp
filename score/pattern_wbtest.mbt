@@ -34,10 +34,10 @@ test "PatternExpr hash_seed collision does not alias distinct values" {
   )
   assert_true(seq_a != seq_b)
 
-  let tree_a : PatternTree[RetriggerLeaf] = Leaf(Slice(1))
-  let tree_b : PatternTree[RetriggerLeaf] = Leaf(Slice(2))
-  let slice_a = PatternExpr(Retrigger(note_a, tree_a, slice_count=Some(4)))
-  let slice_b = PatternExpr(Retrigger(note_a, tree_b, slice_count=Some(4)))
+  let tree_a : PatternTree[Int32] = Leaf(1)
+  let tree_b : PatternTree[Int32] = Leaf(2)
+  let slice_a = PatternExpr(Retrigger(note_a, Slice(tree_a, 4)))
+  let slice_b = PatternExpr(Retrigger(note_a, Slice(tree_b, 4)))
   assert_true(slice_a != slice_b)
 }
 
@@ -248,15 +248,11 @@ test "ControlPattern supports default signal ranges, ArrayView slices, and names
 test "Retrigger without slice does not charge Begin/End control depth in ScoreVM" {
   let mut struct_expr = note(60.0).expr()
   let mut slice_expr = note(60.0).expr()
-  let pulse_tree : PatternTree[RetriggerLeaf] = Leaf(Pulse)
-  let slice_tree : PatternTree[RetriggerLeaf] = Leaf(Slice(0))
+  let pulse_tree : PatternTree[Unit] = Leaf(())
+  let slice_tree : PatternTree[Int32] = Leaf(0)
   for _ in 0..<33 {
-    struct_expr = PatternExpr(
-      Retrigger(struct_expr, pulse_tree, slice_count=None),
-    )
-    slice_expr = PatternExpr(
-      Retrigger(slice_expr, slice_tree, slice_count=Some(4)),
-    )
+    struct_expr = PatternExpr(Retrigger(struct_expr, Struct(pulse_tree)))
+    slice_expr = PatternExpr(Retrigger(slice_expr, Slice(slice_tree, 4)))
   }
   let struct_prog = ScoreProgram::compile(struct_expr)
   assert_true(struct_prog.instructions.length() > 0)

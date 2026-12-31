@@ -417,14 +417,14 @@ fn slot_tree(raws : Array[Int32], only : Int32?) -> PatternExpr raise {
               20 | 21 =>
                 Retrigger(
                   a,
-                  Combine(
-                    Sequence(
-                      ReadOnlyArray::makei(4, i => {
-                        PatternTree::Leaf(RetriggerLeaf::Slice(i))
-                      }),
+                  Slice(
+                    Combine(
+                      Sequence(
+                        ReadOnlyArray::makei(4, i => PatternTree::Leaf(i)),
+                      ),
                     ),
+                    4,
                   ),
-                  slice_count=Some(4),
                 )
               22 => Combine(Shift(a, @time.Rational(1L, 2L)))
               _ => Combine(Euclid(a, @rhythm.Rhythm::euclid(pulses=3, steps=8)))

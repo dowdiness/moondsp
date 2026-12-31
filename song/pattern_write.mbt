@@ -115,9 +115,13 @@ fn validate_pattern_expr(
         depth + 1,
       )
     }
-    Retrigger(base, triggers, ..) => {
+    Retrigger(base, Slice(indices, _)) => {
       visit_child(base)
-      validate_pattern_tree(triggers, _ => (), visits, depth + 1)
+      validate_pattern_tree(indices, _ => (), visits, depth + 1)
+    }
+    Retrigger(base, Struct(rhythm)) => {
+      visit_child(base)
+      validate_pattern_tree(rhythm, _ => (), visits, depth + 1)
     }
     Control(base, control, Leaf(Value(value))) => {
       visit_child(base)
@@ -376,27 +380,26 @@ fn ScoreWriter::write_pattern_expr(
       })
       self.emit(Instruments(base_node, voices_node), at)
     }
-    Retrigger(base, triggers, slice_count~) => {
+    Retrigger(base, Slice(indices, count)) => {
       let base_node = write_child(base)
-      let triggers_node = self.write_pattern_tree(triggers, memo, at, trigger => {
-        match (slice_count, trigger) {
-          (Some(count), Slice(index)) =>
-            self.emit(
-              Trigger(
-                Some(
-                  (
-                    count,
-                    index,
-                    semantic_atom_name("slice", "\{count}:\{index}"),
-                  ),
-                ),
-              ),
-              at,
-            )
-          _ => self.emit(Trigger(None), at)
-        }
+      let indices_node = self.write_pattern_tree(indices, memo, at, index => {
+        self.emit(
+          Trigger(
+            Some(
+              (count, index, semantic_atom_name("slice", "\{count}:\{index}")),
+            ),
+          ),
+          at,
+        )
       })
-      self.emit(Retrigger(base_node, triggers_node, slice_count), at)
+      self.emit(Retrigger(base_node, indices_node, Some(count)), at)
+    }
+    Retrigger(base, Struct(rhythm)) => {
+      let base_node = write_child(base)
+      let rhythm_node = self.write_pattern_tree(rhythm, memo, at, _ => {
+        self.emit(Trigger(None), at)
+      })
+      self.emit(Retrigger(base_node, rhythm_node, None), at)
     }
     Control(base, control, values) => {
       let base_node = write_child(base)

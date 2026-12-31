@@ -276,13 +276,12 @@ pub fn ScoreControl::name(self : ScoreControl) -> String {
 }
 
 ///|
-/// One trigger leaf inside a `Retrigger` selector tree: either a plain timing
-/// pulse (`.struct`) or an indexed sample slice (`.slice`).
+/// Timing source of a `Retrigger` node: either a plain rhythm tree (`.struct`)
+/// or an indexed sample slice tree with its total slice count (`.slice`).
 #internal(score_compilation)
-#derive(Eq, Debug)
-pub(all) enum RetriggerLeaf {
-  Pulse
-  Slice(Int32)
+pub(all) enum RetriggerSource {
+  Struct(PatternTree[Unit])
+  Slice(PatternTree[Int32], Int32)
 }
 
 ///|
@@ -296,7 +295,7 @@ pub(all) enum PatternExprKind {
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@palette.Sound])
-  Retrigger(PatternExpr, PatternTree[RetriggerLeaf], slice_count~ : Int32?)
+  Retrigger(PatternExpr, RetriggerSource)
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
@@ -345,7 +344,7 @@ pub fn PatternExpr::each_child(
     }
     Reference(_, child, ..)
     | Instruments(child, _)
-    | Retrigger(child, _, ..)
+    | Retrigger(child, _)
     | Control(child, _, _) => visit(child)
   }
 }

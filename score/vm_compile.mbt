@@ -403,34 +403,32 @@ fn ScoreCompiler::compile_voice_tree(
 }
 
 ///|
-fn ScoreCompiler::compile_retrigger_tree(
+fn ScoreCompiler::compile_slice_tree(
   self : ScoreCompiler,
-  tree : PatternTree[RetriggerLeaf],
-  slice_count : Int32?,
+  tree : PatternTree[Int32],
+  slice_count : Int32,
 ) -> InstructionId raise VmCompileError {
   self.compile_tree(
     tree,
-    trigger => {
-      match (slice_count, trigger) {
-        (Some(count), Slice(index)) => {
-          let begin = index.to_double() / count.to_double()
-          let end = if index + 1 == count {
-            1.0
-          } else {
-            (index + 1).to_double() / count.to_double()
-          }
-          self.emit(Trigger(begin~, end~, has_slice=true))
-        }
-        _ => self.emit(Trigger(begin=0.0, end=0.0, has_slice=false))
+    index => {
+      let begin = index.to_double() / slice_count.to_double()
+      let end = if index + 1 == slice_count {
+        1.0
+      } else {
+        (index + 1).to_double() / slice_count.to_double()
       }
+      self.emit(SliceTrigger(begin~, end~))
     },
-    trigger => {
-      match (slice_count, trigger) {
-        (Some(count), Slice(index)) => seed_slice_leaf(count, index)
-        _ => seed_struct_leaf(())
-      }
-    },
+    index => seed_slice_leaf(slice_count, index),
   )
+}
+
+///|
+fn ScoreCompiler::compile_struct_tree(
+  self : ScoreCompiler,
+  tree : PatternTree[Unit],
+) -> InstructionId raise VmCompileError {
+  self.compile_tree(tree, _ => self.emit(Pulse), seed_struct_leaf)
 }
 
 ///|
@@ -543,15 +541,22 @@ fn ScoreCompiler::compile_expr(
         self.emit(Instruments(child=left, voices=right))
       }
     }
-    Retrigger(base, triggers, slice_count~) => {
+    Retrigger(base, Slice(indices, slice_count)) => {
       let left = self.compile_expr(base)
-      let right = self.compile_retrigger_tree(triggers, slice_count)
+      let right = self.compile_slice_tree(indices, slice_count)
       if self.is_silence(left) || self.is_silence(right) {
         self.silence_id
-      } else if slice_count is Some(_) {
+      } else {
         let begin_slot = self.intern_control(Begin)
         let end_slot = self.intern_control(End)
         self.emit(Retrigger(body=left, triggers=right, begin_slot~, end_slot~))
+      }
+    }
+    Retrigger(base, Struct(rhythm)) => {
+      let left = self.compile_expr(base)
+      let right = self.compile_struct_tree(rhythm)
+      if self.is_silence(left) || self.is_silence(right) {
+        self.silence_id
       } else {
         self.emit(
           Retrigger(
@@ -668,7 +673,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | Trigger(..) => NodeBudget::leaf()
+      | SliceTrigger(..)
+      | Pulse => NodeBudget::leaf()
       Stack(start~, count~) => widest_child(start, count, count - 1)
       // A sequence also keeps a frame to continue over more than one cycle.
       Sequence(start~, count~) | Weighted(start~, count~, ..) =>
@@ -782,7 +788,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | Trigger(..) => 1L
+      | SliceTrigger(..)
+      | Pulse => 1L
       Stack(start~, count~) => {
         let mut total = 0L
         for index in 0..<count {
@@ -835,7 +842,7 @@ fn ScoreCompiler::verify_and_cost(
     }
     let cost = match instructions[node.0] {
       Silence | Voice(..) | ControlValue(..) | ControlSignal(..) => 0L
-      Play(..) | Trigger(..) => 1L
+      Play(..) | SliceTrigger(..) | Pulse => 1L
       Stack(start~, count~)
       | Sequence(start~, count~)
       | Weighted(start~, count~, ..) => {

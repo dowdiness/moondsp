@@ -146,19 +146,15 @@ fn record_pattern_node_kinds(
         }
       })
     }
-    Retrigger(left, right, slice_count~) => {
-      if slice_count is Some(_) {
-        seen.insert(KSlice)
-      } else {
-        seen.insert(KStruct)
-      }
+    Retrigger(left, Slice(right, _)) => {
+      seen.insert(KSlice)
       record_pattern_node_kinds(left, seen)
-      record_pattern_tree_kinds(right, seen, leaf => {
-        match leaf {
-          Slice(_) => seen.insert(KSliceIndex)
-          Pulse => seen.insert(KPulse)
-        }
-      })
+      record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
+    }
+    Retrigger(left, Struct(right)) => {
+      seen.insert(KStruct)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_tree_kinds(right, seen, _ => seen.insert(KPulse))
     }
     Control(left, _, right) => {
       match right {

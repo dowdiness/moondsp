@@ -35,7 +35,7 @@ pub(all) enum NodeRecord {
   Every(Node, Node, period~ : Int32)
   Jux(Node, Node)
   Instruments(Node, Node)
-  Retrigger(Node, Node, slice_count~ : Int32?)
+  Retrigger(Node, Node)
   Control(Node, setting~ : Setting, keys~ : ControlKeys)
 }
 
@@ -197,12 +197,7 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
     }
     Jux(left, right) => (Jux, [left, right])
     Instruments(child, sounds) => (Instruments, [child, sounds])
-    Retrigger(child, steps, slice_count~) => {
-      if slice_count is Some(count) {
-        values.push(count)
-      }
-      (Retrigger, [child, steps])
-    }
+    Retrigger(child, steps) => (Retrigger, [child, steps])
     Control(child, setting=Fixed(value), keys~) => {
       push_double(values, value)
       keys.push_to(values)

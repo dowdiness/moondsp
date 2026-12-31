@@ -193,8 +193,10 @@ pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
       Reference(_, target, ..) => eval(target)
       Combine(structure) => structure_entry_period(structure.map(eval))
       Jux(base, _) | Instruments(base, _) | Control(base, _, _) => eval(base)
-      Retrigger(base, triggers, ..) =>
-        retriggered_entry_period(eval(base), triggers)
+      Retrigger(base, Slice(indices, _)) =>
+        retriggered_entry_period(eval(base), indices)
+      Retrigger(base, Struct(rhythm)) =>
+        retriggered_entry_period(eval(base), rhythm)
     }
   })
   .to_period()
@@ -336,8 +338,10 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
         })
         eval(base) & voice_repeat
       }
-      Retrigger(base, triggers, ..) =>
-        retriggered_repetition(eval(base), triggers)
+      Retrigger(base, Slice(indices, _)) =>
+        retriggered_repetition(eval(base), indices)
+      Retrigger(base, Struct(rhythm)) =>
+        retriggered_repetition(eval(base), rhythm)
       Control(base, _, Leaf(Value(_))) => eval(base)
       Control(base, _, values) => {
         let modulation = values.fold(
@@ -543,8 +547,10 @@ pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
           LoopSummary::single(b.whole)
         }
       }
-      Retrigger(base, triggers, ..) =>
-        retriggered_loop_summary(eval(base), triggers)
+      Retrigger(base, Slice(indices, _)) =>
+        retriggered_loop_summary(eval(base), indices)
+      Retrigger(base, Struct(rhythm)) =>
+        retriggered_loop_summary(eval(base), rhythm)
     }
   })
   let max_period = @time.Rational(@pattern.MAX_PERIOD, 1L)

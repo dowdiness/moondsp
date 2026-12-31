@@ -306,8 +306,7 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
     Every(base, changed, n) => Every(base.node, changed.node, period=n.count)
     Jux(base, changed) => Jux(base.node, changed.node)
     Instruments(base, provider) => Instruments(base.node, provider.node)
-    Retrigger(base, provider, slice_count) =>
-      Retrigger(base.node, provider.node, slice_count~)
+    Retrigger(base, provider, _) => Retrigger(base.node, provider.node)
     Control(base, control, Fixed(value)) =>
       Control(base.node, setting=Fixed(value), keys=control_keys(control))
     Control(base, control, Provider(provider)) =>

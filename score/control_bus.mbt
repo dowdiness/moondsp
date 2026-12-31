@@ -263,7 +263,9 @@ pub fn PatternExpr::control_buses(
         { is_silence: left.is_silence && right.is_silence, buses, }
       }
       Instruments(base, _) => eval(base)
-      Retrigger(base, triggers, ..) => retriggered_buses(eval(base), triggers)
+      Retrigger(base, Slice(indices, _)) =>
+        retriggered_buses(eval(base), indices)
+      Retrigger(base, Struct(rhythm)) => retriggered_buses(eval(base), rhythm)
       Control(base, control, values) => {
         let inner = eval(base)
         if !control_tree_has_keys(values) {

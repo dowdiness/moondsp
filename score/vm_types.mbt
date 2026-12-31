@@ -10,7 +10,7 @@
 ///   trail and evaluated at each event's `part.start`, preserving ADR-0019 and
 ///   ADR-0024 nesting and multi-bus multiplication semantics.
 /// - Zero-cost newtype IDs (`InstructionId`, `SoundId`, `ControlSlot`, `BusId`,
-///   `AtomId`, `AnchorId`, `SliceId`, `ControlMask`), `#valtype` `Affine` /
+///   `AtomId`, `AnchorId`, `RetriggerId`, `ControlMask`), `#valtype` `Affine` /
 ///   `TrailRange` / `TrailMarks`, and labeled `Instruction` payloads make every
 ///   operand self-explanatory and type-safe.
 /// - All fixed stack/nesting budgets are statically verified in O(V + E) time
@@ -52,7 +52,7 @@ const VOICE_TRAIL_CAPACITY : Int32 = 128
 const REFERENCE_TRAIL_CAPACITY : Int32 = 128
 
 ///|
-const SLICE_TRAIL_CAPACITY : Int32 = 64
+const RETRIGGER_TRAIL_CAPACITY : Int32 = 64
 
 ///|
 const BODY_CONTROL_POOL_CAPACITY : Int32 = 512
@@ -131,15 +131,15 @@ fn AnchorId::none() -> AnchorId {
 }
 
 ///|
-priv struct SliceId(Int32)
+priv struct RetriggerId(Int32)
 
 ///|
-fn SliceId::none() -> SliceId {
-  SliceId(-1)
+fn RetriggerId::none() -> RetriggerId {
+  RetriggerId(-1)
 }
 
 ///|
-fn SliceId::is_present(self : SliceId) -> Bool {
+fn RetriggerId::is_present(self : RetriggerId) -> Bool {
   self.0 >= 0
 }
 
@@ -280,7 +280,7 @@ priv struct TrailMarks {
   degrades : Int32
   voices : Int32
   references : Int32
-  slices : Int32
+  retriggers : Int32
   clocks : Int32
 }
 
@@ -414,7 +414,8 @@ priv enum Instruction {
   Voice(sound~ : SoundId)
   ControlValue(slots~ : ControlMask, value~ : Double)
   ControlSignal(slots~ : ControlMask, bus~ : BusId)
-  Trigger(begin~ : Double, end~ : Double, has_slice~ : Bool)
+  SliceTrigger(begin~ : Double, end~ : Double)
+  Pulse
   Sequence(start~ : Int32, count~ : Int32)
   Weighted(
     start~ : Int32,
@@ -985,7 +986,7 @@ fn ControlLayer::pattern(
 
 ///|
 #valtype
-priv struct SliceContext {
+priv struct RetriggerContext {
   body : InstructionId
   time : Affine
   age : Affine
@@ -995,7 +996,7 @@ priv struct SliceContext {
 }
 
 ///|
-fn SliceContext::empty() -> SliceContext {
+fn RetriggerContext::empty() -> RetriggerContext {
   {
     body: InstructionId(0),
     time: Affine::identity(),
@@ -1022,8 +1023,8 @@ priv struct EvalFrame {
   voices : TrailRange
   references : TrailRange
   clocks : TrailRange
-  slice : SliceId
-  slice_end : Int32
+  retrigger : RetriggerId
+  retrigger_end : Int32
   kind : QueryKind
 }
 
@@ -1049,8 +1050,8 @@ fn EvalFrame::interval(
     voices: empty,
     references: empty,
     clocks: empty,
-    slice: SliceId::none(),
-    slice_end: 0,
+    retrigger: RetriggerId::none(),
+    retrigger_end: 0,
     kind: Interval,
   }
 }
@@ -1078,8 +1079,8 @@ fn EvalFrame::point(
     voices: TrailRange::at(marks.voices),
     references: TrailRange::at(marks.references),
     clocks: TrailRange::at(marks.clocks),
-    slice: SliceId::none(),
-    slice_end: marks.slices,
+    retrigger: RetriggerId::none(),
+    retrigger_end: marks.retriggers,
     kind,
   }
 }
@@ -1103,7 +1104,7 @@ priv struct VoiceLayer {
 
 ///|
 #valtype
-priv struct SliceBodyEvent {
+priv struct RetriggerBodyEvent {
   sound : SoundId
   pitch : Double
   atom : AtomId
@@ -1121,15 +1122,15 @@ struct ScoreVM {
   voice_trail : Trail[VoiceLayer]
   reference_trail : Trail[AnchorId]
   clock_trail : Trail[ClockStep]
-  slice_trail : Trail[SliceContext]
+  retrigger_trail : Trail[RetriggerContext]
   mut resolved_voice : SoundId
   control_matches : Trail[ControlLayer]
   pattern_control_values : FixedArray[Double]
-  slice_body_events : Trail[SliceBodyEvent]
+  retrigger_body_events : Trail[RetriggerBodyEvent]
   body_control_pool : Trail[ControlLayer]
   body_reference_pool : Trail[AnchorId]
   body_clock_pool : Trail[ClockStep]
-  slice_index_wholes : Trail[@time.Span]
+  retrigger_wholes : Trail[@time.Span]
   mut events_buffer : EventBuffer?
 }
 
@@ -1153,7 +1154,7 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     time: Affine::identity(),
     outer_ply: 1,
   }
-  let empty_body_event : SliceBodyEvent = {
+  let empty_body_event : RetriggerBodyEvent = {
     sound: SoundId::none(),
     pitch: 0.0,
     atom: AtomId::none(),
@@ -1167,18 +1168,21 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     voice_trail: Trail::make(VOICE_TRAIL_CAPACITY, empty_voice),
     reference_trail: Trail::make(REFERENCE_TRAIL_CAPACITY, AnchorId::none()),
     clock_trail: Trail::make(CLOCK_TRAIL_CAPACITY, ClockStep::empty()),
-    slice_trail: Trail::make(SLICE_TRAIL_CAPACITY, SliceContext::empty()),
+    retrigger_trail: Trail::make(
+      RETRIGGER_TRAIL_CAPACITY,
+      RetriggerContext::empty(),
+    ),
     resolved_voice: SoundId::none(),
     control_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_control),
     pattern_control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
-    slice_body_events: Trail::make(MAX_VM_POINT_MATCHES, empty_body_event),
+    retrigger_body_events: Trail::make(MAX_VM_POINT_MATCHES, empty_body_event),
     body_control_pool: Trail::make(BODY_CONTROL_POOL_CAPACITY, empty_control),
     body_reference_pool: Trail::make(
       BODY_REFERENCE_POOL_CAPACITY,
       AnchorId::none(),
     ),
     body_clock_pool: Trail::make(BODY_CLOCK_POOL_CAPACITY, ClockStep::empty()),
-    slice_index_wholes: Trail::make(
+    retrigger_wholes: Trail::make(
       MAX_VM_POINT_MATCHES * 4,
       @time.Span(@time.Rational::zero(), @time.Rational::zero()),
     ),

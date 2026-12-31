@@ -205,7 +205,7 @@ pub(all) enum NodeRecord {
   Every(Node, Node, period~ : Int32)
   Jux(Node, Node)
   Instruments(Node, Node)
-  Retrigger(Node, Node, slice_count~ : Int32?)
+  Retrigger(Node, Node)
   Control(Node, setting~ : Setting, keys~ : ControlKeys)
 }
 pub fn NodeRecord::to_words(Self) -> Array[Int32]
