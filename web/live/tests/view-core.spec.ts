@@ -191,7 +191,7 @@ test("the grid offers an edge between steps of <> only where a whole cycle can m
   const edges = (content: string) => {
     const { structure, steps } = phrase(content);
     const { notes } = gridLayout({ structure, steps, notationKind: "note" }, plotScale(scoreGeometry(960, [60, 62]), structure.span));
-    return notes.map(note => [note.start, note.end, note.edges.map(edge => [edge.side, edge.pairStart, edge.pairEnd, edge.at, edge.of])]);
+    return notes.map(note => [note.start, note.end, note.edges.map(edge => [edge.side, edge.pairStart, edge.pairEnd, edge.boundary.at, edge.boundary.of])]);
   };
   expect(edges("C4 D4")).toEqual([[0, 0.5, [["right", 0, 1, 10, 20]]], [0.5, 1, [["left", 0, 1, 10, 20]]]]);
   expect(edges("<C4 D4>")).toEqual([[0, 1, []], [1, 2, []]]);

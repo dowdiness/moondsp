@@ -206,7 +206,7 @@ class PatternWidgetDOM {
     const repeatLabel = this.numberControl(this.repeat, "Repeat", "Repeat selected source", 1, 16, 1,
       () => this.editStructure("repeat", this.repeat.valueAsNumber));
     this.share.type = "range";
-    this.share.min = "1"; this.share.step = "1";
+    this.share.step = "1";
     this.share.setAttribute("aria-label", "Share with next step");
     this.share.addEventListener("change", () => this.changeBoundary(this.pattern.selectedNode, this.share.valueAsNumber));
     this.shareLabel.className = "structure-share";
@@ -237,7 +237,7 @@ class PatternWidgetDOM {
     this.melody = mountMovingScore(drawing, view, pattern, {
       select: index => this.selectStep(index, true),
       selectNode: node => this.selectNode(node),
-      boundary: (node, ratio) => this.changeBoundary(node, ratio),
+      boundary: (node, at) => this.changeBoundary(node, at),
       clear: () => this.toggleRest(),
       structureOpen: memory.structureOpen ?? false,
       structureChanged: open => { memory.structureOpen = open; this.view.requestMeasure(); },
@@ -266,16 +266,13 @@ class PatternWidgetDOM {
       this.chordControls = mountChordControls(controls, value => {
         const step = this.pattern.steps?.[this.selected];
         if (!step || this.view.state.doc !== this.pattern.doc) return false;
-        const { doc, contentFrom, contentTo } = this.pattern;
-        const candidate = doc.sliceString(contentFrom, step.from) + value + doc.sliceString(step.to, contentTo);
-        const projection = projectNotation("chord", candidate);
-        if (projection.error) {
-          this.feedback.textContent = projection.error;
-          this.view.requestMeasure();
-          return false;
-        }
-        this.apply(step, value);
-        return true;
+        const { contentFrom } = this.pattern;
+        const refusal = applyNotationEdit(this.view, this.pattern,
+          { ok: true, value: { changes: [{ from: step.from - contentFrom, to: step.to - contentFrom, insert: value }] } });
+        if (refusal === null) return true;
+        this.feedback.textContent = refusal;
+        this.view.requestMeasure();
+        return false;
       }, () => this.view.requestMeasure(), this.sources);
       const editor = document.createElement("div");
       editor.className = "chord-editor";
@@ -467,7 +464,7 @@ class PatternWidgetDOM {
       ? boundaryInfo(this.pattern.structure, this.pattern.selectedNode) : null;
     this.shareLabel.hidden = unsupportedSelection || multiple || !boundary;
     if (boundary) {
-      this.share.max = String(boundary.of - 1);
+      this.share.min = String(boundary.least); this.share.max = String(boundary.most);
       this.share.value = String(boundary.at);
       this.share.setAttribute("aria-valuetext", boundaryText(boundary));
     }

@@ -1,6 +1,6 @@
 // Functional core for the note grid: where a phrase's notes, rests, and resize
 // edges are drawn, what lies under a point, and the SVG that shows them.
-import { boundaryInfo, relocationTarget, type NotationEvent, type NotationNode, type NotationProjection } from "./notation-structure";
+import { boundaryInfo, relocationTarget, type Boundary, type NotationEvent, type NotationNode, type NotationProjection } from "./notation-structure";
 import type { Step } from "./pattern-controls";
 import { midiValue } from "./pitch";
 import { ROW_H, TIME_H, W, boundedPitch, type PlotScale } from "./score-geometry";
@@ -28,9 +28,7 @@ export type GridEdge = Readonly<{
   /** The notation time the two notes span together. */
   pairStart: number;
   pairEnd: number;
-  /** Where the boundary stands in the pair, as in `Boundary`. */
-  at: number;
-  of: number;
+  boundary: Boundary;
   hit: Box;
   markX: number;
 }>;
@@ -101,7 +99,7 @@ function edgesOf(structure: NotationProjection, event: NotationEvent, end: numbe
       side, leftNode, rightNode,
       pairStart: side === "left" ? adjacent.start : event.start,
       pairEnd: side === "left" ? event.end : adjacent.end,
-      at: boundary.at, of: boundary.of,
+      boundary,
       hit: { x: center - Math.min(scale.px(4), width / 4), y: block.y, width: Math.max(1, Math.min(scale.px(8), width / 2)), height: block.height },
       // The grip sits just inside the note so it never reads as a stray tick.
       markX: center + (side === "left" ? 1 : -1) * Math.min(scale.px(5), width / 4),

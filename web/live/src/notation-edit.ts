@@ -1,9 +1,9 @@
 // Apart from `pattern-edit`, which the page loads at the start: this needs the
 // compiler, which loads later.
 import type { EditorView } from "@codemirror/view";
-import { applySourceChanges, projectNotation, type Edit, type SourceEdit } from "./notation-structure";
+import { applySourceChanges, projectNotation, type Edit } from "./notation-structure";
 import type { Pattern } from "./pattern-controls";
-import { dispatchPatternEdit } from "./pattern-edit";
+import { dispatchPatternEdit, type PatternEdit } from "./pattern-edit";
 
 /**
  * Applies an edit of the notation in `phrase`, or gives the reason it cannot
@@ -11,7 +11,7 @@ import { dispatchPatternEdit } from "./pattern-edit";
  * could not change that back.
  */
 export function applyNotationEdit(
-  view: EditorView, phrase: Pick<Pattern, "contentFrom" | "contentTo" | "notationKind" | "names">, edit: Edit<SourceEdit>,
+  view: EditorView, phrase: Pick<Pattern, "contentFrom" | "contentTo" | "notationKind" | "names">, edit: Edit<PatternEdit>,
 ): string | null {
   if (!edit.ok) return edit.reason;
   const content = view.state.doc.sliceString(phrase.contentFrom, phrase.contentTo);

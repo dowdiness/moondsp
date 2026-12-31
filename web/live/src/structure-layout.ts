@@ -1,7 +1,7 @@
 // Functional core for the structure strip: a phrase's source steps, groups,
 // and weight boundaries laid out in rows, what a pointer selects there, and
 // the SVG that shows them.
-import { boundaryInfo, boundaryText, layoutNodes, type NotationProjection } from "./notation-structure";
+import { boundaryInfo, boundaryText, layoutNodes, type Boundary, type NotationProjection } from "./notation-structure";
 import type { Step } from "./pattern-controls";
 import { W, type PlotScale } from "./score-geometry";
 import type { SvgNode } from "./svg-patch";
@@ -30,9 +30,7 @@ export type StripBoundary = Readonly<{
   /** The node left of the boundary, which names it. */
   node: number;
   depth: number;
-  /** Where it stands in its pair, as in `Boundary`. */
-  at: number;
-  of: number;
+  boundary: Boundary;
   x: number;
   /** Where the pair the boundary divides starts and ends. */
   start: number;
@@ -83,7 +81,7 @@ export function stripLayout(phrase: StripPhrase, scale: PlotScale, rowPixels: nu
     if (!info || !left || !right) return;
     const x = scale.fraction(left.end);
     boundaries.push({
-      node: index, depth: left.depth, at: info.at, of: info.of, x,
+      node: index, depth: left.depth, boundary: info, x,
       start: scale.fraction(left.start), end: scale.fraction(right.end),
       hit: target(scale, x, Math.max(44, minimum)),
       label: node.kind === "group" ? "Weight boundary after notation group"
@@ -94,8 +92,8 @@ export function stripLayout(phrase: StripPhrase, scale: PlotScale, rowPixels: nu
 }
 
 /** The x of a boundary that stands `at` of its parts. */
-export function boundaryX(boundary: StripBoundary, at: number): number {
-  return boundary.start + (boundary.end - boundary.start) * at / boundary.of;
+export function boundaryX({ start, end, boundary }: StripBoundary, at: number): number {
+  return start + (end - start) * at / boundary.of;
 }
 
 function within(span: Span, x: number): boolean { return x >= span.x && x <= span.x + span.width; }
@@ -198,21 +196,22 @@ export function stripNodes(layout: StripLayout, structure: NotationProjection, s
       "aria-label": `Select source step ${source.index + 1}${source.step.rest ? ", rest" : `, ${source.step.value}`}`,
     },
   } }));
-  const boundaries: StripDrawn[] = layout.boundaries.map((boundary): StripDrawn => {
-    const dragged = state.dragging?.node === boundary.node ? state.dragging.at : null;
+  const boundaries: StripDrawn[] = layout.boundaries.map((drawn): StripDrawn => {
+    const { boundary, node } = drawn;
+    const dragged = state.dragging?.node === node ? state.dragging.at : null;
     const at = dragged ?? boundary.at;
-    const x = dragged === null ? boundary.x : boundaryX(boundary, dragged);
-    return { target: { kind: "boundary", node: boundary.node }, svg: {
-      key: String(boundary.node), tag: "g", className: "moving-score__boundary",
+    const x = dragged === null ? drawn.x : boundaryX(drawn, dragged);
+    return { target: { kind: "boundary", node }, svg: {
+      key: String(node), tag: "g", className: "moving-score__boundary",
       attrs: {
         tabindex: "0", role: "slider", "aria-orientation": "horizontal",
-        "aria-valuemin": "1", "aria-valuemax": String(boundary.of - 1), "aria-valuenow": String(at),
-        "aria-valuetext": boundaryText({ at, of: boundary.of }),
-        "aria-label": boundary.label,
+        "aria-valuemin": String(boundary.least), "aria-valuemax": String(boundary.most), "aria-valuenow": String(at),
+        "aria-valuetext": boundaryText({ ...boundary, at }),
+        "aria-label": drawn.label,
       },
       children: [
         { key: "hit", tag: "rect", className: "moving-score__boundary-hit",
-          attrs: { x: String(boundary.hit.x), y: String(top), width: String(boundary.hit.width), height: String(STRIP_ROW) } },
+          attrs: { x: String(drawn.hit.x), y: String(top), width: String(drawn.hit.width), height: String(STRIP_ROW) } },
         { key: "mark", tag: "path", className: "moving-score__boundary-mark", attrs: { d: `M${x} ${top + 4}V${top + STRIP_ROW - 4}` } },
       ],
     } };

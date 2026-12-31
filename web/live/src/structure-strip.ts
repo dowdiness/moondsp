@@ -110,7 +110,7 @@ export function mountStructureStrip(
       svg.focus({ preventScroll: true });
       return;
     }
-    const { node, at } = hit.boundary;
+    const { node, boundary: { at } } = hit.boundary;
     focusedBoundary = node;
     boundaryElement(node)?.focus({ preventScroll: true });
     drag = { pointer: event.pointerId, node, initial: at, at };
@@ -120,7 +120,7 @@ export function mountStructureStrip(
   function pointermove(event: PointerEvent): void {
     const boundary = drag && layout?.boundaries.find(item => item.node === drag!.node);
     if (!drag || drag.pointer !== event.pointerId || !boundary) return;
-    drag.at = boundaryUnder(boundary, point(event).x, boundary.start, boundary.end);
+    drag.at = boundaryUnder(boundary.boundary, point(event).x, boundary.start, boundary.end);
     render();
   }
   function pointerend(event: PointerEvent): void {

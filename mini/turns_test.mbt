@@ -174,44 +174,66 @@ test "voicing constraints name the bracket whose layers they refuse" {
 }
 
 ///|
-test "the projection says what the weights of each sequence count" {
-  let slots = (notation : String) => {
+test "the projection says how long each slot lasts and how many a step takes" {
+  let steps = (notation : String) => {
     guard @mini.project_notation("note", notation) is Object(fields) &&
       fields.get("nodes") is Some(Array(nodes)) else {
       fail("no nodes: \{notation}")
     }
-    nodes.filter_map(node => {
+    nodes.map(node => {
       guard node
         is {
-          "kind": String("sequence"),
+          "kind": String(kind),
           "from": Number(from, ..),
           "end": Number(end, ..),
-          "slot": String(slot),
+          "slot": slot,
+          "weight": Number(weight, ..),
           ..
         } else {
-        None
+        fail("not a node: \{node.stringify()}")
       }
       let text = notation[from.to_int():end.to_int()].to_owned()
-      Some("\{text}: \{slot}")
+      match slot {
+        String(slot) => "\{kind} \{text}: slots of a \{slot}"
+        _ => "\{kind} \{text}: \{weight}"
+      }
     })
   }
   @debug.debug_inspect(
-    slots("60 <61@3 [62 63]>@2"),
+    steps("60 <61@3 [62 63]>@2"),
     content=(
-      #|["62 63: share", "61@3 [62 63]: cycle", "60 <61@3 [62 63]>@2: share"]
+      #|[
+      #|  "atom 60: 1",
+      #|  "atom 61@3: 3",
+      #|  "atom 62: 1",
+      #|  "atom 63: 1",
+      #|  "sequence 62 63: slots of a share",
+      #|  "group [62 63]: 1",
+      #|  "sequence 61@3 [62 63]: slots of a cycle",
+      #|  "group <61@3 [62 63]>@2: 2",
+      #|  "sequence 60 <61@3 [62 63]>@2: slots of a share",
+      #|]
     ),
   )
   // A step alone still counts cycles, and so has a sequence around it.
   @debug.debug_inspect(
-    slots("<60>"),
+    steps("<60>"),
     content=(
-      #|["60: cycle"]
+      #|["atom 60: 1", "sequence 60: slots of a cycle", "group <60>: 1"]
     ),
   )
   @debug.debug_inspect(
-    slots("<60 61, 62>"),
+    steps("<60 61, 62>"),
     content=(
-      #|["60 61: cycle", "62: cycle"]
+      #|[
+      #|  "atom 60: 1",
+      #|  "atom 61: 1",
+      #|  "sequence 60 61: slots of a cycle",
+      #|  "atom 62: 1",
+      #|  "sequence 62: slots of a cycle",
+      #|  "parallel 60 61, 62: 1",
+      #|  "group <60 61, 62>: 1",
+      #|]
     ),
   )
 }

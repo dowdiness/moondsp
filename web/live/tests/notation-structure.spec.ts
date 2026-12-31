@@ -251,19 +251,23 @@ test("a boundary in <> moves by whole cycles and keeps how long the group lasts"
   const content = "<C4@3 D4 E4>";
   const projection = projectNotation("note", content);
   const [c, d, e] = leafNodes(projection);
-  expect(boundaryInfo(projection, c)).toEqual({ right: d, at: 3, of: 4 });
+  expect(boundaryInfo(projection, c)).toEqual({ right: d, at: 3, of: 4, least: 1, most: 3 });
   const edited = apply(content, applied(moveBoundary(content, projection, c, 2)));
   expect(edited).toBe("<C4@2 D4@2 E4>");
   expect(projectNotation("note", edited).span).toBe(projection.span);
   // A pointer between two cycles takes the nearer one.
   expect(apply(content, applied(moveBoundary(content, projection, c, 2.4)))).toBe("<C4@2 D4@2 E4>");
-  // A step holds at most 16 cycles, so the other keeps the rest.
+  // A step holds at most 16 cycles, and the other keeps the rest.
   const wide = "[<C4@14 D4@6>]*2";
   const wideProjection = projectNotation("note", wide);
   const [wideC] = leafNodes(wideProjection);
-  expect(boundaryInfo(wideProjection, wideC)).toMatchObject({ at: 14, of: 20 });
-  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 19)))).toBe("[<C4@16 D4@4>]*2");
-  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 1)))).toBe("[<C4@4 D4@16>]*2");
+  expect(boundaryInfo(wideProjection, wideC)).toMatchObject({ at: 14, of: 20, least: 4, most: 16 });
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 16)))).toBe("[<C4@16 D4@4>]*2");
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 4)))).toBe("[<C4@4 D4@16>]*2");
+  expect(moveBoundary(wide, wideProjection, wideC, 17)).toMatchObject({ ok: false });
+  const full = projectNotation("note", "[<C4@16 D4@16>]*2");
+  expect(full.error).toBeNull();
+  expect(boundaryInfo(full, leafNodes(full)[0])).toBeNull();
   // Weights with a common divisor are cycles too, and are not reduced.
   const even = "<C4@2 D4@2>";
   const evenProjection = projectNotation("note", even);

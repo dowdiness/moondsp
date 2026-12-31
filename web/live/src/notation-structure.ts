@@ -329,9 +329,9 @@ export function weightNode(content: string, projection: NotationProjection, inde
  * Where the boundary after a step stands: `at` of the `of` equal parts of the
  * pair around it. In `<a b>` a part is a cycle, so `at` is a whole number.
  * Steps that share a cycle divide anywhere; their parts are the distance that
- * one press of a key moves the boundary.
+ * one press of a key moves the boundary. It can move from `least` to `most`.
  */
-export type Boundary = Readonly<{ right: number; at: number; of: number }>;
+export type Boundary = Readonly<{ right: number; at: number; of: number; least: number; most: number }>;
 const SHARE_PARTS = 20;
 
 /** The boundary after step `index`, if it has somewhere to move while its layer keeps its length. */
@@ -344,15 +344,18 @@ export function boundaryInfo(projection: NotationProjection, index: number): Bou
   if (right === undefined) return null;
   const weights = node.weight + projection.nodes[right].weight;
   const of = parent.slot === "cycle" ? weights : SHARE_PARTS;
-  return of > 2 ? { right, at: node.weight * of / weights, of } : null;
+  // A step holds at most 16 cycles, and leaves at least one to the other.
+  const most = parent.slot === "cycle" ? Math.min(16, of - 1) : of - 1;
+  const least = of - most;
+  return least < most ? { right, at: node.weight * of / weights, of, least, most } : null;
 }
-/** The nearest place to `at` that leaves both steps a part. */
-export function clampBoundary({ of }: Pick<Boundary, "of">, at: number): number { return Math.max(1, Math.min(of - 1, at)); }
+/** The nearest place to `at` that the boundary can move to. */
+export function clampBoundary({ least, most }: Boundary, at: number): number { return Math.max(least, Math.min(most, at)); }
 /** Where a pointer at `x` sets a boundary whose pair spans `start` to `end`, in the same units. */
-export function boundaryUnder(boundary: Pick<Boundary, "of">, x: number, start: number, end: number): number {
+export function boundaryUnder(boundary: Boundary, x: number, start: number, end: number): number {
   return clampBoundary(boundary, boundary.of * (x - start) / Math.max(1e-9, end - start));
 }
-export function boundaryText({ at, of }: Pick<Boundary, "at" | "of">): string { return `${Math.round(at / of * 100)}% of the pair`; }
+export function boundaryText({ at, of }: Boundary): string { return `${Math.round(at / of * 100)}% of the pair`; }
 
 /** Moves the boundary after step `index` to `at` of its parts, or as near as weights come. */
 export function moveBoundary(content: string, projection: NotationProjection, index: number, at: number): Edit<SourceChange[]> {
@@ -360,7 +363,7 @@ export function moveBoundary(content: string, projection: NotationProjection, in
     const selected = nodeAt(projection, index);
     const boundary = boundaryInfo(projection, index);
     if (!boundary) refuse("This step has no boundary to move");
-    if (!(at > 0 && at < boundary.of)) refuse("A boundary must stay between its two steps");
+    if (!(at >= boundary.least && at <= boundary.most)) refuse("The boundary cannot move there");
     if (at === boundary.at) return [];
     const parent = nodeAt(projection, selected.parent!);
     const children = parent.children.map(child => nodeAt(projection, child));
@@ -377,7 +380,7 @@ export function moveBoundary(content: string, projection: NotationProjection, in
 /** `weights` with `at` of the pair's cycles given to step `left`, and the rest to the next. */
 function moveCycles(weights: readonly number[], left: number, at: number): number[] {
   const cycles = weights[left] + weights[left + 1];
-  const first = Math.max(1, cycles - 16, Math.min(16, cycles - 1, Math.round(at)));
+  const first = Math.round(at);
   return weights.map((weight, i) => i === left ? first : i === left + 1 ? cycles - first : weight);
 }
 /**

@@ -2,7 +2,7 @@ import type { EditorView } from "@codemirror/view";
 import type { Pattern, Step } from "./pattern-controls";
 import { applySourceChanges, boundaryInfo, boundaryUnder, clampBoundary, duplicateRange, extendSourceRange, keepingSelection,
   mapPosition, moveBoundary, moveRange, projectNotation, relocateNode, sourceRangeNodes, transposeRange,
-  type Edit, type NotationEvent, type NotationProjection, type SourceEdit } from "./notation-structure";
+  type Boundary, type Edit, type NotationEvent, type NotationProjection, type SourceEdit } from "./notation-structure";
 import { EMPTY_GRID, bandNodes, gridLayout, hitGrid, isPhraseRange, moveTargets, nearestNode, nodeAt, noteMidi, noteNodes, pitchName,
   previewNodes, rangeSibling, restNodes, soundingNodes, strokePitches,
   type GridLayout, type PreviewBlock } from "./note-grid-layout";
@@ -25,7 +25,7 @@ type Point = { x: number; y: number };
 type DrawGesture = { to: number; lastPitch: number; lastTime: number; pitches: Map<number, number>; dirty: boolean };
 type RestGesture = { to: number; occurrence: NotationEvent; midi: number };
 type MoveGesture = { pointer: number; origin: Point; source: number; target: number; pitch: number; initialPitch: number; dirty: boolean; range: number[] };
-type EdgeGesture = { pointer: number; node: number; leftNode: number; rightNode: number; pairStart: number; pairEnd: number; at: number; of: number; previewKey?: string };
+type EdgeGesture = { pointer: number; node: number; leftNode: number; rightNode: number; pairStart: number; pairEnd: number; boundary: Boundary; at: number; previewKey?: string };
 type SelectionGesture = { pointer: number; anchor: number; focus: number; nodes: number[] };
 // Pointer interactions hold a captured pointer; keyboard interactions preview
 // an edit until Enter or Escape. The widget is rebuilt or updated on every
@@ -414,7 +414,7 @@ export function mountNoteGrid(
       const { edge, note } = hit;
       capture({
         kind: "edge", pointer: event.pointerId, node: note.node, leftNode: edge.leftNode, rightNode: edge.rightNode,
-        pairStart: edge.pairStart, pairEnd: edge.pairEnd, at: edge.at, of: edge.of,
+        pairStart: edge.pairStart, pairEnd: edge.pairEnd, boundary: edge.boundary, at: edge.boundary.at,
       });
       controls.selectSource(note.node); svg.focus({ preventScroll: true });
       return;
@@ -479,7 +479,7 @@ export function mountNoteGrid(
       }
       case "edge": {
         const time = scale.timeAt(canvasPoint(event).x);
-        current.at = boundaryUnder(current, time, current.pairStart, current.pairEnd);
+        current.at = boundaryUnder(current.boundary, time, current.pairStart, current.pairEnd);
         previewEdge(active, current);
         return;
       }
