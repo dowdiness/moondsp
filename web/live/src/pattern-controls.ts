@@ -9,7 +9,7 @@ import { mountMovingScore } from "./moving-score";
 import { mountChordControls } from "./chord-controls";
 import { DEFAULT_CHORD } from "./chord-model";
 import {
-  projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
+  applySourceChanges, projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
   keepingSelection, mapPosition, BOUNDARY_STEP, type Edit, type NotationProjection, type SourceChange,
 } from "./notation-structure";
 import { dispatchPatternEdit } from "./pattern-edit";
@@ -580,11 +580,15 @@ class PatternWidgetDOM {
 
   /** Applies a structural edit that keeps `nodeIndex` selected, or says why it cannot apply. */
   private commitStructure(edit: Edit<SourceChange[]>, nodeIndex: number): void {
-    const { structure, contentFrom } = this.pattern;
+    const { structure, contentFrom, contentTo, doc, notationKind, names } = this.pattern;
     if (!structure) return;
-    if (!edit.ok) {
+    // What the editor could no longer show, it could not change back.
+    const refusal = edit.ok
+      ? projectNotation(notationKind, applySourceChanges(doc.sliceString(contentFrom, contentTo), edit.value), names).error
+      : edit.reason;
+    if (!edit.ok || refusal !== null) {
       this.renderTools();
-      this.feedback.textContent = edit.reason;
+      this.feedback.textContent = refusal;
       this.view.requestMeasure();
       return;
     }

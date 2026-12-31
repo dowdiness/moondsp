@@ -216,6 +216,14 @@ fn SlotLength::brackets(self : SlotLength) -> (Char, Char) {
 }
 
 ///|
+fn SlotLength::other(self : SlotLength) -> SlotLength {
+  match self {
+    CycleShare => WholeCycle
+    WholeCycle => CycleShare
+  }
+}
+
+///|
 /// Space-separated steps, one after another.
 priv struct NotationLayer[W] {
   steps : Slots[NotationStep[W]]
@@ -495,10 +503,11 @@ fn[W] NotationParser::parse_group(
     )
   }
   guard cursor.next_is(close) else {
-    let other = cursor.input[cursor.pos:cursor.pos + 1].to_owned()
+    // `parse_layers` stops at nothing else than the other closing bracket.
+    let (other_open, other_close) = slot.other().brackets()
     raise cursor.mistake(
       cursor.pos,
-      "The group here starts with '\{open}', so '\{other}' cannot close it. Write '\{close}' after its last step.",
+      "The group here starts with '\{open}', so '\{other_close}' cannot close it. Write '\{close}' after its last step, or start the group with '\{other_open}'.",
     )
   }
   cursor.pos += 1

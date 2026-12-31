@@ -109,19 +109,19 @@ test "a wrong bracket is named, and shown where it can be mended" {
   inspect(
     refused("[60 61>"),
     content=(
-      #|position 6: The group here starts with '[', so '>' cannot close it. Write ']' after its last step.
+      #|position 6: The group here starts with '[', so '>' cannot close it. Write ']' after its last step, or start the group with '<'.
     ),
   )
   inspect(
     refused("<60 61]"),
     content=(
-      #|position 6: The group here starts with '<', so ']' cannot close it. Write '>' after its last step.
+      #|position 6: The group here starts with '<', so ']' cannot close it. Write '>' after its last step, or start the group with '['.
     ),
   )
   inspect(
     refused("[60 <61 62] 63"),
     content=(
-      #|position 10: The group here starts with '<', so ']' cannot close it. Write '>' after its last step.
+      #|position 10: The group here starts with '<', so ']' cannot close it. Write '>' after its last step, or start the group with '['.
     ),
   )
   inspect(

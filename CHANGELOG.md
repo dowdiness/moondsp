@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One step per cycle
+
+- `<a b c>` inside the quotes plays one step per cycle, in turn: `chord("<C Am F G7>")`, `s("bd <sd cp>")`. It lasts as
+  many cycles as it has steps, so nobody counts them for `.slow(4)` or `/4`
+  ([how it works](docs/mini-notation.md#inside-quoted-notation), #839). It was refused.
+- A bracket that does not fit the one before it is told with both ways to mend it.
+- The editor moves the weights in `<...>` by whole cycles, and refuses a change after which it could no longer show the
+  pattern.
+
 ### Shapes in a sound after a phrase
 
 - A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:
