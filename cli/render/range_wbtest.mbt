@@ -186,6 +186,42 @@ test "a range hears the notes before it that its shapes let through again" {
 }
 
 ///|
+/// Fails unless the cycles from 8 on of `notes`, over 8 cycles each, sound through `effect`
+/// as in the whole score. Gives the names of the endless.
+fn endless_in(effect : String, notes : String) -> Array[String] raise {
+  let text = "sound one(pitch) { output 0.2 * sine(pitch) * release(0); } sound keep(signal) { output signal + self.ago(0.1); } sound x(signal) { output \{effect}; } bpm(480); song(section(\"a\", 8, s(\"hh\")), section(\"b\", 24, note(\"\{notes}\").s(\"one\").gate(0.9).slow(8).x()), part(\"p\", \"a\"), part(\"q\", \"b\"))"
+  let part = assert_sounds_as_in_whole(text, cycles((16, 1), (17, 1))) catch {
+    error => fail("\{effect} with \{notes}\n\{error}")
+  }
+  part.lead.endless
+}
+
+///|
+test "a range hears what a loop, a clock or a moved time made of the notes before it" {
+  for
+    effect in [
+      "signal * signal.keep()", "signal * (1 - signal).keep()", "signal.rate(3)",
+      "signal * (1 - attack(0.01).release(0.2)).rate(3)", "0.3 * decay(0.1).ago(min(max(0.1 + 0.05 * signal.ago(0.3), 0), 0.3))",
+    ] {
+    assert_eq(endless_in(effect, "c4*24 e4*9 g3 ~"), ["x"], msg=effect)
+  }
+}
+
+///|
+test "a range hears a past that is no silence, also after a rest" {
+  // The note at the start of the range is the first after 1.5 s or 3 s.
+  for
+    effect in [
+      "signal * (1 - signal).ago(0.3)", "signal * (1 - decay(0.1)).ago(0.3)", "signal * (1 - attack(0.05).release(0.1)).ago(0.3)",
+      "signal * (1 - signal).lpf(20)",
+    ] {
+    for notes in ["c4 ~ ~ ~", "c4 ~ ~ ~ ~ ~ ~ c4"] {
+      assert_eq(endless_in(effect, notes), [], msg=effect)
+    }
+  }
+}
+
+///|
 test "a range has the parts, the layers and the notes that are in it" {
   let text = "let kick = s(\"bd*2\"); let hat = s(\"hh*4\"); bpm(480); song(section(\"a\", 4, kick), section(\"b\", 4, hat), section(\"c\", 4, kick + hat), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"c\"))"
   let part = ranged(text, cycles((9, 2), (6, 1)), log=true)

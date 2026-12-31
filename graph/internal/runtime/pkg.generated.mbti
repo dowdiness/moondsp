@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn moves(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Bool
+pub fn forgets_after(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 
 pub fn tail(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 

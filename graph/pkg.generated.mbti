@@ -125,10 +125,10 @@ pub fn[K : Eq, E : Error] Patch::build_with((PatchBuilder[K]) -> Signal[K] raise
 pub fn[K] Patch::check(Self[K], @dsp.DspContext) -> Unit raise @vocab.PatchCompileError
 pub fn[K : Eq] Patch::control(Self[K], K) -> ParamHandle[K]?
 pub fn[K] Patch::envelope_nodes(Self[K]) -> ReadOnlyArray[Int32]
+pub fn[K] Patch::forgets_after(Self[K], (K) -> (Double, Double)?) -> Double?
 pub fn[K : Eq] Patch::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] Patch::has_shapes(Self[K]) -> Bool
 pub fn[K] Patch::length(Self[K]) -> Int32
-pub fn[K] Patch::moves(Self[K], (K) -> (Double, Double)?) -> Bool
 pub fn[K] Patch::past(Self[K]) -> Double
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool

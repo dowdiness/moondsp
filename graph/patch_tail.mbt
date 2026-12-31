@@ -16,16 +16,19 @@ pub fn[K] Patch::tail(
 }
 
 ///|
-/// Whether something in it moves by itself, or stays as a note left it, so that what it
-/// gives depends on all that it has played. `given` is as for `tail`.
+/// An upper bound of the seconds after which what went into it makes no difference to what
+/// it gives, or `None` if nothing says that it ever ends to make one. `given` is as for
+/// `tail`.
 #internal(sound_bank)
-pub fn[K] Patch::moves(
+pub fn[K] Patch::forgets_after(
   self : Patch[K],
   given : (K) -> (Double, Double)?,
-) -> Bool {
-  @runtime.moves(self.template.graph().raw().optimized_nodes(), (at, param, own) => {
-    self.bindings().values(at, param, own, given)
-  })
+) -> Double? {
+  @runtime.forgets_after(self.template.graph().raw().optimized_nodes(), (
+    at,
+    param,
+    own,
+  ) => self.bindings().values(at, param, own, given))
 }
 
 ///|

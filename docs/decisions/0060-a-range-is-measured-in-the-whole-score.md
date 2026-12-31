@@ -32,8 +32,8 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
    vary, and the numbers do not. There is no limit in seconds, and no option for it.
 3. **Early enough is known from the score** (`Cue::start_at`). Going back from the start of the
    range, it is
-   - the time in which what goes through the sounds, their effects, the room or the
-     delay, and the master falls by 75 dB, one after the other;
+   - the time in which what goes through the sounds, the room or the delay, and the master
+     falls by 75 dB, and in which their effects forget what went into them, one after the other;
    - then the start of the earliest note that is held there.
 4. **A sound says how long it lasts after its note, or that this is not known**
    (`Patch::tail`). It is read from the parts of its patch: a product is over with its
@@ -42,9 +42,12 @@ from cycle 0 and starting only the notes that reach in had a stolen voice 4.2 dB
    of a loop that does not get weaker, or that has a filter while something
    in it moves, such as its time. The same rules
    say which loops the engine has to hold down.
-5. **An effect that may never come to rest is played from the start of its section,** since it
-   began there. That is one with such a loop, or in which something
-   moves by itself, as `sine(0.3)`: where that is depends on all that it played.
+5. **An effect says after how long what went into it makes no difference any more**
+   (`Patch::forgets_after`). Silence says nothing of that, as the next note can bring back what a product
+   silenced: in `signal * signal.ago(0.5)` that is what is half a second old. So a node remembers all
+   that one of its inputs does. If it may never forget, it is played from the start of its section, since it
+   began there. That is one with a loop that does not get weaker, or in which something
+   moves by itself or counts, as `sine(0.3)` and `rate(3)`: where that is depends on when it started.
 6. **The report says how much was played before the range, and why.**
 7. **`-o` writes the range,** with what sounds in it from before, and without a ring.
    Notes count their place from its start, as in a loop.
