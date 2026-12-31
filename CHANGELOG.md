@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `@render.RenderError::Compile` holds that error. It takes the place of `InvalidSource`, `Refused` and `InvalidMusic`.
 - **Breaking:** `@mini.Draft::prepare_playback` is `Draft::playback_input`. The browser export keeps its name.
 
+### Rhythmic structuring with `.struct`
+
+- `.struct("rhythm")` retriggers any pattern on the hits of a boolean rhythm pattern, sampling whatever is sounding at
+  each hit's onset (`chord("C Am").struct("t ~ t [t ~]")`, `note("C4 E4 G4 B4").struct("t(3,8)")`). Trigger steps accept
+  `t`, `true`, `1`, or `x`; rests accept `~`, `f`, `false`, or `0`; and `-` ties the preceding plain step by one slot
+  (`"t - - t - - t -"`).
+
 ### Play your own recording
 
 - `catalog.add_recording("breath", file, root="A4")` adds a WAV or FLAC file as a sample. A song that is read with this

@@ -8,7 +8,7 @@ pub(all) enum NodeRecord {
   Chord(sound~ : Int32, pitches~ : Array[Int32], atom~ : Int64)
   Voice(sound~ : Int32)
   Number(Double)
-  SliceIndex(count~ : Int32, index~ : Int32)
+  Trigger(slice~ : (Int32, Int32)?)
   Signal(
     shape~ : Int32,
     low~ : Double,
@@ -35,7 +35,7 @@ pub(all) enum NodeRecord {
   Every(Node, Node, period~ : Int32)
   Jux(Node, Node)
   Instruments(Node, Node)
-  Slice(Node, Node, count~ : Int32)
+  Retrigger(Node, Node)
   Control(Node, setting~ : Setting, keys~ : ControlKeys)
 }
 
@@ -115,9 +115,11 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
       push_double(values, value)
       (Number, [])
     }
-    SliceIndex(count~, index~) => {
-      values.append([count, index])
-      (SliceIndex, [])
+    Trigger(slice~) => {
+      if slice is Some((count, index)) {
+        values.append([count, index])
+      }
+      (Trigger, [])
     }
     Signal(shape~, low~, high~, rate~, atom~) => {
       values.push(shape)
@@ -195,10 +197,7 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
     }
     Jux(left, right) => (Jux, [left, right])
     Instruments(child, sounds) => (Instruments, [child, sounds])
-    Slice(child, steps, count~) => {
-      values.push(count)
-      (Slice, [child, steps])
-    }
+    Retrigger(child, steps) => (Retrigger, [child, steps])
     Control(child, setting=Fixed(value), keys~) => {
       push_double(values, value)
       keys.push_to(values)

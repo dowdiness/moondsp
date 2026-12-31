@@ -124,6 +124,8 @@ test "projected clocks agree with document playback in authored order" {
       "s(\"[bd/3 sd](3,8)\")",
       "s(\"ping\").slow(3).slice(8,\"0/2 3 1\")",
       "s(\"ping\").slice(8,\"~\")",
+      "note(\"C4 E4\").slow(3).struct(\"t/2 ~ t\")",
+      "note(\"C4 E4\").struct(\"~\")",
       "note(\"60\").slow(1024)",
       "note(\"60\").slow(1024).slow(2)",
       independent,

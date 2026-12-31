@@ -141,6 +141,7 @@ pub fn Node::degrade_threshold(Self, ScoreImage) -> UInt64
 pub fn Node::every_period(Self, ScoreImage) -> Int64
 pub fn Node::fixed_value(Self, ScoreImage) -> Double
 pub fn Node::has_provider(Self, ScoreImage) -> Bool
+pub fn Node::has_slice(Self, ScoreImage) -> Bool
 pub fn Node::has_source(Self, ScoreImage) -> Bool
 pub fn Node::has_source_period(Self, ScoreImage) -> Bool
 pub fn Node::is_one_shot(Self, ScoreImage) -> Bool
@@ -185,7 +186,7 @@ pub(all) enum NodeRecord {
   Chord(sound~ : Int32, pitches~ : Array[Int32], atom~ : Int64)
   Voice(sound~ : Int32)
   Number(Double)
-  SliceIndex(count~ : Int32, index~ : Int32)
+  Trigger(slice~ : (Int32, Int32)?)
   Signal(shape~ : Int32, low~ : Double, high~ : Double, rate~ : (Int64, Int64), atom~ : Int64?)
   Frame(Node, frame~ : Int64, period~ : Int64?)
   Reference(Node, serials~ : (Int64, Int64, Int64))
@@ -204,7 +205,7 @@ pub(all) enum NodeRecord {
   Every(Node, Node, period~ : Int32)
   Jux(Node, Node)
   Instruments(Node, Node)
-  Slice(Node, Node, count~ : Int32)
+  Retrigger(Node, Node)
   Control(Node, setting~ : Setting, keys~ : ControlKeys)
 }
 pub fn NodeRecord::to_words(Self) -> Array[Int32]
@@ -216,7 +217,7 @@ pub(all) enum Operation {
   Chord
   Voice
   Number
-  SliceIndex
+  Trigger
   Signal
   Frame
   Reference
@@ -230,7 +231,7 @@ pub(all) enum Operation {
   Every
   Jux
   Instruments
-  Slice
+  Retrigger
   Control
   Iter
   Ply

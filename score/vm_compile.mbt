@@ -417,10 +417,18 @@ fn ScoreCompiler::compile_slice_tree(
       } else {
         (index + 1).to_double() / slice_count.to_double()
       }
-      self.emit(SliceIndex(begin~, end~))
+      self.emit(SliceTrigger(begin~, end~))
     },
     index => seed_slice_leaf(slice_count, index),
   )
+}
+
+///|
+fn ScoreCompiler::compile_struct_tree(
+  self : ScoreCompiler,
+  tree : PatternTree[Unit],
+) -> InstructionId raise VmCompileError {
+  self.compile_tree(tree, _ => self.emit(Pulse), seed_struct_leaf)
 }
 
 ///|
@@ -533,7 +541,7 @@ fn ScoreCompiler::compile_expr(
         self.emit(Instruments(child=left, voices=right))
       }
     }
-    Slice(base, indices, slice_count) => {
+    Retrigger(base, Slice(indices, slice_count)) => {
       let left = self.compile_expr(base)
       let right = self.compile_slice_tree(indices, slice_count)
       if self.is_silence(left) || self.is_silence(right) {
@@ -541,7 +549,23 @@ fn ScoreCompiler::compile_expr(
       } else {
         let begin_slot = self.intern_control(Begin)
         let end_slot = self.intern_control(End)
-        self.emit(Slice(body=left, indices=right, begin_slot~, end_slot~))
+        self.emit(Retrigger(body=left, triggers=right, begin_slot~, end_slot~))
+      }
+    }
+    Retrigger(base, Struct(rhythm)) => {
+      let left = self.compile_expr(base)
+      let right = self.compile_struct_tree(rhythm)
+      if self.is_silence(left) || self.is_silence(right) {
+        self.silence_id
+      } else {
+        self.emit(
+          Retrigger(
+            body=left,
+            triggers=right,
+            begin_slot=ControlSlot::none(),
+            end_slot=ControlSlot::none(),
+          ),
+        )
       }
     }
     Control(base, control, values) => {
@@ -649,7 +673,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | SliceIndex(..) => NodeBudget::leaf()
+      | SliceTrigger(..)
+      | Pulse => NodeBudget::leaf()
       Stack(start~, count~) => widest_child(start, count, count - 1)
       // A sequence also keeps a frame to continue over more than one cycle.
       Sequence(start~, count~) | Weighted(start~, count~, ..) =>
@@ -703,15 +728,18 @@ fn ScoreCompiler::verify_and_cost(
           stack: child_budget.stack + control_budget.stack,
         }
       }
-      Slice(body~, indices~, ..) => {
-        let index_budget = verify(indices)
+      Retrigger(body~, triggers~, begin_slot~, ..) => {
+        let trigger_budget = verify(triggers)
         let body_budget = verify(body)
+        let slice_controls = if begin_slot.is_present() { 2 } else { 0 }
         {
-          degrades: index_budget.degrades.max(body_budget.degrades),
-          voices: index_budget.voices.max(body_budget.voices),
-          controls: 2 + index_budget.controls + body_budget.controls,
-          references: index_budget.references + body_budget.references,
-          stack: index_budget.stack + body_budget.stack,
+          degrades: trigger_budget.degrades.max(body_budget.degrades),
+          voices: trigger_budget.voices.max(body_budget.voices),
+          controls: slice_controls +
+          trigger_budget.controls +
+          body_budget.controls,
+          references: trigger_budget.references + body_budget.references,
+          stack: trigger_budget.stack + body_budget.stack,
         }
       }
     }
@@ -760,7 +788,8 @@ fn ScoreCompiler::verify_and_cost(
       | Play(..)
       | ControlValue(..)
       | ControlSignal(..)
-      | SliceIndex(..) => 1L
+      | SliceTrigger(..)
+      | Pulse => 1L
       Stack(start~, count~) => {
         let mut total = 0L
         for index in 0..<count {
@@ -787,7 +816,8 @@ fn ScoreCompiler::verify_and_cost(
           alt_fanout
         }
       }
-      Slice(body~, indices~, ..) => point_fanout(body) * point_fanout(indices)
+      Retrigger(body~, triggers~, ..) =>
+        point_fanout(body) * point_fanout(triggers)
       Affine(child~, ..)
       | Reverse(child~)
       | Iter(child~, ..)
@@ -812,7 +842,7 @@ fn ScoreCompiler::verify_and_cost(
     }
     let cost = match instructions[node.0] {
       Silence | Voice(..) | ControlValue(..) | ControlSignal(..) => 0L
-      Play(..) | SliceIndex(..) => 1L
+      Play(..) | SliceTrigger(..) | Pulse => 1L
       Stack(start~, count~)
       | Sequence(start~, count~)
       | Weighted(start~, count~, ..) => {
@@ -844,10 +874,10 @@ fn ScoreCompiler::verify_and_cost(
         }
       }
       Euclid(child~, rhythm~) => static_cost(child) * rhythm.pulses().to_int64()
-      Slice(body~, indices~, ..) => {
+      Retrigger(body~, triggers~, ..) => {
         let fanout = point_fanout(body)
         let multiplier = if fanout > 1L { fanout } else { 1L }
-        static_cost(indices) * multiplier
+        static_cost(triggers) * multiplier
       }
     }
     cost_memo[node.0] = cost

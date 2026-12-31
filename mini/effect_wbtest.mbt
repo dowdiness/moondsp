@@ -410,7 +410,8 @@ test "an effect that comes, goes or changes does not start a ramp again" {
       "PHRASE@.fast(2)", "PHRASE@.slow(3)", "PHRASE@.late(1/8)", "PHRASE@.rev()",
       "PHRASE@.iter(2)", "PHRASE@.ply(2)", "PHRASE@.loopCycle(1)", "PHRASE@.scramble(4)",
       "PHRASE@.degradeBy(0.4)", "PHRASE@.s(\"bass pad\")", "PHRASE@.slice(2, \"0 1\")",
-      "PHRASE@.gain(sine)", "stack(PHRASE@, note(\"67\"))", "let p = PHRASE@; stack(p, p.jux(fast(2)))",
+      "PHRASE@.struct(\"t ~ t -\")", "PHRASE@.jux(rev()).struct(\"t(3,8)\")", "PHRASE@.gain(sine)",
+      "stack(PHRASE@, note(\"67\"))", "let p = PHRASE@; stack(p, p.jux(fast(2)))",
     ] {
     let text = text.replace_all(old="PHRASE", new=phrase)
     let with_effect = effect => text.replace(old="@", new=effect)

@@ -36,8 +36,8 @@ test "PatternExpr hash_seed collision does not alias distinct values" {
 
   let tree_a : PatternTree[Int32] = Leaf(1)
   let tree_b : PatternTree[Int32] = Leaf(2)
-  let slice_a = PatternExpr(Slice(note_a, tree_a, 4))
-  let slice_b = PatternExpr(Slice(note_a, tree_b, 4))
+  let slice_a = PatternExpr(Retrigger(note_a, Slice(tree_a, 4)))
+  let slice_b = PatternExpr(Retrigger(note_a, Slice(tree_b, 4)))
   assert_true(slice_a != slice_b)
 }
 
@@ -242,4 +242,24 @@ test "ControlPattern supports default signal ranges, ArrayView slices, and names
   let fixed : FixedArray[Double] = [0.5, 0.5]
   let from_fixed = base.gain(steps(fixed))
   assert_eq(from_fixed.expr().seed(), base.gain(0.5).expr().seed())
+}
+
+///|
+test "Retrigger without slice does not charge Begin/End control depth in ScoreVM" {
+  let mut struct_expr = note(60.0).expr()
+  let mut slice_expr = note(60.0).expr()
+  let pulse_tree : PatternTree[Unit] = Leaf(())
+  let slice_tree : PatternTree[Int32] = Leaf(0)
+  for _ in 0..<33 {
+    struct_expr = PatternExpr(Retrigger(struct_expr, Struct(pulse_tree)))
+    slice_expr = PatternExpr(Retrigger(slice_expr, Slice(slice_tree, 4)))
+  }
+  let struct_prog = ScoreProgram::compile(struct_expr)
+  assert_true(struct_prog.instructions.length() > 0)
+  let slice_result : Result[ScoreProgram, VmCompileError] = Ok(
+    ScoreProgram::compile(slice_expr),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(slice_result is Err(ControlDepthExceeded(66)))
 }

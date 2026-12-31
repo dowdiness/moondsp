@@ -252,7 +252,7 @@ fn ScoreVM::save_marks(self : ScoreVM) -> TrailMarks {
     degrades: self.degrade_trail.length,
     voices: self.voice_trail.length,
     references: self.reference_trail.length,
-    slices: self.slice_trail.length,
+    retriggers: self.retrigger_trail.length,
     clocks: self.clock_trail.length,
   }
 }
@@ -263,7 +263,7 @@ fn ScoreVM::restore_marks(self : ScoreVM, marks : TrailMarks) -> Unit {
   self.degrade_trail.rewind(marks.degrades)
   self.voice_trail.rewind(marks.voices)
   self.reference_trail.rewind(marks.references)
-  self.slice_trail.rewind(marks.slices)
+  self.retrigger_trail.rewind(marks.retriggers)
   self.clock_trail.rewind(marks.clocks)
 }
 
@@ -273,7 +273,7 @@ fn ScoreVM::rewind_to_frame(self : ScoreVM, frame : EvalFrame) -> Unit {
   self.degrade_trail.rewind(frame.degrades.end)
   self.voice_trail.rewind(frame.voices.end)
   self.reference_trail.rewind(frame.references.end)
-  self.slice_trail.rewind(frame.slice_end)
+  self.retrigger_trail.rewind(frame.retrigger_end)
   self.clock_trail.rewind(frame.clocks.end)
 }
 
@@ -961,7 +961,21 @@ fn ScoreVM::emit_sound_events(
 }
 
 ///|
-fn ScoreVM::emit_sliced_events(
+fn ScoreVM::record_retrigger_point(
+  self : ScoreVM,
+  frame : EvalFrame,
+  begin : Double,
+  end : Double,
+) -> Unit raise VmQueryError {
+  if self.point_passes_degrades(frame) {
+    let cycle = cycle_containing(frame.query.start, frame.kind)
+    let whole = frame.time.map_span(unit_cycle_span(cycle))
+    self.retrigger_points.push({ whole, begin, end, })
+  }
+}
+
+///|
+fn ScoreVM::emit_retriggered_events(
   self : ScoreVM,
   program : ScoreProgram,
   frame : EvalFrame,
@@ -969,8 +983,8 @@ fn ScoreVM::emit_sliced_events(
   slice_end : Double,
   into : EventBuffer,
 ) -> Unit raise VmQueryError {
-  guard frame.slice.is_present() else { return }
-  let slice = self.slice_trail[frame.slice.0]
+  guard frame.retrigger.is_present() else { return }
+  let retrigger = self.retrigger_trail[frame.retrigger.0]
   let reversed = frame.time.is_reversed()
   let first_cycle = frame.query.start.floor()
   let last_cycle = frame.query.end.floor()
@@ -1034,28 +1048,30 @@ fn ScoreVM::emit_sliced_events(
           into,
         )
       }
-      let slice_whole = ply_visible_span(
+      let trigger_whole = ply_visible_span(
         event_whole,
         subdivisions,
         ordered_step,
-        slice.outer_ply,
+        retrigger.outer_ply,
       )
-      let body_time = slice.time.to_local(slice.time.onset_edge(slice_whole))
-      self.slice_body_events.clear()
+      let body_time = retrigger.time.to_local(
+        retrigger.time.onset_edge(trigger_whole),
+      )
+      self.retrigger_body_events.clear()
       self.body_control_pool.clear()
       self.body_reference_pool.clear()
       self.body_clock_pool.clear()
       self.run_point_query(
         program,
-        root=slice.body,
+        root=retrigger.body,
         at=body_time,
         kind=PointAtStart,
-        time=slice.time,
-        age=slice.age,
+        time=retrigger.time,
+        age=retrigger.age,
         into~,
       )
-      for match_index in 0..<self.slice_body_events.length {
-        let body_event = self.slice_body_events[match_index]
+      for match_index in 0..<self.retrigger_body_events.length {
+        let body_event = self.retrigger_body_events[match_index]
         let event_index = into.try_begin_event(
           whole=subdivision_whole,
           part~,
@@ -1079,16 +1095,21 @@ fn ScoreVM::emit_sliced_events(
           event_index,
           into,
         )
-        if slice.begin_slot.is_present() {
+        if retrigger.begin_slot.is_present() {
           into.apply_control(
             event_index,
             program,
-            slice.begin_slot,
+            retrigger.begin_slot,
             slice_begin,
           )
         }
-        if slice.end_slot.is_present() {
-          into.apply_control(event_index, program, slice.end_slot, slice_end)
+        if retrigger.end_slot.is_present() {
+          into.apply_control(
+            event_index,
+            program,
+            retrigger.end_slot,
+            slice_end,
+          )
         }
         self.apply_control_range(
           program,
@@ -1279,9 +1300,9 @@ fn ScoreVM::apply_environment_modifier(
       )
       true
     }
-    Slice(body~, indices~, begin_slot~, end_slot~) if !frame.kind.is_point() => {
-      let slice_id = SliceId(self.slice_trail.length)
-      self.slice_trail.push({
+    Retrigger(body~, triggers~, begin_slot~, end_slot~) if !frame.kind.is_point() => {
+      let retrigger_id = RetriggerId(self.retrigger_trail.length)
+      self.retrigger_trail.push({
         body,
         time: frame.time,
         age: frame.age,
@@ -1291,9 +1312,9 @@ fn ScoreVM::apply_environment_modifier(
       })
       self.frames[top] = {
         ..frame,
-        node: indices,
-        slice: slice_id,
-        slice_end: self.slice_trail.length,
+        node: triggers,
+        retrigger: retrigger_id,
+        retrigger_end: self.retrigger_trail.length,
       }
       true
     }
@@ -1358,7 +1379,7 @@ fn ScoreVM::step_instruction(
           self.reference_trail,
           frame.references,
         )
-        self.slice_body_events.push({
+        self.retrigger_body_events.push({
           sound: resolved_sound,
           pitch,
           atom,
@@ -1380,15 +1401,17 @@ fn ScoreVM::step_instruction(
           ControlLayer::signal(slots, bus, frame.time, frame.age),
         )
       }
-    SliceIndex(begin~, end~) =>
+    SliceTrigger(begin~, end~) =>
       if frame.kind.is_point() {
-        if self.point_passes_degrades(frame) {
-          let cycle = cycle_containing(frame.query.start, frame.kind)
-          let index_whole = frame.time.map_span(unit_cycle_span(cycle))
-          self.slice_index_wholes.push(index_whole)
-        }
+        self.record_retrigger_point(frame, begin, end)
       } else {
-        self.emit_sliced_events(program, frame, begin, end, into)
+        self.emit_retriggered_events(program, frame, begin, end, into)
+      }
+    Pulse =>
+      if frame.kind.is_point() {
+        self.record_retrigger_point(frame, 0.0, 0.0)
+      } else {
+        self.emit_retriggered_events(program, frame, 0.0, 0.0, into)
       }
     Stack(start~, count~) => {
       let mut index = count - 1
@@ -1758,28 +1781,30 @@ fn ScoreVM::step_instruction(
         }
       }
     }
-    Slice(body~, indices~, ..) => {
-      // Point-mode nested slice: collect each active index event, then treat it
-      // as one event. Everything outside this `Slice` is decided on the index
-      // event's own whole; `body` is sampled at that event's onset with fresh
-      // degrade and voice layers.
-      let index_base = self.slice_index_wholes.length
+    Retrigger(body~, triggers~, begin_slot~, end_slot~) => {
+      // Point-mode nested retrigger: collect each active trigger event, then
+      // treat it as one event. Everything outside this `Retrigger` is decided
+      // on the trigger event's own whole; `body` is sampled at that event's
+      // onset with fresh degrade and voice layers and any slice begin/end
+      // controls pushed inside outer controls.
+      let trigger_base = self.retrigger_points.length
       self.run_point_query(
         program,
-        root=indices,
+        root=triggers,
         at=frame.query.start,
         kind=frame.kind,
         time=Affine::identity(),
         age=Affine::identity(),
         into~,
       )
-      let index_end = self.slice_index_wholes.length
-      for idx in index_base..<index_end {
-        let index_whole = self.slice_index_wholes[idx]
-        let event_whole = frame.time.map_span(index_whole)
+      let trigger_end = self.retrigger_points.length
+      for idx in trigger_base..<trigger_end {
+        let trigger_point = self.retrigger_points[idx]
+        let trigger_whole = trigger_point.whole
+        let event_whole = frame.time.map_span(trigger_whole)
         let step = frame.point_step(
-          index_whole.start,
-          checked_sub(index_whole.end, index_whole.start),
+          trigger_whole.start,
+          checked_sub(trigger_whole.end, trigger_whole.start),
         )
         guard self.passes_degrades(frame.degrades, event_whole, frame.ply, step) else {
           continue
@@ -1793,28 +1818,50 @@ fn ScoreVM::step_instruction(
           SoundId::none(),
           into,
         )
-        let first_event = self.slice_body_events.length
+        let first_event = self.retrigger_body_events.length
         let sub_base = self.frames.length
+        let control_base = self.control_trail.length
+        if begin_slot.is_present() {
+          self.control_trail.push(
+            ControlLayer::static_value(
+              ControlMask::single(begin_slot),
+              trigger_point.begin,
+            ),
+          )
+        }
+        if end_slot.is_present() {
+          self.control_trail.push(
+            ControlLayer::static_value(
+              ControlMask::single(end_slot),
+              trigger_point.end,
+            ),
+          )
+        }
         self.frames.push({
           ..frame,
           node: body,
-          query: @time.Span(index_whole.start, index_whole.start),
+          query: @time.Span(trigger_whole.start, trigger_whole.start),
           kind: PointAtStart,
           ply: 1,
+          controls: {
+            base: frame.controls.base,
+            end: self.control_trail.length,
+          },
           degrades: TrailRange::at(self.degrade_trail.length),
           voices: TrailRange::at(self.voice_trail.length),
         })
         self.eval_stack(program, sub_base, into)
+        self.control_trail.rewind(control_base)
         if outer_voice.is_present() {
-          for event in first_event..<self.slice_body_events.length {
-            self.slice_body_events[event] = {
-              ..self.slice_body_events[event],
+          for event in first_event..<self.retrigger_body_events.length {
+            self.retrigger_body_events[event] = {
+              ..self.retrigger_body_events[event],
               sound: outer_voice,
             }
           }
         }
       }
-      self.slice_index_wholes.rewind(index_base)
+      self.retrigger_points.rewind(trigger_base)
     }
     Affine(..)
     | Ply(..)
@@ -1868,8 +1915,8 @@ pub fn ScoreVM::query(
   self.voice_trail.clear()
   self.reference_trail.clear()
   self.clock_trail.clear()
-  self.slice_trail.clear()
-  self.slice_index_wholes.clear()
+  self.retrigger_trail.clear()
+  self.retrigger_points.clear()
   guard !during.is_empty() else { return }
   let unit = @time.Rational::one()
   match program.mode {
