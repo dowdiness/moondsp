@@ -615,7 +615,8 @@ pub fn TapeDelay::feedback(Self) -> Float
 pub fn TapeDelay::max_time(Self) -> Float
 pub fn TapeDelay::mix(Self) -> Float
 pub fn TapeDelay::process(Self, MutArrayView[Float]) -> Unit
-pub fn TapeDelay::process_with_drift(Self, MutArrayView[Float], ArrayView[Float]) -> Unit
+#callsite(autofill(loc))
+pub fn TapeDelay::process_with_drift(Self, MutArrayView[Float], ArrayView[Float], loc~ : SourceLoc) -> Unit
 pub fn TapeDelay::set_feedback(Self, Float) -> Unit
 pub fn TapeDelay::set_glide(Self, Float) -> Unit
 pub fn TapeDelay::set_low_cut(Self, Float) -> Unit

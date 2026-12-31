@@ -397,46 +397,90 @@ test "TapeDelay clear, non-finite setter safety, and NaN/Inf firewall" {
 }
 
 ///|
+#derive(Debug, Arbitrary, Shrink)
+priv struct TapeScenario {
+  init_ms : UInt32
+  retarget_ms : UInt32
+  feedback_pct : UInt32
+  tone_hz : UInt32
+  mix_pct : UInt32
+  glide_ms : UInt32
+  seed : UInt32
+}
+
+///|
+fn TapeScenario::init_time(self : TapeScenario) -> Float {
+  Float::from_int((self.init_ms % 50U).reinterpret_as_int() + 1) / 1000.0
+}
+
+///|
+fn TapeScenario::retarget_time(self : TapeScenario) -> Float {
+  Float::from_int((self.retarget_ms % 50U).reinterpret_as_int() + 1) / 1000.0
+}
+
+///|
+fn TapeScenario::feedback(self : TapeScenario) -> Float {
+  Float::from_int((self.feedback_pct % 125U).reinterpret_as_int()) / 100.0
+}
+
+///|
+fn TapeScenario::tone(self : TapeScenario) -> Float {
+  Float::from_int((self.tone_hz % 1800U).reinterpret_as_int() + 50)
+}
+
+///|
+fn TapeScenario::mix(self : TapeScenario) -> Float {
+  Float::from_int((self.mix_pct % 101U).reinterpret_as_int()) / 100.0
+}
+
+///|
+fn TapeScenario::glide(self : TapeScenario) -> Float {
+  Float::from_int((self.glide_ms % 8U).reinterpret_as_int() * 10) / 1000.0
+}
+
+///|
 test "TapeDelay QuickCheck: finite and bounded under arbitrary modulation" {
-  @qc.quick_check_fn_error(fn(
-    input : (UInt32, UInt32, UInt32, UInt32, UInt32),
-  ) raise {
-    let sr : Float = 4000.0
-    let max_time : Float = 0.05
-    let init_time = Float::from_int((input.0 % 50U).reinterpret_as_int() + 1) /
-      1000.0
-    let fb = Float::from_int((input.1 % 125U).reinterpret_as_int()) / 100.0
-    let tone = Float::from_int((input.2 % 1800U).reinterpret_as_int() + 50)
-    let mix = Float::from_int((input.3 % 101U).reinterpret_as_int()) / 100.0
-    let delay = @dsp.TapeDelay(
-      sr,
-      max_time~,
-      time=init_time,
-      feedback=fb,
-      tone~,
-      mix~,
-    )
-    let mut state = input.4
-    for i in 0..<256 {
-      state = state * 1664525U + 1013904223U
-      let sample = Float::from_int((state % 2001U).reinterpret_as_int() - 1000) /
-        500.0
-      let drift = Float::from_int(
-          ((state >> 16) % 21U).reinterpret_as_int() - 10,
-        ) /
-        10000.0
-      if i == 64 {
-        let next_time = Float::from_int(
-            ((state >> 8) % 50U).reinterpret_as_int() + 1,
+  @cqc.check(
+    (s : TapeScenario) => {
+      let sr : Float = 4000.0
+      let delay = @dsp.TapeDelay(
+        sr,
+        max_time=0.05,
+        time=s.init_time(),
+        feedback=s.feedback(),
+        tone=s.tone(),
+        glide=s.glide(),
+        mix=s.mix(),
+      )
+      let mut state = s.seed
+      for i in 0..<256 {
+        state = state * 1664525U + 1013904223U
+        let sample = Float::from_int(
+            (state % 2001U).reinterpret_as_int() - 1000,
           ) /
-          1000.0
-        delay.set_time(next_time)
+          500.0
+        let drift = Float::from_int(
+            ((state >> 16) % 21U).reinterpret_as_int() - 10,
+          ) /
+          10000.0
+        if i == 64 {
+          delay.set_time(s.retarget_time())
+        }
+        let out = delay.tick(sample, drift~)
+        if !out.is_finite() || out.abs() > 4.0 {
+          return false
+        }
       }
-      let out = delay.tick(sample, drift~)
-      if !out.is_finite() || out.abs() > 4.0 {
-        return false
-      }
-    }
-    true
-  })
+      true
+    },
+    observe=s => {
+      [
+        @cqc.classify(s.feedback() >= 1.0, "self-oscillation (fb >= 1.0)"),
+        @cqc.classify(s.glide() == 0.0, "instant snap (glide == 0)"),
+        @cqc.classify(s.retarget_time() > s.init_time(), "upward glide"),
+        @cqc.classify(s.retarget_time() < s.init_time(), "downward glide"),
+      ]
+    },
+    count=100,
+  )
 }

@@ -77,17 +77,6 @@ pub suberror TapeDelayError {
 }
 
 ///|
-fn clamp_float(value : Float, lo : Float, hi : Float) -> Float {
-  if value < lo {
-    lo
-  } else if value > hi {
-    hi
-  } else {
-    value
-  }
-}
-
-///|
 /// Unity-slope, division-free cubic soft clipper on `[-1.5, 1.5] -> [-1.0, 1.0]`.
 ///
 /// Satisfies `f(0) = 0`, `f'(0) = 1.0`, `f(+-1.5) = +-1.0`, `f'(+-1.5) = 0.0`
@@ -122,7 +111,7 @@ fn soft_ceiling(x : Float) -> Float {
 fn cutoff_share(hz : Float, min_hz : Float, sample_rate : Float) -> Float {
   let max_hz = sample_rate * TAPE_MAX_CUTOFF_RATIO
   let floor_hz = if min_hz < max_hz { min_hz } else { max_hz }
-  let clamped = clamp_float(hz, floor_hz, max_hz)
+  let clamped = hz.clamp(min=floor_hz, max=max_hz)
   one_pole_share_from_turns(clamped / sample_rate)
 }
 
@@ -237,21 +226,20 @@ pub fn TapeDelay::TapeDelay(
     buffer: FixedArray::make(capacity, 0.0),
     write_pos: 0,
     written: 0,
-    target_delay_samples: clamp_float(
-      time * sample_rate,
-      1.0,
-      max_delay_samples,
+    target_delay_samples: (time * sample_rate).clamp(
+      min=1.0,
+      max=max_delay_samples,
     ),
     glide_omega_dt: omega_dt,
     glide_decay: compute_glide_decay(omega_dt),
     glide_err: 0.0,
     glide_vel: 0.0,
-    feedback: clamp_float(feedback, TAPE_FEEDBACK_MIN, TAPE_FEEDBACK_MAX),
+    feedback: feedback.clamp(min=TAPE_FEEDBACK_MIN, max=TAPE_FEEDBACK_MAX),
     lp_share: cutoff_share(tone, TAPE_MIN_TONE_HZ, sample_rate),
     lp_state: 0.0,
     hp_share: cutoff_share(low_cut, TAPE_MIN_LOW_CUT_HZ, sample_rate),
     hp_lp: 0.0,
-    mix: clamp_float(mix, TAPE_MIX_MIN, TAPE_MIX_MAX),
+    mix: mix.clamp(min=TAPE_MIX_MIN, max=TAPE_MIX_MAX),
   }
 }
 
@@ -261,10 +249,9 @@ pub fn TapeDelay::TapeDelay(
 /// ignores non-finite values.
 pub fn TapeDelay::set_time(self : TapeDelay, seconds : Float) -> Unit {
   guard seconds.is_finite() else { return }
-  let new_samples = clamp_float(
-    seconds * self.sample_rate,
-    1.0,
-    self.max_delay_samples,
+  let new_samples = (seconds * self.sample_rate).clamp(
+    min=1.0,
+    max=self.max_delay_samples,
   )
   let old_samples = self.target_delay_samples
   self.target_delay_samples = new_samples
@@ -282,10 +269,9 @@ pub fn TapeDelay::set_time(self : TapeDelay, seconds : Float) -> Unit {
 /// Clamps to `[1/sr, max_time]` and ignores non-finite values.
 pub fn TapeDelay::snap_time(self : TapeDelay, seconds : Float) -> Unit {
   guard seconds.is_finite() else { return }
-  self.target_delay_samples = clamp_float(
-    seconds * self.sample_rate,
-    1.0,
-    self.max_delay_samples,
+  self.target_delay_samples = (seconds * self.sample_rate).clamp(
+    min=1.0,
+    max=self.max_delay_samples,
   )
   self.glide_err = 0.0
   self.glide_vel = 0.0
@@ -296,7 +282,7 @@ pub fn TapeDelay::snap_time(self : TapeDelay, seconds : Float) -> Unit {
 /// tape self-oscillation. Ignores non-finite values.
 pub fn TapeDelay::set_feedback(self : TapeDelay, amount : Float) -> Unit {
   guard amount.is_finite() else { return }
-  self.feedback = clamp_float(amount, TAPE_FEEDBACK_MIN, TAPE_FEEDBACK_MAX)
+  self.feedback = amount.clamp(min=TAPE_FEEDBACK_MIN, max=TAPE_FEEDBACK_MAX)
 }
 
 ///|
@@ -334,7 +320,7 @@ pub fn TapeDelay::set_glide(self : TapeDelay, seconds : Float) -> Unit {
 /// Ignores non-finite values.
 pub fn TapeDelay::set_mix(self : TapeDelay, amount : Float) -> Unit {
   guard amount.is_finite() else { return }
-  self.mix = clamp_float(amount, TAPE_MIX_MIN, TAPE_MIX_MAX)
+  self.mix = amount.clamp(min=TAPE_MIX_MIN, max=TAPE_MIX_MAX)
 }
 
 ///|
@@ -346,10 +332,9 @@ pub fn TapeDelay::time(self : TapeDelay) -> Float {
 ///|
 /// Current gliding delay time in seconds.
 pub fn TapeDelay::current_time(self : TapeDelay) -> Float {
-  let cur = clamp_float(
-    self.target_delay_samples + self.glide_err,
-    1.0,
-    self.max_delay_samples,
+  let cur = (self.target_delay_samples + self.glide_err).clamp(
+    min=1.0,
+    max=self.max_delay_samples,
   )
   cur / self.sample_rate
 }
@@ -428,7 +413,7 @@ fn TapeDelay::advance_glide(self : TapeDelay) -> Float {
   } else {
     self.glide_err = e1
     self.glide_vel = v1
-    clamp_float(self.target_delay_samples + e1, 1.0, self.max_delay_samples)
+    (self.target_delay_samples + e1).clamp(min=1.0, max=self.max_delay_samples)
   }
 }
 
@@ -447,10 +432,9 @@ pub fn TapeDelay::tick(
     return self.recover_non_finite()
   }
   let cur_delay = self.advance_glide()
-  let read_delay = clamp_float(
-    cur_delay + drift * self.sample_rate,
-    1.0,
-    self.max_delay_samples,
+  let read_delay = (cur_delay + drift * self.sample_rate).clamp(
+    min=1.0,
+    max=self.max_delay_samples,
   )
   // Linear interpolation read from circular buffer.
   let capacity = self.buffer.length()
@@ -459,17 +443,23 @@ pub fn TapeDelay::tick(
   let w = self.write_pos
   let i0 = if w >= d_int { w - d_int } else { w - d_int + capacity }
   let i1 = if i0 > 0 { i0 - 1 } else { capacity - 1 }
+  // Safety: `capacity = max_samples + 2`, `1 <= d_int <= max_samples`, and
+  // `0 <= w < capacity`, so `i0`, `i1`, and `w` are always in `[0, capacity)`.
   let wet = if self.written < capacity {
-    let s0 : Float = if d_int <= self.written { self.buffer[i0] } else { 0.0 }
+    let s0 : Float = if d_int <= self.written {
+      self.buffer.unsafe_get(i0)
+    } else {
+      0.0
+    }
     let s1 : Float = if d_int + 1 <= self.written {
-      self.buffer[i1]
+      self.buffer.unsafe_get(i1)
     } else {
       0.0
     }
     s0 + frac * (s1 - s0)
   } else {
-    let s0 = self.buffer[i0]
-    let s1 = self.buffer[i1]
+    let s0 = self.buffer.unsafe_get(i0)
+    let s1 = self.buffer.unsafe_get(i1)
     s0 + frac * (s1 - s0)
   }
   // Feedback loop: HP (DC/dub low-cut) -> LP (tape damping) -> * fb -> cubic soft clip.
@@ -483,7 +473,7 @@ pub fn TapeDelay::tick(
   let fb_sig = soft_clip_cubic(lp_state * self.feedback)
   // Headroom-preserving write to tape buffer.
   let to_write = flush_denormal(soft_ceiling(input + fb_sig))
-  self.buffer[w] = to_write
+  self.buffer.unsafe_set(w, to_write)
   let next_w = w + 1
   self.write_pos = if next_w >= capacity { 0 } else { next_w }
   if self.written < capacity {
@@ -509,14 +499,16 @@ pub fn TapeDelay::process(
 ///|
 /// Process a mono buffer in place with per-sample delay `drift` (in seconds).
 /// `samples` and `drift` must have the same length.
+#callsite(autofill(loc))
 pub fn TapeDelay::process_with_drift(
   self : TapeDelay,
   samples : MutArrayView[Float],
   drift : ArrayView[Float],
+  loc~ : SourceLoc,
 ) -> Unit {
   let n = samples.length()
   guard n == drift.length() else {
-    abort("TapeDelay::process_with_drift: samples and drift length mismatch")
+    abort("TapeDelay::process_with_drift: length mismatch at \{loc}")
   }
   for i in 0..<n {
     samples[i] = self.tick(samples[i], drift=drift[i])
