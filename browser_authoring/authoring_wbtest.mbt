@@ -252,7 +252,7 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   let draft = @mini.Draft("let motif = note(\"60\"); motif") catch {
     _ => fail("expected draft")
   }
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.playback_input() is Ok(input) else {
     fail("expected prepared exact pattern")
   }
   let program = input.compile_program()
@@ -341,7 +341,7 @@ test "an onset is located by its pitch, negative or a root" {
       ("s(\"hh\")", Json::number(60.0), 3.0),
     ] {
     let draft = @mini.Draft(text)
-    guard draft.prepare_playback() is Ok(input) else {
+    guard draft.playback_input() is Ok(input) else {
       fail("expected tracked playback: \{draft_state(draft)}")
     }
     let program = input.compile_program()

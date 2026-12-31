@@ -40,7 +40,7 @@ fn change(
 ///|
 /// The numbers of everything that has an identity in a text that plays.
 fn identities(draft : @mini.Draft) -> Array[Int64] raise {
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.playback_input() is Ok(input) else {
     fail("it does not play: \{draft.state().text()}")
   }
   input.identities()
@@ -331,7 +331,7 @@ test "a wrong number in a sound that nothing uses is a mistake, until it is put 
   }
   assert_true(broken.text()[at:].has_prefix("9999"))
   assert_true(why.contains("'decay'"))
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(change(draft, "decay(9999)", "decay(1)").diagnostic() is None)
   assert_eq(identities(draft), before)
 }

@@ -1080,7 +1080,7 @@ pub fn Draft::reset(
 }
 
 ///|
-pub fn Draft::prepare_playback(
+pub fn Draft::playback_input(
   self : Draft,
 ) -> Result[PlaybackInput, DraftDiagnostic] {
   self.analysis.score().map(score => score.input)

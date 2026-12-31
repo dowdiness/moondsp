@@ -280,7 +280,7 @@ test "Mini control arguments are range-checked and syntax-checked" {
 test "step argument spelling does not change identity or degrade drops" {
   fn shape(steps : String) -> Array[@time.Rational] raise {
     let input = match
-      @mini.Draft("s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)").prepare_playback() {
+      @mini.Draft("s(\"bd sd hh cp\").gain(\"" + steps + "\").degradeBy(0.5)").playback_input() {
       Ok(input) => input
       Err(diag) => fail(diag.problem.to_string())
     }

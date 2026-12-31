@@ -40,10 +40,8 @@ pub(all) suberror RenderError {
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
   InvalidTempo(Double)
-  InvalidSource(@song.SongProblem)
-  Refused(@player.AdmissionError)
-  InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
+  Compile(@player.CompileError)
   Sample(@scheduler.SampleError)
   TransportExhausted
   RejectedNotes(Int32)

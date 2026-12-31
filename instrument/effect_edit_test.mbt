@@ -65,7 +65,7 @@ fn Performance::write(self : Performance, score : String) -> Unit raise {
 
 ///|
 fn Performance::cue(self : Performance) -> @player.Cue raise {
-  guard self.draft.prepare_playback() is Ok(input) else {
+  guard self.draft.playback_input() is Ok(input) else {
     fail("not a score: \{self.draft.state().text()}")
   }
   self.player.compile(input.to_song(), sounds=self.sounds)
@@ -593,7 +593,7 @@ test "an effect goes on through a text with a mistake" {
   performance.cue().start()
   performance.until(40)
   performance.write(x + ".mo.echo(0.7, 0.9)")
-  assert_true(performance.draft.prepare_playback() is Err(_))
+  assert_true(performance.draft.playback_input() is Err(_))
   performance.until(60)
   performance.write(x + ".more(1).echo(0.7, 0.9)")
   performance.cue().replace()
@@ -642,7 +642,7 @@ fn Performance::sent(
   self : Performance,
   compiler : @player.Player,
 ) -> @player.Cue raise {
-  guard self.draft.prepare_playback() is Ok(input) else {
+  guard self.draft.playback_input() is Ok(input) else {
     fail("not a score: \{self.draft.state().text()}")
   }
   let words = compiler.compile(input.to_song(), sounds=self.sounds).words()

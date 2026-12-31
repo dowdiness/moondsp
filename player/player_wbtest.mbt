@@ -23,7 +23,7 @@ test "cue rejects a forked sample layout but accepts a prefix after additions" {
       ignore(player.compile(input.to_song()))
       fail("accepted a slot with missing or different metadata")
     } catch {
-      CompileError::Refused(IncompatibleCatalog) => ()
+      CompileError::IncompatibleCatalog => ()
       e => raise e
     }
     assert_eq(player.state(), Empty)
@@ -163,7 +163,7 @@ fn test_player(
 /// The score `player` compiles from the tracked input a draft of `text`
 /// prepares, as the editor sends it.
 fn tracked(player : Player, text : String) -> Cue raise {
-  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
+  guard @mini.Draft(text).playback_input() is Ok(input) else {
     fail("expected \{text} to prepare")
   }
   player.compile(input.to_song())
@@ -685,7 +685,7 @@ test "a score with a sound that makes no voices is refused before it can be play
       ),
     )
   })
-  guard error is Some(Refused(UnplayableSound(sound, UngatedEnvelope(_)))) else {
+  guard error is Some(UnplayableSound(sound, UngatedEnvelope(_))) else {
     fail("it is a cue")
   }
   assert_eq(sound.name(), "open")
@@ -1160,7 +1160,7 @@ fn play_admitted_song_to_end(text : String) -> Bool raise {
   let player = test_player(sample_rate=48000.0, block_size=128)
   let input = @mini.PlaybackInput::text(text) catch { _ => return false }
   let cue = try player.compile(input.to_song()) catch {
-    CompileError::Source(OverLimit(_)) | CompileError::Refused(_) => return true
+    CompileError::Source(OverLimit(_)) | CompileError::Unfit(_) => return true
     _ => return false
   } noraise {
     playable => playable

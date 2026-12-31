@@ -241,28 +241,6 @@ pub using @scheduler {
 }
 
 ///|
-#derive(Eq, Debug)
-pub suberror AdmissionError {
-  Unfit(FitError)
-  IncompatibleCatalog
-  /// A sound of the score makes no voices for this context.
-  UnplayableSound(@palette.Sound, @moondsp.VoicePoolError)
-}
-
-///|
-pub impl Show for AdmissionError with fn output(self, logger) {
-  match self {
-    Unfit(error) => Show::output(error, logger)
-    UnplayableSound(sound, error) =>
-      Show::output(SetupError::InvalidInstrument(sound, error), logger)
-    IncompatibleCatalog =>
-      logger.write_string(
-        "the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
-      )
-  }
-}
-
-///|
 #derive(Debug)
 pub suberror ReplaceError {
   RestartRequired

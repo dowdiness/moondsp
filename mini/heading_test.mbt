@@ -34,7 +34,7 @@ test "a score names what stands above it, also when it is frozen" {
   assert_eq(draft.above(), "zing zong --\n")
   // Those are not names that were given.
   assert_true(draft.catalog().find("zing") is None)
-  guard draft.prepare_playback() is Ok(input) else { fail("no score") }
+  guard draft.playback_input() is Ok(input) else { fail("no score") }
   let events = query_program(input.compile_program(), draft_arc())
   assert_eq(events.length(), 1)
   assert_true(locate_event(draft, events[0]) is Located({ start: 16, .. }, _))
@@ -93,9 +93,9 @@ test "a text that is too long is refused with its length, and not read" {
 ///|
 test "a draft that begins with a mistake above its score goes on in the same epoch" {
   let draft = draft_with_heading("zing? --\ns(\"zing\")")
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   edit_draft(draft, 4, 5, "")
-  guard draft.prepare_playback() is Ok(input) &&
+  guard draft.playback_input() is Ok(input) &&
     draft.state().version().to_json() is [first, ..] else {
     fail("no score")
   }

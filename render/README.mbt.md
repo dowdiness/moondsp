@@ -20,7 +20,7 @@ test "a piano phrase to a WAV file" {
 ```
 
 `audio` reads the entire score, including tempo, effects and song layout.
-A source error is available as `InvalidSource(problem)`.
+A source error is available as `Compile(Source(problem))`.
 `samples` is a read-only view of interleaved stereo floats in left,
 right order. `wav()` returns bytes in 16-bit PCM by default. Use
 `audio.wav(format=PcmI24)` for 24-bit output. See

@@ -1,7 +1,7 @@
 ///|
 /// `source` plays, so inspecting it must not report an internal error.
 fn assert_playable_source_compiles(source : String) -> Unit raise {
-  guard Draft(source).prepare_playback() is Ok(input) else {
+  guard Draft(source).playback_input() is Ok(input) else {
     fail("expected a playable source")
   }
   ignore(input.compile_program())

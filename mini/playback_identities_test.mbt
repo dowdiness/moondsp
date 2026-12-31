@@ -1,7 +1,7 @@
 ///|
 fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
   let draft = @mini.Draft(text)
-  match draft.prepare_playback() {
+  match draft.playback_input() {
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem.to_string())
   }
@@ -28,7 +28,7 @@ test "a text with its identities is the same input elsewhere, and a draft finds 
       "let fx = s(\"bd\"); song(section(\"a\",1,stack(fx, note(\"60\"))),part(\"a1\",\"a\"))",
     ] {
     let draft = @mini.Draft(text)
-    guard draft.prepare_playback() is Ok(input) else { fail(text) }
+    guard draft.playback_input() is Ok(input) else { fail(text) }
     let before = origins_of(input)
     let edit = @mini.TextEdit(from=0, to=0, inserted=" ")
     let base = draft.state().version()
@@ -96,7 +96,7 @@ test "identities keep the epoch of the source when it is not that of the documen
   let text = "let tone = note(\"60\"); tone"
   let song = "song(section(\"a\",1,note(\"60\")),part(\"p\",\"a\"))"
   let draft = @mini.Draft(text)
-  guard draft.prepare_playback() is Ok(initial) else { fail("expected input") }
+  guard draft.playback_input() is Ok(initial) else { fail("expected input") }
   let old = origins_of(initial)[0]
   for inserted in [song, text] {
     let state = draft.state()
@@ -104,7 +104,7 @@ test "identities keep the epoch of the source when it is not that of the documen
     let base = state.version()
     ignore(draft.edit(@mini.EditTransaction(base~, edits=[edit])).unwrap())
   }
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.playback_input() is Ok(input) else {
     fail("expected restored input")
   }
   let there = @mini.PlaybackInput::identified(text, input.identities())

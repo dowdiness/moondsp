@@ -53,7 +53,7 @@ pub fn AcceptedScore::with_tempo(Self, @meter.Tempo) -> Self raise @scheduler.Fi
 pub(all) enum Refusal {
   Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@meter.TempoOutOfRange)
-  Uncued(@player.AdmissionError)
+  Uncued(@player.CompileError)
 }
 pub fn Refusal::message(Self) -> String
 pub fn Refusal::to_lines(Self, path~ : String) -> Array[String]

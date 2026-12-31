@@ -278,7 +278,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
       sounds=bank_b,
     )
   } catch {
-    @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) =>
+    @song.SongProblem::Invalid(_) | @render.RenderError::Compile(Source(_)) =>
       rejected_bank_b = true
     _ => ()
   }
@@ -292,7 +292,7 @@ test "#648 regression: foreign-bank instrument at the same slot is rejected, nev
       length=Frames(4096),
     )
   } catch {
-    @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) =>
+    @song.SongProblem::Invalid(_) | @render.RenderError::Compile(Source(_)) =>
       rejected_standard = true
     _ => ()
   }

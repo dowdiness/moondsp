@@ -69,7 +69,7 @@ DISCOURAGED_PLUMBING_RE = re.compile(
     r"(Prepared|Admission|Executable|Compiled)|(^|::|_)prepare($|_)"
 )
 
-# Explicit per-identifier transition allowlist (never whole-line matching).
+# Explicit per-identifier allowlist (never whole-line matching).
 ALLOWLISTED_IDENTIFIERS: dict[str, set[str]] = {
     # Marked #internal(scheduler); kept out of root facade pkg.generated.mbti.
     "voice/pkg.generated.mbti": {
@@ -80,16 +80,6 @@ ALLOWLISTED_IDENTIFIERS: dict[str, set[str]] = {
     # PlaybackBudget::CompiledSize is an explicit domain budget variant.
     "song/pkg.generated.mbti": {
         "CompiledSize",
-    },
-    # Transition allowlist for Phase 1 follow-up / Phase 2.
-    "player/pkg.generated.mbti": {
-        "AdmissionError",
-    },
-    "render/pkg.generated.mbti": {
-        "AdmissionError",
-    },
-    "mini/pkg.generated.mbti": {
-        "Draft::prepare_playback",
     },
 }
 
@@ -120,14 +110,14 @@ def run_self_tests() -> None:
     must_reject = [
         ("player/pkg.generated.mbti", "pub fn prepare() -> Unit"),
         ("player/pkg.generated.mbti", "pub type Data"),
+        ("player/pkg.generated.mbti", "pub suberror AdmissionError {"),
         ("player/pkg.generated.mbti", "pub struct AudioData {}"),
         ("player/pkg.generated.mbti", "pub fn prepare_song() -> Unit"),
         ("player/pkg.generated.mbti", "pub type SoundManager"),
         ("player/pkg.generated.mbti", "pub type NoteHelper"),
         ("scheduler/pkg.generated.mbti", "pub fn PlayableScore::prepare(Self) -> Unit"),
         # Allowlisted identifier on the same line must NOT allow another banned name:
-        ("player/pkg.generated.mbti", "pub fn prepare_song() -> AdmissionError"),
-        ("player/pkg.generated.mbti", "pub fn prepare() -> AdmissionError"),
+        ("song/pkg.generated.mbti", "pub fn prepare_song() -> CompiledSize"),
         ("voice/pkg.generated.mbti", "pub fn VoicePool::prepare_other(Self) -> PreparedPatch"),
     ]
     for file_key, snippet in must_reject:
@@ -138,10 +128,8 @@ def run_self_tests() -> None:
             )
 
     must_allow = [
-        ("player/pkg.generated.mbti", "pub suberror AdmissionError {"),
         ("voice/pkg.generated.mbti", "pub fn[K : Eq] VoicePool::prepare_patch(Self[K], @graph.Patch[K]) -> PreparedPatch[K]"),
         ("song/pkg.generated.mbti", "  CompiledSize"),
-        ("mini/pkg.generated.mbti", "pub fn Draft::prepare_playback(Self) -> Result[PlaybackInput, DraftDiagnostic]"),
         ("player/pkg.generated.mbti", "// pub fn prepare() -> Data"),
     ]
     for file_key, snippet in must_allow:

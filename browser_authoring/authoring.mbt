@@ -175,7 +175,7 @@ pub fn prepare_playback(
   on_identities : (FixedArray[Double]) -> Unit,
   on_refused : (String) -> Unit,
 ) -> Unit {
-  match draft.prepare_playback() {
+  match draft.playback_input() {
     Ok(input) =>
       // Only a FixedArray is an array of JavaScript.
       on_identities(

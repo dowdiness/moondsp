@@ -34,7 +34,7 @@ fn projection_boundary_snapshot(
 fn projection_boundary_draft_snapshot(
   draft : @mini.Draft,
 ) -> @pattern.UntrackedPatternSnapshot {
-  match draft.prepare_playback() {
+  match draft.playback_input() {
     Ok(input) =>
       match input.compile() {
         Ok(@mini.PreparedPlayback::TrackedPattern(snapshot, _)) =>
@@ -551,7 +551,7 @@ fn projection_boundary_assert_recovery_matrix_row(
     }
     Err(_) => abort("expected malformed transaction to apply")
   }
-  if draft.prepare_playback() is Ok(_) {
+  if draft.playback_input() is Ok(_) {
     abort("expected \{row.family} mini draft to reject malformed input")
   }
   projection_boundary_edit_draft(draft, row.recovered, row.recovery_edit)
@@ -637,7 +637,7 @@ fn projection_boundary_assert_semantic_recovery_matrix_row(
   }
   let draft = try! @mini.Draft(row.initial)
   projection_boundary_edit_draft(draft, row.malformed, row.malformed_edit)
-  if draft.prepare_playback() is Ok(_) {
+  if draft.playback_input() is Ok(_) {
     abort("expected malformed mini draft")
   }
   projection_boundary_edit_draft(draft, row.recovered, row.recovery_edit)

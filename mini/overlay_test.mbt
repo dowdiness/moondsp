@@ -217,7 +217,7 @@ test "let and bpm declarations compose with implicit newline layers" {
     #|beat
     #|s("hh").fast(2)
   let draft = @mini.Draft(source)
-  guard draft.prepare_playback() is Ok(_) else { fail("expected valid draft") }
+  guard draft.playback_input() is Ok(_) else { fail("expected valid draft") }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 108.0)
   let events = draft_events(draft)
@@ -238,7 +238,7 @@ test "multiline song mode is never treated as an implicit pattern stack" {
     #|  part("a1", "a")
     #|)
   let draft = @mini.Draft(source)
-  guard draft.prepare_playback() is Ok(prepared) else {
+  guard draft.playback_input() is Ok(prepared) else {
     fail("expected valid multiline song")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
@@ -246,7 +246,7 @@ test "multiline song mode is never treated as an implicit pattern stack" {
   ignore(prepared.compile_program())
   // A trailing pattern line after song(...) must still be rejected.
   let trailing = source + "\ns(\"sd\")"
-  assert_true(@mini.Draft(trailing).prepare_playback() is Err(_))
+  assert_true(@mini.Draft(trailing).playback_input() is Err(_))
 }
 
 ///|
@@ -265,7 +265,7 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   }
   // Break line 1 with an unclosed quote: `s("bd` + `\ns("sd")`.
   edit_draft(draft, 5, 7, "")
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start, 9)
@@ -280,7 +280,7 @@ test "Draft tracks origins on implicit newline layers and preserves line 2+ acro
   assert_eq(repaired[1].atom.unwrap(), sd_origin.atom())
   // Break line 1 with an incomplete method call: `s("bd").fast(` + `\ns("sd")`.
   edit_draft(draft, 7, 7, ".fast(")
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   match sd_origin.locate_in(draft) {
     @mini.OriginLocation::Located(range, _) => {
       assert_eq(range.start, 17)

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One error for a score that does not compile
+
+- **Breaking:** `@player.CompileError` tells directly why a score cannot be played: `Source`, `Unfit`, `IncompatibleCatalog` or
+  `UnplayableSound`. `AdmissionError`, which held the last three inside `Refused`, is gone.
+- **Breaking:** `@render.RenderError::Compile` holds that error. It takes the place of `InvalidSource`, `Refused` and `InvalidMusic`.
+- **Breaking:** `@mini.Draft::prepare_playback` is `Draft::playback_input`. The browser export keeps its name.
+
 ### Play your own recording
 
 - `catalog.add_recording("breath", file, root="A4")` adds a WAV or FLAC file as a sample. A song that is read with this

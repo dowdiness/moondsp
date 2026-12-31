@@ -71,7 +71,7 @@ test "edits, playback admission and another instance resolve the same project at
   )
   guard draft.edit(tx) is Ok(state) &&
     state.diagnostic() is None &&
-    draft.prepare_playback() is Ok(input) else {
+    draft.playback_input() is Ok(input) else {
     fail("correcting a project name should repair the draft")
   }
   let identities = input.identities()
@@ -122,7 +122,7 @@ test "song bindings and section notation share the text input catalog" {
 test "song origins survive catalog extension but a different tuning cannot replace the layout" {
   let text = "let fx = s(\"bd\"); song(section(\"a\",1,fx),part(\"p\",\"a\"))"
   let draft = @mini.Draft(text)
-  let input = draft.prepare_playback().unwrap()
+  let input = draft.playback_input().unwrap()
   let prog = input.compile_program()
   let origin = TestOrigin::from_event(query_program(prog, cycle_span(0, 1))[0])
   let state = draft.extend_catalog(rain_catalog()).unwrap()
@@ -279,7 +279,7 @@ test "a dropped hit is dropped wherever the score is read" {
   let span = cycle_span(0, 4)
   let parsed = @mini.parse(text, catalog~).events(during=span)
   assert_true(parsed.length() > 0 && parsed.length() < 32)
-  guard @mini.Draft(text, catalog~).prepare_playback() is Ok(input) else {
+  guard @mini.Draft(text, catalog~).playback_input() is Ok(input) else {
     fail("should play")
   }
   let played = query_program(wire_test_program(input), span)
@@ -316,7 +316,7 @@ test "hits of an instrument keep their place in the text" {
   let catalog = host_catalog()
   let text = "s(\"bd tick*2\")"
   let draft = @mini.Draft(text, catalog~)
-  guard draft.prepare_playback() is Ok(input) else { fail("should play") }
+  guard draft.playback_input() is Ok(input) else { fail("should play") }
   let there = @mini.PlaybackInput::identified(
     text,
     input.identities(),

@@ -183,7 +183,8 @@ test "a sample of another catalog does not play" {
     .unwrap()
   let music = @score.play(standard) + @score.play(other)
   try @render.audio(@song.from_pattern(music), length=Frames(128L)) catch {
-    @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) => ()
+    @song.SongProblem::Invalid(_) | @render.RenderError::Compile(Source(_)) =>
+      ()
     error => raise error
   } noraise {
     _ => fail("a foreign sample must not play")
@@ -196,8 +197,8 @@ test "a non-finite pitch cannot trigger a default note or sample" {
   for pitch in [@double.not_a_number, @double.neg_infinity, @double.infinity] {
     for music in [@score.note(pitch), @score.play(sample, pitch~)] {
       try @render.audio(@song.from_pattern(music), length=Frames(128L)) catch {
-        @song.SongProblem::Invalid(_) | @render.RenderError::InvalidSource(_) =>
-          ()
+        @song.SongProblem::Invalid(_)
+        | @render.RenderError::Compile(Source(_)) => ()
         error => raise error
       } noraise {
         _ => fail("non-finite pitch became a playable event")
