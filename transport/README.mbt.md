@@ -58,7 +58,7 @@ render audio between hits using the sample offsets.
 
 To skip audio between blocks, call `clock.advance(n)` with the number of
 samples to skip. Check for `Completed`, then take the next block as usual.
-A block that was open can no longer be read.
+Once time has moved, a block that was open can no longer be read.
 If a hit falls between the last skipped sample and the first sample of
 that block, it plays at offset zero. Changing tempo before the next block
 keeps that boundary intact.
