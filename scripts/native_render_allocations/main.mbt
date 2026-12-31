@@ -496,6 +496,7 @@ fn main {
     probe_calculation() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
+    probe_note_changes() +
     probe_euclid_random() +
     probe_rational() +
     probe_score_vm(),
@@ -664,6 +665,77 @@ fn probe_voice_parts() -> Double {
         .to_double() +
         swept.tick(env.tick(), cutoff~).low.to_double()
     }
+  }
+  sum
+}
+
+///|
+/// A bass line for `note_changes`: the detune and the voice are made here,
+/// before the render.
+fn probe_note_changes() -> Double {
+  let rate = @dsp.SampleRate(22050.0) catch { _ => abort("rate") }
+  // Semitones above the root: to the lowest and the highest note and past
+  // them, both sides of an octave, and to a note above half the rate.
+  let line : FixedArray[Int32] = [
+    -30, -24, 0, 11, 12, 23, 24, 45, 102, 103, 200,
+  ]
+  // Seven cents: a pitch between two notes takes a `pow`, here before the
+  // render.
+  let detune = @dsp.FrequencyRatio(@pitch.midi_to_hz(69.07) / 440.0) catch {
+    _ => abort("ratio")
+  }
+  let envelope = @dsp.Adsr(
+    attack=@dsp.StageTime::assume_valid_seconds(0.003, rate),
+    decay=@dsp.StageTime::assume_valid_seconds(0.4, rate),
+    sustain=@dsp.SustainLevel::assume_valid(0.0),
+    release=@dsp.StageTime::assume_valid_seconds(0.1, rate),
+  )
+  note_changes(
+    line,
+    rate,
+    detune,
+    @dsp.Oscillator(),
+    @dsp.Oscillator(),
+    envelope,
+  )
+}
+
+///|
+/// The root of the bass line, C1.
+const ROOT : Int32 = 24
+
+///|
+/// One voice that takes the next step of `line` at every step boundary: the
+/// note is made and its step is found in the render. The native audit
+/// starts here, and also checks that no `pow` is reached.
+#inline(never)
+fn note_changes(
+  line : FixedArray[Int32],
+  rate : @dsp.SampleRate,
+  detune : @dsp.FrequencyRatio,
+  oscillator : @dsp.Oscillator,
+  detuned : @dsp.Oscillator,
+  envelope : @dsp.Adsr,
+) -> Double {
+  let step_frames = 97
+  let mut step = @dsp.PhaseStep::from_float_turns(0.0)
+  let mut detuned_step = step
+  let mut sum = 0.0
+  for frame in 0..<(64 * step_frames) {
+    if frame % step_frames == 0 {
+      let note = @pitch.MidiNote::clamped(
+        ROOT + line[frame / step_frames % line.length()],
+      )
+      step = @dsp.PhaseStep::from_midi(note, rate)
+      detuned_step = step.scale(detune)
+      envelope.gate_on()
+    }
+    sum = sum +
+      (envelope.tick() *
+      (
+        oscillator.tick_waveform(waveform=Triangle, step~) +
+        detuned.tick_waveform(waveform=Saw, step=detuned_step)
+      )).to_double()
   }
   sum
 }
