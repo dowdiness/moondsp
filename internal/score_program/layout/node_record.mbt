@@ -9,6 +9,7 @@ pub(all) enum NodeRecord {
   Voice(sound~ : Int32)
   Number(Double)
   SliceIndex(count~ : Int32, index~ : Int32)
+  Pulse
   Signal(
     shape~ : Int32,
     low~ : Double,
@@ -36,6 +37,7 @@ pub(all) enum NodeRecord {
   Jux(Node, Node)
   Instruments(Node, Node)
   Slice(Node, Node, count~ : Int32)
+  Struct(Node, Node)
   Control(Node, setting~ : Setting, keys~ : ControlKeys)
 }
 
@@ -115,6 +117,7 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
       push_double(values, value)
       (Number, [])
     }
+    Pulse => (Pulse, [])
     SliceIndex(count~, index~) => {
       values.append([count, index])
       (SliceIndex, [])
@@ -199,6 +202,7 @@ pub fn NodeRecord::to_words(self : NodeRecord) -> Array[Int32] {
       values.push(count)
       (Slice, [child, steps])
     }
+    Struct(child, steps) => (Struct, [child, steps])
     Control(child, setting=Fixed(value), keys~) => {
       push_double(values, value)
       keys.push_to(values)

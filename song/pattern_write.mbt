@@ -119,6 +119,10 @@ fn validate_pattern_expr(
       visit_child(base)
       validate_pattern_tree(indices, _ => (), visits, depth + 1)
     }
+    Struct(base, rhythm) => {
+      visit_child(base)
+      validate_pattern_tree(rhythm, _ => (), visits, depth + 1)
+    }
     Control(base, control, Leaf(Value(value))) => {
       visit_child(base)
       require_control_declared(catalog, control)
@@ -389,6 +393,13 @@ fn ScoreWriter::write_pattern_expr(
         )
       })
       self.emit(Slice(base_node, indices_node, count), at)
+    }
+    Struct(base, rhythm) => {
+      let base_node = write_child(base)
+      let rhythm_node = self.write_pattern_tree(rhythm, memo, at, _ => {
+        self.emit(Pulse(semantic_atom_name("struct", "pulse")), at)
+      })
+      self.emit(Struct(base_node, rhythm_node), at)
     }
     Control(base, control, values) => {
       let base_node = write_child(base)

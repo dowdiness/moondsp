@@ -157,7 +157,7 @@ fn ScoreQuery::find_notes(
   self.deepest_visit = self.deepest_visit.max(depth)
   match node.operation(image) {
     Silence => ()
-    Note | Chord | Voice | SliceIndex =>
+    Note | Chord | Voice | SliceIndex | Pulse =>
       self.find_sounds(image, node, window, route, layers)
     Stack => self.find_layers(image, node, window, route, layers, depth)
     Jux => self.find_layers(image, node, window, route, every_layer, depth)
@@ -173,7 +173,10 @@ fn ScoreQuery::find_notes(
     Ply => self.find_repeated(image, node, window, route, layers, depth)
     Degrade => self.find_kept(image, node, window, route, layers, depth)
     Instruments => self.find_replaced(image, node, window, route, layers, depth)
-    Slice => self.find_sliced(image, node, window, route, depth)
+    Slice =>
+      self.find_retriggered(image, node, window, route, depth, set_slice=true)
+    Struct =>
+      self.find_retriggered(image, node, window, route, depth, set_slice=false)
     Frame => self.find_framed(image, node, window, route, layers, depth)
     Reference => self.find_referenced(image, node, window, route, layers, depth)
     // The route has it.
@@ -670,13 +673,14 @@ fn ScoreQuery::find_replaced(
 ///|
 /// The second child says which slice plays when, and for how long. The first one has what
 /// is sliced.
-fn ScoreQuery::find_sliced(
+fn ScoreQuery::find_retriggered(
   self : ScoreQuery,
   image : ScoreImage,
   slice : Node,
   window : Window,
   route : Route,
   depth : Int32,
+  set_slice~ : Bool,
 ) -> Unit {
   let base = self.note_count
   self.find_notes(
@@ -709,7 +713,9 @@ fn ScoreQuery::find_sliced(
       note.ends.copy_from(step.ends)
       note.seen_from.copy_from(step.seen_from)
       note.seen_until.copy_from(step.seen_until)
-      note.slice = Some(step.written_as)
+      if set_slice {
+        note.slice = Some(step.written_as)
+      }
     }
   }
   for i in end..<self.note_count {

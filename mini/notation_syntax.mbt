@@ -85,6 +85,11 @@ fn slice_indices(count : Int32) -> NotationVocabulary[Int32] {
 }
 
 ///|
+fn struct_steps() -> NotationVocabulary[Bool] {
+  { read_word: NotationCursor::read_struct_step, random_drop: Allowed, }
+}
+
+///|
 /// The numbers of `(pulses,steps[,rotation])` as written.
 #valtype
 priv struct EuclidArguments {
@@ -731,6 +736,28 @@ fn NotationCursor::read_slice_index(
     )
   }
   rounded.to_int()
+}
+
+///|
+fn NotationCursor::read_struct_step(
+  self : NotationCursor,
+) -> Bool raise SourceProblem {
+  let start = self.pos
+  guard self.ahead() =~ (re"^[A-Za-z0-9]+" as token) else {
+    raise self.mistake(
+      start, "struct() step must be t, f, true, false, 1, 0, x, or ~",
+    )
+  }
+  let word = self.take(token)
+  match word.to_lower() {
+    "t" | "true" | "1" | "x" => true
+    "f" | "false" | "0" => false
+    _ =>
+      raise self.mistake(
+        start,
+        "struct() step must be t, f, true, false, 1, 0, x, or ~, got '\{word}'",
+      )
+  }
 }
 
 ///|

@@ -12,6 +12,7 @@ pub(all) enum Operation {
   Voice
   Number
   SliceIndex
+  Pulse
   Signal
   Frame
   Reference
@@ -26,6 +27,7 @@ pub(all) enum Operation {
   Jux
   Instruments
   Slice
+  Struct
   Control
   Iter
   Ply
@@ -49,6 +51,7 @@ let operations : FixedArray[Operation] = [
   Voice,
   Number,
   SliceIndex,
+  Pulse,
   Signal,
   Frame,
   Reference,
@@ -63,6 +66,7 @@ let operations : FixedArray[Operation] = [
   Jux,
   Instruments,
   Slice,
+  Struct,
   Control,
   Iter,
   Ply,

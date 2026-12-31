@@ -203,6 +203,16 @@ pub fn PatternExpr::entry_period(self : PatternExpr) -> @pattern.Period? {
           (_, selector) => selector
         }
       }
+      Struct(base, rhythm) => {
+        let base_period = eval(base)
+        let selector_period = rhythm.fold(combine=structure_entry_period, leaf=_ => {
+          EntryPeriod::one_cycle()
+        })
+        match (base_period, selector_period) {
+          (Silent, _) | (_, Silent) => Silent
+          (_, selector) => selector
+        }
+      }
     }
   })
   .to_period()
@@ -347,6 +357,16 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
       Slice(base, indices, _) => {
         let base_repeat = eval(base)
         let selector_repeat = indices.fold(combine=structure_repetition, leaf=_ => {
+          Repetition::one_cycle()
+        })
+        match (base_repeat, selector_repeat) {
+          (Silent, _) | (_, Silent) => Silent
+          (sounding, selector) => sounding & selector
+        }
+      }
+      Struct(base, rhythm) => {
+        let base_repeat = eval(base)
+        let selector_repeat = rhythm.fold(combine=structure_repetition, leaf=_ => {
           Repetition::one_cycle()
         })
         match (base_repeat, selector_repeat) {
@@ -562,6 +582,17 @@ pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
       Slice(base, indices, _) => {
         let b = eval(base)
         let provider = indices.fold(combine=structure_loop_summary, leaf=_ => {
+          LoopSummary::unit()
+        })
+        if b.members.is_empty() || provider.members.is_empty() {
+          LoopSummary::silent()
+        } else {
+          LoopSummary::single(provider.whole)
+        }
+      }
+      Struct(base, rhythm) => {
+        let b = eval(base)
+        let provider = rhythm.fold(combine=structure_loop_summary, leaf=_ => {
           LoopSummary::unit()
         })
         if b.members.is_empty() || provider.members.is_empty() {

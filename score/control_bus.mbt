@@ -270,6 +270,13 @@ pub fn PatternExpr::control_buses(
         })
         { is_silence: left.is_silence || selector_silent, buses: left.buses, }
       }
+      Struct(base, rhythm) => {
+        let left = eval(base)
+        let selector_silent = rhythm.fold(combine=structure_is_silence, leaf=_ => {
+          false
+        })
+        { is_silence: left.is_silence || selector_silent, buses: left.buses, }
+      }
       Control(base, control, values) => {
         let inner = eval(base)
         if !control_tree_has_keys(values) {

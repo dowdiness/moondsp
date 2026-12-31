@@ -124,6 +124,8 @@ fn expr_node_cost_table(
         }
       Slice(base, indices, _) =>
         eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
+      Struct(base, rhythm) =>
+        eval(base).retriggered_by(atom_tree_node_cost(rhythm).layers(1))
       Control(base, control, values) =>
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
@@ -141,7 +143,10 @@ fn PatternExpr::is_delegatable_wrapper(self : PatternExpr) -> Bool {
       Reference(_, _, ..) => return at_root
       Combine(Stack([only])) => cursor = only
       Combine(Stack(_)) => return true
-      Control(child, _, _) | Slice(child, _, _) | Instruments(child, _) => {
+      Control(child, _, _)
+      | Slice(child, _, _)
+      | Struct(child, _)
+      | Instruments(child, _) => {
         cursor = child
         at_root = false
       }
@@ -188,6 +193,10 @@ fn unary_wrapper_cost(expr : PatternExpr) -> (NodeCost) -> NodeCost {
       }
     Slice(_, indices, _) => {
       let structure = atom_tree_node_cost(indices).layers(1)
+      cost => cost.retriggered_by(structure)
+    }
+    Struct(_, rhythm) => {
+      let structure = atom_tree_node_cost(rhythm).layers(1)
       cost => cost.retriggered_by(structure)
     }
     Combine(
@@ -462,6 +471,7 @@ pub fn PatternExpr::cost_shares(
           | Control(child, _, _)
           | Instruments(child, _)
           | Slice(child, _, _)
+          | Struct(child, _)
           | Combine(
             Reverse(child)
             | Iter(child, _)

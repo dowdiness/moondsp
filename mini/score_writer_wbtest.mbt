@@ -131,7 +131,8 @@ test "each expression has the document's musical seed and only backward edges" {
     text in [
       "let a=note(\"60@2 [62 ~] 64\");stack(a,a.rev()).every(3,fast(2)).jux(slow(3))",
       "s(\"[bd? sd?]*2,hh(3,8,2)/3\").degradeBy(0.125)", "s(\"ping\").slice(8,\"0 3 [1 2] 7\").gain(0.75).pan(\"-1 0.125\")",
-      "chord(\"C G7\").s(\"bass piano_c4\").pan(sine.range(-1,1)).fadeOut(4)", "silence()+s(\"bd(0,8)\")",
+      "chord(\"C G7\").s(\"bass piano_c4\").struct(\"t ~ t [t f]\").pan(sine.range(-1,1)).fadeOut(4)",
+      "silence()+s(\"bd(0,8)\")",
     ] {
     let tracked = PlaybackInput::text(text).resolve()
     let score = tracked.score
@@ -164,6 +165,7 @@ test "each expression has the document's musical seed and only backward edges" {
       Voice,
       Number,
       SliceIndex,
+      Pulse,
       Signal,
       Frame,
       Reference,
@@ -178,6 +180,7 @@ test "each expression has the document's musical seed and only backward edges" {
       Jux,
       Instruments,
       Slice,
+      Struct,
       Control,
     ] {
     assert_true(seen.contains(operation), msg="\{Repr(operation)}")

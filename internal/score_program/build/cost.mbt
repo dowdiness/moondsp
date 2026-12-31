@@ -582,7 +582,8 @@ fn CostAnalyzer::cost_of_notes(
   let image = self.image
   let below = match node.operation(image) {
     Silence => empty_cost
-    Note | Chord | Voice | SliceIndex => self.cost_of_sounds(node, asked)
+    Note | Chord | Voice | SliceIndex | Pulse =>
+      self.cost_of_sounds(node, asked)
     Stack | Jux => self.cost_of_layers(node, asked)
     Sequence | Weighted | Euclid =>
       self.cost_of_steps(node, asked).and_each_note()
@@ -615,7 +616,7 @@ fn CostAnalyzer::cost_of_notes(
     Frame | Reference | Degrade =>
       self.cost_of_child(node, asked.through()).and_each_note()
     Instruments => self.cost_of_replacing(node, asked).and_each_note()
-    Slice => self.cost_of_slices(node, asked)
+    Slice | Struct => self.cost_of_slices(node, asked)
     Control => self.cost_of_setting(node, asked)
     Number | Signal => abort("not a pattern of notes")
   }

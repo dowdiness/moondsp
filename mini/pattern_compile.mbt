@@ -308,6 +308,15 @@ fn build_pattern_expr_graph(
               index)
             @score.PatternExpr(Slice(lower(child, delta), indices, count))
           }
+          Struct(syntax) => {
+            let rhythm : @score.PatternTree[Unit] = fold_notation(
+              syntax,
+              rest=_ => Combine(Silence),
+              word=(hit, _) => if hit { Leaf(()) } else { Combine(Silence) },
+              combine=(s, _) => Combine(s),
+            )
+            @score.PatternExpr(Struct(lower(child, delta), rhythm))
+          }
           Control(control, value) => {
             let node = @score.PatternExpr(
               Control(lower(child, delta), control, value.as_tree()),

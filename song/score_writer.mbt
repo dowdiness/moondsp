@@ -81,6 +81,7 @@ priv enum Instruction {
   Voice(@palette.Sound, String)
   Number(String, Double)
   SliceIndex(Int32, Int32, String)
+  Pulse(String)
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
@@ -102,6 +103,7 @@ priv enum Instruction {
   Jux(WrittenNode, WrittenNode)
   Instruments(WrittenNode, WrittenNode)
   Slice(WrittenNode, WrittenNode, Int32)
+  Struct(WrittenNode, WrittenNode)
   Control(WrittenNode, @score.ScoreControl, ControlSource)
   /// Notes, and what gives a value in the brackets of an effect after them. Only the
   /// effect reads it, on its own clock.
@@ -152,6 +154,7 @@ fn Instruction::identity(
         semantic_atom_name("control", "\{control}:\{value}"),
       )
     SliceIndex(count, index, name) => atom("slice:\{count}:\{index}", name)
+    Pulse(name) => atom("struct", name)
     Signal(control, signal, _) => {
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
@@ -198,6 +201,7 @@ fn Instruction::identity(
     Instruments(base, provider) => branch("instruments", [base, provider], "")
     Slice(base, provider, count) =>
       branch("slice", [base, provider], count.to_string())
+    Struct(base, provider) => branch("struct", [base, provider], "")
     Control(base, control, Fixed(value)) => {
       let name = control.name()
       let value_seed = @identity.ContentSeed::from_text(
@@ -252,6 +256,7 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
     Voice(sound, _) => Voice(sound=sound.code())
     Number(_, value) => Number(value)
     SliceIndex(count, index, _) => SliceIndex(count~, index~)
+    Pulse(_) => Pulse
     Signal(_, { shape, low, high, rate, }, atom) =>
       Signal(
         shape=signal_shape_code(shape),
@@ -304,6 +309,7 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
     Jux(base, changed) => Jux(base.node, changed.node)
     Instruments(base, provider) => Instruments(base.node, provider.node)
     Slice(base, provider, count) => Slice(base.node, provider.node, count~)
+    Struct(base, provider) => Struct(base.node, provider.node)
     Control(base, control, Fixed(value)) =>
       Control(base.node, setting=Fixed(value), keys=control_keys(control))
     Control(base, control, Provider(provider)) =>

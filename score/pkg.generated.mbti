@@ -167,6 +167,7 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@palette.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
+  Struct(PatternExpr, PatternTree[Unit])
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 

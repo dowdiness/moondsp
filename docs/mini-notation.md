@@ -224,7 +224,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
 
 <h2>Rhythm</h2>
 <p class="cheat-note">One cycle is one bar of four beats. BPM counts beats: at the default 120 BPM, one cycle lasts two seconds, so <code>s("bd hh sd hh")</code> plays quarter notes.</p>
-<!-- vocabulary: .fast .slow .late .early .rev .iter .loopCycle .scramble .ply .degradeBy .every -->
+<!-- vocabulary: .fast .slow .late .early .rev .iter .loopCycle .scramble .ply .struct .degradeBy .every -->
 <dl>
   <dt>.fast(factor)</dt><dd>play it this many times as fast (faster, speed up, double)</dd>
   <dt>.slow(factor)</dt><dd>stretch it over this many cycles (slower, slow down, half)</dd>
@@ -235,6 +235,7 @@ Change its words there, then run `moon test --target native cli/check --update`.
   <dt>.loopCycle(start, cycles?)</dt><dd>repeat one cycle, or several in a row, for ever; the first cycle is 0 (freeze)</dd>
   <dt>.scramble(n, p?, seed?)</dt><dd>shuffle: replace each of n slices of the cycle by a random one, with probability p (1 without it)</dd>
   <dt>.ply(n)</dt><dd>repeat each note n times within its step (roll, ratchet, stutter)</dd>
+  <dt>.struct("rhythm")</dt><dd>retrigger a pattern on the hits of a rhythm (gate, mask, rhythm)</dd>
   <dt>.degradeBy(p)</dt><dd>drop notes at random, with probability p from 0 to 1 (thin out, sometimes)</dd>
   <dt>.every(n, f)</dt><dd>do f in the first of every n cycles (variation, sometimes, occasionally)</dd>
 </dl>
@@ -249,6 +250,9 @@ Change its words there, then run `moon test --target native cli/check --update`.
 <p><code>note("C4 E4 G4 A4").scramble(4, 0.5, 2).loopCycle(4)</code></p>
 <p><code>s("bd ~ sd [hh hh]").every(4, ply(2))</code></p>
 <p><code>note("C4 E4 G4").late(1/8)</code></p>
+<p><code>chord("C Am F G").struct("t ~ t [t ~]")</code></p>
+<p><code>note("C4 E4 G4 B4").struct("t(3,8)")</code></p>
+<p class="cheat-note"><code>.struct("rhythm")</code> applies a rhythm pattern to any pitched, chord, or drum pattern without changing its harmony or melody. Trigger steps are <code>t</code>, <code>true</code>, <code>1</code>, or <code>x</code>; rests are <code>~</code>, <code>f</code>, <code>false</code>, or <code>0</code>. All mini-notation rhythm syntax works inside <code>.struct()</code>, including Euclidean rhythms (<code>t(3,8)</code>), subdivisions, repeats, weights, stacks, and <code>?</code>.</p>
 <p class="cheat-note"><code>.iter(n)</code> and <code>.ply(n)</code> take a positive integer <code>n</code> and also work inside <code>.every()</code> and <code>.jux()</code>. In songs, <code>.iter(n)</code> resets its cycle origin on each section occurrence and keeps notes that cross the wrap point intact without duplicate attacks.</p>
 <p class="cheat-note"><code>.scramble(n, p?, seed?)</code> picks each of <code>n</code> slots independently with replacement, so a slot can repeat or be skipped. Without one, the seed is 0. Jumping into the middle of a sustaining note produces silence (only notes whose attack starts inside the picked slot are heard). Because the jump sequence depends only on <code>(n, p, seed)</code> and not on the pattern's content, separate layers with the same arguments jump together in lockstep.</p>
 <p class="cheat-note">For <code>every</code> and <code>jux</code>, write the first transform without a leading dot and include its parentheses, even for <code>rev()</code>. Chain more transforms with dots. The second example plays twice as fast at half gain on cycles 1, 5, 9 and so on.</p>

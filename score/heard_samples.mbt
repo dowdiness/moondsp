@@ -306,7 +306,7 @@ fn eval_upper_hold(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
 }
 
 ///|
-fn eval_upper_slice(tree : PatternTree[Int32]) -> @pattern.Pat[Unit] {
+fn[T] eval_upper_structure(tree : PatternTree[T]) -> @pattern.Pat[Unit] {
   tree.fold(combine=eval_upper_tree_structure, leaf=_ => @pattern.Pat::pure(()))
 }
 
@@ -337,7 +337,9 @@ fn eval_upper_expr(
         child(base).merge_values(right, apply_voice_change)
       }
       Slice(base, indices, _) =>
-        child(base).retrigger_structure(eval_upper_slice(indices))
+        child(base).retrigger_structure(eval_upper_structure(indices))
+      Struct(base, rhythm) =>
+        child(base).retrigger_structure(eval_upper_structure(rhythm))
       Control(inner, Common(GateRatio), values) => {
         let signal = eval_upper_gate(values)
         child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
@@ -490,8 +492,10 @@ pub fn PatternExpr::each_heard_sample_at(
       match expr.kind {
         Play(_) | Chord(_, _) => false
         Combine(structure) => structure.any_child(may_set_hold)
-        Reference(_, child, ..) | Slice(child, _, _) | Instruments(child, _) =>
-          may_set_hold(child)
+        Reference(_, child, ..)
+        | Slice(child, _, _)
+        | Struct(child, _)
+        | Instruments(child, _) => may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
         Control(child, control, _) =>
           control is Common(Hold) || may_set_hold(child)
@@ -506,7 +510,7 @@ pub fn PatternExpr::each_heard_sample_at(
       Chord(sound, _) => add(sound, expr_pos(expr))
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
-      Reference(_, child, ..) | Slice(child, _, _) =>
+      Reference(_, child, ..) | Slice(child, _, _) | Struct(child, _) =>
         collect_reachable(child, outer_held)
       Control(child, control, values) =>
         match (control, values) {

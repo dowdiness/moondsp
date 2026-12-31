@@ -76,6 +76,7 @@ fn Instruction::route_plan(
         Sliced(node, c.routes)
       }
     Ply(c, _)
+    | Struct(c, _)
     | Degrade(c, _, _)
     | Reference(c, _, _)
     | Instruments(c, _)
@@ -90,6 +91,7 @@ fn Instruction::route_plan(
     | Voice(_, _)
     | Number(_, _)
     | SliceIndex(_, _, _)
+    | Pulse(_)
     | Signal(_, _, _) => Plain
   }
 }

@@ -97,8 +97,11 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
   }
   match self {
     Silence(_) => silent_summary
-    Note(_, _, _) | Voice(_, _) | Number(_, _) | SliceIndex(_, _, _) =>
-      unit_summary
+    Note(_, _, _)
+    | Voice(_, _)
+    | Number(_, _)
+    | SliceIndex(_, _, _)
+    | Pulse(_) => unit_summary
     Chord(_, notes, _, _) => { ..unit_summary, shape: Uniform(notes.length()), }
     Signal(_, signal, _) =>
       { ..unit_summary, whole: Some(signal.rate.inverse().factor), }
@@ -166,7 +169,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       } else {
         { ..unit_summary, whole: base.summary.whole, }
       }
-    Slice(base, provider, _) =>
+    Slice(base, provider, _) | Struct(base, provider) =>
       if base.summary.shape is Empty || provider.summary.shape is Empty {
         silent_summary
       } else {
@@ -392,13 +395,15 @@ fn ScoreWriter::write_material(
       | Voice(_, _)
       | Number(_, _)
       | SliceIndex(_, _, _)
+      | Pulse(_)
       | Signal(_, _, _)
       | Sequence(_)
       | Weighted(_)
       | Euclid(_, _)
       | Every(_, _, _)
       | Jux(_, _)
-      | Slice(_, _, _) => emit(timing.unwrap(), node, 0, binding, origin)
+      | Slice(_, _, _)
+      | Struct(_, _) => emit(timing.unwrap(), node, 0, binding, origin)
     }
   }
   walk(

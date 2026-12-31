@@ -287,6 +287,7 @@ pub(all) enum PatternExprKind {
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@palette.Sound])
   Slice(PatternExpr, PatternTree[Int32], Int32)
+  Struct(PatternExpr, PatternTree[Unit])
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
@@ -336,6 +337,7 @@ pub fn PatternExpr::each_child(
     Reference(_, child, ..)
     | Instruments(child, _)
     | Slice(child, _, _)
+    | Struct(child, _)
     | Control(child, _, _) => visit(child)
   }
 }

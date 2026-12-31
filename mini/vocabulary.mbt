@@ -222,6 +222,7 @@ priv enum TransformMethod {
   End
   Speed
   Slice
+  Struct
   LoopAt
   Every
   Jux
@@ -269,6 +270,7 @@ impl Vocab for TransformMethod with fn all() {
     End,
     Speed,
     Slice,
+    Struct,
     LoopAt,
     Every,
     Jux,
@@ -312,6 +314,7 @@ impl Vocab for TransformMethod with fn name(self) {
     End => "end"
     Speed => "speed"
     Slice => "slice"
+    Struct => "struct"
     LoopAt => "loopAt"
     Every => "every"
     Jux => "jux"
@@ -360,6 +363,7 @@ fn TransformMethod::controls(self : TransformMethod) -> Array[@control.Control] 
     | DegradeBy
     | Param
     | Slice
+    | Struct
     | Every
     | Jux
     | Off
@@ -1146,6 +1150,12 @@ impl Vocab for TransformMethod with fn signature(self) {
         "cut a sample into n equal pieces and play them by number, from 0 (chop)",
         example="s(\"piano_c2\").slice(8, \"0 1 0 2\")",
         required=[argument("n", Number), argument("indices", Text)],
+      )
+    Struct =>
+      signature(
+        "retrigger a pattern on the hits of a rhythm (gate, mask, rhythm)",
+        example="chord(\"C Am\").struct(\"t ~ t t\")",
+        required=[argument("rhythm", Text)],
       )
     LoopAt =>
       signature(

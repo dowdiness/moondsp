@@ -424,6 +424,18 @@ fn ScoreCompiler::compile_slice_tree(
 }
 
 ///|
+fn ScoreCompiler::compile_struct_tree(
+  self : ScoreCompiler,
+  tree : PatternTree[Unit],
+) -> InstructionId raise VmCompileError {
+  self.compile_tree(
+    tree,
+    _ => self.emit(SliceIndex(begin=0.0, end=1.0)),
+    seed_struct_leaf,
+  )
+}
+
+///|
 fn ScoreCompiler::compile_control_tree(
   self : ScoreCompiler,
   tree : PatternTree[ControlInput],
@@ -542,6 +554,22 @@ fn ScoreCompiler::compile_expr(
         let begin_slot = self.intern_control(Begin)
         let end_slot = self.intern_control(End)
         self.emit(Slice(body=left, indices=right, begin_slot~, end_slot~))
+      }
+    }
+    Struct(base, rhythm) => {
+      let left = self.compile_expr(base)
+      let right = self.compile_struct_tree(rhythm)
+      if self.is_silence(left) || self.is_silence(right) {
+        self.silence_id
+      } else {
+        self.emit(
+          Slice(
+            body=left,
+            indices=right,
+            begin_slot=ControlSlot::none(),
+            end_slot=ControlSlot::none(),
+          ),
+        )
       }
     }
     Control(base, control, values) => {
