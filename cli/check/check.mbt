@@ -178,7 +178,8 @@ fn admit(
       return Refused(
         Refusal::unready(text, @mini.SourceProblem::from_song(error)),
       )
-    error => return Refused(Uncued(error))
+    Unfit(_) | IncompatibleCatalog | UnplayableSound(_, _) as error =>
+      return Refused(Uncued(error))
   }
   let warnings = info
     .warnings()

@@ -14,7 +14,7 @@ fn score_refusals() -> Array[Refusal] {
 test "the score stages refuse an off-tempo score and an inadmissible one" {
   let refusals = score_refusals()
   assert_true(
-    refusals is [OffTempo(_), Uncued(_)],
+    refusals is [OffTempo(_), Uncued(Unfit(RepeatShorterThanBlock))],
     msg=@debug.to_string(refusals),
   )
 }

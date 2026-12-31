@@ -4,7 +4,7 @@
 # 1. `Array[Node]` — graphs cross the public boundary only as a `Patch` (ADR-0010).
 # 2. Tiered consumer-API naming rules (#825), checked per identifier:
 #    - Strictly disallowed everywhere: `Manager`, `Helper`, `Data`.
-#    - Keep out of general consumer API (explicit per-identifier transition
+#    - Keep out of general consumer API (explicit per-identifier
 #      allowlist only): `prepare`, `prepare_*`, `Prepared*`, `Admission*`,
 #      `Executable*`, `Compiled*`.
 

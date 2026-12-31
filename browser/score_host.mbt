@@ -134,7 +134,8 @@ pub fn score_compile() -> ScoreAnswer {
   let cue = player.compile(song, sounds~) catch {
     Source(problem) =>
       return refuse_text(@mini.SourceProblem::from_song(problem))
-    error => return refuse(Rejected, "\{error}")
+    Unfit(_) | IncompatibleCatalog | UnplayableSound(_, _) as error =>
+      return refuse(Rejected, "\{error}")
   }
   pushed.words = cue.words()
   clear_playback_error()

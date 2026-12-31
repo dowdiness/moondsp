@@ -152,7 +152,7 @@ or song via `@score.ScoreVM`.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
-`@player.CompileError` with a source problem or admission refusal.
+`@player.CompileError`, which tells why.
 `Draft::signal_graphs(buckets~)` raises `SignalGraphError` on an invalid
 bucket count, source failure or failed time query.
 
