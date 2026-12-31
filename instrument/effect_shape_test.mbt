@@ -397,3 +397,14 @@ test "playing again starts with every shape at rest, and a score with shapes com
   ignore(play(player, 0.2))
   assert_false(player.effects_sound())
 }
+
+///|
+test "playing again forgets how long the last note was held" {
+  // Nothing but its hold says how long a note is: the second ends after 1.2 s.
+  let text = "note(\"c4 c4\").s(\"drop\").hold(\"0.1 0.2\").gate(0).open()"
+  let (player, cue) = player_of(sounds_with_shapes + text)
+  cue.start()
+  let first = play(player, 1.1)
+  cue.start()
+  assert_eq(play(player, 1.1), first)
+}
