@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { replaceCode } from "./editor-helpers";
+import { readCode, replaceCode } from "./editor-helpers";
 import { expectFrequency, frequency, tone } from "./local-sample-helpers";
 
 test("a local recording repairs the draft, completes, plays, and survives a bad replacement", async ({ page }) => {
@@ -20,6 +20,13 @@ test("a local recording repairs the draft, completes, plays, and survives a bad 
   await expect(page.locator('[data-sound="breath"]')).toBeVisible();
   await expect(page.locator("body")).not.toContainText("unknown sound name 'breath'");
   await page.locator("#sounds-toggle").click();
+  // An edit of the structure reads its result with the names of the project too.
+  await replaceCode(page, 's("breath bd")');
+  await page.locator(".structure-timing > summary").click();
+  const weight = page.getByRole("spinbutton", { name: "Relative weight" });
+  await weight.fill("2");
+  await weight.press("Tab");
+  await expect.poll(() => readCode(page)).toBe('s("breath@2 bd")');
   await replaceCode(page, 'note("A4").s("bre');
   await page.locator(".cm-content").press("Control+Space");
   await expect(page.locator(".cm-completionLabel").filter({ hasText: /^breath$/ })).toBeVisible();

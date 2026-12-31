@@ -20,7 +20,7 @@ $ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/
 Without a score, the command says how it is used and what a score can play.
 
 ```mooncram
-$ moondsp --help | head -n 44
+$ moondsp --help | head -n 45
 Usage: moondsp [options] <score>
 
 Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
@@ -63,6 +63,7 @@ Inside the quotes, with any names in place of these:
   bd sd        one after the other: the steps share the cycle evenly
   ~            a rest
   [bd sd]      several steps in the time of one
+  <bd sd>      one step per cycle, in turn
   bd, hh*4     at the same time
   bd*2         play it 2 times within its step
 ```
