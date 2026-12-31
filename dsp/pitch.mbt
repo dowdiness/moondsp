@@ -59,7 +59,7 @@ fn hz_of_note(note : @pitch.MidiNote) -> Double {
 ///   let a4 = @dsp.PhaseStep::from_midi(@pitch.MidiNote(69), rate)
 ///   assert_eq(a4, @dsp.PhaseStep::from_hz(440.0, rate))
 ///   // Seven cents sharp, for a second oscillator.
-///   let sharp = a4.scale(@dsp.FrequencyRatio(1.0040516))
+///   let sharp = a4.scale(@dsp.FrequencyRatio::from_cents(7.0))
 ///   assert_true(sharp > a4)
 /// }
 /// ```

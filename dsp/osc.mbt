@@ -198,6 +198,16 @@ pub fn FrequencyRatio::FrequencyRatio(
 }
 
 ///|
+/// The ratio of `cents` hundredths of a semitone: 2^(cents / 1200), so 1200
+/// is exactly 2. It takes a `pow`: prepare it when a detune or a bend
+/// changes, and `PhaseStep::scale` each note by it.
+pub fn FrequencyRatio::from_cents(
+  cents : Double,
+) -> FrequencyRatio raise DspValueError {
+  FrequencyRatio(@math.pow(2.0, cents / 1200.0))
+}
+
+///|
 /// One sample of `waveform` at the oscillator's phase, then one step.
 pub fn Oscillator::tick_waveform(
   self : Oscillator,

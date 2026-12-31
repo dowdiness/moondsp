@@ -193,3 +193,43 @@ test "midi_to_hz: no Double is nearer to the frequency of a note from 60 to 71" 
     assert_true(below < frequency && frequency < above)
   }
 }
+
+///|
+test "from_cents: an octave is 1200 cents, exactly" {
+  assert_eq(@dsp.FrequencyRatio::from_cents(0.0), @dsp.FrequencyRatio(1.0))
+  assert_eq(@dsp.FrequencyRatio::from_cents(1200.0), @dsp.FrequencyRatio(2.0))
+  assert_eq(@dsp.FrequencyRatio::from_cents(-2400.0), @dsp.FrequencyRatio(0.25))
+}
+
+///|
+test "from_cents: 700 cents above a note is the note seven semitones up" {
+  // `scale` is within the ratio plus one units of the exact multiple.
+  let rate = @dsp.SampleRate(48000.0)
+  let fifth = @dsp.FrequencyRatio::from_cents(700.0)
+  for number in 0..<=120 {
+    let scaled = @dsp.PhaseStep::from_midi(
+      @pitch.MidiNote::assume_valid(number),
+      rate,
+    ).scale(fifth)
+    let wanted = @dsp.PhaseStep::from_midi(
+      @pitch.MidiNote::assume_valid(number + 7),
+      rate,
+    )
+    assert_true((step_units(scaled) - step_units(wanted)).abs() <= 3)
+  }
+}
+
+///|
+test "from_cents: cents with no finite ratio are refused" {
+  let refused = (cents : Double) => {
+    try @dsp.FrequencyRatio::from_cents(cents) catch {
+      InvalidRatio(_) => true
+      _ => false
+    } noraise {
+      _ => false
+    }
+  }
+  assert_true(refused(@double.not_a_number))
+  assert_true(refused(@double.infinity))
+  assert_true(refused(1.0e9))
+}

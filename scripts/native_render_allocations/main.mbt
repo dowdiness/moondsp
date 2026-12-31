@@ -679,17 +679,18 @@ fn probe_voice_parts() -> Double {
 }
 
 ///|
-/// A bass line for `note_changes`: its notes, the detune and the voice are
-/// made here, before the render.
+/// A bass line for `note_changes`: the detune and the voice are made here,
+/// before the render.
 fn probe_note_changes() -> Double {
   let rate = @dsp.SampleRate(22050.0) catch { _ => abort("rate") }
-  // The lowest and the highest note, both sides of an octave, and one above
-  // half the rate.
-  let numbers : FixedArray[Int32] = [0, 24, 35, 36, 47, 48, 69, 126, 127]
-  let line = FixedArray::makei(numbers.length(), i => {
-    @pitch.MidiNote::assume_valid(numbers[i])
-  })
-  let detune = @dsp.FrequencyRatio(1.003) catch { _ => abort("ratio") }
+  // Semitones above the root: to the lowest and the highest note and past
+  // them, both sides of an octave, and to a note above half the rate.
+  let line : FixedArray[Int32] = [
+    -30, -24, 0, 11, 12, 23, 24, 45, 102, 103, 200,
+  ]
+  let detune = @dsp.FrequencyRatio::from_cents(7.0) catch {
+    _ => abort("ratio")
+  }
   let envelope = @dsp.Adsr(
     attack=@dsp.StageTime::assume_valid_seconds(0.003, rate),
     decay=@dsp.StageTime::assume_valid_seconds(0.4, rate),
@@ -707,12 +708,16 @@ fn probe_note_changes() -> Double {
 }
 
 ///|
-/// One voice that takes the next note of `line` at every step boundary: the
-/// step of a note is found in the render. The native audit starts here, and
-/// also checks that no `pow` is reached.
+/// The root of the bass line, C1.
+const ROOT : Int32 = 24
+
+///|
+/// One voice that takes the next step of `line` at every step boundary: the
+/// note is made and its step is found in the render. The native audit
+/// starts here, and also checks that no `pow` is reached.
 #inline(never)
 fn note_changes(
-  line : FixedArray[@pitch.MidiNote],
+  line : FixedArray[Int32],
   rate : @dsp.SampleRate,
   detune : @dsp.FrequencyRatio,
   oscillator : @dsp.Oscillator,
@@ -725,7 +730,9 @@ fn note_changes(
   let mut sum = 0.0
   for frame in 0..<(64 * step_frames) {
     if frame % step_frames == 0 {
-      let note = line[frame / step_frames % line.length()]
+      let note = @pitch.MidiNote::clamped(
+        ROOT + line[frame / step_frames % line.length()],
+      )
       step = @dsp.PhaseStep::from_midi(note, rate)
       detuned_step = step.scale(detune)
       envelope.gate_on()

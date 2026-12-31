@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `PhaseStep::from_midi(note, rate)` calls no `pow` and allocates nothing, so a voice can ask for the step of a note that
   it chooses in a render, and `.scale(ratio)` detunes it there. The step is unchanged at 22,050, 32,000, 44,100 and
   48,000 Hz for every note. At another sample rate, it can differ by one unit of 2⁻³² turn.
+- `MidiNote::clamped(number)` is the nearest MIDI note to a number and cannot fail, so a render can make the note that
+  it then plays. `FrequencyRatio::from_cents(cents)` is the ratio of a detune or a bend.
 - `midi_to_hz` of a whole pitch is the nearest `Double` to its frequency, the same on every target, and twelve
   semitones up is exactly twice the frequency. Its results can differ from before in the last digit.
 

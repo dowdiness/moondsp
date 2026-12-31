@@ -24,6 +24,14 @@ pub fn MidiNote::assume_valid(number : Int32) -> MidiNote {
 }
 
 ///|
+/// The MIDI note nearest to `number`: 0 below the range and 127 above it.
+/// It cannot fail, so a render can make a note from a number that it has
+/// just worked out.
+pub fn MidiNote::clamped(number : Int32) -> MidiNote {
+  { number: number.clamp(min=0, max=127), }
+}
+
+///|
 /// Transpose this note by `interval`, failing if the result leaves MIDI 0..127.
 pub fn MidiNote::transpose(
   self : MidiNote,
