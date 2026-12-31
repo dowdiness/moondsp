@@ -26,6 +26,8 @@ const FARTHEST_FOLDED_PITCH : Double = 1.0e6
 /// The frequency of a MIDI pitch, with 69 at 440 Hz: that of the semitone at
 /// or below it, raised by the rest. So a whole pitch has the same frequency
 /// on every target, and an octave is exactly a factor of two.
+/// A pitch within rounding below a semitone can be one unit in the last
+/// place above that semitone.
 pub fn midi_to_hz(pitch : Double) -> Double {
   guard pitch.abs() < FARTHEST_FOLDED_PITCH else {
     return 440.0 * @math.pow(2.0, (pitch - 69.0) / 12.0)

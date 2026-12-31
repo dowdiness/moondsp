@@ -233,3 +233,16 @@ test "from_cents: cents with no finite ratio are refused" {
   assert_true(refused(@double.infinity))
   assert_true(refused(1.0e9))
 }
+
+///|
+test "from_cents: cents too far down are the ratio 0" {
+  let none = @dsp.FrequencyRatio(0.0)
+  assert_eq(@dsp.FrequencyRatio::from_cents(@double.neg_infinity), none)
+  assert_eq(@dsp.FrequencyRatio::from_cents(-1.0e9), none)
+}
+
+///|
+test "midi_to_hz: the farthest pitches that are folded reach the same limits" {
+  assert_eq(@dsp.midi_to_hz(999999.5), @double.infinity)
+  assert_eq(@dsp.midi_to_hz(-999999.5), 0.0)
+}

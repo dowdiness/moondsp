@@ -199,8 +199,10 @@ pub fn FrequencyRatio::FrequencyRatio(
 
 ///|
 /// The ratio of `cents` hundredths of a semitone: 2^(cents / 1200), so 1200
-/// is exactly 2. It takes a `pow`: prepare it when a detune or a bend
-/// changes, and `PhaseStep::scale` each note by it.
+/// is exactly 2. Cents so far up that the ratio is not finite, and NaN, are
+/// refused; cents so far down that it is 0 give 0, a step that holds still.
+/// It takes a `pow`: prepare it when a detune or a bend changes, and
+/// `PhaseStep::scale` each note by it.
 pub fn FrequencyRatio::from_cents(
   cents : Double,
 ) -> FrequencyRatio raise DspValueError {
