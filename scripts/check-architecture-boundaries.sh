@@ -240,8 +240,9 @@ check_manifest "examples/phrase_export/moon.pkg" '^(dowdiness/moondsp/(control|m
 # Pattern/Timeline -> song -> player/render with zero mini or internal imports.
 check_manifest "examples/playback/moon.pkg" '^(dowdiness/moondsp/(palette|pitch|player|render|score|song|timeline))$'
 # The native probe of the transport and DSP hot-path operations, and of the
-# #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
+# #458 voice measured from `dsp`'s parts. Its bass line is made of
+# `pitch`'s notes (#883).
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|pitch|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'

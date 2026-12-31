@@ -505,6 +505,7 @@ fn main {
     probe_calculation() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
+    probe_note_changes() +
     probe_euclid_random() +
     probe_rational() +
     probe_score_vm(),
@@ -673,6 +674,67 @@ fn probe_voice_parts() -> Double {
         .to_double() +
         swept.tick(env.tick(), cutoff~).low.to_double()
     }
+  }
+  sum
+}
+
+///|
+/// A bass line for `note_changes`: its notes, the detune and the voice are
+/// made here, before the render.
+fn probe_note_changes() -> Double {
+  let rate = @dsp.SampleRate(22050.0) catch { _ => abort("rate") }
+  // The lowest and the highest note, both sides of an octave, and one above
+  // half the rate.
+  let numbers : FixedArray[Int32] = [0, 24, 35, 36, 47, 48, 69, 126, 127]
+  let line = FixedArray::makei(numbers.length(), i => {
+    @pitch.MidiNote::assume_valid(numbers[i])
+  })
+  let detune = @dsp.FrequencyRatio(1.003) catch { _ => abort("ratio") }
+  let envelope = @dsp.Adsr(
+    attack=@dsp.StageTime::assume_valid_seconds(0.003, rate),
+    decay=@dsp.StageTime::assume_valid_seconds(0.4, rate),
+    sustain=@dsp.SustainLevel::assume_valid(0.0),
+    release=@dsp.StageTime::assume_valid_seconds(0.1, rate),
+  )
+  note_changes(
+    line,
+    rate,
+    detune,
+    @dsp.Oscillator(),
+    @dsp.Oscillator(),
+    envelope,
+  )
+}
+
+///|
+/// One voice that takes the next note of `line` at every step boundary: the
+/// step of a note is found in the render. The native audit starts here, and
+/// also checks that no `pow` is reached.
+fn note_changes(
+  line : FixedArray[@pitch.MidiNote],
+  rate : @dsp.SampleRate,
+  detune : @dsp.FrequencyRatio,
+  oscillator : @dsp.Oscillator,
+  detuned : @dsp.Oscillator,
+  envelope : @dsp.Adsr,
+) -> Double {
+  let step_frames = 97
+  let mut step = @dsp.PhaseStep::from_float_turns(0.0)
+  let mut detuned_step = step
+  let mut sum = 0.0
+  for frame in 0..<(64 * step_frames) {
+    if frame % step_frames == 0 {
+      let note = line[frame / step_frames % line.length()]
+      step = @dsp.PhaseStep::from_midi(note, rate)
+      detuned_step = step.scale(detune)
+      envelope.gate_on()
+    }
+    sum = sum +
+      (envelope.tick() *
+      (
+        oscillator.tick_waveform(waveform=Triangle, step~) +
+        detuned.tick_waveform(waveform=Saw, step=detuned_step)
+      )).to_double()
   }
   sum
 }

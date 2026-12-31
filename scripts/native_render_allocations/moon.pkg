@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/random",
   "dowdiness/moondsp/scripts/float_study/hit_voice",
   "dowdiness/moondsp/pattern",
+  "dowdiness/moondsp/pitch",
   "dowdiness/moondsp/score",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/meter",
