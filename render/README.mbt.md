@@ -26,6 +26,57 @@ right order. `wav()` returns bytes in 16-bit PCM by default. Use
 `audio.wav(format=PcmI24)` for 24-bit output. See
 [render-to-file](../examples/render-to-file/README.md) for file I/O.
 
+## Play your own recording
+
+Give a WAV or FLAC file a name, and the pitch at which it plays unchanged. The
+song has the file with it, so there is nothing else to pass on. The built-in
+sounds can play in the same score.
+
+```mbt check
+///|
+fn breath() -> Bytes raise {
+  // Yours would be read from a file.
+  @wav.encode(
+    format=PcmI16,
+    sample_rate=44100,
+    channels=1,
+    samples=Array::make(4410, 0.5),
+  )
+}
+
+///|
+test "a recording of your own with a drum and a piano" {
+  let sounds = @palette.Catalog::standard().add_recording(
+    "breath",
+    breath(),
+    root="A4",
+  )
+  let song = @mini.compile("s(\"breath bd piano_c4\")", catalog=sounds)
+  assert_true(@render.audio(song).samples.any(sample => sample != 0.0))
+}
+```
+
+A player takes another one while it plays. Start from the catalog of the
+player, which has all samples that it knows:
+
+```mbt check
+///|
+test "add a recording while a score plays" {
+  let player = @render.player()
+  player.compile(@mini.compile("s(\"bd\")")).start()
+  let sounds = player.catalog().add_recording("breath", breath(), root="A4")
+  player.compile(@mini.compile("s(\"bd breath\")", catalog=sounds)).replace()
+  assert_true(player.state() is Playing)
+}
+```
+
+A file is decoded when a score that plays it starts, or replaces another. A
+broken one raises `Sample(LoadFailed(sample, cause))`. A player keeps every
+sample of the scores that it compiled, 64 with the 11 built-in ones. It cannot
+take another file for a name that it has: use another name, or another player.
+
+For many recordings at once, see [the samples of a project](../sample_files/README.mbt.md).
+
 ## Write music in MoonBit
 
 Add `"dowdiness/moondsp/score"` and `"dowdiness/moondsp/song"` to build and lower a pattern. `note` takes a

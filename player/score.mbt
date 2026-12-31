@@ -51,36 +51,52 @@ fn Player::specs_with(
 }
 
 ///|
+/// A host controls its own layout. For a player with its own loader, a song
+/// may append slots, but cannot reinterpret one already held by another cue.
+/// Instruments and effects must always come from the supplied bank.
+fn SampleCatalog::admit(
+  self : SampleCatalog,
+  available : @palette.Catalog,
+  wanted : @palette.Catalog,
+) -> SampleCatalog raise CompileError {
+  if available.extends_layout(wanted) {
+    return self
+  }
+  guard self is Growing(current) &&
+    wanted.samples().length() > current.samples().length() &&
+    wanted.extends_layout(current) &&
+    available.with_samples_of(wanted).extends_layout(wanted) else {
+    raise Refused(IncompatibleCatalog)
+  }
+  Growing(current.with_samples_of(wanted))
+}
+
+///|
 fn Player::bind_score_at(
   self : Player,
   proposal : @local.Score,
   compiled : @song.SongInfo,
   tempo : @meter.Tempo,
   sounds : @sound_bank.Sounds,
+  song : @song.Song?,
 ) -> Cue raise CompileError {
-  guard self.catalog_with(sounds).extends_layout(@local.catalog(proposal)) else {
-    raise Refused(IncompatibleCatalog)
-  }
+  let catalog = self.catalog.admit(
+    self.catalog_with(sounds),
+    @local.catalog(proposal),
+  )
   let effects = self.effects(proposal, sounds, compiled.delay)
   let playback = proposal.at(tempo, effects~) catch {
     e => raise Refused(Unfit(e))
   }
+  // Publish new slots only after every check succeeds.
+  self.catalog = catalog
   let score : Score = { tempo, info: compiled, }
   {
     player: self,
     selection: { score, playback, samples: compiled.samples[:], },
     compiled: proposal,
+    song,
   }
-}
-
-///|
-fn Player::bind_score(
-  self : Player,
-  proposal : @local.Score,
-  compiled : @song.SongInfo,
-  sounds : @sound_bank.Sounds,
-) -> Cue raise CompileError {
-  self.bind_score_at(proposal, compiled, @local.tempo(proposal), sounds)
 }
 
 ///|
@@ -129,7 +145,16 @@ pub fn Player::compile_measured(
   ) catch {
     e => raise Source(e)
   }
-  (self.bind_score(proposal, compiled, sounds), spendings)
+  (
+    self.bind_score_at(
+      proposal,
+      compiled,
+      @local.tempo(proposal),
+      sounds,
+      Some(song),
+    ),
+    spendings,
+  )
 }
 
 ///|
@@ -156,7 +181,7 @@ pub fn Player::cue_from_words(
     catalog=self.catalog_with(sounds),
     sounds=self.specs_with(sounds),
   )
-  self.bind_score(compiled, info, sounds)
+  self.bind_score_at(compiled, info, @local.tempo(compiled), sounds, None)
 }
 
 ///|
@@ -180,7 +205,7 @@ pub fn Player::compile_for_export(
   ) catch {
     e => raise Source(e)
   }
-  self.bind_score_at(proposal, compiled, tempo, self.sounds)
+  self.bind_score_at(proposal, compiled, tempo, self.sounds, Some(song))
 }
 
 ///|

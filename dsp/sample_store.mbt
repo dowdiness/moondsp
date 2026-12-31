@@ -85,9 +85,8 @@ priv struct SampleTransaction {
 
 ///|
 /// Recorded waveforms by sample number, at the engine's sample rate, as 32-bit
-/// floats (ADR-0026). The store allocates its memory once, when it is made;
-/// registering copies into that memory and allocates nothing, and the
-/// renderer only reads it.
+/// floats (ADR-0026). Only `make_room` allocates after the store
+/// is made: registering copies into its memory, and the renderer only reads it.
 ///
 /// `register` accepts complete non-empty mono or stereo recordings. For chunked
 /// loads use `begin`, `append` for each scalar, then `commit`. Use `clear` to
@@ -113,7 +112,7 @@ priv struct SampleTransaction {
 /// Only occupied intervals have descriptors. A registration needs both a
 /// spare descriptor and a contiguous gap large enough for all its scalars.
 struct SampleStore {
-  memory : FixedArray[Float]
+  mut memory : FixedArray[Float]
   max_frames : FrameCount
   slot_kind : FixedArray[SlotKind]
   slot_block : FixedArray[BlockId]
@@ -316,6 +315,24 @@ fn SampleStore::allocate_block(self : SampleStore, length : Int32) -> Int32 {
   found.start = start
   found.capacity = length
   id.0
+}
+
+///|
+/// Have a free gap for a waveform of `length` values, in larger memory if there is none.
+/// Voices read the memory anew in each block, so those that sound go on. Allocates, so not
+/// on the audio thread.
+pub fn SampleStore::make_room(self : SampleStore, length : ScalarCount) -> Unit {
+  let end = for at in 0..<self.used; start = 0 {
+    let b = self.blocks[self.order[at].0]
+    guard b.start - start < length.0 else { return }
+    continue b.start + b.capacity
+  } nobreak {
+    start
+  }
+  guard self.memory.length() - end < length.0 else { return }
+  let memory = FixedArray::make(end + length.0, 0.0F)
+  self.memory.blit_to(memory, len=end)
+  self.memory = memory
 }
 
 ///|

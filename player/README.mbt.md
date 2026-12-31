@@ -3,7 +3,7 @@
 Use [`@render.player()`](../render/README.mbt.md#capture-a-running-performance)
 for the standard voices and bundled recordings. Starting or replacing a cue
 loads any missing waveforms for that selection. For a recording in one call,
-use [`@render.audio(text)`](../render/README.mbt.md).
+use [`@render.audio(song)`](../render/README.mbt.md).
 
 A `Player` owns the clock, voice pools and stereo output for one performance.
 Create it once for the host's sample rate and block size. Pass
@@ -44,6 +44,11 @@ A `CompileError` leaves the current performance intact. The resulting
 `cue.replace()` to continue at the next unrendered sample. A different
 arrangement can require a restart. If the current performance cannot
 continue, `replace()` reports the reason before calling the sample loader.
+
+Use `cue.start_at(frame)` to hear a range with its preceding notes and
+effects. It returns how many frames were played before the requested one.
+A cue compiled locally can skip the earlier history using the bounds from
+its own song. A cue received as words replays from frame zero.
 
 ## Changing sounds while they play
 
@@ -104,7 +109,10 @@ pub fn play_keys(player : @player.Player) -> Unit raise {
 ```
 
 For a custom player, install these samples in the context's store or
-pass `load_sample` to `@player.Player`. Use
+pass `missing_samples=Loaded(load_sample)` to `@player.Player`. Without an
+explicit `catalog`, a player with a loader accepts additional sample slots
+from each successfully compiled song. A host that manages its own layout
+passes its catalog or `CatalogBuffer` explicitly. Use
 `@presets.load_generated(store, rate, samples=cue.samples())` for the
 selected generators. In a loader, pass `samples=[sample]` to generate
 one waveform. The callback installs the missing waveform and returns

@@ -138,7 +138,7 @@ test "host limit checks rounded destination frames before Float conversion" {
   // The finite Double would overflow a Float. Refuse the four-frame result
   // before materializing even the two input frames, for either policy.
   let large = wav_bytes([1.0e300, 0.0, 0.0, 0.0], channels=2, hz=24000)
-  for channels in [@pcm.Preserve, Mono] {
+  for channels in [@palette.Preserve, Mono] {
     assert_true(
       raised(() => ignore(@pcm.decode(large, rate, channels~, max_frames~)))
       is Some(@pcm.DecodeError::TooManyFrames(3)),

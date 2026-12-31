@@ -88,7 +88,7 @@ async fn Project::inputs(
 async fn Project::read_sample(
   self : Project,
   name : String,
-) -> (Bytes, @pcm.ChannelPolicy)? raise UsageError {
+) -> (Bytes, @palette.ChannelPolicy)? raise UsageError {
   if self.manifest is Some(manifest) &&
     manifest.entries.iter().find_first(entry => entry.name == name)
     is Some(entry) {

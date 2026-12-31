@@ -68,8 +68,8 @@ pub fn add_recording(
   added : (@palette.Catalog, Double, Int32) -> Unit,
   refused : (String) -> Unit,
 ) -> Unit {
-  let next = @sample_files.declare_sample(catalog, name, pitch) catch {
-    ManifestError(reason) => return refused(reason)
+  let next = catalog.declare_sample(name, root=pitch) catch {
+    error => return refused("\{error}")
   }
   let sample = next.samples()[catalog.samples().length()]
   added(next, sample.sound.root.midi, next.samples().length() - 1)

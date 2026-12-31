@@ -411,18 +411,32 @@ fn Catalog::check_new_name(
 }
 
 ///|
-/// Add a recorded sample.
+/// Declare a sample whose waveform the host supplies separately. For a
+/// WAV or FLAC file use `add_recording` instead.
 pub fn Catalog::add_sample(
   self : Catalog,
   name : StringView,
   root~ : @pitch.RootPitch,
+) -> Catalog raise SoundNameError {
+  self.append_sample(name, root, External)
+}
+
+///|
+fn Catalog::append_sample(
+  self : Catalog,
+  name : StringView,
+  root : @pitch.RootPitch,
+  waveform : SampleSource,
 ) -> Catalog raise SoundNameError {
   self.check_new_name(name)
   guard self.samples.length() < SAMPLE_ENTRIES else {
     raise BankFull(SAMPLE_ENTRIES)
   }
   let slot = self.samples.length()
-  let samples = [..self.samples, recording(slot, name_codes(name), root)]
+  let samples = [
+    ..self.samples,
+    recording(slot, name_codes(name), root, waveform),
+  ]
   { ..self, samples: samples[:], }
 }
 

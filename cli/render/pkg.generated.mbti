@@ -5,7 +5,6 @@ import {
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render/internal/plan",
   "dowdiness/moondsp/codec/flac",
-  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/meter",
@@ -20,7 +19,7 @@ import {
 // Values
 pub fn dbfs(Double) -> Double?
 
-pub async fn measure(@palette.Sample, async (String) -> (Bytes, @pcm.ChannelPolicy)?) -> Profile
+pub async fn measure(@palette.Sample, async (String) -> (Bytes, @palette.ChannelPolicy)?) -> Profile
 
 pub fn sample_lines(String, Array[(@palette.Sample, Result[Profile, String])]) -> Array[String]
 
@@ -68,7 +67,7 @@ pub fn Comparison::play(Self, log? : Bool) -> (Rendering, Compared) raise Render
 type Job
 pub fn Job::Job(@check.AcceptedScore, range? : @time.Span) -> Self raise RenderFailure
 pub fn Job::compare(Self, @check.AcceptedScore) -> Comparison raise RenderFailure
-pub async fn Job::load(Self, async (String) -> (Bytes, @pcm.ChannelPolicy)?) -> Array[(@palette.Sample, Profile)]
+pub async fn Job::load(Self, async (String) -> (Bytes, @palette.ChannelPolicy)?) -> Array[(@palette.Sample, Profile)]
 pub fn Job::looping(Self) -> Looping raise RenderFailure
 pub fn Job::play(Self, log? : Bool) -> Rendering raise RenderFailure
 pub fn Job::to_lines(Self) -> Array[String]

@@ -16,7 +16,7 @@ fn burst_player(
     @presets.standard(),
     missing_samples=Loaded(sample => {
       requests.push(sample.sound.name())
-      if sample.waveform is Recorded {
+      if sample.waveform is Bundled {
         raise HostOffline
       }
       @presets.load_generated(store, rate, samples=[sample])

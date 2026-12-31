@@ -496,7 +496,7 @@ test "a host can load the needed samples once, outside audio processing" {
     @presets.standard(),
     missing_samples=Loaded(sample => {
       requested.push(sample.sound.name())
-      if sample.waveform is Recorded {
+      if sample.waveform is Bundled {
         raise HostOffline
       }
       @presets.load_generated(store, rate, samples=[sample])
@@ -619,7 +619,7 @@ test "a failed load leaves the performance that was playing" {
     @presets.standard(),
     missing_samples=Loaded(sample => {
       requested.push(sample.sound.name())
-      if sample.waveform is Recorded {
+      if sample.waveform is Bundled {
         raise HostOffline
       }
       @presets.load_generated(store, rate, samples=[sample])

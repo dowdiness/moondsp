@@ -5,6 +5,7 @@ pub const MAX_MANIFEST_MIB = 1
 pub const MAX_MANIFEST_BYTES : Int32 = MAX_MANIFEST_MIB * 1024 * 1024
 
 ///|
+#derive(Debug)
 pub struct FileName(String)
 
 ///|
@@ -28,7 +29,7 @@ impl @json.FromJson for FileName with fn from_json(json, ctx) {
 
 ///|
 /// The policy that a manifest writes as `value`.
-pub fn parse_channels(value : String) -> @pcm.ChannelPolicy? {
+pub fn parse_channels(value : String) -> @palette.ChannelPolicy? {
   match value {
     "preserve" => Some(Preserve)
     "mono" => Some(Mono)
@@ -37,7 +38,7 @@ pub fn parse_channels(value : String) -> @pcm.ChannelPolicy? {
 }
 
 ///|
-pub fn channels_name(channels : @pcm.ChannelPolicy) -> String {
+pub fn channels_name(channels : @palette.ChannelPolicy) -> String {
   match channels {
     Preserve => "preserve"
     Mono => "mono"
@@ -49,7 +50,7 @@ pub(all) struct Entry {
   name : String
   file : FileName
   root : String
-  channels : @pcm.ChannelPolicy
+  channels : @palette.ChannelPolicy
 }
 
 ///|
@@ -132,16 +133,41 @@ pub fn parse_manifest(bytes : Bytes) -> Array[Entry] raise ManifestError {
 }
 
 ///|
-/// File pickers and manifests use the same Mini spelling and catalog rules.
-pub fn declare_sample(
-  catalog : @palette.Catalog,
-  name : String,
-  pitch : String,
-) -> @palette.Catalog raise ManifestError {
-  guard @pitch.RootPitch::parse(pitch) is Some(root) else {
-    raise ManifestError("sample '\{name}' needs a root note such as A4")
+/// Why the samples of a manifest cannot be loaded.
+#derive(Debug)
+pub suberror LoadError {
+  Unreadable(String, FileName, Error)
+  Rejected(@palette.DeclarationError)
+}
+
+///|
+pub impl Show for LoadError with fn output(self, logger) {
+  match self {
+    Unreadable(name, path, cause) =>
+      logger <+ "cannot read sample '\{name}' from '\{path.0}': \{cause}"
+    Rejected(error) => Show::output(error, logger)
   }
-  catalog.add_sample(name[:], root~) catch {
-    error => raise ManifestError("\{error}")
-  }
+}
+
+///|
+/// Add all recordings of a manifest to `catalog`. `read` gives the bytes of a file, whose
+/// path is as the manifest has it.
+pub fn load(
+  entries : ArrayView[Entry],
+  read : (String) -> Bytes raise,
+  catalog~ : @palette.Catalog = @palette.Catalog::standard(),
+) -> @palette.Catalog raise LoadError {
+  entries.fold(init=catalog, (current, entry) => {
+    let bytes = read(entry.file.0) catch {
+      cause => raise Unreadable(entry.name, entry.file, cause)
+    }
+    current.add_recording(
+      entry.name,
+      bytes,
+      root=entry.root,
+      channels=entry.channels,
+    ) catch {
+      error => raise Rejected(error)
+    }
+  })
 }

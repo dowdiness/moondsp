@@ -3,7 +3,6 @@ package "dowdiness/moondsp/render"
 
 import {
   "dowdiness/moondsp/codec/wav",
-  "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
@@ -37,6 +36,7 @@ pub impl Show for CaptureError
 pub suberror MissingRecording {
   MissingRecording
 }
+pub impl Show for MissingRecording
 
 pub(all) suberror RenderError {
   InvalidLength(Length)
@@ -49,7 +49,6 @@ pub(all) suberror RenderError {
   Refused(@player.AdmissionError)
   InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
-  Store(@dsp.StoreConfigError)
   Sample(@scheduler.SampleError)
   TransportExhausted
   RejectedNotes(Int32)

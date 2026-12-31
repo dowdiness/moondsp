@@ -94,7 +94,7 @@ fn pcm_layout(channels : Int32) -> @moondsp.PcmLayout? {
 #export_name("sample_reserve")
 pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 {
   guard pcm_layout(channels) is Some(layout) else { return 2 }
-  guard entry >= 0 && entry < bank.length() && bank[entry].waveform is Recorded else {
+  guard entry >= 0 && entry < bank.length() && bank[entry].waveform is Bundled else {
     return 1
   }
   guard playback_host.state.store() is Some(samples) else { return 4 }

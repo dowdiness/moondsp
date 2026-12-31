@@ -143,7 +143,7 @@ fn Job::planned(
 /// them. `read_sample` gives the file of a recording by name.
 pub async fn Job::load(
   self : Job,
-  read_sample : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
 ) -> Array[(@palette.Sample, Profile)] {
   let { cue, store, .. } = self.accepted
   let loaded = []
@@ -243,8 +243,8 @@ fn Job::start(
 ///|
 /// Start the score, after what comes before it, as far as that is still heard.
 fn Job::start_cue(self : Job) -> @player.Lead raise RenderFailure {
-  let { accepted: { player, cue, song, .. }, spec: { from, frames, .. }, } = self
-  let lead = cue.start_at(song, from, until=from + frames.to_int64()) catch {
+  let { accepted: { player, cue, .. }, spec: { from, frames, .. }, } = self
+  let lead = cue.start_at(from, until=from + frames.to_int64()) catch {
     error => raise RenderFailure::Start(error)
   }
   let refused = player.rejected_notes()

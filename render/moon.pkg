@@ -12,6 +12,7 @@ import {
   "dowdiness/moondsp/presets",
   "dowdiness/moondsp/time",
   "dowdiness/moondsp/meter",
+  "moonbitlang/core/int",
 }
 
 import {
@@ -36,3 +37,7 @@ import {
 options(
   "allow-experimental-packages": [ "moonbitlang/core/async" ],
 )
+
+import {
+  "dowdiness/moondsp/mini",
+} for "wbtest"

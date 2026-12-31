@@ -1,6 +1,7 @@
 # ADR-0045: Resolve samples in a project catalog
 
 2026-12-12 · [#539](https://github.com/dowdiness/moondsp/issues/539) · Refines [ADR-0026](0026-sample-playback.md).
+A catalog can also have the files of its samples since [ADR-0064](0064-a-score-has-its-recordings-with-it.md).
 The types of a sound and their lookup are superseded by
 [ADR-0050](0050-every-sound-has-a-root-pitch.md). A sample can take the name of a
 built-in sound since
@@ -99,14 +100,12 @@ PCM transfers use resolved slots. Only the layout, status and receipts need
 names. Reopening a manifest resolves slots again.
 
 `sample_files` owns manifest decoding (including duplicate JSON
-keys) and declaration from Mini spellings. `codec/pcm` owns offline WAV/FLAC
+keys). `palette` declares samples from Mini spellings. `codec/pcm` owns offline WAV/FLAC
 preparation.
 The CLI resolves one file or embedded source per recording before rendering.
 It uses the player's catalog for checking. The Live worker uses the same
 conversion. The worklet imports `sounds` without importing any codecs.
-Replace `load_bank` with `load_generated` followed by `Recording.register`
-for each prepared asset. Embedded hosts can pass owned PCM directly to
-`Recording::from_mono` or `Recording::from_stereo`. As amended by
+As amended by
 [ADR-0046](0046-stereo-samples.md), only an explicit `"channels":"mono"`
 uses the channel mean. There is no trimming or gain normalization.
 Equal rates bypass resampling. A 32-radius Blackman-windowed sinc widens on

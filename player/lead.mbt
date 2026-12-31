@@ -9,16 +9,18 @@ pub struct Lead {
 
 ///|
 /// Start this cue and play it up to the sample `at`, from so early that it then sounds as
-/// if it had been played from the beginning. `song` is what it was compiled from, which
-/// one from words does not have. `until` is as in `Cue::start`. Not for the audio thread.
+/// if it had been played from the beginning. A cue received as words lacks
+/// the bounds for skipping earlier notes, so it plays from zero. `until`
+/// is as in `Cue::start`. Not for the audio thread.
 pub fn Cue::start_at(
   self : Cue,
-  song : @song.Song,
   at : Int64,
   until? : Int64,
 ) -> Lead raise StartError {
   let { player, .. } = self
-  let (from, endless) = self.start_for(song, at)
+  // Loading can fail. Check before start_for changes the mix.
+  self.check_start()
+  let (from, endless) = self.start_for(at)
   self.start_from(from, until, () => ())
   let block = player.block_size().to_int64()
   for now = from; now < at; now = now + block {
@@ -40,12 +42,9 @@ pub fn Cue::start_at(
 ///
 /// An effect that never forgets is as it is because of all that it played. That began with
 /// its section.
-fn Cue::start_for(
-  self : Cue,
-  song : @song.Song,
-  at : Int64,
-) -> (Int64, Array[String]) {
-  let { player, selection: { playback, score, .. }, compiled, } = self
+fn Cue::start_for(self : Cue, at : Int64) -> (Int64, Array[String]) {
+  guard self.song is Some(song) else { return (0L, []) }
+  let { player, selection: { playback, score, .. }, compiled, .. } = self
   let rate = player.context.sample_rate.hz
   let most = key => song.range_of(key).map_or(0.0, range => range.1)
   // The sounds.
@@ -112,6 +111,7 @@ fn song_has_pool(song : @song.Song, number : Int32) -> Bool {
   if number == 0 {
     catalog.samples().iter().any(sample => song.has_sound(sample.sound))
   } else {
+    number <= catalog.instruments().length() &&
     song.has_sound(catalog.instruments()[number - 1].sound)
   }
 }

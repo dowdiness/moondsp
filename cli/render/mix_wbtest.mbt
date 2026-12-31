@@ -17,7 +17,8 @@ fn loaded(text : String) -> @check.AcceptedScore raise {
     let pcm : PCM = match sample.waveform {
       Generated(generator) =>
         { values: @presets.generate(generator, offline_rate()), layout: Mono, }
-      Recorded => {
+      External | File(_) => fail("expected a built-in sample")
+      Bundled => {
         let bytes = @recordings.file(sample.sound.name())
         PCM::decode(sample, bytes.map(bytes => (bytes, Preserve)))
       }

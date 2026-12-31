@@ -1,12 +1,4 @@
 ///|
-/// What becomes of the channels of a stereo recording.
-pub(all) enum ChannelPolicy {
-  /// Their mean.
-  Mono
-  Preserve
-}
-
-///|
 #derive(Debug)
 pub suberror DecodeError {
   InvalidFlac(@flac.FlacError)
@@ -37,7 +29,7 @@ const MAX_RECORDING_SAMPLES = 8_388_608
 pub fn decode(
   bytes : Bytes,
   rate : @dsp.SampleRate,
-  channels~ : ChannelPolicy = Preserve,
+  channels~ : @palette.ChannelPolicy = Preserve,
   max_frames? : @dsp.FrameCount,
 ) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError {
   guard bytes.length() <= MAX_RECORDING_BYTES else {

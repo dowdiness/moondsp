@@ -4,13 +4,20 @@
 const OUTPUT_GAIN : Float = 0.3
 
 ///|
+/// Which sample each slot of the store is.
+priv enum SampleCatalog {
+  /// The host says it.
+  Host(&@palette.CatalogReader)
+  /// The scores say it. Each can add samples to those before.
+  Growing(@palette.Catalog)
+}
+
+///|
 /// The player of one performance: it accepts scores, plays, pauses and ends
 /// them, and renders blocks of stereo audio. It knows no platform; the
 /// worker of a page and an offline renderer drive it the same way.
-
-///|
 struct Player {
-  catalog : &@palette.CatalogReader
+  mut catalog : SampleCatalog
   /// Those it is made with. A cue can bring more.
   sounds : @sound_bank.Sounds
   scheduler : @scheduler.PatternScheduler
@@ -45,6 +52,9 @@ pub(all) enum MissingSamples {
 /// format. Neither process nor transport ever calls the function of
 /// `missing_samples=Loaded(..)`.
 ///
+/// With `Loaded` and no host catalog, each successful compilation can append
+/// samples to this player's catalog. The slots remain assigned for its lifetime.
+///
 /// The store in `ctx` must belong to the catalog: it knows a waveform only by
 /// `Sound.slot`, so one filled for another catalog plays the wrong recordings.
 pub fn Player::Player(
@@ -53,8 +63,9 @@ pub fn Player::Player(
   catalog? : &@palette.CatalogReader,
   missing_samples~ : MissingSamples = Refused,
 ) -> Player raise SetupError {
-  let catalog : &@palette.CatalogReader = match catalog {
-    None => (sounds.catalog() : &@palette.CatalogReader)
+  let catalog : SampleCatalog = match catalog {
+    None if missing_samples is Loaded(_) => Growing(sounds.catalog())
+    None => Host(sounds.catalog())
     Some(reader) => {
       // Every instrument needs a voice, so the catalog can add only samples.
       let (given, own) = (reader.snapshot(), sounds.catalog())
@@ -62,7 +73,7 @@ pub fn Player::Player(
         given.instruments().length() == own.instruments().length() else {
         raise IncompatibleCatalog
       }
-      reader
+      Host(reader)
     }
   }
   let scheduler = @scheduler.PatternScheduler(
@@ -100,7 +111,10 @@ pub fn Player::sounds(self : Player) -> @sound_bank.Sounds {
 
 ///|
 pub fn Player::catalog(self : Player) -> @palette.Catalog {
-  self.catalog.snapshot()
+  match self.catalog {
+    Host(reader) => reader.snapshot()
+    Growing(catalog) => catalog
+  }
 }
 
 ///|
@@ -344,6 +358,8 @@ pub struct Cue {
   priv selection : Selection
   /// What was compiled, for `Cue::words`.
   priv compiled : @local.Score
+  /// Only a locally compiled cue knows the ranges needed for a short lead.
+  priv song : @song.Song?
 }
 
 ///|
@@ -432,6 +448,7 @@ pub fn Cue::start(
   until? : Int64,
   between~ : () -> Unit = () => (),
 ) -> Unit raise StartError {
+  self.check_start()
   self.start_from(0L, until, between)
 }
 
@@ -444,7 +461,6 @@ fn Cue::start_from(
   until : Int64?,
   between : () -> Unit,
 ) -> Unit raise StartError {
-  self.check_start()
   guard self.exchange(between) is Some(exchange) else { raise PlaybackChanged }
   exchange.start(from~, until?)
   let { player, selection: { playback, .. }, .. } = self
@@ -953,7 +969,7 @@ pub fn Player::control(
   instrument~ : StringView,
   name~ : StringView,
 ) -> InstrumentControlHandle raise ControlLookupError {
-  let catalog = self.catalog.snapshot()
+  let catalog = self.catalog()
   guard catalog.find(instrument) is Some(sound) &&
     catalog.instrument(sound) is Some(candidate) else {
     raise UnknownInstrument(instrument.to_owned())

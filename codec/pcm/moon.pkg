@@ -2,11 +2,11 @@ import {
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
+  "dowdiness/moondsp/palette",
   "moonbitlang/core/math",
 }
 
 import {
   "dowdiness/moondsp",
-  "dowdiness/moondsp/palette",
   "dowdiness/moondsp/presets",
 } for "test"

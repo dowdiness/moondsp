@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Play your own recording
+
+- `catalog.add_recording("breath", file, root="A4")` adds a WAV or FLAC file as a sample. A song that is read with this
+  catalog has the file with it, so `@render.audio(song)` and `@render.player()` play it beside the built-in sounds
+  ([how](render/README.mbt.md#play-your-own-recording)). `@sample_files.load` does it for all recordings of a manifest.
+- `@render` takes only the memory that the samples of a score need, and more when another score needs more
+  (`SampleStore::make_room`).
+- **Breaking:** `Cue::start_at(at)` no longer takes the song. A cue that came as words can do it too.
+- **Breaking:** `SampleSource::Recorded` is `Bundled`, `External` or `File`. `ChannelPolicy` is in `palette`, and
+  `@sample_files.declare_sample(catalog, name, pitch)` is `catalog.declare_sample(name, root=pitch)`.
+- **Breaking:** `presets.Recording`, `presets.generated_frames`, `@recordings.capacity` and `RenderError::Store` are gone,
+  as nothing uses them.
+
 ### Shapes in a sound after a phrase
 
 - A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:

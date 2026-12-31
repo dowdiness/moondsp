@@ -462,6 +462,7 @@ pub fn SampleStore::clear(Self, id~ : Int32) -> Unit
 pub fn SampleStore::commit(Self) -> Bool
 pub fn SampleStore::entries(Self) -> Int32
 pub fn SampleStore::has(Self, id~ : Int32) -> Bool
+pub fn SampleStore::make_room(Self, ScalarCount) -> Unit
 pub fn SampleStore::register(Self, id~ : Int32, FixedArray[Float], layout~ : PcmLayout, root_pitch~ : @pitch.RootPitch) -> SampleRegistrationError?
 pub fn SampleStore::reserve(Self, layout~ : PcmLayout, frames~ : FrameCount, id~ : Int32) -> SampleLimit?
 pub fn SampleStore::scalar_capacity(Self) -> ScalarCount

@@ -17,19 +17,20 @@ priv struct PCM {
 ///|
 async fn PCM::read(
   sample : @palette.Sample,
-  read_sample : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
 ) -> PCM {
   match sample.waveform {
     Generated(generator) =>
       { values: @presets.generate(generator, offline_rate()), layout: Mono, }
-    Recorded => PCM::decode(sample, read_sample(sample.sound.name()))
+    Bundled | External => PCM::decode(sample, read_sample(sample.sound.name()))
+    File(file) => PCM::decode(sample, Some((file.bytes, file.channels)))
   }
 }
 
 ///|
 fn PCM::decode(
   sample : @palette.Sample,
-  file : (Bytes, @pcm.ChannelPolicy)?,
+  file : (Bytes, @palette.ChannelPolicy)?,
 ) -> PCM raise RenderFailure {
   guard file is Some((bytes, channels)) else { raise MissingSample(sample) }
   let (values, layout) = @pcm.decode(
@@ -132,7 +133,7 @@ fn Profile::to_text(self : Profile) -> String {
 /// Read a sample as `Job::load` does, only to measure it.
 pub async fn measure(
   sample : @palette.Sample,
-  read_sample : async (String) -> (Bytes, @pcm.ChannelPolicy)?,
+  read_sample : async (String) -> (Bytes, @palette.ChannelPolicy)?,
 ) -> Profile {
   PCM::read(sample, read_sample).measure()
 }

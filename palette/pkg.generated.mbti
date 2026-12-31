@@ -51,6 +51,13 @@ pub suberror ControlSpecError {
 }
 pub impl Show for ControlSpecError
 
+#derive(Eq, @debug.Debug)
+pub suberror DeclarationError {
+  InvalidRoot(String, String)
+  RejectedName(String, SoundNameError)
+}
+pub impl Show for DeclarationError
+
 #non_exhaustive
 #derive(Eq, @debug.Debug)
 pub suberror SoundNameError {
@@ -66,8 +73,10 @@ type Catalog
 pub fn Catalog::add_effect(Self, Effect) -> Self raise SoundNameError
 pub fn Catalog::add_instrument(Self, StringView, description? : String, controls? : ReadOnlyArray[ControlSpec], root? : @pitch.RootPitch, shaping? : Shaping, origin? : SoundOrigin) -> Self raise SoundNameError
 pub fn Catalog::add_part(Self, String, input~ : String) -> Self raise SoundNameError
+pub fn Catalog::add_recording(Self, String, Bytes, root~ : String, channels? : ChannelPolicy) -> Self raise DeclarationError
 pub fn Catalog::add_sample(Self, StringView, root~ : @pitch.RootPitch) -> Self raise SoundNameError
 pub fn Catalog::contains(Self, Sound) -> Bool
+pub fn Catalog::declare_sample(Self, String, root~ : String) -> Self raise DeclarationError
 pub fn Catalog::declared(Self, String, on~ : ReadOnlyArray[Sound]) -> DeclaredControl?
 pub fn Catalog::declares(Self, DeclaredControl) -> Bool
 pub fn Catalog::default_sound(Self) -> Sound
@@ -95,6 +104,12 @@ pub fn CatalogBuffer::commit(Self, count~ : Int32) -> LayoutStatus
 pub fn CatalogBuffer::snapshot(Self) -> Catalog
 pub fn CatalogBuffer::stage(Self, index~ : Int32, name~ : StringView, root_midi~ : Double) -> LayoutStatus
 pub impl CatalogReader for CatalogBuffer
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ChannelPolicy {
+  Mono
+  Preserve
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ControlOwnership {
@@ -191,6 +206,13 @@ pub(all) struct Note {
 pub fn Note::Note(Sound, pitch? : Double) -> Self
 pub fn Note::content(Self) -> String
 
+pub struct Recording {
+  bytes : Bytes
+  channels : ChannelPolicy
+}
+pub impl Eq for Recording
+pub impl @debug.Debug for Recording
+
 #derive(Eq, @debug.Debug)
 pub struct Sample {
   sound : Sound
@@ -202,7 +224,9 @@ pub fn Sample::summary(Self) -> String
 #derive(Eq, @debug.Debug)
 pub enum SampleSource {
   Generated(Generator)
-  Recorded
+  Bundled
+  External
+  File(Recording)
 }
 
 #derive(Eq, @debug.Debug)
