@@ -176,12 +176,12 @@ pub fn[K] PatchRuntime::channels(Self[K]) -> @vocab.Channels
 pub fn[K] PatchRuntime::check(Self[K], ControlBatch[K]) -> ControlStatus
 pub fn[K] PatchRuntime::check_handle(Self[K], ParamHandle[K], Double, entry? : Int32) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::control(Self[K], K) -> ParamHandle[K]?
+pub fn[K] PatchRuntime::end_shapes(Self[K]) -> Unit
 pub fn[K] PatchRuntime::feed(Self[K], @dsp.StereoView) -> Bool
 pub fn[K] PatchRuntime::feed_buffers(Self[K], @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Bool
 pub fn[K : Eq] PatchRuntime::gate_control(Self[K], K) -> GateHandle[K]?
 pub fn[K] PatchRuntime::has_feedback_edges(Self[K]) -> Bool
 pub fn[K] PatchRuntime::has_finished(Self[K]) -> Bool
-pub fn[K] PatchRuntime::hold_shapes(Self[K], Bool) -> Unit
 pub fn[K] PatchRuntime::is_switching(Self[K]) -> Bool
 pub fn[K] PatchRuntime::last_rejection(Self[K]) -> PatchRejection[K]?
 pub fn[K] PatchRuntime::last_sanitized_count(Self[K]) -> Int32
@@ -199,6 +199,7 @@ pub fn[K : Eq] PatchRuntime::set(Self[K], K, Double) -> ControlStatus
 pub fn[K : Eq] PatchRuntime::set_gate(Self[K], K, Bool) -> ControlStatus
 pub fn[K] PatchRuntime::set_gate_handle(Self[K], GateHandle[K], Bool) -> ControlStatus
 pub fn[K] PatchRuntime::set_handle(Self[K], ParamHandle[K], Double) -> ControlStatus
+pub fn[K] PatchRuntime::start_shapes(Self[K]) -> Unit
 pub fn[K : Eq] PatchRuntime::swap(Self[K], Patch[K], crossfade_samples? : Int32) -> Unit raise PatchSwapError
 
 type SettingSpec

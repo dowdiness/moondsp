@@ -389,18 +389,26 @@ pub fn[K] PatchRuntime::release_loops(
 }
 
 ///|
-/// Say that a note starts, or that none is held any more, for a patch that all notes go
-/// through and no gate tells. Every `PatchBuilder::shape` starts from 0 with each note.
-/// Allocates nothing.
+/// Say that a note starts, for a patch that all notes go through and no gate tells. Every
+/// `PatchBuilder::shape` starts from 0. Allocates nothing.
 #internal(places)
-pub fn[K] PatchRuntime::hold_shapes(
-  self : PatchRuntime[K],
-  is_held : Bool,
-) -> Unit {
-  self.active.raw.hold_shapes(is_held)
+pub fn[K] PatchRuntime::start_shapes(self : PatchRuntime[K]) -> Unit {
+  self.active.raw.start_shapes()
   match self.swap_state {
     Some(Cut(pending)) | Some(Crossfade(pending~, ..)) =>
-      pending.raw.hold_shapes(is_held)
+      pending.raw.start_shapes()
+    None => ()
+  }
+}
+
+///|
+/// Say that no note is held any more that `start_shapes` told. Allocates nothing.
+#internal(places)
+pub fn[K] PatchRuntime::end_shapes(self : PatchRuntime[K]) -> Unit {
+  self.active.raw.end_shapes()
+  match self.swap_state {
+    Some(Cut(pending)) | Some(Crossfade(pending~, ..)) =>
+      pending.raw.end_shapes()
     None => ()
   }
 }

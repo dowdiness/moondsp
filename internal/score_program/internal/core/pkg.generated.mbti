@@ -49,6 +49,8 @@ pub fn copy_bindings(ScoreQuery, Int32, FixedArray[Int64]) -> Int32
 
 pub fn copy_signals(Follower, FixedArray[Int64]) -> Unit
 
+pub fn copy_span(Span, to~ : Span) -> Unit
+
 pub fn current(Performance) -> Program?
 
 pub fn deepest_visit(ScoreQuery) -> Int32

@@ -38,6 +38,7 @@ pub using @core {
   project_span,
   start_tick,
   finish_tick,
+  copy_span,
   note_count,
   effect_of,
   type EffectReader,

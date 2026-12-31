@@ -1,30 +1,4 @@
 ///|
-fn NoteRow::retime(self : NoteRow, clock : @transport.Clock) -> Unit {
-  let end = clock.sample_at_tick(@read.finish_tick(self.span))
-  let deadline = if self.ratio == 1.0 {
-    end
-  } else {
-    let start = clock.sample_at_tick(@read.start_tick(self.span))
-    start + ((end - start).to_double() * self.ratio).round().to_int64()
-  }
-  self.deadline = deadline.max(self.earliest)
-}
-
-///|
-/// Where its own length ends, which `earliest` can be after.
-fn NoteRow::end_tick(self : NoteRow) -> Int64 {
-  let start = @read.start_tick(self.span)
-  let end = @read.finish_tick(self.span)
-  if self.held {
-    start
-  } else if self.ratio == 1.0 {
-    end
-  } else {
-    start + ((end - start).to_double() * self.ratio).round().to_int64()
-  }
-}
-
-///|
 fn CompiledPlayback::collect(
   self : CompiledPlayback,
   i : Int32,
@@ -94,8 +68,9 @@ fn PatternScheduler::dispatch(
   } else {
     row.value(Hold)
   }
-  row.ratio = row.value(GateRatio).unwrap_or(1.0)
-  if row.ratio == 0.0 && hold.is_absent() {
+  let { note, .. } = row
+  note.share = row.value(GateRatio).unwrap_or(1.0)
+  if note.share == 0.0 && hold.is_absent() {
     @read.retire(row.binding)
     return
   }
@@ -114,17 +89,20 @@ fn PatternScheduler::dispatch(
       at + physical_samples(attack + hold, hz)
     }
   }
-  row.held = !hold.is_absent() && !takes_shape && pool_supports_hold(pool)
-  row.earliest = if takes_shape || row.held { held } else { 0L }
-  if row.held {
-    row.deadline = held
+  let is_held_by_time = !hold.is_absent() &&
+    !takes_shape &&
+    pool_supports_hold(pool)
+  note.earliest = if takes_shape || is_held_by_time { held } else { 0L }
+  if is_held_by_time {
+    note.share = 0.0
+    note.retime(self.clock)
     row.controls[Decay] = 0.0
     row.controls[Sustain] = 1.0
   } else {
-    if row.ratio == 0.0 && !takes_shape {
-      row.ratio = 1.0
+    if note.share == 0.0 && !takes_shape {
+      note.share = 1.0
     }
-    row.retime(self.clock)
+    note.retime(self.clock)
     // Without a level of its own to stay at, what falls goes on to 0.
     if !row.value(Decay).is_absent() &&
       row.value(Sustain).is_absent() &&
@@ -132,7 +110,7 @@ fn PatternScheduler::dispatch(
       row.controls[Sustain] = 0.0
     }
     // Without a hold, what is struck would sound in full, though the note has no length.
-    if takes_shape && hold.is_absent() && row.deadline <= at {
+    if takes_shape && hold.is_absent() && note.end <= at {
       @read.retire(row.binding)
       return
     }
@@ -150,14 +128,14 @@ fn PatternScheduler::dispatch(
   }
   if row.plays_into is Some(effect) {
     pool.send_to(handle, effect.input)
-    effect.start_note(row.end_tick(), row.earliest, self.clock)
+    effect.start_note(note, self.clock)
   }
   let previous = notes[handle.slot()]
   @read.retire(previous.binding)
   c.rows[index] = previous
   notes[handle.slot()] = row
   row.handle = handle
-  row.gated = true
+  note.is_held = true
   row.observing = self.signal_observer is Some(_)
   if row.observing && @read.follower_reads(row.binding) != 0 {
     row.cache_serials()
@@ -190,8 +168,8 @@ fn PatternScheduler::describe_playback(
   at : Int64,
 ) -> Unit {
   let onset = row.onset
-  onset.duration_samples = if row.deadline > at {
-    row.deadline - at
+  onset.duration_samples = if row.note.end > at {
+    row.note.end - at
   } else {
     0L
   }
@@ -288,14 +266,15 @@ fn PatternScheduler::next_deadline(
   let mut next = stop
   for pool in self.compiled.pools {
     for row in pool.notes {
-      if !row.gated {
+      let { note, .. } = row
+      if !note.is_held {
         continue
       }
-      if row.deadline <= at {
+      if note.end <= at {
         ignore(pool.voices.note_off(row.handle))
-        row.gated = false
+        note.is_held = false
       } else {
-        next = next.min(row.deadline)
+        next = next.min(note.end)
       }
     }
   }
@@ -378,7 +357,7 @@ fn PatternScheduler::render_window(
         continue
       }
       let row = c.rows[count]
-      if @read.project_span(@read.notes(c.run), i, row.span) is Exhausted {
+      if @read.project_span(@read.notes(c.run), i, row.note.span) is Exhausted {
         return Exhausted
       }
       c.collect(i, row)
@@ -388,7 +367,8 @@ fn PatternScheduler::render_window(
       }
       let mut j = count
       while j > 0 &&
-            @read.start_tick(c.rows[j - 1].span) > @read.start_tick(row.span) {
+            @read.start_tick(c.rows[j - 1].note.span) >
+            @read.start_tick(row.note.span) {
         c.rows[j] = c.rows[j - 1]
         j -= 1
       }
@@ -401,7 +381,7 @@ fn PatternScheduler::render_window(
     let stop = if i == count {
       end
     } else {
-      self.clock.sample_at_tick(@read.start_tick(c.rows[i].span))
+      self.clock.sample_at_tick(@read.start_tick(c.rows[i].note.span))
     }
     while cursor < stop {
       let next = self.next_deadline(cursor, stop)

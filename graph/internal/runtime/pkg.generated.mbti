@@ -24,9 +24,9 @@ pub fn CompiledGraph::check(@template.AnalyzedGraph, @dsp.DspContext, is_set~ : 
 pub fn CompiledGraph::compile(@template.AnalyzedGraph, @dsp.DspContext, is_set~ : (Int32) -> Bool, glides~ : Bool, channels? : @vocab.Channels) -> Self raise @vocab.PatchCompileError
 pub fn CompiledGraph::compile_sample_rate(Self) -> Double
 pub fn CompiledGraph::compiled_buffer_capacity(Self) -> Int32
+pub fn CompiledGraph::end_shapes(Self) -> Unit
 pub fn CompiledGraph::gate(Self, Int32, Bool) -> Unit
 pub fn CompiledGraph::has_feedback_edges(Self) -> Bool
-pub fn CompiledGraph::hold_shapes(Self, Bool) -> Unit
 pub fn CompiledGraph::is_voice_finished(Self) -> Bool
 pub fn CompiledGraph::last_sanitized_count(Self) -> Int32
 pub fn CompiledGraph::left(Self) -> @dsp.AudioBuffer
@@ -41,6 +41,7 @@ pub fn CompiledGraph::reset_runtime_state(Self) -> Unit
 pub fn CompiledGraph::right(Self) -> @dsp.AudioBuffer
 pub fn CompiledGraph::set_external_input(Self, @dsp.StereoView) -> Unit
 pub fn CompiledGraph::set_external_input_buffers(Self, @dsp.AudioBuffer, @dsp.AudioBuffer, Int32) -> Unit
+pub fn CompiledGraph::start_shapes(Self) -> Unit
 
 // Type aliases
 

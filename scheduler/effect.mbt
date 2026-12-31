@@ -46,35 +46,6 @@ pub(all) struct PlayableEffects {
 pub let no_effects : PlayableEffects = { written: [], sections: [], }
 
 ///|
-/// The note of the shapes in an effect: the last to end of all notes that go through it. It
-/// is as long as it is written, whatever becomes of its voice.
-priv struct SharedNote {
-  mut is_held : Bool
-  /// It ends at this tick, but not before this sample.
-  mut end_tick : Int64
-  mut earliest : Int64
-  /// That, as a sample at the present tempo.
-  mut deadline : Int64
-}
-
-///|
-fn SharedNote::none() -> SharedNote {
-  { is_held: false, end_tick: 0L, earliest: 0L, deadline: 0L, }
-}
-
-///|
-fn SharedNote::retime(self : SharedNote, clock : @transport.Clock) -> Unit {
-  self.deadline = clock.sample_at_tick(self.end_tick).max(self.earliest)
-}
-
-///|
-fn SharedNote::reset(self : SharedNote) -> Unit {
-  self.is_held = false
-  self.end_tick = 0L
-  self.earliest = 0L
-}
-
-///|
 /// An effect that a score writes once after a phrase. All notes of the phrase go
 /// through it together, and its past goes on when they are over.
 priv struct Effect {
@@ -92,8 +63,8 @@ priv struct Effect {
   inputs : FixedArray[EffectControl]
   filters : FixedArray[EffectFilter]
   strip : Strip
-  /// Of its shapes, if it has any.
-  note : SharedNote?
+  /// That of its shapes, if it has any.
+  note : HeldNote?
   /// Whether the score has set its values.
   mut has_settings : Bool
   /// Otherwise it is silent, inside too, until something plays into it.
@@ -176,7 +147,7 @@ fn Effect::Effect(
     ),
     strip: Strip(),
     note: if patch.has_shapes() {
-      Some(SharedNote::none())
+      Some(HeldNote())
     } else {
       None
     },
@@ -290,7 +261,7 @@ fn Effect::reset(self : Effect) -> Unit {
   self.spaces.reset()
   self.input.empty()
   if self.note is Some(note) {
-    note.reset()
+    note.is_held = false
   }
   self.has_settings = false
   self.is_held = true
@@ -331,24 +302,19 @@ fn Effect::hold(self : Effect) -> Unit {
 }
 
 ///|
-/// A note that starts now goes through it, and through those that it plays into. The note
-/// ends at `end_tick`, but not before the sample `earliest`.
+/// `started` starts now, and goes through it and through those that it plays into.
 fn Effect::start_note(
   self : Effect,
-  end_tick : Int64,
-  earliest : Int64,
+  started : HeldNote,
   clock : @transport.Clock,
 ) -> Unit {
   if self.note is Some(note) {
-    note.is_held = true
-    note.end_tick = note.end_tick.max(end_tick)
-    note.earliest = note.earliest.max(earliest)
-    note.retime(clock)
-    self.left.hold_shapes(true)
-    self.right.hold_shapes(true)
+    note.join(started, clock)
+    self.left.start_shapes()
+    self.right.start_shapes()
   }
   if self.plays_into is Some(outer) {
-    outer.start_note(end_tick, earliest, clock)
+    outer.start_note(started, clock)
   }
 }
 
@@ -357,10 +323,10 @@ fn Effect::start_note(
 /// `stop`, or else `stop`.
 fn Effect::next_deadline(self : Effect, at : Int64, stop : Int64) -> Int64 {
   guard self.note is Some(note) && note.is_held else { return stop }
-  guard note.deadline <= at else { return stop.min(note.deadline) }
+  guard note.end <= at else { return stop.min(note.end) }
   note.is_held = false
-  self.left.hold_shapes(false)
-  self.right.hold_shapes(false)
+  self.left.end_shapes()
+  self.right.end_shapes()
   stop
 }
 
@@ -648,12 +614,12 @@ fn ScoreEffects::next_deadline(
 
 ///|
 /// Whether the note of one is still to end.
-fn Effects::hold_notes(self : Effects) -> Bool {
-  self.playing.hold_notes() || self.ringing.any(score => score.hold_notes())
+fn Effects::has_held_note(self : Effects) -> Bool {
+  self.playing.has_held_note() || self.ringing.any(score => score.has_held_note())
 }
 
 ///|
-fn ScoreEffects::hold_notes(self : ScoreEffects) -> Bool {
+fn ScoreEffects::has_held_note(self : ScoreEffects) -> Bool {
   self.effects.any(effect => effect.note is Some(note) && note.is_held)
 }
 

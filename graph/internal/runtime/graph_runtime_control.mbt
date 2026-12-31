@@ -62,14 +62,21 @@ pub fn CompiledGraph::release_loops(
 }
 
 ///|
-/// Start a note in every `Shape`, from 0, or end it.
-pub fn CompiledGraph::hold_shapes(self : CompiledGraph, is_held : Bool) -> Unit {
+/// Start a note in every `Shape`, from 0.
+pub fn CompiledGraph::start_shapes(self : CompiledGraph) -> Unit {
   for node in self.nodes {
-    guard node is Shape(shape~) else { continue }
-    if is_held {
+    if node is Shape(shape~) {
       shape.reset()
       shape.gate_on()
-    } else {
+    }
+  }
+}
+
+///|
+/// End the note of every `Shape`.
+pub fn CompiledGraph::end_shapes(self : CompiledGraph) -> Unit {
+  for node in self.nodes {
+    if node is Shape(shape~) {
       shape.gate_off()
     }
   }
