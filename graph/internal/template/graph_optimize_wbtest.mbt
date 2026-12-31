@@ -10,7 +10,7 @@ fn analyzed_optimized_graph(
 }
 
 ///|
-test "fold constants: Mul(Constant, Constant) -> Constant" {
+test "fold constants: a product of two constants is a constant" {
   let nodes : Array[@model.DspNode[Int32]] = [
     @model.DspNode::constant(3.0),
     @model.DspNode::constant(4.0),
