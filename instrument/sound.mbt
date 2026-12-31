@@ -106,7 +106,7 @@ priv struct Budget {
 
 ///|
 priv struct Builder {
-  /// Whether it stands after a phrase. All notes go through it, so its shapes have no gate.
+  /// Whether it stands after a phrase. Then its shapes have no gate, as all notes go through it.
   is_effect : Bool
   parts : Array[Part]
   /// Those of the sound that a note plays.
@@ -270,7 +270,7 @@ fn Sound::effect(
           wires.patch.input()
         })
         { value: phrase, at, }
-      } else if input.name != "envelope" && usual.length() < values.length() {
+      } else if usual.length() < values.length() {
         let given = values[usual.length()]
         let { at, least, .. } = given
         ignore(fixed(least, at~))
@@ -324,7 +324,6 @@ fn Sound::effect(
 /// note cannot play: `instrument` tells all of the others.
 fn Sound::check(self : Sound) -> Unit raise Mistake {
   let builder = Builder::{
-    // More is allowed in a sound for others than after a phrase.
     is_effect: false,
     parts: [],
     inputs: [],
@@ -364,13 +363,9 @@ fn Input::usual_number(self : Input) -> Double raise Mistake {
 /// before it.
 fn Sound::as_effect(self : Sound) -> @palette.Effect? {
   guard self.inputs.any(input => input.name == SIGNAL) else { return None }
-  let inputs = self.inputs.filter(input => {
-    !(input.name is (SIGNAL | "envelope" | "pitch"))
-  })
+  let inputs = self.inputs.filter(input => !(input.name is (SIGNAL | "pitch")))
   let refusal = if self.inputs.any(input => input.name == "pitch") {
     Some("it has a 'pitch', and the notes before it can have several")
-  } else if self.inputs.any(input => input is { name: "envelope", usual: None, }) {
-    Some("its 'envelope' has no value of its own")
   } else {
     None
   }

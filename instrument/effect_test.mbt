@@ -358,7 +358,7 @@ test "why a sound cannot stand after a phrase" {
     content=(
       #|59: 'late' is a method of Mini, and also a sound of this text; give the sound another name | late(0.1
       #|74: in 'a': a time ago is 0 seconds or more, not -1 | -1)
-      #|77: 'a' cannot follow a pattern: its 'envelope' has no value of its own | a()
+      #|77: 'a' needs a value for 'envelope' | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
       #|42: in 'a': nothing says how long this time can get; limit it, as in min(x, 0.5) | 0.1 + si
       #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(200

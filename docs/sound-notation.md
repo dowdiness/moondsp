@@ -377,8 +377,8 @@ be left out from the end, and has that value while a pattern rests.
   `sound dip(signal) { output signal * (1 - attack(0.005).decay(0.3)); }` it dips instead, and does not click
   if the next note comes after the dip. A silent note counts too: in
   `stack(note("[e3,b3]").s("strings"), s("hh*4").gain(0)).dip()`, the hi-hat is not heard and makes the
-  chord dip four times. An echo of a note starts nothing. If the effect has an `envelope`, that is its own, since
-  `.attack` and the like reach the notes.
+  chord dip four times. An echo of a note starts nothing. `.attack` and the like are for the notes, and do
+  not change a shape of the effect, also if that is called `envelope`.
 - **What changes does not click.** Levels go to a new value in 3 ms, and a time that jumps
   fades to its new place in 10 ms. `.duck` after an effect turns the whole down, also a `bd` in it.
 - **An echo rings on after its section and after the score**, as after a note. A sound that never ends

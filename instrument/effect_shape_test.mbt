@@ -220,6 +220,30 @@ test "a note keeps its length in beats when the tempo changes" {
 }
 
 ///|
+test "a shape in an effect ends at the same sample as the note" {
+  // Each is a number while it is held, and the end is the one jump down.
+  let sounds = "sound flat(pitch) { output 0.1 * release(0); } sound over(signal) { output 0 * signal + 0.1 * release(0); } "
+  let end = text => {
+    let samples = heard("\{sounds}\{text}", 1.0)
+    let mut end = 1
+    for i in 1..<samples.length() {
+      if samples[i] - samples[i - 1] < samples[end] - samples[end - 1] {
+        end = i
+      }
+    }
+    assert_true(samples[end] - samples[end - 1] < -0.01)
+    end
+  }
+  for bpm in [113, 120] {
+    // At 120 bpm a step has 4000 samples, and the first two are 400.4 and 400.8.
+    for gate in ["0.1001", "0.1002", "0.217", "0.33"] {
+      let score = "bpm(\{bpm}); note(\"~ c4 ~ ~\").s(\"flat\").gate(\{gate})"
+      assert_eq(end("\{score}.over()"), end(score), msg=score)
+    }
+  }
+}
+
+///|
 test "a shape goes on to the end of its note when the text changes" {
   let other = "note(\"~ c4 ~ ~ ~ ~ ~ ~\").s(\"tick\").gain(0)"
   let open = "note(\"c4 ~\").s(\"tick\").open()"
@@ -326,14 +350,36 @@ test "a silent note starts a shape, as in the documentation" {
 }
 
 ///|
-test "an envelope in an effect is its own, and the score sets that of the notes" {
-  let sounds = "sound swell(signal, envelope = attack(0.2), level = 1) { output level * signal * envelope; } sound swelling(signal, level) { output level * signal * attack(0.2); } "
+test "a method for the envelope reaches the notes, and not a shape of an effect" {
+  let sounds = "sound swell(signal, envelope = attack(0.2)) { output signal * envelope; } sound swelling(signal) { output signal * attack(0.2); } "
   let phrase = "note(\"c4 e4\").s(\"drop\")"
-  let a = heard("\{sounds}\{phrase}.swell(0.5).attack(0.1)", 2.0)
-  let b = heard("\{sounds}\{phrase}.attack(0.1).swelling(0.5)", 2.0)
+  let a = heard("\{sounds}\{phrase}.swell().attack(0.1)", 2.0)
+  let b = heard("\{sounds}\{phrase}.attack(0.1).swelling()", 2.0)
   assert_true(loudest_between(a, 0.0, 2.0) > 0.01)
   assert_true(a == b)
-  assert_true(farthest(a, heard("\{sounds}\{phrase}.swell(0.5)", 2.0)) > 0.01)
+  assert_true(farthest(a, heard("\{sounds}\{phrase}.swell()", 2.0)) > 0.01)
+}
+
+///|
+test "a value goes to the same input after a phrase as in a sound" {
+  // The first is `envelope`, as for each other name.
+  for name in ["envelope", "other"] {
+    let sounds = "sound swell(signal, \{name} = attack(0.2), level = 1) { output level * signal * \{name}; } "
+    let phrase = "\{sounds}note(\"c4 e4\").s(\"drop\")"
+    assert_eq(
+      heard("\{phrase}.swell(0.5)", 1.0),
+      heard("\{phrase}.swell(0.5, 1)", 1.0),
+      msg=name,
+    )
+    assert_true(
+      farthest(
+        heard("\{phrase}.swell(0.5)", 1.0),
+        heard("\{phrase}.swell()", 1.0),
+      ) >
+      0.01,
+      msg=name,
+    )
+  }
 }
 
 ///|
