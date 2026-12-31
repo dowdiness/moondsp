@@ -251,7 +251,7 @@ test "the compiled count of notes has the steps of the text" {
     ignore(draft.check_playback_within(block_window()).unwrap())
     let request = @compiled.Request(window=block_window(), hz=48000, pools=[])
     let (_, _, compiled) = draft
-      .prepare_playback()
+      .playback_input()
       .unwrap()
       .to_song()
       .compile(request)

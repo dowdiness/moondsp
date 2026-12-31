@@ -475,7 +475,7 @@ fn TestOrigin::locate_in(
 
 ///|
 fn draft_program(draft : @mini.Draft) -> @score.ScoreProgram raise {
-  let input = match draft.prepare_playback() {
+  let input = match draft.playback_input() {
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem.to_string())
   }
@@ -545,7 +545,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   let window = @pattern.QueryWindow::from_span(@time.Rational(1, 90)).unwrap()
   let draft = @mini.Draft("note(\"[[c4*40000]*40000] e4\")")
   assert_true(draft.state().diagnostic() is None)
-  assert_true(draft.prepare_playback() is Ok(_))
+  assert_true(draft.playback_input() is Ok(_))
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
@@ -574,7 +574,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
 test "Draft same-text replacement is causal and frozen input is immutable" {
   let draft = @mini.Draft("note(\"60 60\")")
   let version = draft.state().version()
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.playback_input() is Ok(input) else {
     fail("expected prepared input")
   }
   let old = draft_events(draft)
@@ -758,7 +758,7 @@ test "Draft missing outer delimiter retains live atoms but not deleted generatio
   let draft = @mini.Draft("note(\"c3 e3\")")
   let old = draft_events(draft)
   edit_draft(draft, 12, 13, "")
-  guard draft.prepare_playback() is Err(diagnostic) else {
+  guard draft.playback_input() is Err(diagnostic) else {
     fail("expected invalid draft")
   }
   assert_eq(diagnostic.version, draft.state().version())
@@ -782,7 +782,7 @@ test "Draft semicolon recovery preserves references across another invalid body"
   let origin = TestOrigin::from_event(draft_events(draft)[0])
   let close = prefix.length() + middle.length() - 3
   edit_draft(draft, close, close + 1, "")
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(origin.locate_in(draft) is Located(_, _))
   edit_draft(draft, close, close, ")")
   assert_eq(TestOrigin::from_event(draft_events(draft)[0]), origin)
@@ -794,7 +794,7 @@ test "Draft opaque suffix keeps an independent prefix without guessing reference
   let draft = @mini.Draft(prefix + "tone)")
   let old = draft_events(draft)
   edit_draft(draft, prefix.length(), prefix.length(), "/*")
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(locate_event(draft, old[0]) is Located(_, _))
   assert_true(locate_event(draft, old[1]) is Unavailable(BrokenReference))
   edit_draft(draft, prefix.length(), prefix.length() + 2, "")
@@ -812,7 +812,7 @@ test "Draft duplicate target and undo end a binding even when endpoints survive"
   let draft = @mini.Draft(prefix + "tone")
   let old = TestOrigin::from_event(draft_events(draft)[0])
   edit_draft(draft, prefix.length(), prefix.length(), duplicate)
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
   edit_draft(draft, prefix.length(), prefix.length() + duplicate.length(), "")
   let fresh = TestOrigin::from_event(draft_events(draft)[0])
@@ -830,7 +830,7 @@ test "Draft missing terminators cannot hide declarations and revive bindings" {
     let old = TestOrigin::from_event(draft_events(draft)[0])
     let hidden = " let tone = note(\"62\");"
     edit_draft(draft, prefix.length(), prefix.length() + 1, hidden)
-    assert_true(draft.prepare_playback() is Err(_))
+    assert_true(draft.playback_input() is Err(_))
     assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
     edit_draft(draft, prefix.length(), prefix.length() + hidden.length(), ";")
     let fresh = TestOrigin::from_event(draft_events(draft)[0])
@@ -873,7 +873,7 @@ test "Draft decimal dots cannot conceal ambiguous declarations" {
     prefix.length(),
     "let other = note(\"62\").fast(1. let tone = note(\"64\"); ",
   )
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(old.locate_in(draft) is Unavailable(BrokenReference))
 }
 
@@ -1022,7 +1022,7 @@ test "a text that is too long keeps what is known of it, and reset does not" {
     draft.state().diagnostic().map(diagnostic => diagnostic.problem)
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(old.locate_in(draft) is Located({ start: 8198, .. }, _))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
@@ -1034,7 +1034,7 @@ test "a text that is too long keeps what is known of it, and reset does not" {
 ///|
 test "resetting a Draft does not invalidate a separately frozen playback input" {
   let draft = @mini.Draft("note(\"60\")")
-  guard draft.prepare_playback() is Ok(input) else { fail("expected input") }
+  guard draft.playback_input() is Ok(input) else { fail("expected input") }
   let origin = TestOrigin::from_event(draft_events(draft)[0])
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(origin.locate_in(draft) is Unavailable(SourceReset))
@@ -1051,7 +1051,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   let old = TestOrigin::from_event(draft_events(draft)[0])
   let text = "bpm(72); song(section(\"intro\",1,s(\"bd\")),part(\"intro1\",\"intro\")).repeat()"
   edit_draft(draft, 0, draft.state().text().length(), text)
-  guard draft.prepare_playback() is Ok(input) else {
+  guard draft.playback_input() is Ok(input) else {
     fail("valid song preparation failed")
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
@@ -1066,7 +1066,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   edit_draft(draft, 0, text.length(), "/*")
   // An unparsable edit keeps the current song epoch instead of resetting it.
   assert_true(song_origin.locate_in(draft) is Unavailable(AtomRetired))
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   edit_draft(draft, 0, 2, "note(\"60\")")
   assert_true(song_origin.locate_in(draft) is Unavailable(SourceReset))
   let recovered_epoch = draft_events(draft)[0].atom.unwrap().epoch
@@ -1113,7 +1113,7 @@ test "Draft local depth failure preserves independent reference proofs" {
       inserted=")".repeat(40),
     ),
   ])
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
   assert_true(old.locate_in(draft) is Located(_, _))
   let boundary = draft.state().text().length() - "; tone".length()
   edit_draft(draft, boundary, boundary, " let tone = note(\"62\")")

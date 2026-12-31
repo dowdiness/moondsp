@@ -133,13 +133,13 @@ immutable inputs. A nonempty intersection can reuse an already contained span.
 These optimizations preserve exact values and half-open boundary semantics.
 Pattern queries still allocate event and time temporaries; they do not provide
 an allocation-free audio-thread contract. See the
-[allocation measurements](../docs/performance/2026-10-02-pattern-allocation-summary.md#initial-batch).
+[allocation measurements](https://github.com/dowdiness/moondsp/blob/main/docs/performance/2026-10-02-pattern-allocation-summary.md#initial-batch).
 
 `sequence` prepares immutable slot indices and rational bounds when constructed.
 Queries translate those bounds into the current cycle and reuse the complete
 slot's `[0,1)` child-query span; event-part clipping still uses the requested
 query span. `whole_cycles` advances to the cycle end it already computed.
-The [follow-up findings](../docs/performance/2026-10-02-pattern-allocation-summary.md#follow-up-loop)
+The [follow-up findings](https://github.com/dowdiness/moondsp/blob/main/docs/performance/2026-10-02-pattern-allocation-summary.md#follow-up-loop)
 compare these changes with the previous optimized baseline, including actual
 Worklet allocation profiles and exact-origin preservation.
 
@@ -282,9 +282,9 @@ and `tail_period()`.
 independent of the DSP layers. It can be used as a standalone timing and event
 library.
 
-- [Live-coding cookbook](../docs/guides/live-coding-cookbook.md) — use patterns
+- [Live-coding cookbook](https://github.com/dowdiness/moondsp/blob/main/docs/guides/live-coding-cookbook.md) — use patterns
   in the browser editor.
-- [Mini notation reference](../docs/mini-notation.md) — text syntax that lowers
+- [Mini notation reference](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md) — text syntax that lowers
   into this package.
-- [Pattern algebra design note](../docs/pattern-algebra.md) — overlay, value
+- [Pattern algebra design note](https://github.com/dowdiness/moondsp/blob/main/docs/pattern-algebra.md) — overlay, value
   mapping, and future algebra choices.

@@ -7,16 +7,26 @@ pub struct Score {
 }
 
 ///|
+#derive(Eq, Debug)
 pub(all) suberror CompileError {
   Source(@song.SongProblem)
-  Refused(AdmissionError)
+  Unfit(FitError)
+  IncompatibleCatalog
+  /// A sound of the score makes no voices for this context.
+  UnplayableSound(@palette.Sound, @moondsp.VoicePoolError)
 }
 
 ///|
 pub impl Show for CompileError with fn output(self, logger) {
   match self {
     Source(problem) => Show::output(problem, logger)
-    Refused(error) => Show::output(error, logger)
+    Unfit(error) => Show::output(error, logger)
+    IncompatibleCatalog =>
+      logger.write_string(
+        "the score was read with a catalog that does not match this player's sounds; read it with player.catalog()",
+      )
+    UnplayableSound(sound, error) =>
+      Show::output(SetupError::InvalidInstrument(sound, error), logger)
   }
 }
 
@@ -28,7 +38,7 @@ fn Player::catalog_with(
   samples_of~ : @palette.Catalog,
 ) -> @palette.Catalog raise CompileError {
   guard @sound_bank.extends(sounds, self.sounds) else {
-    raise Refused(IncompatibleCatalog)
+    raise IncompatibleCatalog
   }
   sounds.catalog().with_samples_of(samples_of)
 }
@@ -44,8 +54,7 @@ fn Player::specs_with(
   let instruments = sounds.catalog().instruments()
   for number in (1 + @sound_bank.voices(self.sounds).length())..<specs.length() {
     specs[number].check(self.context) catch {
-      error =>
-        raise Refused(UnplayableSound(instruments[number - 1].sound, error))
+      error => raise UnplayableSound(instruments[number - 1].sound, error)
     }
   }
   specs
@@ -67,12 +76,10 @@ fn Player::bind_score_at(
     Host(reader) => reader.snapshot()
   }
   guard self.catalog_with(sounds, samples_of~).extends_layout(wanted) else {
-    raise Refused(IncompatibleCatalog)
+    raise IncompatibleCatalog
   }
   let effects = self.effects(proposal, sounds, compiled.delay)
-  let playback = proposal.at(tempo, effects~) catch {
-    e => raise Refused(Unfit(e))
-  }
+  let playback = proposal.at(tempo, effects~) catch { e => raise Unfit(e) }
   let score : Score = { tempo, info: compiled, }
   {
     player: self,

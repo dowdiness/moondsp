@@ -1,0 +1,58 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp-clap/engine"
+
+import {
+  "dowdiness/moondsp/graph",
+  "dowdiness/moondsp/voice",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const PARAM_CUTOFF_HZ : Int32 = 2
+
+pub const PARAM_MASTER_GAIN : Int32 = 0
+
+pub const PARAM_PAN : Int32 = 4
+
+pub const PARAM_RESONANCE : Int32 = 3
+
+pub const PARAM_VOICE_GAIN : Int32 = 1
+
+pub fn default_patch() -> @graph.Patch[Unit]
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror ClapSynthError {
+  InvalidSampleRate
+  InvalidMaxBlockSize
+  InvalidMaxVoices
+  PoolInitFailed(@voice.VoicePoolError)
+}
+pub fn ClapSynthError::output(Self, &Logger) -> Unit
+pub fn ClapSynthError::to_string(Self) -> String
+pub impl Show for ClapSynthError
+
+// Types and methods
+type ClapSynth
+pub fn ClapSynth::ClapSynth(sample_rate? : Double, max_block_size? : Int32, max_voices? : Int32) -> Self raise ClapSynthError
+pub fn ClapSynth::all_notes_off(Self) -> Unit
+pub fn ClapSynth::cutoff_hz(Self) -> Double
+pub fn ClapSynth::left_sample(Self, Int32) -> Float
+pub fn ClapSynth::master_gain(Self) -> Double
+pub fn ClapSynth::note_off(Self, note_id~ : Int32, key~ : Int32) -> Bool
+pub fn ClapSynth::note_on(Self, note_id~ : Int32, key~ : Int32, velocity~ : Double) -> Bool
+pub fn ClapSynth::pan(Self) -> Double
+pub fn ClapSynth::process(Self, Int32) -> Int32
+pub fn ClapSynth::resonance(Self) -> Double
+pub fn ClapSynth::right_sample(Self, Int32) -> Float
+pub fn ClapSynth::set_cutoff_hz(Self, Double) -> Bool
+pub fn ClapSynth::set_master_gain(Self, Double) -> Bool
+pub fn ClapSynth::set_pan(Self, Double) -> Bool
+pub fn ClapSynth::set_param(Self, Int32, Double) -> Bool
+pub fn ClapSynth::set_resonance(Self, Double) -> Bool
+pub fn ClapSynth::set_voice_gain(Self, Double) -> Bool
+pub fn ClapSynth::voice_gain(Self) -> Double
+
+// Type aliases
+
+// Traits

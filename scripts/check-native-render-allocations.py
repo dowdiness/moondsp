@@ -3,8 +3,9 @@
 `Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
 `Clock`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
-`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
-built from them in scripts/float_study/hit_voice)
+`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, the #458 voice
+built from them in scripts/float_study/hit_voice, and a voice that takes a
+new note at a step boundary)
 other than their setup methods can allocate, in the generated native C of
 scripts/native_render_allocations.
 
@@ -259,6 +260,8 @@ C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
 DEFINITION = re.compile(r"^(?:static )?[A-Za-z_][\w\s*]*?\b(_M0\w+)\([^;{]*?\)\s*\{", re.M)
 CALL = re.compile(r"\b(\w+)\s*\(")
 ALIAS = re.compile(r"^#define (_M0\w+) (\w+)$", re.M)
+# `@math.pow` of the core library, in a generated name.
+POW = "4math3pow"
 
 
 def generated_c():
@@ -320,6 +323,24 @@ def main():
     if len(rational_probes) != 1:
         sys.exit(f"{PACKAGE}: missing probe_rational caller")
     roots.extend(rational_probes)
+    note_changes = [
+        name for name in functions
+        if name.endswith("27native__render__allocations13note__changes")
+    ]
+    if len(note_changes) != 1:
+        sys.exit(f"{PACKAGE}: missing note_changes caller")
+    roots.extend(note_changes)
+    # `pow` allocates nothing, so the audit below lets it pass. A note's step
+    # must not ask for one: on a single-precision FPU it is software floating
+    # point. The probe's own detune asks for it before the render, so the program
+    # has it under this name.
+    if not any(POW in name for name in functions):
+        sys.exit(f"{PACKAGE}: no math.pow in the program to tell a note change from")
+    powers = sorted(
+        name for name in reachable(functions, note_changes) if POW in name
+    )
+    if powers:
+        sys.exit(f"{PACKAGE}: note_changes reaches {', '.join(powers)}")
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
         f"{pkg}::{owner}::{name}"
@@ -339,7 +360,22 @@ def main():
           f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
+          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "
+          "Rational functions")
+
+
+def reachable(functions, roots):
+    seen = set()
+    pending = list(roots)
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        pending.extend(
+            callee for callee in CALL.findall(functions[name]) if callee in functions
+        )
+    return seen
 
 
 def audit(functions, aliases, roots, allowed, label):

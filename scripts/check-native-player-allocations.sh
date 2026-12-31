@@ -18,7 +18,7 @@ trap 'rm -rf "$work"' EXIT
 
 cc -O2 \
   scripts/player_allocations/native.c \
-  _build/native/release/build/scripts/player_allocations/player_allocations.a \
+  _build/native/release/build/dowdiness/moondsp/scripts/player_allocations/player_allocations.a \
   "$moon_home/lib/libbacktrace.a" \
   -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=mi_malloc,--wrap=mi_calloc,--wrap=mi_realloc \
   -lm -lpthread -ldl \

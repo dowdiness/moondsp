@@ -6,6 +6,10 @@ import {
 }
 
 // Values
+pub fn hz_to_midi(Double) -> Double
+
+pub fn midi_to_hz(Double) -> Double
+
 pub fn note_name(Double) -> String?
 
 // Errors
@@ -36,6 +40,8 @@ pub struct MidiNote {
 }
 pub fn MidiNote::MidiNote(Int32) -> Self raise InvalidMidiNote
 pub fn MidiNote::assume_valid(Int32) -> Self
+pub fn MidiNote::clamped(Int32) -> Self
+pub fn MidiNote::hz(Self) -> Double
 pub fn MidiNote::interval_to(Self, Self) -> Interval
 pub fn MidiNote::parse(StringView, default_octave? : Int32) -> Self?
 pub fn MidiNote::transpose(Self, Interval) -> Self raise InvalidMidiNote

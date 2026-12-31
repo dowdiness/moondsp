@@ -23,16 +23,11 @@ pub fn sample_store() -> @dsp.SampleStore
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub suberror AdmissionError {
+pub(all) suberror CompileError {
+  Source(@song.SongProblem)
   Unfit(@scheduler.FitError)
   IncompatibleCatalog
   UnplayableSound(@palette.Sound, @voice.VoicePoolError)
-}
-pub impl Show for AdmissionError
-
-pub(all) suberror CompileError {
-  Source(@song.SongProblem)
-  Refused(AdmissionError)
 }
 pub impl Show for CompileError
 

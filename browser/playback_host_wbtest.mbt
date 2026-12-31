@@ -145,8 +145,9 @@ fn submit_for_test(
 
 ///|
 /// The identities of `text` in a draft.
+#warnings("-alert_two_instances")
 fn identities_for_test(text : String) -> Array[Int64] raise {
-  guard @mini.Draft(text).prepare_playback() is Ok(input) else {
+  guard @mini.Draft(text).playback_input() is Ok(input) else {
     fail("expected tracked input")
   }
   input.identities()

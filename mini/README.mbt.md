@@ -15,7 +15,7 @@ instruments. Parsed events contain controls such as `sound`, `note`, `pan`, and
 `room`; the scheduler and host decide how those controls affect audio.
 Control arguments may change over time: `gain("1 0.5")` steps through values,
 and `lpf(sine.range(400, 2000).slow(4))` follows a signal. See
-[mini notation](../docs/mini-notation.md).
+[mini notation](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md).
 
 ## Architecture context
 
@@ -49,7 +49,7 @@ surface:
 |---|---|---|
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@timeline.Timeline[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
-| **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
+| **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `playback_input`, `check_playback_within`, `locate_origin` |
 | **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `identities`, `identified`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@timeline.Timeline[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
@@ -168,7 +168,7 @@ binding survives only while its declaration stays uniquely provable. Ambiguity,
 undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
-`prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
+`playback_input()` returns a frozen `PlaybackInput` or a version-tagged
 `DraftDiagnostic`. The input owns the captured text and the
 identities of its parts. Later edits leave that input intact.
 
@@ -182,7 +182,7 @@ or song via `@score.ScoreVM`.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
-`@player.CompileError` with a source problem or admission refusal.
+`@player.CompileError`, which tells why.
 `Draft::signal_graphs(buckets~)` raises `SignalGraphError` on an invalid
 bucket count, source failure or failed time query.
 
@@ -220,7 +220,7 @@ The Draft checks syntax and source limits as the text changes.
 for the requested window. The compiler also checks transforms against the
 destination's tick grid and reserves the work to execute the score.
 
-The live editor uses the JS-target `browser_authoring` adapter to keep this Draft
+The live editor uses the JS-target `browser/authoring` adapter to keep this Draft
 in the document worker, independent of AudioContext lifetime. Once the page knows
 the player's audio format, `player_query_window` parses it into the
 scheduler's window and `check_draft_within` gives that window to the Draft, so
@@ -229,7 +229,7 @@ CodeMirror edits,
 immutable Worklet submission, version-correlated receipts, and scheduler exact
 capability retention are connected. Actual dispatched onsets now drive code and
 inline notation pulses in both Pattern and Song; see the
-[browser observation contract](../docs/browser-api-contract.md#dispatched-onset-observation).
+[browser observation contract](https://github.com/dowdiness/moondsp/blob/main/docs/browser-api-contract.md#dispatched-onset-observation).
 
 ## Parse a song
 
@@ -275,9 +275,9 @@ or scheduler packages.
 
 ## Learn the language
 
-- [Live-coding cookbook](../docs/guides/live-coding-cookbook.md) — short,
+- [Live-coding cookbook](https://github.com/dowdiness/moondsp/blob/main/docs/guides/live-coding-cookbook.md) — short,
   playable recipes.
-- [Mini notation reference](../docs/mini-notation.md) — complete syntax and
+- [Mini notation reference](https://github.com/dowdiness/moondsp/blob/main/docs/mini-notation.md) — complete syntax and
   supported chord names.
-- [Mini-to-graph boundary](../docs/mini-graph-authoring-boundary.md) — how
+- [Mini-to-graph boundary](https://github.com/dowdiness/moondsp/blob/main/docs/mini-graph-authoring-boundary.md) — how
   controls reach graph templates without mixing package responsibilities.

@@ -1,0 +1,8 @@
+members = [
+  ".",
+  "./cli",
+  "./browser",
+  "./clap",
+  "./examples/compose",
+  "./examples/render-to-file",
+]

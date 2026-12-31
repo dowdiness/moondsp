@@ -1,7 +1,7 @@
 import {
   "dowdiness/moondsp",
-  "dowdiness/moondsp/cli/check",
-  "dowdiness/moondsp/cli/render/internal/plan",
+  "dowdiness/moondsp-cli/check",
+  "dowdiness/moondsp-cli/render/internal/plan",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",

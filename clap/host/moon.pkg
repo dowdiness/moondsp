@@ -1,0 +1,9 @@
+import {
+  "dowdiness/moondsp-clap/engine",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "test"
+
+supported_targets = "-all+native"

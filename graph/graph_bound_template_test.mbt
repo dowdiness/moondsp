@@ -38,7 +38,7 @@ test "prop: a gain default exists exactly when its authored inverse replays the 
     guard dsp.set(0, -20000.0) is Applied else { return false }
     let candidate = match unit {
       Linear => amount / scale
-      MidiToHz => @dsp.hz_to_midi(amount / scale)
+      MidiToHz => @pitch.hz_to_midi(amount / scale)
     }
     let expected = if candidate.is_finite() && dsp.set(0, candidate) is Applied {
       dsp.process()
@@ -80,7 +80,7 @@ test "prop: constant and clip defaults replay an accepted value with the same si
       let dsp = @graph.PatchRuntime(template, ctx)
       let candidate = match unit {
         Linear => value / scale
-        MidiToHz => @dsp.hz_to_midi(value / scale)
+        MidiToHz => @pitch.hz_to_midi(value / scale)
       }
       let replay = unit.convert(candidate) * scale
       let expected = if candidate.is_finite() &&
@@ -152,18 +152,18 @@ test "prop: a shared key takes only its primary default, but writes must satisfy
 }
 
 ///|
-test "prop: MidiToHz converts score values as @dsp.midi_to_hz" {
+test "prop: MidiToHz converts score values as @pitch.midi_to_hz" {
   @qc.quick_check_fn(
     (bits : Int32) => {
       let pitch = bits.to_double() / 1000.0
-      @graph.ControlUnit::MidiToHz.convert(pitch) == @dsp.midi_to_hz(pitch)
+      @graph.ControlUnit::MidiToHz.convert(pitch) == @pitch.midi_to_hz(pitch)
     },
     max_success=1000,
   )
 }
 
 ///|
-test "prop: a MidiToHz binding's default is its frequency as @dsp.hz_to_midi" {
+test "prop: a MidiToHz binding's default is its frequency as @pitch.hz_to_midi" {
   @qc.quick_check_fn((bits : Int32) => {
     let gen = ChannelsGen(bits)
     let hz = gen.between(20.0, 20000.0)
@@ -174,7 +174,7 @@ test "prop: a MidiToHz binding's default is its frequency as @dsp.hz_to_midi" {
     }) catch {
       _ => return false
     }
-    template.bindings().default_value(0) == Some(@dsp.hz_to_midi(hz / scale))
+    template.bindings().default_value(0) == Some(@pitch.hz_to_midi(hz / scale))
   })
 }
 

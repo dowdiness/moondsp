@@ -52,7 +52,7 @@ test "the hi-hat crosses the bar line" {
 
 Advance the shared clock once per block. Then open each track and drain
 its events before advancing the clock again. The
-[step-hits instrument](../examples/step_hits/step_hits.mbt) shows how to
+[step-hits instrument](https://github.com/dowdiness/moondsp/blob/main/examples/step_hits/step_hits.mbt) shows how to
 render audio between hits using the sample offsets.
 
 To skip audio between blocks, call `clock.advance(n)` with the number of
@@ -221,7 +221,7 @@ slice of the editable loop without allocating. The slice reflects slot
 edits and keeps its original length. Read it again after resizing.
 On WasmGC the optional display caches one slice per possible length.
 Playback alone needs no such cache. See the
-[measurements and audit scope](../docs/performance/2026-12-18-transport-polymeter.md).
+[measurements and audit scope](https://github.com/dowdiness/moondsp/blob/main/docs/performance/2026-12-18-transport-polymeter.md).
 
 ## Migrate existing step sequencers
 

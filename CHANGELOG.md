@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The step of a note, in a render
+
+- `PhaseStep::from_midi(note, rate)` calls no `pow` and allocates nothing, so a voice can ask for the step of a note that
+  it chooses in a render, and `.scale(ratio)` detunes it there. The step is unchanged at 22,050, 32,000, 44,100 and
+  48,000 Hz for every note. At another sample rate, it can differ by one unit of 2⁻³² turn.
+- `MidiNote::clamped(number)` is the nearest MIDI note to a number and cannot fail, so a render can make the note that
+  it then plays. `note.hz()` is its frequency, also without `pow`.
+- `midi_to_hz` of a whole pitch is the nearest `Double` to its frequency, the same on every target, and twelve
+  semitones up is exactly twice the frequency. Its results can differ from before in the last digit.
+- **Breaking:** `midi_to_hz` and `hz_to_midi` are in `@pitch`, not in `@dsp`: the frequency of a pitch does not depend
+  on a sample rate.
+
+### The programs are modules of their own
+
+- **Breaking:** the command line, the browser programs and the CLAP prototype are the modules `dowdiness/moondsp-cli`,
+  `moondsp-browser` and `moondsp-clap`, in `cli/`, `browser/` and `clap/`. None of them is published.
+  In the repository the command line is `moon run cli/main`, before `moon run cmd/main`, and build results are in
+  `_build/<target>/release/build/dowdiness/<module>/`.
+
+### A smaller package
+
+- The published package has the library only, in 3.1 MB and not 12.2 MB. The command line, the browser and CLAP programs, the
+  guides and the examples are in the repository, to which the READMEs link.
+
+### One error for a score that does not compile
+
+- **Breaking:** `@player.CompileError` tells directly why a score cannot be played: `Source`, `Unfit`, `IncompatibleCatalog` or
+  `UnplayableSound`. `AdmissionError`, which held the last three inside `Refused`, is gone.
+- **Breaking:** `@render.RenderError::Compile` holds that error. It takes the place of `InvalidSource`, `Refused` and `InvalidMusic`.
+- **Breaking:** `@mini.Draft::prepare_playback` is `Draft::playback_input`. The browser export keeps its name.
+
 ### Rhythmic structuring with `.struct`
 
 - `.struct("rhythm")` retriggers any pattern on the hits of a boolean rhythm pattern, sampling whatever is sounding at

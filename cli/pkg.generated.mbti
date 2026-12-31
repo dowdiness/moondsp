@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/cli"
+package "dowdiness/moondsp-cli"
 
 // Values
 pub async fn run_cli() -> Unit noraise

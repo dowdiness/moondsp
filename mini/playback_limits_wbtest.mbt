@@ -295,7 +295,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
     fail("expected admission diagnostic")
   }
   assert_true(diagnostic.problem is OverLimit(Budget(_)))
-  assert_true(draft.prepare_playback() is Err(_))
+  assert_true(draft.playback_input() is Err(_))
 
   // A Draft that learns its player later reports the same at the same version.
   let late = Draft(layered)
@@ -305,7 +305,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
   let checked = late.state()
   assert_eq(checked.version(), unchecked.version())
   assert_true(checked.diagnostic() is Some(_))
-  assert_true(late.prepare_playback() is Err(_))
+  assert_true(late.playback_input() is Err(_))
 }
 
 ///|
@@ -640,7 +640,7 @@ test "a late start does not spend the material's time precision budget" {
     #|bpm(120.001);
     #|song(section("s", 1, note("60").fast(0.9999997)), part("late", "s", 20497/2))
   let draft = Draft(source)
-  let input = draft.prepare_playback().unwrap()
+  let input = draft.playback_input().unwrap()
   let score = finish_score(input, hz=48000)
   assert_true(draft.check_playback_within(score.window) is Ok(_))
   let clock = @transport.Clock::at_start(
@@ -668,7 +668,7 @@ test "independent occurrence grids need no global denominator" {
   let source =
     #|song(section("a", 1, s("bd")), part("a1", "a", 1/4001), part("a2", "a", 1/4003))
   let draft = Draft(source)
-  let score = finish_score(draft.prepare_playback().unwrap(), hz=48000)
+  let score = finish_score(draft.playback_input().unwrap(), hz=48000)
   assert_true(draft.check_playback_within(score.window) is Ok(_))
 }
 

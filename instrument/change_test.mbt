@@ -412,7 +412,7 @@ test "the sounds of a cue are those of the player with more of them" {
     ignore(larger.compile(@mini.compile("note(\"c4\")"), sounds=host))
     false
   } catch {
-    @player.CompileError::Refused(IncompatibleCatalog) => true
+    @player.CompileError::IncompatibleCatalog => true
     _ => false
   }
   assert_true(is_refused)
@@ -422,7 +422,7 @@ test "the sounds of a cue are those of the player with more of them" {
     ignore(player.compile(input.to_song()))
     false
   } catch {
-    @player.CompileError::Refused(IncompatibleCatalog) => true
+    @player.CompileError::IncompatibleCatalog => true
     _ => false
   }
   assert_true(is_refused)

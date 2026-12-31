@@ -6,15 +6,16 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writ
 import { join, resolve } from 'node:path';
 import { transitions } from './transitions.mjs';
 
-const wasm = '_build/wasm-gc/release/build/browser/browser.wasm';
+const wasm = '_build/wasm-gc/release/build/dowdiness/moondsp-browser/moondsp-browser.wasm';
 
 function instrument(root) {
   for (const name of ['moon.mod', 'moon.pkg', 'moondsp.mbt', 'browser', 'internal', 'control', 'dsp',
     'engine', 'rhythm', 'graph', 'identity', 'instrument', 'mini', 'pattern', 'pitch', 'player', 'random', 'scheduler', 'score', 'song', 'timeline',
-    'meter', 'palette', 'presets', 'sound_bank', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'step_score']) {
+    'meter', 'palette', 'presets', 'sound_bank', 'time', 'transport', 'trig', 'voice', 'harmony', 'codec', 'render', 'sample_files', 'step_score']) {
     cpSync(name, join(root, name), { recursive: true });
   }
   symlinkSync(resolve('.mooncakes'), join(root, '.mooncakes'), 'dir');
+  writeFileSync(join(root, 'moon.work'), 'members = [ ".", "./browser" ]\n');
   function hook(file, anchor, code) {
     const path = join(root, file + '.mbt');
     const source = readFileSync(path, 'utf8');

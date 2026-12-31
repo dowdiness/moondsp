@@ -16,7 +16,7 @@ violations=()
 # Regenerate public interfaces before checking facade-level re-export rules.
 moon info --quiet
 
-repo_import_re='^dowdiness/moondsp($|/)'
+repo_import_re='^dowdiness/moondsp(-[a-z]+)?($|/)'
 
 # Prints "mode import_path" rows for moondsp imports in a moon.pkg file.
 # Mode is prod/test/wbtest. The parser is deliberately small and matches the
@@ -161,7 +161,7 @@ check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|i
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/compiled_score|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(internal/clock_grid|internal/compiled_score|internal/score_program/(build|fixture|layout|read)|transport))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
+check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
@@ -199,12 +199,13 @@ check_manifest \
 check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|palette|sound_bank))$'
 # Sounds written above a score (ADR-0053, ADR-0056). It gives the sound bank
 # patches, and names `control` for the range of a resonance, `palette` for
-# the inputs that a score sets, and `dsp` for a time without an end and the note
-# number of a pitch in hertz. Mini and player are not in production imports.
+# the inputs that a score sets, `dsp` for a time without an end, and `pitch`
+# for the note number of a pitch in hertz. Mini and player are not in
+# production imports.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|sound_bank))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|player|presets|render|sound_bank))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|pitch|sound_bank))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|pitch|player|presets|render|sound_bank))$'
 # Reads such a text for Mini. All hosts share it.
 check_manifest \
   "instrument/text/moon.pkg" \
@@ -223,7 +224,7 @@ check_manifest \
   "browser/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|mini|palette|player|presets|sound_bank))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(engine/lifecycle|graph|instrument/text|mini|palette|player|presets|render|sound_bank|time))$'
-check_manifest "browser_test/moon.pkg" '^(dowdiness/moondsp)$'
+check_manifest "browser/probes/moon.pkg" '^(dowdiness/moondsp)$'
 # The allocation probes render graphs and start notes on a voice pool from a
 # control source (`voice_onsets`), so they reach control and voice as well,
 # and sequence the graph-free step-hits demo on the transport.
@@ -240,8 +241,9 @@ check_manifest "examples/phrase_export/moon.pkg" '^(dowdiness/moondsp/(control|m
 # Pattern/Timeline -> song -> player/render with zero mini or internal imports.
 check_manifest "examples/playback/moon.pkg" '^(dowdiness/moondsp/(palette|pitch|player|render|score|song|timeline))$'
 # The native probe of the transport and DSP hot-path operations, and of the
-# #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
+# #458 voice measured from `dsp`'s parts. Its bass line is made of
+# `pitch`'s notes (#883).
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|pitch|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'
@@ -256,14 +258,14 @@ check_manifest \
 check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|presets|score|sound_bank))$'
-check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
+check_manifest "cli/main/moon.pkg" '^(dowdiness/moondsp-cli)$'
 # It reads the range of `--cycles` as a `Span` (ADR-0060).
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|palette|presets/recordings|sample_files|time))$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp-cli/(check|render)|dowdiness/moondsp/(palette|presets/recordings|sample_files|time))$'
 check_manifest "presets/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|render|time))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|presets/recordings|render|sample_files|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp-cli/(check|render/internal/plan)|dowdiness/moondsp/(codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|render|time))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp-cli/(check|render/internal/plan)|dowdiness/moondsp/(codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|presets/recordings|render|sample_files|time))$'
 check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(meter|mini|pattern|render|time|transport))$'
 check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|meter|mini|palette|player|presets|sample_files|song|scheduler|sound_bank|time))$'
 
@@ -316,7 +318,9 @@ while IFS= read -r manifest; do
       violations+=("$manifest imports dowdiness/moondsp/$codec, which is offline only")
     fi
   done
-done < <(find dsp graph voice scheduler transport engine sound_bank player presets browser clap_engine clap_host clap_plugin -name moon.pkg)
+# `browser/authoring` runs beside the page and reads sound files there.
+done < <(find dsp graph voice scheduler transport engine sound_bank player presets browser clap \
+  -path browser/authoring -prune -o -name moon.pkg -print)
 
 # ADR-0048. Where a performance ends is said when it starts, so no public function
 # ends the one that a caller plays. The cursor of a recording stays internal too.
@@ -325,6 +329,24 @@ for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.gen
     violations+=("$api exposes an internal recording operation: $line")
   done < <(grep -E '^pub (async )?fn.*(@cuts\.|finish_score)' "$api")
 done
+
+# The programs outside the library's module use what it marks `#internal` only to send a
+# compiled score from one of their instances to another, which has no public form.
+internal_uses=$(git grep -n --untracked -o -E 'alert_[a-z_]+' -- cli browser clap examples ':!*.md' \
+  | sed -E 's/:[0-9]+:/ /' | sort -u)
+expected_uses='browser/authoring/authoring.mbt alert_two_instances
+browser/authoring/authoring_wbtest.mbt alert_score_compilation
+browser/authoring/authoring_wbtest.mbt alert_two_instances
+browser/authoring/heading.mbt alert_sound_bank
+browser/playback_host_wbtest.mbt alert_two_instances
+browser/score_host.mbt alert_two_instances'
+# `comm` and not `diff`, whose status for a difference would end this script unheard.
+while IFS= read -r use; do
+  [[ -z "$use" ]] || violations+=("${use% *} allows itself ${use##* }: use the public API, or list it here")
+done < <(comm -13 <(echo "$expected_uses" | LC_ALL=C sort) <(echo "$internal_uses" | LC_ALL=C sort))
+while IFS= read -r use; do
+  [[ -z "$use" ]] || violations+=("${use% *} no longer has ${use##* }: take it off the list")
+done < <(comm -23 <(echo "$expected_uses" | LC_ALL=C sort) <(echo "$internal_uses" | LC_ALL=C sort))
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures
 # mention @dsp types, but it must not publicly re-export DSP package types,

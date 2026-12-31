@@ -1,0 +1,67 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp-browser/authoring"
+
+import {
+  "dowdiness/moondsp/mini",
+  "dowdiness/moondsp/palette",
+  "dowdiness/moondsp/pattern",
+}
+
+// Values
+pub fn add_recording(@palette.Catalog, String, String, (@palette.Catalog, Double, Int32) -> Unit, (String) -> Unit) -> Unit
+
+pub fn catalog_below(String, @palette.Catalog, (@palette.Catalog) -> Unit) -> Unit
+
+pub fn check_draft_within(@mini.Draft, @pattern.QueryWindow) -> String
+
+pub fn control_nesting() -> String
+
+pub fn create_draft(String, @palette.Catalog, (@mini.Draft) -> Unit, (String) -> Unit) -> Unit
+
+pub fn draft_catalog(@mini.Draft) -> @palette.Catalog
+
+pub fn draft_signals(@mini.Draft) -> String
+
+pub fn draft_state(@mini.Draft) -> String
+
+pub fn edit_draft(@mini.Draft, String) -> String
+
+pub fn encode_manifest(((String, String, String, String) -> Unit) -> Unit, (Bytes) -> Unit, (String) -> Unit) -> Unit
+
+pub fn extend_draft_catalog(@mini.Draft, @palette.Catalog, (String) -> Unit) -> Unit
+
+pub fn factory_catalog() -> @palette.Catalog
+
+pub fn factory_recording_info(Bytes) -> String
+
+pub fn locate_onsets(@mini.Draft, String) -> String
+
+pub fn locate_signals(@mini.Draft, String) -> String
+
+pub fn manifest_byte_limit() -> Int32
+
+pub fn methods_after(@palette.Catalog, String) -> String
+
+pub fn parse_manifest(Bytes, (String, String, String, String) -> Unit, (String) -> Unit) -> Unit
+
+pub fn player_query_window(Double, Int32, (@pattern.QueryWindow) -> Unit, (String) -> Unit) -> Unit
+
+pub fn prepare_playback(@mini.Draft, (FixedArray[Double]) -> Unit, (String) -> Unit) -> Unit
+
+pub fn prepare_recording(Bytes, Double, String, (FixedArray[Float], Int32) -> Unit, (String) -> Unit) -> Unit
+
+pub fn project_notation(@palette.Catalog, String, String) -> String
+
+pub fn sample_budget() -> String
+
+pub fn sample_root_matches(String, Double) -> Bool
+
+pub fn vocabulary(@palette.Catalog) -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

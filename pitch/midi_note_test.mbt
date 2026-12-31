@@ -76,3 +76,28 @@ test "panic MidiNote::assume_valid aborts below 0" {
 test "panic MidiNote::assume_valid aborts above 127" {
   ignore(@pitch.MidiNote::assume_valid(128))
 }
+
+///|
+test "prop: a clamped number is the nearest MIDI note" {
+  @qc.quick_check_fn((bits : Int32) => {
+    let number = candidate(bits)
+    let wanted = if number < 0 {
+      0
+    } else if number > 127 {
+      127
+    } else {
+      number
+    }
+    @pitch.MidiNote::clamped(number).number == wanted
+  })
+}
+
+///|
+test "clamped: the ends of MIDI and of Int32" {
+  assert_eq(@pitch.MidiNote::clamped(-1).number, 0)
+  assert_eq(@pitch.MidiNote::clamped(0).number, 0)
+  assert_eq(@pitch.MidiNote::clamped(127).number, 127)
+  assert_eq(@pitch.MidiNote::clamped(128).number, 127)
+  assert_eq(@pitch.MidiNote::clamped(-2147483648).number, 0)
+  assert_eq(@pitch.MidiNote::clamped(2147483647).number, 127)
+}
