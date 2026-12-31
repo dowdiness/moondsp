@@ -102,3 +102,41 @@ test "out-of-range numbers in comb are refused" {
   assert_true(mistake(it("noise().comb(pitch, 1, 1.5)")).contains("'damp'"))
   assert_true(mistake(it("noise().comb(pitch, 1, -0.1)")).contains("'damp'"))
 }
+
+///|
+/// The note 57 of the sound `it`, for a quarter of a second, with a vibrato as deep as `depth`.
+fn with_vibrato(written : String, depth : Double) -> Array[Float] raise {
+  let patch = @instrument.read_instruments(written)["it"].patch()
+  let runtime = @moondsp.PatchRuntime(
+    patch,
+    @moondsp.DspContext(
+      sample_rate=@moondsp.SampleRate(48000.0),
+      block_size=480,
+    ),
+  )
+  ignore(runtime.set(Note, 57.0))
+  ignore(runtime.set(VibratoDepth, depth))
+  ignore(runtime.set_gate(Gate, true))
+  let heard = []
+  for _ in 0..<25 {
+    ignore(runtime.process())
+    for y in runtime.output().left {
+      heard.push(y)
+    }
+  }
+  heard
+}
+
+///|
+test "a vibrato moves all that is made of the pitch" {
+  for
+    output in [
+      "sine(pitch) * decay(1)", "(noise() * decay(0.01)).comb(pitch)", "(noise() * decay(0.01)).ago(1 / max(pitch, 20))",
+      "noise().bpf(pitch, 9) * decay(1)",
+    ] {
+    assert_true(with_vibrato(it(output), 1.0) != with_vibrato(it(output), 0.0))
+  }
+  // A pitch that is not that of the note stays.
+  let fixed = it("(noise() * decay(0.01)).comb(185) + 0 * pitch")
+  assert_eq(with_vibrato(fixed, 1.0), with_vibrato(fixed, 0.0))
+}
