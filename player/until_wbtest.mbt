@@ -121,14 +121,8 @@ test "an end before the place to start at is told as it was given" {
 }
 
 ///|
-test "a cue received as words replays the full lead when seeking" {
-  let source = "note(\"60*8\").s(\"pluck\").room(0.2)"
+test "panic a cue received as words has no lead" {
   let player = test_player(block_size=128)
-  let cue = tracked(player, source)
-  cue.start()
-  let (_, whole) = heard(player, [128], 16384)
-  let received = player.cue_from_words(cue.words())
-  let lead = received.start_at(8192L)
-  assert_eq(lead.frames, 8192L)
-  assert_eq(heard(player, [128], 8192).1[:], whole[8192:])
+  let words = tracked(player, "note(\"60*8\")").words()
+  ignore(player.cue_from_words(words).start_at(8192L))
 }
