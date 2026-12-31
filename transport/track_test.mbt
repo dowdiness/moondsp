@@ -94,13 +94,15 @@ test "prop: independent snapshots catch up to arbitrary bursts of edits" {
     let steps = @transport.Steps::over(pattern[:], cycles=1)
     let rate = @meter.SampleRate(100.0)
     let tempo = @meter.Tempo(120.0)
-    let a = @transport.Sequencer(steps, tempo, sample_rate=rate)
-    let b = @transport.Sequencer(steps, tempo, sample_rate=rate)
+    let a = Solo(steps, tempo, sample_rate=rate)
+    let b = Solo(steps, tempo, sample_rate=rate)
     let bar = @meter.BlockFrames(200)
-    a.start()
-    b.start()
-    let check = (player : @transport.Sequencer[Int32]) => {
-      guard player.next_block(bar) is Some(blk) else { fail("expected block") }
+    a.clock.start()
+    b.clock.start()
+    let check = (player : Solo[Int32]) => {
+      guard player.clock.next_block(bar) is Some(blk) else {
+        fail("expected block")
+      }
       for i, expected in pattern {
         guard player.track.next(blk) is Some({ index, payload, .. }) else {
           fail("missing step")

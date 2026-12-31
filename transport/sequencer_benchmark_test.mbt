@@ -11,16 +11,18 @@ fn bench_steps(dense : Bool) -> Array[Int32?] {
 
 ///|
 fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(steps[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   let frames = @meter.BlockFrames(128)
   let mut sum = 0L
   for _ in 0..<BENCH_BLOCKS {
-    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
+    guard sequencer.clock.next_block(frames) is Some(block) else {
+      fail("block")
+    }
     while sequencer.track.next_hit(block)
           is Some({ offset, payload: Some(value), .. }) {
       sum += offset.to_int64() * value.to_int64()
@@ -33,12 +35,12 @@ fn sequencer_second(steps : Array[Int32?]) -> Int64 raise {
 /// Edit a single step or switch between two loops before each block.
 fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
   let edited = @transport.Steps::over(steps[:], cycles=1)
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     edited,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   let frames = @meter.BlockFrames(128)
   let other = bench_steps(true)
   let cues = [
@@ -52,7 +54,9 @@ fn edited_second(steps : Array[Int32?], whole : Bool) -> Int64 raise {
     } else {
       edited[block % 16] = other[block % 16]
     }
-    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
+    guard sequencer.clock.next_block(frames) is Some(block) else {
+      fail("block")
+    }
     while sequencer.track.next_hit(block)
           is Some({ offset, payload: Some(value), .. }) {
       sum += offset.to_int64() * value.to_int64()

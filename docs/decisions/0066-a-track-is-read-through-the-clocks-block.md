@@ -24,10 +24,12 @@ Four shapes were built and measured before this one was chosen.
    `track.next_hit(block)`. Without a block there is nothing to call. A part that owns a clock hands the block to its followers.
 2. **A `Block` is a number**, not an object of the clock. A block kept from an earlier callback has no steps.
 3. **A step arrives in its own block or not at all.** Steps left unread when the clock moves on are dropped. Nothing is refused,
-   and nothing is played late. This holds for a `Sequencer` too, and takes back the refusal of #440.
+   and nothing is played late. This takes back the refusal of #440.
 4. **There is no status.** `None` means that the clock opened no block: it is stopped, or it is running and at its limit.
 5. **A track opens a block at its first read of it**, and takes edits, cue and timing then.
 6. **Both reads return the track's one reused view.** `NextStep`, the value to keep, is gone.
+7. **There is no `Sequencer`.** It held one clock and one track so that a block could be opened on both in one call. A track now
+   needs no such call, and what was left only passed calls on to the clock.
 
 ## Alternatives considered
 

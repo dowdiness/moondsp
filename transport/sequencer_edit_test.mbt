@@ -178,7 +178,7 @@ test "prop: a change between blocks plays from the next block's first sample, un
 }
 
 ///|
-test "prop: setting the steps a sequencer already plays changes nothing" {
+test "prop: setting the steps a track already plays changes nothing" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt64]),
   ) => {
@@ -249,7 +249,8 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
         } else {
           until - sample
         }).to_int()
-        guard sequencer.next_block(@meter.BlockFrames(length)) is Some(block) else {
+        guard sequencer.clock.next_block(@meter.BlockFrames(length))
+          is Some(block) else {
           fail("expected block")
         }
         let mut read = 0
@@ -295,7 +296,7 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
     let last = (before % 8U).reinterpret_as_int()
     for i in 0..<=last {
       let frames = @meter.BlockFrames(lengths[i % lengths.length()])
-      guard sequencer.next_block(frames) is Some(block) else {
+      guard sequencer.clock.next_block(frames) is Some(block) else {
         fail("expected block")
       }
       if i < last {
@@ -308,13 +309,13 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
         }
       }
     }
-    sequencer.stop()
+    sequencer.clock.stop()
     let edited = steps_of(count, bits, 6000)
     for i, step in edited {
       steps[i] = step
     }
     assert_eq(played(sequencer, lengths, until), [])
-    sequencer.start()
+    sequencer.clock.start()
     assert_eq(
       played(sequencer, lengths, until),
       { ..config, pattern: edited, }.expected(until),

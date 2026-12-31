@@ -80,7 +80,7 @@ fn ExpectedBlock::check_track(
 ///|
 fn ExpectedBlock::check_partitions(
   self : ExpectedBlock,
-  player : @transport.Sequencer[Int32],
+  player : Solo[Int32],
   frames : Int32,
   partition : Array[Int32],
   hits_only~ : Bool,
@@ -145,9 +145,7 @@ test "prop: independent loops match absolute musical time through edits and diff
       for rhythm in groove => @transport.Track(rhythm.notes, clock)
     ]
     let solo = [
-      for rhythm in groove => {
-        @transport.Sequencer(rhythm.notes, tempo, sample_rate~)
-      }
+      for rhythm in groove => Solo(rhythm.notes, tempo, sample_rate~)
     ]
     let fills = [
       for i, rhythm in fill => {
@@ -170,7 +168,7 @@ test "prop: independent loops match absolute musical time through edits and diff
       if phrase == 4 {
         clock.stop()
         for player in solo {
-          player.stop()
+          player.clock.stop()
         }
         assert_true(clock.next_block(@meter.BlockFrames(1)) is None)
       }
@@ -181,7 +179,7 @@ test "prop: independent loops match absolute musical time through edits and diff
           clock.start()
         }
         for player in solo {
-          player.start()
+          player.clock.start()
         }
         tick = 0L
         previous_width = 1L
@@ -204,7 +202,7 @@ test "prop: independent loops match absolute musical time through edits and diff
       let section = if phrase / 3 % 2 == 0 { groove } else { fill }
       for i, track in tracks {
         let player = solo[i]
-        player.set_tempo(new_tempo)
+        player.clock.set_tempo(new_tempo)
         let rhythm = section[i]
         match phrase % 6 {
           0 => {

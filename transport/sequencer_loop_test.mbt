@@ -1,12 +1,12 @@
 ///|
 test "seven steps spread over a bar play as septuplets" {
   let hi_hat = [ for step in 0..<7 => Some(step) ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(hi_hat[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   assert_eq(played(sequencer, [127, 1024], 96001L), [
     (0L, 0),
     (13715L, 1),
@@ -24,12 +24,12 @@ test "two cycles of drum steps play at the transport tempo under different block
   let table = [Some("bd"), None, None, None, Some("sd"), None, None, None]
   let expected = [(0L, "bd"), (96000L, "sd"), (192000L, "bd")]
   for partition in [[256], [127, 1024, 17]] {
-    let sequencer = @transport.Sequencer(
+    let sequencer = Solo(
       @transport.Steps::over(table[:], cycles=2),
       @meter.Tempo(120.0),
       sample_rate=@meter.SampleRate(48000.0),
     )
-    sequencer.start()
+    sequencer.clock.start()
     assert_eq(played(sequencer, partition, 192001L), expected)
   }
 }
@@ -37,12 +37,12 @@ test "two cycles of drum steps play at the transport tempo under different block
 ///|
 test "tempo changes preserve the phase of a running two-cycle grid" {
   let table = [ for step in 0..<8 => Some(step) ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(table[:], cycles=2),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   // At 108000 the playhead is halfway through step 4. Halving the tempo
   // leaves half of a new 48000-sample step before step 5.
   assert_eq(
@@ -69,7 +69,7 @@ test "tempo changes preserve the phase of a running two-cycle grid" {
 test "a new pattern starts at the current clock position in the next block" {
   let old = [Some(0), Some(1), Some(2), Some(3)]
   let replacement = [ for step in 0..<8 => Some(10 + step) ]
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     @transport.Steps::over(old[:], cycles=1),
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
@@ -77,9 +77,9 @@ test "a new pattern starts at the current clock position in the next block" {
   let fill = sequencer.track.cue(
     @transport.Steps::over(replacement[:], cycles=2),
   )
-  sequencer.start()
+  sequencer.clock.start()
   advance_to(sequencer, [1024], 118000L)
-  guard sequencer.next_block(@meter.BlockFrames(4000)) is Some(b0) else {
+  guard sequencer.clock.next_block(@meter.BlockFrames(4000)) is Some(b0) else {
     fail("expected b0")
   }
   assert_true(
@@ -88,7 +88,7 @@ test "a new pattern starts at the current clock position in the next block" {
   fill.play()
   assert_eq(sequencer.track.playhead.index(), 1)
   assert_true(sequencer.track.next_hit(b0) is None)
-  guard sequencer.next_block(@meter.BlockFrames(2000)) is Some(b1) else {
+  guard sequencer.clock.next_block(@meter.BlockFrames(2000)) is Some(b1) else {
     fail("expected b1")
   }
   assert_true(sequencer.track.next_hit(b1) is None)
@@ -104,12 +104,12 @@ test "a pattern can span bars without landing on each bar line" {
   let table = [ for i in 0..<7 => Some(i) ]
   let steps = @transport.Steps::over(table[:], cycles=2)
   assert_eq(steps.step_rate(), @transport.StepRate(steps=7, cycles=2))
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     steps,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  sequencer.clock.start()
   assert_eq(played(sequencer, [127, 1024], 192001L), [
     (0L, 0),
     (27429L, 1),

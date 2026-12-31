@@ -1,6 +1,6 @@
 ///|
 /// Cross-package parity test and comparison benchmark between
-/// `@transport.Sequencer` and `@pattern.Pat` queries. Lives in `scheduler`
+/// `@transport.Track` and `@pattern.Pat` queries. Lives in `scheduler`
 /// because `transport` sits beside `pattern` above `time` and does not import
 /// `pattern`.
 const PARITY_BENCH_BLOCKS : Int32 = 375
@@ -92,7 +92,8 @@ fn parity_lengths(raw : Array[UInt32]) -> Array[Int32] {
 
 ///|
 fn parity_played(
-  sequencer : @transport.Sequencer[Int32],
+  clock : @transport.Clock,
+  track : @transport.Track[Int32],
   lengths : Array[Int32],
   until : Int64,
 ) -> Array[(Int64, Int32)] raise {
@@ -103,9 +104,8 @@ fn parity_played(
     let wanted = lengths[i % lengths.length()].to_int64()
     let length = if wanted < until - sample { wanted } else { until - sample }
     let frames = @meter.BlockFrames::BlockFrames(length.to_int())
-    guard sequencer.next_block(frames) is Some(block) else { fail("block") }
-    while sequencer.track.next_hit(block)
-          is Some({ offset, payload: Some(payload), .. }) {
+    guard clock.next_block(frames) is Some(block) else { fail("block") }
+    while track.next_hit(block) is Some({ offset, payload: Some(payload), .. }) {
       trace.push((sample + offset.to_int64(), payload))
     }
     sample += length
@@ -115,7 +115,7 @@ fn parity_played(
 }
 
 ///|
-test "prop: the sequencer plays the onsets the pattern query finds" {
+test "prop: a track plays the onsets the pattern query finds" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
   ) => {
@@ -169,13 +169,16 @@ test "prop: the sequencer plays the onsets the pattern query finds" {
         }
       }
     }
-    let sequencer = @transport.Sequencer(
-      @transport.Steps::over(pattern_steps[:], cycles=1),
+    let clock = parity_at_start(
       parity_millibeats(milli.to_int()),
-      sample_rate=@meter.SampleRate(rate.to_double()),
+      rate.to_double(),
     )
-    sequencer.start()
-    let played = parity_played(sequencer, partition, until)
+    let track = @transport.Track(
+      @transport.Steps::over(pattern_steps[:], cycles=1),
+      clock,
+    )
+    clock.start()
+    let played = parity_played(clock, track, partition, until)
     played.sort()
     found.sort()
     assert_eq(played, found)

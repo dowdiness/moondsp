@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from audited render-path types (`Sequencer`,
-`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
+"""Fail when a call reachable from audited render-path types (`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
 `Clock`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
 `Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, the #458 voice
@@ -25,7 +24,6 @@ PACKAGE = "scripts/native_render_allocations"
 # Constructors allocate by design; FractionalDelayLine::set_delay_samples calls
 # abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
-    ("9transport", "9Sequencer", ("9Sequencer9Sequencer", "9Sequencer17Sequencer_2einner")),
     ("9transport", "5Track", ("5Track5Track", "5Track13Track_2einner", "5Track3cue")),
     ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "3Cue", ()),
@@ -358,7 +356,7 @@ def main():
     if without_body:
         print("Methods missing or inlined in this probe include " + ", ".join(without_body))
     audit(functions, aliases, roots, NON_ALLOCATING,
-          f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
+          f"{len(roots)} Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
           "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "

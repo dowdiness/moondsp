@@ -8,14 +8,14 @@ fn render_timed_events(
   block_size : Int32,
 ) -> Array[(Int32, Int64)] raise {
   let rate = @meter.SampleRate(sample_rate)
-  let seq = @transport.Sequencer(steps, tempo, sample_rate=rate, timing~)
-  seq.start()
+  let seq = Solo(steps, tempo, sample_rate=rate, timing~)
+  seq.clock.start()
   let out : Array[(Int32, Int64)] = []
   let mut cursor = 0L
   while cursor < total_frames.to_int64() {
     let rem = total_frames - cursor.to_int()
     let n = if rem < block_size { rem } else { block_size }
-    guard seq.next_block(@meter.BlockFrames(n)) is Some(block) else {
+    guard seq.clock.next_block(@meter.BlockFrames(n)) is Some(block) else {
       fail("expected block")
     }
     while seq.track.next(block) is Some(step) {
@@ -171,16 +171,16 @@ test "Playhead index and phase track Timing boundaries" {
     [Some(0), Some(1), Some(2), Some(3)],
     @transport.StepRate(steps=16),
   )
-  let seq = @transport.Sequencer(
+  let seq = Solo(
     steps,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
     timing=@transport.Timing(swing=0.25, delay=0.1),
   )
-  seq.start()
+  seq.clock.start()
   // Step 0 fires at 600, step 1 fires at 8100 (width = 7500).
   // Before step 0 fires (at 300 samples): index=0, phase=0/1.
-  guard seq.next_block(@meter.BlockFrames(300)) is Some(b0) else {
+  guard seq.clock.next_block(@meter.BlockFrames(300)) is Some(b0) else {
     fail("expected b0")
   }
   while seq.track.next(b0) is Some(_) {
@@ -189,7 +189,7 @@ test "Playhead index and phase track Timing boundaries" {
   assert_eq(seq.track.playhead.index(), 0)
   assert_eq(seq.track.playhead.phase(), @time.Rational(0L, 1L))
   // Advance to sample 4350 (= 600 + 3750, exact midpoint of step 0 [600, 8100))
-  guard seq.next_block(@meter.BlockFrames(4050)) is Some(b1) else {
+  guard seq.clock.next_block(@meter.BlockFrames(4050)) is Some(b1) else {
     fail("expected b1")
   }
   while seq.track.next(b1) is Some(_) {
@@ -198,7 +198,7 @@ test "Playhead index and phase track Timing boundaries" {
   assert_eq(seq.track.playhead.index(), 0)
   assert_eq(seq.track.playhead.phase(), @time.Rational(1L, 2L))
   // Advance to sample 8100 (exact start of step 1 [8100, 12600))
-  guard seq.next_block(@meter.BlockFrames(3750)) is Some(b2) else {
+  guard seq.clock.next_block(@meter.BlockFrames(3750)) is Some(b2) else {
     fail("expected b2")
   }
   while seq.track.next(b2) is Some(_) {
@@ -281,17 +281,17 @@ test "set_timing updates micro-timing cleanly between blocks" {
     [Some(0), Some(1), Some(2), Some(3)],
     @transport.StepRate(steps=16),
   )
-  let seq = @transport.Sequencer(
+  let seq = Solo(
     steps,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  seq.start()
+  seq.clock.start()
   let swung = @transport.Timing(swing=0.25)
   assert_eq(seq.track.timing(), @transport.Timing::straight())
 
   // Block 0: [0, 6000) straight -> step 0 fires at 0
-  guard seq.next_block(@meter.BlockFrames(6000)) is Some(b0) else {
+  guard seq.clock.next_block(@meter.BlockFrames(6000)) is Some(b0) else {
     fail("expected b0")
   }
   assert_true(
@@ -303,7 +303,7 @@ test "set_timing updates micro-timing cleanly between blocks" {
   seq.track.set_timing(swung)
   assert_eq(seq.track.timing(), swung)
   assert_eq(seq.track.timing(), swung)
-  guard seq.next_block(@meter.BlockFrames(6000)) is Some(b1) else {
+  guard seq.clock.next_block(@meter.BlockFrames(6000)) is Some(b1) else {
     fail("expected b1")
   }
   assert_true(
@@ -315,7 +315,7 @@ test "set_timing updates micro-timing cleanly between blocks" {
   // Invert feel (-swung -> swing=-0.25) before block 2 [12000, 18000):
   // step 2 fires at 12000 (offset 0), step 3 fires early at 16500 (offset 4500)
   seq.track.set_timing(-swung)
-  guard seq.next_block(@meter.BlockFrames(6000)) is Some(b2) else {
+  guard seq.clock.next_block(@meter.BlockFrames(6000)) is Some(b2) else {
     fail("expected b2")
   }
   assert_true(
@@ -378,15 +378,15 @@ test "live set_timing mid-step prevents double-triggers, drops, and playhead reg
       let swung_step1 = 6000L + shift.to_int64()
 
       // Case 1: swing 0 -> +swing after step 1 fired at 6000
-      let seq_up = @transport.Sequencer(steps, tempo, sample_rate=rate)
-      seq_up.start()
+      let seq_up = Solo(steps, tempo, sample_rate=rate)
+      seq_up.clock.start()
       let up_events : Array[(Int32, Int64)] = []
       let mut cursor = 0L
       while cursor < 24000L {
         if cursor == cut_frame {
           seq_up.track.set_timing(@transport.Timing(swing~))
         }
-        guard seq_up.next_block(@meter.BlockFrames(100)) is Some(block) else {
+        guard seq_up.clock.next_block(@meter.BlockFrames(100)) is Some(block) else {
           fail("expected block")
         }
         while seq_up.track.next(block) is Some(step) {
@@ -408,20 +408,20 @@ test "live set_timing mid-step prevents double-triggers, drops, and playhead reg
       ])
 
       // Case 2: +swing -> 0 before step 1 would fire at 6000 + shift
-      let seq_down = @transport.Sequencer(
+      let seq_down = Solo(
         steps,
         tempo,
         sample_rate=rate,
         timing=@transport.Timing(swing~),
       )
-      seq_down.start()
+      seq_down.clock.start()
       let down_events : Array[(Int32, Int64)] = []
       let mut cursor2 = 0L
       while cursor2 < 24000L {
         if cursor2 == cut_frame {
           seq_down.track.set_timing(@transport.Timing::straight())
         }
-        guard seq_down.next_block(@meter.BlockFrames(100)) is Some(block) else {
+        guard seq_down.clock.next_block(@meter.BlockFrames(100)) is Some(block) else {
           fail("expected block")
         }
         while seq_down.track.next(block) is Some(step) {
@@ -533,12 +533,12 @@ test "prop: arbitrary per-block random set_timing never duplicates, drops, or re
       let block_size = 16 + raw_block.to_int() % 240
       let slots : Array[Int32?] = [ for i in 0..<loop_len => Some(i) ]
       let steps = @transport.Steps(slots[:], @transport.StepRate(steps=16))
-      let seq = @transport.Sequencer(
+      let seq = Solo(
         steps,
         @meter.Tempo(140.0),
         sample_rate=@meter.SampleRate(48000.0),
       )
-      seq.start()
+      seq.clock.start()
       let mut state = seed_byte.to_int() + 17
       let mut expected_step = 0
       let mut last_playhead_global = 0
@@ -551,7 +551,8 @@ test "prop: arbitrary per-block random set_timing never duplicates, drops, or re
         state = (state * 1103515245 + 12345) & 0x7fffffff
         let dl = ((state >> 16) % 101 - 50).to_double() / 100.0
         seq.track.set_timing(@transport.Timing(swing=sw, delay=dl))
-        guard seq.next_block(@meter.BlockFrames(block_size)) is Some(block) else {
+        guard seq.clock.next_block(@meter.BlockFrames(block_size))
+          is Some(block) else {
           return false
         }
         while seq.track.next(block) is Some(step) {

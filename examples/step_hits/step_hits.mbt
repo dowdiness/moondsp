@@ -56,7 +56,8 @@ fn HitVoice::render(
 pub struct StepHits {
   /// Play the original loop again after a fill.
   main : @transport.Cue[Hit]
-  priv sequencer : @transport.Sequencer[Hit]
+  priv clock : @transport.Clock
+  priv track : @transport.Track[Hit]
   priv voice : HitVoice
   priv frames : @meter.BlockFrames
   priv length : Int32
@@ -71,14 +72,15 @@ pub fn StepHits::StepHits(
   let sample_rate = context.sample_rate
   let zero = @dsp.StageTime::seconds(0.0, sample_rate)
   let silent = @dsp.SustainLevel(0.0)
-  let sequencer = @transport.Sequencer(
-    steps,
+  let clock = @transport.Clock::at_start(
     tempo,
-    sample_rate=@meter.SampleRate(sample_rate.hz),
+    @meter.SampleRate(sample_rate.hz),
   )
+  let track = @transport.Track(steps, clock)
   {
-    main: sequencer.track.main,
-    sequencer,
+    main: track.main,
+    clock,
+    track,
     voice: {
       oscillator: @dsp.Oscillator(),
       envelope: @dsp.Adsr(attack=zero, decay=zero, sustain=silent, release=zero),
@@ -93,17 +95,17 @@ pub fn StepHits::StepHits(
 
 ///|
 pub fn StepHits::start(self : StepHits) -> Unit {
-  self.sequencer.start()
+  self.clock.start()
 }
 
 ///|
 pub fn StepHits::stop(self : StepHits) -> Unit {
-  self.sequencer.stop()
+  self.clock.stop()
 }
 
 ///|
 pub fn StepHits::is_running(self : StepHits) -> Bool {
-  self.sequencer.is_running()
+  self.clock.is_running()
 }
 
 ///|
@@ -112,12 +114,12 @@ pub fn StepHits::cue(
   self : StepHits,
   steps : @transport.Steps[Hit],
 ) -> @transport.Cue[Hit] {
-  self.sequencer.track.cue(steps)
+  self.track.cue(steps)
 }
 
 ///|
 pub fn StepHits::set_tempo(self : StepHits, tempo : @meter.Tempo) -> Unit {
-  self.sequencer.set_tempo(tempo)
+  self.clock.set_tempo(tempo)
 }
 
 ///|
@@ -128,11 +130,10 @@ pub fn StepHits::render_block(
   self : StepHits,
   output : @dsp.AudioBuffer,
 ) -> Bool {
-  let block = self.sequencer.next_block(self.frames)
+  let block = self.clock.next_block(self.frames)
   let mut rendered = 0
   if block is Some(block) {
-    while self.sequencer.track.next_hit(block)
-          is Some({ offset, payload: Some(hit), .. }) {
+    while self.track.next_hit(block) is Some({ offset, payload: Some(hit), .. }) {
       self.voice.render(output, rendered, offset)
       self.voice.strike(hit)
       rendered = offset

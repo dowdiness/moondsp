@@ -102,15 +102,14 @@ test "the editor sees the change before the player" {
     max_steps=16,
   )
   let display = @transport.LoopView(notes)
-  let player = @transport.Sequencer(
-    notes,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  let track = player.track
+  let track = @transport.Track(notes, clock)
   let block = @meter.BlockFrames(12001)
-  player.start()
-  guard player.next_block(block) is Some(b0) else { fail("expected b0") }
+  clock.start()
+  guard clock.next_block(block) is Some(b0) else { fail("expected b0") }
   assert_true(
     track.next_hit(b0) is Some({ offset: 0, payload: Some("kick"), .. }),
   )
@@ -124,7 +123,7 @@ test "the editor sees the change before the player" {
     track.next_hit(b0) is Some({ offset: 12000, payload: Some("snare"), .. }),
   )
   assert_true(track.next_hit(b0) is None)
-  guard player.next_block(block) is Some(b1) else { fail("expected b1") }
+  guard clock.next_block(block) is Some(b1) else { fail("expected b1") }
   assert_true(
     track.next_hit(b1) is Some({ offset: 3999, payload: Some("clap"), .. }),
   )
@@ -134,8 +133,6 @@ test "the editor sees the change before the player" {
 }
 ```
 
-- `Sequencer` drives one track with a private clock. Read steps from
-  `player.track` with the block that `player.next_block` returns.
 - `set_loop_length` returns `Accepted`, `TooShort` below one, or `TooLong`
   above `max_steps()`. A rejected edit leaves all previous edits intact.
 - Use `notes[i]` for indices in `0..<notes.length()`. Out-of-range access
@@ -149,32 +146,32 @@ test "the editor sees the change before the player" {
 ## Play a fill and return to the main pattern
 
 Bind the fill once with `track.cue`. Calling `play()` selects a pattern for
-the next block the track reads. The last selection wins. Both patterns follow the clock
-even while silent, so returning to the main pattern preserves its timing.
+the next block the track reads. The last selection wins. Both patterns
+follow the clock even while silent, so returning to the main pattern
+preserves its timing.
 
 ```mbt check
 ///|
 test "a fill follows the beat already in progress" {
   let rate = @transport.StepRate(steps=16)
   let beat = @transport.Steps([Some("kick"), None, Some("snare")], rate)
-  let player = @transport.Sequencer(
-    beat,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  let track = player.track
+  let track = @transport.Track(beat, clock)
   let fill = track.cue(@transport.Steps([Some("high"), Some("low")], rate))
   let frames = @meter.BlockFrames(6000)
-  player.start()
-  guard player.next_block(frames) is Some(b0) else { fail("expected b0") }
+  clock.start()
+  guard clock.next_block(frames) is Some(b0) else { fail("expected b0") }
   assert_true(track.next(b0) is Some({ index: 0, payload: Some("kick"), .. }))
   assert_true(track.next(b0) is None)
   fill.play()
-  guard player.next_block(frames) is Some(b1) else { fail("expected b1") }
+  guard clock.next_block(frames) is Some(b1) else { fail("expected b1") }
   assert_true(track.next(b1) is Some({ index: 1, payload: Some("low"), .. }))
   assert_true(track.next(b1) is None)
   track.main.play()
-  guard player.next_block(frames) is Some(b2) else { fail("expected b2") }
+  guard clock.next_block(frames) is Some(b2) else { fail("expected b2") }
   assert_true(track.next(b2) is Some({ index: 2, payload: Some("snare"), .. }))
   assert_true(track.next(b2) is None)
 }
@@ -242,6 +239,8 @@ Playback alone needs no such cache. See the
 | `StepLayout(steps_per_cycle=8, cycles=2)` | `StepLayout::per_cycle(steps_per_cycle=8, cycles=2)` |
 | `Steps::from_layout(layout, rule)` | `Steps::generate(layout, rule)` |
 | `StepCursor(steps, clock)` | `Track(steps, clock)` |
+| `Sequencer(steps, tempo, sample_rate~)` | `clock = Clock::at_start(tempo, sample_rate)` and `Track(steps, clock)` |
+| `sequencer.start()`, `stop()`, `set_tempo(tempo)` | The same on `clock` |
 | `clock.begin_block(frames)`, `sequencer.begin_block(frames)` | `guard clock.next_block(frames) is Some(block) else { … }` |
 | `track.begin_block()` | Nothing: the first read of a block opens it |
 | `track.borrow_next_step()`, `track.next_step()` | `track.next(block)` |

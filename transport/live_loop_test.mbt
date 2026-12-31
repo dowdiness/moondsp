@@ -84,28 +84,32 @@ test "a replacement loop brings its own hits, length and subdivision on restart"
     @transport.StepRate(steps=16),
     max_steps=5,
   )
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     original,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
   let cue = sequencer.track.cue(fill)
   let frames = @meter.BlockFrames(50000)
-  sequencer.start()
-  guard sequencer.next_block(frames) is Some(b0) else { fail("expected b0") }
+  sequencer.clock.start()
+  guard sequencer.clock.next_block(frames) is Some(b0) else {
+    fail("expected b0")
+  }
   assert_true(sequencer.track.next(b0) is Some({ payload: Some(1), .. }))
   cue.play()
   fill.set_step_rate(@transport.StepRate(steps=12))
   assert_true(
     sequencer.track.next(b0) is Some({ offset: 48000, payload: Some(2), .. }),
   )
-  sequencer.stop()
+  sequencer.clock.stop()
   assert_eq(fill.set_loop_length(5), Accepted)
   fill[4] = Some(5)
-  assert_true(sequencer.next_block(frames) is None)
+  assert_true(sequencer.clock.next_block(frames) is None)
   assert_true(sequencer.track.next(b0) is None)
-  sequencer.start()
-  guard sequencer.next_block(frames) is Some(b1) else { fail("expected b1") }
+  sequencer.clock.start()
+  guard sequencer.clock.next_block(frames) is Some(b1) else {
+    fail("expected b1")
+  }
   for index in 0..<=6 {
     guard sequencer.track.next(b1) is Some({ index: actual, offset, payload, }) else {
       fail("missing step")
@@ -125,13 +129,13 @@ test "next and next_hit advance the same reader" {
     [Some(5), None, None, Some(7)],
     @transport.StepRate(steps=16),
   )
-  let sequencer = @transport.Sequencer(
+  let sequencer = Solo(
     notes,
     @meter.Tempo(120.0),
     sample_rate=@meter.SampleRate(48000.0),
   )
-  sequencer.start()
-  guard sequencer.next_block(@meter.BlockFrames(24001)) is Some(block) else {
+  sequencer.clock.start()
+  guard sequencer.clock.next_block(@meter.BlockFrames(24001)) is Some(block) else {
     fail("expected block")
   }
   assert_true(

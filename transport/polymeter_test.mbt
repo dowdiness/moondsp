@@ -64,12 +64,12 @@ test "dotted eighths, two-bar pulses and triplets wrap independently of the bar"
       (@transport.StepRate(steps=12), 8000L),
     ] {
     let layout = @transport.StepLayout(loop_length=5, step_rate=rate)
-    let sequencer = @transport.Sequencer(
+    let sequencer = Solo(
       @transport.Steps::generate(layout, step => Some(step)),
       @meter.Tempo(120.0),
       sample_rate=@meter.SampleRate(48000.0),
     )
-    sequencer.start()
+    sequencer.clock.start()
     let trace = played(sequencer, [1, 4096, 65536], 7L * spacing + spacing / 2L)
     assert_eq(
       trace,

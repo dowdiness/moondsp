@@ -5,63 +5,62 @@ test "a block past the clock's range is refused and moves nothing, until a resta
       let step_count = c.step_count
       let block_len = c.block_len
       let hits = [ for i in 0..<step_count => Some(i + 1) ]
-      let sequencer = Sequencer(
-        Steps::over(hits[:], cycles=1),
+      let clock = Clock::at_start(
         @meter.Tempo(1000.0),
-        sample_rate=@meter.SampleRate(48000.0),
+        @meter.SampleRate(48000.0),
       )
-      sequencer.start()
+      let track = Track(Steps::over(hits[:], cycles=1), clock)
+      clock.start()
       for _ in 0..<268 {
-        assert_true(sequencer.clock.advance(4294967295U) is Completed)
+        assert_true(clock.advance(4294967295U) is Completed)
       }
       let before = (
-        sequencer.clock.sample(),
-        sequencer.clock.position().numerator,
-        sequencer.track.distance_to_next_step,
+        clock.sample(),
+        clock.position().numerator,
+        track.distance_to_next_step,
       )
       let frames = @meter.BlockFrames(block_len)
       let mut exhausted = false
       let mut last_block : Block? = None
       for _ in 0..<100000 {
-        match sequencer.next_block(frames) {
+        match clock.next_block(frames) {
           None => {
-            assert_true(sequencer.is_running())
+            assert_true(clock.is_running())
             if last_block is Some(old) {
-              assert_true(sequencer.track.next_hit(old) is None)
+              assert_true(track.next_hit(old) is None)
             }
             let after = (
-              sequencer.clock.sample(),
-              sequencer.clock.position().numerator,
-              sequencer.track.distance_to_next_step,
+              clock.sample(),
+              clock.position().numerator,
+              track.distance_to_next_step,
             )
             assert_true(after.0 >= before.0)
-            assert_true(sequencer.next_block(frames) is None)
-            assert_true(sequencer.is_running())
+            assert_true(clock.next_block(frames) is None)
+            assert_true(clock.is_running())
             if last_block is Some(old) {
-              assert_true(sequencer.track.next_hit(old) is None)
+              assert_true(track.next_hit(old) is None)
             }
             assert_true(
               (
-                sequencer.clock.sample(),
-                sequencer.clock.position().numerator,
-                sequencer.track.distance_to_next_step,
+                clock.sample(),
+                clock.position().numerator,
+                track.distance_to_next_step,
               ) ==
               after,
             )
-            sequencer.start()
-            guard sequencer.next_block(frames) is Some(fresh) else {
+            clock.start()
+            guard clock.next_block(frames) is Some(fresh) else {
               fail("expected fresh block after restart")
             }
             assert_true(
-              sequencer.track.next_hit(fresh)
-              is Some({ offset: 0, payload: Some(1), .. }),
+              track.next_hit(fresh) is Some({ offset: 0, payload: Some(1), .. }),
             )
             exhausted = true
             break
           }
           Some(block) => {
             last_block = Some(block)
-            while sequencer.track.next_hit(block) is Some(_) {
+            while track.next_hit(block) is Some(_) {
 
             }
           }
@@ -88,32 +87,29 @@ test "prop: after a block is read to its end, the next step is less than one sam
       }
     ]
     let notes = Steps::over(steps[:], cycles=1)
-    let sequencer = Sequencer(
-      notes,
-      @meter.Tempo(120.0),
-      sample_rate=@meter.SampleRate(48000.0),
-    )
-    sequencer.start()
+    let clock = Clock::at_start(@meter.Tempo(120.0), @meter.SampleRate(48000.0))
+    let track = Track(notes, clock)
+    clock.start()
     for (frames, milli) in blocks {
       let rate = StepRate(
         steps=(milli % 128U).reinterpret_as_int() + 1,
         cycles=(frames % 7U).reinterpret_as_int() + 1,
       )
       notes.set_step_rate(rate)
-      let previous_width = sequencer.clock.last_sample_ticks
+      let previous_width = clock.last_sample_ticks
       let behind = previous_width * rate.steps.to_int64()
-      guard sequencer.next_block(
+      guard clock.next_block(
           @meter.BlockFrames((frames % 4096U).reinterpret_as_int() + 1),
         )
         is Some(block) else {
         fail("expected block")
       }
-      sequencer.track.open_block()
-      assert_true(sequencer.track.distance_to_next_step > -behind)
-      while sequencer.track.next_hit(block) is Some(_) {
+      track.open_block()
+      assert_true(track.distance_to_next_step > -behind)
+      while track.next_hit(block) is Some(_) {
 
       }
-      sequencer.set_tempo(
+      clock.set_tempo(
         @meter.Tempo::from_valid_milli(
           (milli % 1000000U).reinterpret_as_int() + 1,
         ),
@@ -237,18 +233,15 @@ test "the final block stays exact at both rate limits and exhaustion leaves edit
 ///|
 test "playhead index and phase do not overflow at max rate, max steps, and near clock exhaustion" {
   let steps : Array[Int32?] = Array::make(MAX_STEPS, None)
-  let sequencer = Sequencer(
-    Steps::over(steps[:], cycles=1),
-    @meter.Tempo(1000.0),
-    sample_rate=@meter.SampleRate(384000.0),
-  )
-  sequencer.start()
+  let clock = Clock::at_start(@meter.Tempo(1000.0), @meter.SampleRate(384000.0))
+  let track = Track(Steps::over(steps[:], cycles=1), clock)
+  clock.start()
   for _ in 0..<200 {
-    assert_true(sequencer.clock.advance(4294967295U) is Completed)
+    assert_true(clock.advance(4294967295U) is Completed)
   }
-  assert_true(sequencer.clock.ticks > 0L)
-  let step = sequencer.track.playhead.index()
-  let phase_rat = sequencer.track.playhead.phase()
+  assert_true(clock.ticks > 0L)
+  let step = track.playhead.index()
+  let phase_rat = track.playhead.phase()
   let num = phase_rat.numerator
   let den = phase_rat.denominator
   let phase = phase_rat.to_double()

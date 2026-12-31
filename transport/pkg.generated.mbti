@@ -74,17 +74,6 @@ pub fn[T] Playhead::payload(Self[T]) -> T?
 pub fn[T] Playhead::phase(Self[T]) -> @time.Rational
 pub fn[T] Playhead::step_rate(Self[T]) -> StepRate
 
-pub struct Sequencer[T] {
-  track : Track[T]
-  // private fields
-}
-pub fn[T] Sequencer::Sequencer(Steps[T], @meter.Tempo, sample_rate~ : @meter.SampleRate, timing? : Timing) -> Self[T]
-pub fn[T] Sequencer::is_running(Self[T]) -> Bool
-pub fn[T] Sequencer::next_block(Self[T], @meter.BlockFrames) -> Block?
-pub fn[T] Sequencer::set_tempo(Self[T], @meter.Tempo) -> Unit
-pub fn[T] Sequencer::start(Self[T]) -> Unit
-pub fn[T] Sequencer::stop(Self[T]) -> Unit
-
 #derive(Eq, @debug.Debug)
 pub struct StepLayout {
   loop_length : Int32

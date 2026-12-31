@@ -33,7 +33,7 @@ fn make_track_patterns(
 }
 
 ///|
-test "prop: tracks on one clock match independent sequencers across tempo, start/stop, and any partition" {
+test "prop: tracks on one clock match the same tracks on clocks of their own across tempo, start/stop, and any partition" {
   @qc.quick_check_fn_error((
     values : (
       UInt32,
@@ -77,7 +77,7 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
 
     let shared_clock = @transport.Clock::at_start(initial_tempo, sample_rate)
     let tracks : Array[@transport.Track[Int32]] = []
-    let sequencers : Array[@transport.Sequencer[Int32]] = []
+    let solos : Array[Solo[Int32]] = []
     let track_traces : Array[Array[(Int64, Int32)]] = []
     let seq_traces : Array[Array[(Int64, Int32)]] = []
     for pattern in patterns {
@@ -87,8 +87,8 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
           shared_clock,
         ),
       )
-      sequencers.push(
-        @transport.Sequencer(
+      solos.push(
+        Solo(
           @transport.Steps::over(pattern[:], cycles=1),
           initial_tempo,
           sample_rate~,
@@ -99,8 +99,8 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
     }
 
     shared_clock.start()
-    for seq in sequencers {
-      seq.start()
+    for seq in solos {
+      seq.clock.start()
     }
 
     let mut sample = 0L
@@ -112,20 +112,20 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
           match op {
             ChangeTempo(tempo) => {
               shared_clock.set_tempo(tempo)
-              for seq in sequencers {
-                seq.set_tempo(tempo)
+              for seq in solos {
+                seq.clock.set_tempo(tempo)
               }
             }
             StopClock => {
               shared_clock.stop()
-              for seq in sequencers {
-                seq.stop()
+              for seq in solos {
+                seq.clock.stop()
               }
             }
             StartClock => {
               shared_clock.start()
-              for seq in sequencers {
-                seq.start()
+              for seq in solos {
+                seq.clock.start()
               }
             }
           }
@@ -145,16 +145,10 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
       guard shared_clock.next_block(frames) is Some(shared_block) else {
         assert_false(shared_clock.is_running())
         for t in 0..<track_count {
-          assert_true(sequencers[t].next_block(frames) is None)
-          assert_false(sequencers[t].is_running())
-          assert_eq(
-            tracks[t].playhead.index(),
-            sequencers[t].track.playhead.index(),
-          )
-          assert_eq(
-            tracks[t].playhead.phase(),
-            sequencers[t].track.playhead.phase(),
-          )
+          assert_true(solos[t].clock.next_block(frames) is None)
+          assert_false(solos[t].clock.is_running())
+          assert_eq(tracks[t].playhead.index(), solos[t].track.playhead.index())
+          assert_eq(tracks[t].playhead.phase(), solos[t].track.playhead.phase())
         }
         sample += length.to_int64()
         continue
@@ -166,23 +160,17 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
           track_traces[t].push((sample + offset.to_int64(), payload))
         }
 
-        guard sequencers[t].next_block(frames) is Some(seq_block) else {
-          fail("expected running sequencer block")
+        guard solos[t].clock.next_block(frames) is Some(seq_block) else {
+          fail("expected a block of a running clock")
         }
-        while sequencers[t].track.next_hit(seq_block)
+        while solos[t].track.next_hit(seq_block)
               is Some({ offset, payload: Some(payload), .. }) {
           assert_true(offset >= 0 && offset < length)
           seq_traces[t].push((sample + offset.to_int64(), payload))
         }
 
-        assert_eq(
-          tracks[t].playhead.index(),
-          sequencers[t].track.playhead.index(),
-        )
-        assert_eq(
-          tracks[t].playhead.phase(),
-          sequencers[t].track.playhead.phase(),
-        )
+        assert_eq(tracks[t].playhead.index(), solos[t].track.playhead.index())
+        assert_eq(tracks[t].playhead.phase(), solos[t].track.playhead.phase())
       }
       sample += length.to_int64()
     }
@@ -193,7 +181,7 @@ test "prop: tracks on one clock match independent sequencers across tempo, start
 }
 
 ///|
-test "prop: tracks on one clock match independent sequencers when observing all steps including rests" {
+test "prop: tracks on one clock match the same tracks on clocks of their own when observing all steps including rests" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt32, UInt64, Array[UInt32]),
   ) => {
@@ -209,7 +197,7 @@ test "prop: tracks on one clock match independent sequencers when observing all 
 
     let shared_clock = @transport.Clock::at_start(initial_tempo, sample_rate)
     let tracks : Array[@transport.Track[Int32]] = []
-    let sequencers : Array[@transport.Sequencer[Int32]] = []
+    let solos : Array[Solo[Int32]] = []
     let track_traces : Array[Array[(Int64, Int32, Int32?)]] = []
     let seq_traces : Array[Array[(Int64, Int32, Int32?)]] = []
     for pattern in patterns {
@@ -219,8 +207,8 @@ test "prop: tracks on one clock match independent sequencers when observing all 
           shared_clock,
         ),
       )
-      sequencers.push(
-        @transport.Sequencer(
+      solos.push(
+        Solo(
           @transport.Steps::over(pattern[:], cycles=1),
           initial_tempo,
           sample_rate~,
@@ -231,8 +219,8 @@ test "prop: tracks on one clock match independent sequencers when observing all 
     }
 
     shared_clock.start()
-    for seq in sequencers {
-      seq.start()
+    for seq in solos {
+      seq.clock.start()
     }
 
     let mut sample = 0L
@@ -256,10 +244,10 @@ test "prop: tracks on one clock match independent sequencers when observing all 
           track_traces[t].push((sample + offset.to_int64(), step, payload))
         }
 
-        guard sequencers[t].next_block(frames) is Some(seq_block) else {
-          fail("expected sequencer block")
+        guard solos[t].clock.next_block(frames) is Some(seq_block) else {
+          fail("expected a block of its own clock")
         }
-        while sequencers[t].track.next(seq_block)
+        while solos[t].track.next(seq_block)
               is Some({ index: step, offset, payload, }) {
           seq_traces[t].push((sample + offset.to_int64(), step, payload))
         }
@@ -454,20 +442,20 @@ test "prop: a single restart on the shared clock reaches every track at the same
     assert_true(clock.next_block(@meter.BlockFrames(128)) is None)
 
     // One restart aligns every track at sample 0 (offset 0 of the first block)
-    // and reproduces fresh independent sequencers identically.
+    // and plays what fresh tracks on clocks of their own play.
     clock.start()
     assert_true(clock.is_running())
-    let fresh_seqs : Array[@transport.Sequencer[Int32]] = []
+    let fresh_solos : Array[Solo[Int32]] = []
     let restarted_traces : Array[Array[(Int64, Int32)]] = []
     let fresh_traces : Array[Array[(Int64, Int32)]] = []
     for pattern in patterns {
-      let seq = @transport.Sequencer(
+      let seq = Solo(
         @transport.Steps::over(pattern[:], cycles=1),
         tempo,
         sample_rate~,
       )
-      seq.start()
-      fresh_seqs.push(seq)
+      seq.clock.start()
+      fresh_solos.push(seq)
       restarted_traces.push([])
       fresh_traces.push([])
     }
@@ -491,10 +479,10 @@ test "prop: a single restart on the shared clock reaches every track at the same
               is Some({ offset, payload: Some(payload), .. }) {
           restarted_traces[t].push((sample + offset.to_int64(), payload))
         }
-        guard fresh_seqs[t].next_block(frames) is Some(seq_block) else {
-          fail("expected sequencer block")
+        guard fresh_solos[t].clock.next_block(frames) is Some(seq_block) else {
+          fail("expected a block of its own clock")
         }
-        while fresh_seqs[t].track.next_hit(seq_block)
+        while fresh_solos[t].track.next_hit(seq_block)
               is Some({ offset, payload: Some(payload), .. }) {
           fresh_traces[t].push((sample + offset.to_int64(), payload))
         }
@@ -854,18 +842,30 @@ test "tempo change 120 to 60 BPM at sample 6000 across two tracks" {
 }
 
 ///|
-/// Reads one step of a 6001-frame block, then takes the next 6000 frames,
-/// samples 6001 up to 12001.
-fn unread_step_is_dropped(
-  track : @transport.Track[Int32],
-  next_block : (Int32) -> @transport.Block? raise,
-) -> Unit raise {
-  guard next_block(6001) is Some(b0) else { fail("expected b0") }
+test "an unread step is dropped" {
+  let clock = @transport.Clock::at_start(
+    @meter.Tempo(120.0),
+    @meter.SampleRate(48000.0),
+  )
+  let steps = @transport.Steps(
+    [
+      for i in 0..<16 => Some(i)
+    ],
+    @transport.StepRate(steps=16),
+  )
+  let track = @transport.Track(steps, clock)
+  clock.start()
+  guard clock.next_block(@meter.BlockFrames(6001)) is Some(b0) else {
+    fail("expected b0")
+  }
   assert_true(
     track.next(b0) is Some({ index: 0, offset: 0, payload: Some(0), }),
   )
-  // Step 1 at offset 6000 is left unread.
-  guard next_block(6000) is Some(b1) else { fail("expected b1") }
+  // Step 1 at offset 6000 is left unread. The next block is samples 6001 up
+  // to 12001.
+  guard clock.next_block(@meter.BlockFrames(6000)) is Some(b1) else {
+    fail("expected b1")
+  }
   assert_true(track.next(b0) is None)
   assert_true(track.next_hit(b0) is None)
   // The first step delivered is step 2, at sample 12000.
@@ -876,29 +876,6 @@ fn unread_step_is_dropped(
   assert_true(track.next(b0) is None)
   assert_true(track.next(b1) is None)
   assert_true(track.next(b0) is None)
-}
-
-///|
-test "an unread step is dropped, on a shared track and on a sequencer" {
-  let steps = @transport.Steps(
-    [
-      for i in 0..<16 => Some(i)
-    ],
-    @transport.StepRate(steps=16),
-  )
-  let tempo = @meter.Tempo(120.0)
-  let sample_rate = @meter.SampleRate(48000.0)
-  let clock = @transport.Clock::at_start(tempo, sample_rate)
-  let track = @transport.Track(steps, clock)
-  clock.start()
-  unread_step_is_dropped(track, frames => {
-    clock.next_block(@meter.BlockFrames(frames))
-  })
-  let sequencer = @transport.Sequencer(steps, tempo, sample_rate~)
-  sequencer.start()
-  unread_step_is_dropped(sequencer.track, frames => {
-    sequencer.next_block(@meter.BlockFrames(frames))
-  })
 }
 
 ///|
