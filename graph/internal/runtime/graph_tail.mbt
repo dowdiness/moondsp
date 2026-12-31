@@ -342,6 +342,13 @@ fn seconds_until(
         heard(input).then(gain, 0.0)
       }
       // The last value is held until the next moment.
+      Comb(input~, pitch~, decay~, ..) => {
+        let dec = ranges[decay].most.min(@dsp.COMB_MAX_DECAY_S).max(0.0)
+        let p = ranges[pitch].most.max(@dsp.COMB_MIN_PITCH_HZ)
+        let share = @dsp.Comb::loop_gain(p, dec)
+        // 75 dB fall is 1.25 * T60 (60 dB).
+        heard(input).then(sum_of_turns(share), dec * 1.25)
+      }
       SampleHold(input~, rate~) =>
         heard(input).then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
       Output(input~) => heard(input)

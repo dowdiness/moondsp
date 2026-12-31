@@ -61,8 +61,10 @@ pub const MAX_PAST : Double = 348.0
 pub fn[K] Patch::past(self : Patch[K]) -> Double {
   let mut seconds = 0.0
   for node in self.template.graph().raw().optimized_nodes() {
-    if node is Ago(longest~, ..) {
-      seconds += longest
+    match node {
+      Ago(longest~, ..) => seconds += longest
+      Comb(_) => seconds += 1.0 / @dsp.COMB_MIN_PITCH_HZ
+      _ => ()
     }
   }
   seconds
@@ -644,6 +646,7 @@ pub fn[K] PatchBuilder::oscillator(
   freq : &SignalInput,
   waveform~ : Waveform,
   phase? : Signal[K],
+  feedback? : &SignalInput,
   pitch_mod? : Signal[K],
 ) -> Signal[K] {
   guard self.moving_input(freq, argument="freq") is Some(freq_id) else {
@@ -657,6 +660,14 @@ pub fn[K] PatchBuilder::oscillator(
         _ => return self.fail_signal(CrossBuilderSignal)
       }
   }
+  let feedback_id : Int32? = match feedback {
+    None => None
+    Some(fb) =>
+      match self.moving_input(fb, argument="feedback") {
+        Some(fid) => Some(fid)
+        None => return { builder: self, id: None, }
+      }
+  }
   let pitch_mod_id : Int32? = match pitch_mod {
     None => None
     Some(m) =>
@@ -666,7 +677,13 @@ pub fn[K] PatchBuilder::oscillator(
       }
   }
   self.add_node(
-    Oscillator(input=freq_id, waveform~, phase=phase_id, pitch_mod=pitch_mod_id),
+    Oscillator(
+      input=freq_id,
+      waveform~,
+      phase=phase_id,
+      feedback=feedback_id,
+      pitch_mod=pitch_mod_id,
+    ),
   )
 }
 
@@ -1174,6 +1191,30 @@ pub fn[K] Signal::rate(self : Signal[K], hertz : &SignalInput) -> Signal[K] {
     return { ..self, id: None, }
   }
   self.builder.add_node(SampleHold(input=id, rate~))
+}
+
+///|
+/// Short per-voice tuned comb resonator (Karplus-Strong / waveguide body) tuned
+/// to `pitch` Hz, with T60 `decay` in seconds and loop damping `damp` in `[0, 1]`.
+pub fn[K] Signal::comb(
+  self : Signal[K],
+  pitch : &SignalInput,
+  decay~ : &SignalInput = 1.0,
+  damp~ : &SignalInput = 0.5,
+) -> Signal[K] {
+  guard self.id is Some(id) else { return self }
+  guard self.builder.moving_input(pitch, argument="pitch") is Some(pitch_id) else {
+    return { ..self, id: None, }
+  }
+  guard self.builder.moving_input(decay, argument="decay") is Some(decay_id) else {
+    return { ..self, id: None, }
+  }
+  guard self.builder.moving_input(damp, argument="damp") is Some(damp_id) else {
+    return { ..self, id: None, }
+  }
+  self.builder.add_node(
+    Comb(input=id, pitch=pitch_id, decay=decay_id, damp=damp_id),
+  )
 }
 
 ///|

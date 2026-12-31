@@ -149,11 +149,13 @@ the other methods for samples do nothing.
 <!-- LIVE_PARTS_START -->
 <dl>
   <dt>sine(pitch, bend = 0), also saw, square and tri</dt><dd>a wave from -1 to 1. <code>bend</code> shifts its place, in turns, so another wave can bend it</dd>
+  <dt>fb_sine(pitch, feedback, bend = 0)</dt><dd>a sine wave that bends itself from its own last samples. <code>feedback</code> goes from 0 to 1</dd>
   <dt>noise()</dt><dd>noise from -1 to 1. Every note has the same, and two in one sound differ</dd>
   <dt>.lpf(cutoff, q = 0.707), also .hpf and .bpf</dt><dd>what stands before the dot, through a filter</dd>
   <dt>.gain(amount)</dt><dd>what stands before the dot, times <code>amount</code></dd>
   <dt>max(a, b), also min</dt><dd>the larger of two values at each moment, or the smaller</dd>
   <dt>.ago(time)</dt><dd>what stands before the dot, as it was <code>time</code> seconds ago</dd>
+  <dt>.comb(pitch, decay = 1, damp = 0.5)</dt><dd>what stands before the dot, through a tuned comb resonator (from 50 Hz up), decaying in <code>decay</code> seconds (0 to 30) with <code>damp</code> (0 to 1) softening highs</dd>
   <dt>.warm(amount)</dt><dd>what stands before the dot, with what is loud in it rounded. More is rounder and louder</dd>
   <dt>.fold(amount)</dt><dd>what stands before the dot, with what is loud in it turned back, again and again</dd>
   <dt>.crush(bits)</dt><dd>what stands before the dot, rounded to steps of loudness. Fewer bits are rougher</dd>

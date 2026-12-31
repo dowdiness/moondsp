@@ -53,6 +53,7 @@ TYPES = (
     ("3dsp", "12LoopLoudness", ("12LoopLoudness12LoopLoudness",)),
     ("3dsp", "10Waveshaper", ("10Waveshaper10Waveshaper",)),
     ("3dsp", "10SampleHold", ("10SampleHold10SampleHold",)),
+    ("3dsp", "4Comb", ("4Comb4Comb",)),
     # Its `range` is asked when a sound is built.
     ("3dsp", "11Calculation", ("11Calculation5range",)),
     # The envelope since #458 stage C1; its setters run during render when a
@@ -196,6 +197,7 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "3Ago", ("set__times", "reach", "read", "write", "reset")),
     ("3dsp", "10Waveshaper", ("tick",)),
     ("3dsp", "10SampleHold", ("tick",)),
+    ("3dsp", "4Comb", ("tick",)),
     ("3dsp", "11Calculation", ("run",)),
     ("3dsp", "12LoopLoudness", ("limit",)),
     (

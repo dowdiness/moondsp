@@ -97,6 +97,8 @@ pub fn CompiledGraph::is_voice_finished(self : CompiledGraph) -> Bool {
       // A wave can go on in it that an envelope has long silenced.
       Ago(ago~, ..) if !ago.is_silent() && self.quiet_frames < self.patience =>
         return false
+      Comb(comb~, ..) if !comb.is_silent() && self.quiet_frames < self.patience =>
+        return false
       _ => ()
     }
   }

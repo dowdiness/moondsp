@@ -29,7 +29,13 @@ pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
   /// An oscillator at the frequency, in Hz, that node `input` gives.
-  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?, pitch_mod~ : I?)
+  Oscillator(
+    input~ : I,
+    waveform~ : Waveform,
+    phase~ : I?,
+    feedback~ : I?,
+    pitch_mod~ : I?,
+  )
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -52,6 +58,8 @@ pub(all) enum DspNode[I] {
   )
   /// What `input` was as many seconds ago as `time` gives, up to `longest`.
   Ago(input~ : I, time~ : I, longest~ : Double)
+  /// `@dsp.Comb`, tuned to `pitch` Hz with `decay` seconds T60 and `damp` in [0, 1].
+  Comb(input~ : I, pitch~ : I, decay~ : I, damp~ : I)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mix(left~ : I, right~ : I)
   Calculate(left~ : I, right~ : I, calculation~ : @dsp.Calculation)
@@ -96,17 +104,19 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Param(default~), Param(default=other_default)) =>
       same_value(default, other_default)
     (
-      Oscillator(input~, waveform~, phase~, pitch_mod~),
+      Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~),
       Oscillator(
         input=other_input,
         waveform=other_waveform,
         phase=other_phase,
+        feedback=other_feedback,
         pitch_mod=other_pitch_mod,
       ),
     ) =>
       input == other_input &&
       waveform == other_waveform &&
       phase == other_phase &&
+      feedback == other_feedback &&
       pitch_mod == other_pitch_mod
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
     (ExternalInput(channels~), ExternalInput(channels=other_channels)) =>
@@ -169,6 +179,19 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
       input == other_input &&
       time == other_time &&
       same_value(longest, other_longest)
+    (
+      Comb(input~, pitch~, decay~, damp~),
+      Comb(
+        input=other_input,
+        pitch=other_pitch,
+        decay=other_decay,
+        damp=other_damp,
+      ),
+    ) =>
+      input == other_input &&
+      pitch == other_pitch &&
+      decay == other_decay &&
+      damp == other_damp
     (
       Gain(input~, envelope~, amount~),
       Gain(input=other_input, envelope=other_envelope, amount=other_amount),
@@ -250,6 +273,7 @@ pub fn[I] DspNode::kind(self : DspNode[I]) -> NodeKind {
     Filter(_) => Filter
     Delay(_) => Delay
     Ago(_) => Ago
+    Comb(_) => Comb
     Gain(_) => Gain
     Mix(_) => Mix
     Calculate(_) => Calculate
@@ -284,13 +308,16 @@ pub fn[I] DspNode::each_input(
     Vibrato(_) => ()
     SamplePlayer(pitch_mod=Some(mod), ..) => f(Input0, mod)
     SamplePlayer(pitch_mod=None, ..) => ()
-    Oscillator(input~, phase~, pitch_mod~, ..) => {
+    Oscillator(input~, phase~, feedback~, pitch_mod~, ..) => {
       f(Input0, input)
       if phase is Some(phase) {
         f(Input1, phase)
       }
       if pitch_mod is Some(mod) {
         f(Input2, mod)
+      }
+      if feedback is Some(fb) {
+        f(Input3, fb)
       }
     }
     Gain(input~, envelope=second, ..) => {
@@ -306,6 +333,12 @@ pub fn[I] DspNode::each_input(
     Ago(input~, time~, ..) => {
       f(Input0, input)
       f(Input1, time)
+    }
+    Comb(input~, pitch~, decay~, damp~) => {
+      f(Input0, input)
+      f(Input1, pitch)
+      f(Input2, decay)
+      f(Input3, damp)
     }
     Waveshape(input~, amount~, ..) => {
       f(Input0, input)
@@ -363,16 +396,29 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
       let input = f(input)
       Filter(input~, mode~, cutoff=f(cutoff), q~)
     }
-    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
+    Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~) => {
       let input = f(input)
       let phase = phase.map(f)
-      Oscillator(input~, waveform~, phase~, pitch_mod=pitch_mod.map(f))
+      let feedback = feedback.map(f)
+      Oscillator(
+        input~,
+        waveform~,
+        phase~,
+        feedback~,
+        pitch_mod=pitch_mod.map(f),
+      )
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)
     Ago(input~, time~, longest~) => {
       let input = f(input)
       Ago(input~, time=f(time), longest~)
+    }
+    Comb(input~, pitch~, decay~, damp~) => {
+      let input = f(input)
+      let pitch = f(pitch)
+      let decay = f(decay)
+      Comb(input~, pitch~, decay~, damp=f(damp))
     }
     Gain(input~, envelope~, amount~) => {
       let input = f(input)
@@ -792,6 +838,7 @@ pub fn classify_rates(
       | Filter(_)
       | Delay(_)
       | Ago(_)
+      | Comb(_)
       | Waveshape(_)
       | SampleHold(_)
       | Vibrato(_) => SignalRate::AudioRate
