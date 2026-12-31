@@ -53,22 +53,36 @@ priv struct NotationVocabulary[W] {
   /// Reads one word at the cursor, which is not at a rest.
   read_word : (NotationCursor) -> W raise SourceProblem
   random_drop : RandomDrop
+  /// Whether standalone `-` tokens extend the preceding step's slot weight.
+  allow_ties : Bool
 }
 
 ///|
 /// The names `s("…")` and `.s("…")` accept (ADR-0050).
 fn sounds_of(catalog : @palette.Catalog) -> NotationVocabulary[@palette.Sound] {
-  { read_word: cursor => cursor.read_sound(catalog), random_drop: Allowed, }
+  {
+    read_word: cursor => cursor.read_sound(catalog),
+    random_drop: Allowed,
+    allow_ties: false,
+  }
 }
 
 ///|
 fn pitches() -> NotationVocabulary[Pitch] {
-  { read_word: NotationCursor::read_pitch, random_drop: Allowed, }
+  {
+    read_word: NotationCursor::read_pitch,
+    random_drop: Allowed,
+    allow_ties: false,
+  }
 }
 
 ///|
 fn chord_names() -> NotationVocabulary[ChordName] {
-  { read_word: NotationCursor::read_chord_name, random_drop: Allowed, }
+  {
+    read_word: NotationCursor::read_chord_name,
+    random_drop: Allowed,
+    allow_ties: false,
+  }
 }
 
 ///|
@@ -76,17 +90,26 @@ fn control_numbers(name : String) -> NotationVocabulary[ControlNumber] {
   {
     read_word: NotationCursor::read_control_number,
     random_drop: Refused(name),
+    allow_ties: false,
   }
 }
 
 ///|
 fn slice_indices(count : Int32) -> NotationVocabulary[Int32] {
-  { read_word: cursor => cursor.read_slice_index(count), random_drop: Allowed, }
+  {
+    read_word: cursor => cursor.read_slice_index(count),
+    random_drop: Allowed,
+    allow_ties: false,
+  }
 }
 
 ///|
 fn struct_steps() -> NotationVocabulary[Bool] {
-  { read_word: NotationCursor::read_struct_step, random_drop: Allowed, }
+  {
+    read_word: NotationCursor::read_struct_step,
+    random_drop: Allowed,
+    allow_ties: true,
+  }
 }
 
 ///|
@@ -434,10 +457,46 @@ fn[W] NotationParser::parse_layer(
   let mut weighted : @pattern.WeightedSlots[NotationStep[W]]? = None
   while !cursor.at_end() && !cursor.next_is(',') && !cursor.next_is(']') {
     let step_start = cursor.pos
-    let step = self.parse_step()
+    if self.vocabulary.allow_ties && cursor.next_is('-') {
+      raise cursor.mistake(step_start, "a tie '-' must follow a step")
+    }
+    let mut step = self.parse_step()
+    continue_layer(cursor)
+    if self.vocabulary.allow_ties && !cursor.at_end() && cursor.next_is('-') {
+      let has_explicit_weight = step.weight is Some(_)
+      let first_tie_start = cursor.pos
+      let mut total_slots = 1
+      while !cursor.at_end() && cursor.next_is('-') {
+        let tie_start = cursor.pos
+        cursor.pos += 1
+        cursor.require_step_boundary()
+        guard !has_explicit_weight else {
+          raise cursor.mistake(
+            tie_start, "cannot combine tie '-' with '@' weight",
+          )
+        }
+        guard !(step.body is Group(_, _)) && step.modifiers.is_empty() else {
+          raise cursor.mistake(
+            tie_start, "tie '-' cannot follow a group or modifier; use '@n' to stretch a whole step",
+          )
+        }
+        total_slots += 1
+        let slots = @pattern.SlotWeight(total_slots) catch {
+          _ =>
+            raise cursor.mistake(
+              tie_start,
+              "step duration with ties must be at most \{@pattern.SLOT_WEIGHT_LIMIT}",
+            )
+        }
+        step = {
+          ..step,
+          weight: Some({ slots, span: cursor.span_from(first_tie_start), }),
+        }
+        cursor.skip_spaces()
+      }
+    }
     if weighted is None && step.slots() == @pattern.SlotWeight::one() {
       equal.push(step)
-      continue_layer(cursor)
       continue
     }
     let next = try {
@@ -454,7 +513,6 @@ fn[W] NotationParser::parse_layer(
         )
     }
     weighted = Some(next)
-    continue_layer(cursor)
   }
   let steps = match weighted {
     Some(slots) => RelativeDurations(slots)

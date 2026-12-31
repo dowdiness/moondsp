@@ -146,15 +146,19 @@ fn record_pattern_node_kinds(
         }
       })
     }
-    Slice(left, right, _) => {
-      seen.insert(KSlice)
+    Retrigger(left, right, slice_count~) => {
+      if slice_count is Some(_) {
+        seen.insert(KSlice)
+      } else {
+        seen.insert(KStruct)
+      }
       record_pattern_node_kinds(left, seen)
-      record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
-    }
-    Struct(left, right) => {
-      seen.insert(KStruct)
-      record_pattern_node_kinds(left, seen)
-      record_pattern_tree_kinds(right, seen, _ => seen.insert(KPulse))
+      record_pattern_tree_kinds(right, seen, leaf => {
+        match leaf {
+          Slice(_) => seen.insert(KSliceIndex)
+          Pulse => seen.insert(KPulse)
+        }
+      })
     }
     Control(left, _, right) => {
       match right {
@@ -960,5 +964,19 @@ test "composed parsed Mini patterns keep only heard required samples" {
     let prepared = @song.from_pattern(pattern, catalog~)
     let names = prepared.info().samples[:].map(sample => sample.sound.name())
     assert_eq(names, ["burst"], msg=label)
+  }
+}
+
+///|
+test ".struct and .ply composition parity between ScoreVM and ScoreProgram" {
+  let catalog = @palette.Catalog::standard()
+  let sources = [
+    "note(\"C4 E4 G4\").struct(\"t ~ t -\").ply(2)", "note(\"C4 E4 G4\").ply(2).struct(\"t ~ t -\")",
+    "chord(\"C Am\").slow(2).struct(\"t - - t - - t -\").ply(2)", "note(\"C4 E4 G4\").struct(\"t(3,8)\").rev().ply(2)",
+  ]
+  for source in sources {
+    let direct = PlaybackInput::text(source, catalog~).to_song()
+    let parsed = @song.from_pattern(parse(source, catalog~), catalog~)
+    assert_true(check_compiled_parity(direct, parsed, source), msg=source)
   }
 }

@@ -164,8 +164,7 @@ test "each expression has the document's musical seed and only backward edges" {
       Chord,
       Voice,
       Number,
-      SliceIndex,
-      Pulse,
+      Trigger,
       Signal,
       Frame,
       Reference,
@@ -179,8 +178,7 @@ test "each expression has the document's musical seed and only backward edges" {
       Every,
       Jux,
       Instruments,
-      Slice,
-      Struct,
+      Retrigger,
       Control,
     ] {
     assert_true(seen.contains(operation), msg="\{Repr(operation)}")

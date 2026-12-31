@@ -115,13 +115,9 @@ fn validate_pattern_expr(
         depth + 1,
       )
     }
-    Slice(base, indices, _) => {
+    Retrigger(base, triggers, ..) => {
       visit_child(base)
-      validate_pattern_tree(indices, _ => (), visits, depth + 1)
-    }
-    Struct(base, rhythm) => {
-      visit_child(base)
-      validate_pattern_tree(rhythm, _ => (), visits, depth + 1)
+      validate_pattern_tree(triggers, _ => (), visits, depth + 1)
     }
     Control(base, control, Leaf(Value(value))) => {
       visit_child(base)
@@ -380,26 +376,27 @@ fn ScoreWriter::write_pattern_expr(
       })
       self.emit(Instruments(base_node, voices_node), at)
     }
-    Slice(base, indices, count) => {
+    Retrigger(base, triggers, slice_count~) => {
       let base_node = write_child(base)
-      let indices_node = self.write_pattern_tree(indices, memo, at, index => {
-        self.emit(
-          SliceIndex(
-            count,
-            index,
-            semantic_atom_name("slice", "\{count}:\{index}"),
-          ),
-          at,
-        )
+      let triggers_node = self.write_pattern_tree(triggers, memo, at, trigger => {
+        match (slice_count, trigger) {
+          (Some(count), Slice(index)) =>
+            self.emit(
+              Trigger(
+                Some(
+                  (
+                    count,
+                    index,
+                    semantic_atom_name("slice", "\{count}:\{index}"),
+                  ),
+                ),
+              ),
+              at,
+            )
+          _ => self.emit(Trigger(None), at)
+        }
       })
-      self.emit(Slice(base_node, indices_node, count), at)
-    }
-    Struct(base, rhythm) => {
-      let base_node = write_child(base)
-      let rhythm_node = self.write_pattern_tree(rhythm, memo, at, _ => {
-        self.emit(Pulse, at)
-      })
-      self.emit(Struct(base_node, rhythm_node), at)
+      self.emit(Retrigger(base_node, triggers_node, slice_count), at)
     }
     Control(base, control, values) => {
       let base_node = write_child(base)

@@ -336,10 +336,8 @@ fn eval_upper_expr(
         let right = eval_upper_voice(voices, voice_pos(node), Ref(0))
         child(base).merge_values(right, apply_voice_change)
       }
-      Slice(base, indices, _) =>
-        child(base).retrigger_structure(eval_upper_structure(indices))
-      Struct(base, rhythm) =>
-        child(base).retrigger_structure(eval_upper_structure(rhythm))
+      Retrigger(base, triggers, ..) =>
+        child(base).retrigger_structure(eval_upper_structure(triggers))
       Control(inner, Common(GateRatio), values) => {
         let signal = eval_upper_gate(values)
         child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
@@ -493,8 +491,7 @@ pub fn PatternExpr::each_heard_sample_at(
         Play(_) | Chord(_, _) => false
         Combine(structure) => structure.any_child(may_set_hold)
         Reference(_, child, ..)
-        | Slice(child, _, _)
-        | Struct(child, _)
+        | Retrigger(child, _, ..)
         | Instruments(child, _) => may_set_hold(child)
         Jux(base, changed) => may_set_hold(base) || may_set_hold(changed)
         Control(child, control, _) =>
@@ -510,7 +507,7 @@ pub fn PatternExpr::each_heard_sample_at(
       Chord(sound, _) => add(sound, expr_pos(expr))
       Combine(structure) =>
         structure.each_child(child => collect_reachable(child, outer_held))
-      Reference(_, child, ..) | Slice(child, _, _) | Struct(child, _) =>
+      Reference(_, child, ..) | Retrigger(child, _, ..) =>
         collect_reachable(child, outer_held)
       Control(child, control, values) =>
         match (control, values) {

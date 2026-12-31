@@ -304,18 +304,23 @@ fn build_pattern_expr_graph(
           Jux(changed) =>
             @score.PatternExpr(Jux(lower(child, delta), lower(changed, delta)))
           Slice(count, syntax) => {
-            let indices = lower_notation_to_pattern_tree(syntax, (index, _) =>
-              index)
-            @score.PatternExpr(Slice(lower(child, delta), indices, count))
+            let triggers = lower_notation_to_pattern_tree(syntax, (index, _) => {
+              @score.RetriggerLeaf::Slice(index)
+            })
+            @score.PatternExpr(
+              Retrigger(lower(child, delta), triggers, slice_count=Some(count)),
+            )
           }
           Struct(syntax) => {
-            let rhythm : @score.PatternTree[Unit] = fold_notation(
+            let triggers : @score.PatternTree[@score.RetriggerLeaf] = fold_notation(
               syntax,
               rest=_ => Combine(Silence),
-              word=(hit, _) => if hit { Leaf(()) } else { Combine(Silence) },
+              word=(hit, _) => if hit { Leaf(Pulse) } else { Combine(Silence) },
               combine=(s, _) => Combine(s),
             )
-            @score.PatternExpr(Struct(lower(child, delta), rhythm))
+            @score.PatternExpr(
+              Retrigger(lower(child, delta), triggers, slice_count=None),
+            )
           }
           Control(control, value) => {
             let node = @score.PatternExpr(

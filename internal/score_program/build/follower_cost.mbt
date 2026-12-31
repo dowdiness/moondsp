@@ -132,7 +132,7 @@ pub fn CostAnalyzer::most_follower_reads(
         }
         visit(node.child(image, 0), route, players)
       }
-      Slice | Struct | Control => visit(node.child(image, 0), route, players)
+      Retrigger | Control => visit(node.child(image, 0), route, players)
       _ =>
         for i in 0..<node.child_count(image) {
           visit(node.child(image, i), route, players)

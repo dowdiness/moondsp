@@ -117,7 +117,7 @@ fn Instruction::heard(self : Instruction) -> Heard {
     Silence(_) => { instruments: no_instrument, coverage: Silent, }
     Note({ sound, .. }, _, _) | Chord(sound, _, _, _) | Voice(sound, _) =>
       { instruments: InstrumentSet::of(sound), coverage: Continuous, }
-    Number(_, _) | SliceIndex(_, _, _) | Pulse | Signal(_, _, _) =>
+    Number(_, _) | Trigger(_) | Signal(_, _, _) =>
       { instruments: no_instrument, coverage: Continuous, }
     Stack(nodes, _) => all(nodes, Silent, Coverage::together)
     Jux(base, changed) => both(base, changed, Coverage::together)
@@ -130,10 +130,7 @@ fn Instruction::heard(self : Instruction) -> Heard {
       } else {
         child.heard
       }
-    Degrade(child, _, _)
-    | Slice(child, _, _)
-    | Struct(child, _)
-    | Scramble(child, _) =>
+    Degrade(child, _, _) | Retrigger(child, _, _) | Scramble(child, _) =>
       { ..child.heard, coverage: child.heard.coverage.with_gaps(), }
     Instruments(base, later) => base.heard.replaced_by(later.heard)
     Frame(child, _)

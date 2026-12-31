@@ -80,8 +80,7 @@ priv enum Instruction {
   Chord(@palette.Sound, Array[Int32], @identity.SourceAtomId?, String)
   Voice(@palette.Sound, String)
   Number(String, Double)
-  SliceIndex(Int32, Int32, String)
-  Pulse
+  Trigger((Int32, Int32, String)?)
   Signal(String, MiniSignal, @identity.SourceAtomId?)
   Frame(WrittenNode, @identity.SourceFrameId)
   Reference(WrittenNode, ReferenceOrigin, String)
@@ -102,8 +101,7 @@ priv enum Instruction {
   Every(WrittenNode, WrittenNode, @time.CycleCount)
   Jux(WrittenNode, WrittenNode)
   Instruments(WrittenNode, WrittenNode)
-  Slice(WrittenNode, WrittenNode, Int32)
-  Struct(WrittenNode, WrittenNode)
+  Retrigger(WrittenNode, WrittenNode, Int32?)
   Control(WrittenNode, @score.ScoreControl, ControlSource)
   /// Notes, and what gives a value in the brackets of an effect after them. Only the
   /// effect reads it, on its own clock.
@@ -153,8 +151,8 @@ fn Instruction::identity(
         "control:\{control}:\{value}",
         semantic_atom_name("control", "\{control}:\{value}"),
       )
-    SliceIndex(count, index, name) => atom("slice:\{count}:\{index}", name)
-    Pulse => atom("struct", semantic_atom_name("struct", "pulse"))
+    Trigger(Some((count, index, name))) => atom("slice:\{count}:\{index}", name)
+    Trigger(None) => atom("struct", semantic_atom_name("struct", "pulse"))
     Signal(control, signal, _) => {
       let signature = signal.signature()
       let shaped = @identity.ContentSeed::from_text(
@@ -199,9 +197,9 @@ fn Instruction::identity(
       branch("every", [base, changed], n.count.to_string())
     Jux(base, changed) => branch("jux", [base, changed], "")
     Instruments(base, provider) => branch("instruments", [base, provider], "")
-    Slice(base, provider, count) =>
+    Retrigger(base, provider, Some(count)) =>
       branch("slice", [base, provider], count.to_string())
-    Struct(base, provider) => branch("struct", [base, provider], "")
+    Retrigger(base, provider, None) => branch("struct", [base, provider], "")
     Control(base, control, Fixed(value)) => {
       let name = control.name()
       let value_seed = @identity.ContentSeed::from_text(
@@ -255,8 +253,8 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
       Chord(sound=sound.code(), pitches~, atom=serial(atom))
     Voice(sound, _) => Voice(sound=sound.code())
     Number(_, value) => Number(value)
-    SliceIndex(count, index, _) => SliceIndex(count~, index~)
-    Pulse => Pulse
+    Trigger(Some((count, index, _))) => Trigger(slice=Some((count, index)))
+    Trigger(None) => Trigger(slice=None)
     Signal(_, { shape, low, high, rate, }, atom) =>
       Signal(
         shape=signal_shape_code(shape),
@@ -308,8 +306,8 @@ fn Instruction::record(self : Instruction) -> @layout.NodeRecord {
     Every(base, changed, n) => Every(base.node, changed.node, period=n.count)
     Jux(base, changed) => Jux(base.node, changed.node)
     Instruments(base, provider) => Instruments(base.node, provider.node)
-    Slice(base, provider, count) => Slice(base.node, provider.node, count~)
-    Struct(base, provider) => Struct(base.node, provider.node)
+    Retrigger(base, provider, slice_count) =>
+      Retrigger(base.node, provider.node, slice_count~)
     Control(base, control, Fixed(value)) =>
       Control(base.node, setting=Fixed(value), keys=control_keys(control))
     Control(base, control, Provider(provider)) =>

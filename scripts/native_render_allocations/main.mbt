@@ -905,12 +905,24 @@ fn probe_score_vm() -> Double {
       Leaf(Signal(Ramp, low=200.0, high=2000.0, rate=ts2)),
     ),
   )
-  let slice_indices : @score.PatternTree[Int32] = Combine(
-    Sequence(ReadOnlyArray::from_array([Leaf(0), Leaf(1), Leaf(2)])),
+  let slice_indices : @score.PatternTree[@score.RetriggerLeaf] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([Leaf(Slice(0)), Leaf(Slice(1)), Leaf(Slice(2))]),
+    ),
   )
-  let sliced = @score.PatternExpr(Slice(rich, slice_indices, 3))
+  let sliced = @score.PatternExpr(
+    Retrigger(rich, slice_indices, slice_count=Some(3)),
+  )
+  let struct_rhythm : @score.PatternTree[@score.RetriggerLeaf] = Combine(
+    Sequence(
+      ReadOnlyArray::from_array([Leaf(Pulse), Combine(Silence), Leaf(Pulse)]),
+    ),
+  )
+  let structured = @score.PatternExpr(
+    Retrigger(rich, struct_rhythm, slice_count=None),
+  )
   let combined = @score.PatternExpr(
-    Combine(Stack(ReadOnlyArray::from_array([rich, sliced]))),
+    Combine(Stack(ReadOnlyArray::from_array([rich, sliced, structured]))),
   )
   let prog = @score.ScoreProgram::compile_song(
     [

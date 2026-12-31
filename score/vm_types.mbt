@@ -414,8 +414,7 @@ priv enum Instruction {
   Voice(sound~ : SoundId)
   ControlValue(slots~ : ControlMask, value~ : Double)
   ControlSignal(slots~ : ControlMask, bus~ : BusId)
-  SliceIndex(begin~ : Double, end~ : Double)
-  Pulse
+  Trigger(begin~ : Double, end~ : Double, has_slice~ : Bool)
   Sequence(start~ : Int32, count~ : Int32)
   Weighted(
     start~ : Int32,
@@ -444,9 +443,9 @@ priv enum Instruction {
   Euclid(child~ : InstructionId, rhythm~ : @rhythm.Rhythm)
   Degrade(child~ : InstructionId, seed~ : Int32, threshold~ : UInt64)
   Instruments(child~ : InstructionId, voices~ : InstructionId)
-  Slice(
+  Retrigger(
     body~ : InstructionId,
-    indices~ : InstructionId,
+    triggers~ : InstructionId,
     begin_slot~ : ControlSlot,
     end_slot~ : ControlSlot,
   )

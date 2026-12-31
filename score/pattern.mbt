@@ -276,6 +276,16 @@ pub fn ScoreControl::name(self : ScoreControl) -> String {
 }
 
 ///|
+/// One trigger leaf inside a `Retrigger` selector tree: either a plain timing
+/// pulse (`.struct`) or an indexed sample slice (`.slice`).
+#internal(score_compilation)
+#derive(Eq, Debug)
+pub(all) enum RetriggerLeaf {
+  Pulse
+  Slice(Int32)
+}
+
+///|
 /// Structural variants of the unified score-domain IR shared by programmatic
 /// `@score.Pattern` values and parsed Mini patterns.
 #internal(score_compilation)
@@ -286,8 +296,7 @@ pub(all) enum PatternExprKind {
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@palette.Sound])
-  Slice(PatternExpr, PatternTree[Int32], Int32)
-  Struct(PatternExpr, PatternTree[Unit])
+  Retrigger(PatternExpr, PatternTree[RetriggerLeaf], slice_count~ : Int32?)
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
@@ -336,8 +345,7 @@ pub fn PatternExpr::each_child(
     }
     Reference(_, child, ..)
     | Instruments(child, _)
-    | Slice(child, _, _)
-    | Struct(child, _)
+    | Retrigger(child, _, ..)
     | Control(child, _, _) => visit(child)
   }
 }

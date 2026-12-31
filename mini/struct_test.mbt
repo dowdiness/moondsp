@@ -172,3 +172,96 @@ test ".struct preserves inner begin/end sample controls" {
     assert_eq(ev.value.controls.get(End), Some(0.75))
   }
 }
+
+///|
+test ".struct supports '-' tie notation for sustained durations" {
+  let cycle0 = @time.Span(
+    @time.Rational::from_int(0),
+    @time.Rational::from_int(1),
+  )
+  // "t - ~ t" == "t@2 ~ t": [0, 1/2), rest [1/2, 3/4), [3/4, 1).
+  let tied = draft_events(
+    @mini.Draft("note(\"C4 E4\").struct(\"t - ~ t\")"),
+    span=cycle0,
+  )
+  let weighted = draft_events(
+    @mini.Draft("note(\"C4 E4\").struct(\"t@2 ~ t\")"),
+    span=cycle0,
+  )
+  assert_eq(tied.length(), 2)
+  assert_eq(
+    tied.map(ev => (ev.whole, ev.value.note.pitch)),
+    weighted.map(ev => (ev.whole, ev.value.note.pitch)),
+  )
+  assert_eq(
+    tied[0].whole,
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 2L)),
+  )
+  assert_eq(
+    tied[1].whole,
+    @time.Span(@time.Rational(3L, 4L), @time.Rational(1L, 1L)),
+  )
+
+  // Sustained tresillo: [0, 3/8), [3/8, 6/8), [6/8, 1).
+  let tresillo = draft_events(
+    @mini.Draft("note(\"C4 E4 G4 B4\").struct(\"t - - t - - t -\")"),
+    span=cycle0,
+  )
+  assert_eq(tresillo.length(), 3)
+  assert_eq(tresillo.map(ev => (ev.whole, ev.value.note.pitch)), [
+    (@time.Span(@time.Rational(0L, 1L), @time.Rational(3L, 8L)), 60.0),
+    (@time.Span(@time.Rational(3L, 8L), @time.Rational(3L, 4L)), 64.0),
+    (@time.Span(@time.Rational(3L, 4L), @time.Rational(1L, 1L)), 71.0),
+  ])
+
+  // Ties inside groups and after rests.
+  let grouped = draft_events(
+    @mini.Draft("note(\"C4\").struct(\"[t - ~] [~ - t]\")"),
+    span=cycle0,
+  )
+  assert_eq(grouped.length(), 2)
+  assert_eq(
+    grouped[0].whole,
+    @time.Span(@time.Rational(0L, 1L), @time.Rational(1L, 3L)),
+  )
+  assert_eq(
+    grouped[1].whole,
+    @time.Span(@time.Rational(5L, 6L), @time.Rational(1L, 1L)),
+  )
+}
+
+///|
+test ".struct rejects invalid '-' tie placements with clear diagnostics" {
+  let too_many_ties = "t" + " -".repeat(16)
+  let cases : Array[(String, String)] = [
+    ("note(\"C4\").struct(\"- t ~\")", "a tie '-' must follow a step"),
+    ("note(\"C4\").struct(\"[- t]\")", "a tie '-' must follow a step"),
+    ("note(\"C4\").struct(\"t, - t\")", "a tie '-' must follow a step"),
+    ("note(\"C4\").struct(\"t@2 -\")", "cannot combine tie '-' with '@' weight"),
+    (
+      "note(\"C4\").struct(\"[t ~] -\")", "tie '-' cannot follow a group or modifier",
+    ),
+    (
+      "note(\"C4\").struct(\"t(3,8) -\")", "tie '-' cannot follow a group or modifier",
+    ),
+    (
+      "note(\"C4\").struct(\"t*2 -\")", "tie '-' cannot follow a group or modifier",
+    ),
+    (
+      "note(\"C4\").struct(\"t? -\")", "tie '-' cannot follow a group or modifier",
+    ),
+    (
+      "note(\"C4\").struct(\"\{too_many_ties}\")",
+      "step duration with ties must be at most",
+    ),
+    ("note(\"C4\").struct(\"t-\")", "expected separator between elements"),
+  ]
+  for entry in cases {
+    let (source, expected) = entry
+    match compile_text(source) {
+      Ok(_) => fail("expected error for \{source}")
+      Err(err) =>
+        assert_true(err.to_string().contains(expected), msg="\{source}: \{err}")
+    }
+  }
+}

@@ -257,18 +257,21 @@ fn PatternExpr::content_seed(
         base.content_seed(memo),
         voices.fold(combine=seed_structure, leaf=seed_voice_leaf),
       )
-    Slice(base, indices, slice_count) =>
+    Retrigger(base, triggers, slice_count=Some(slice_count)) =>
       seed_slice(
         base.content_seed(memo),
-        indices.fold(combine=seed_structure, leaf=index => {
-          seed_slice_leaf(slice_count, index)
+        triggers.fold(combine=seed_structure, leaf=trigger => {
+          match trigger {
+            Slice(index) => seed_slice_leaf(slice_count, index)
+            Pulse => seed_struct_leaf(())
+          }
         }),
         slice_count,
       )
-    Struct(base, rhythm) =>
+    Retrigger(base, triggers, slice_count=None) =>
       seed_struct(
         base.content_seed(memo),
-        rhythm.fold(combine=seed_structure, leaf=seed_struct_leaf),
+        triggers.fold(combine=seed_structure, leaf=_ => seed_struct_leaf(())),
       )
     Control(base, control, values) =>
       seed_control(

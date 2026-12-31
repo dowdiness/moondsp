@@ -69,14 +69,14 @@ fn Instruction::route_plan(
       } else {
         Retimed(node, c.routes)
       }
-    Slice(c, _, _) =>
+    Retrigger(c, _, Some(_)) =>
       if c.routes is Plain {
         Plain
       } else {
         Sliced(node, c.routes)
       }
     Ply(c, _)
-    | Struct(c, _)
+    | Retrigger(c, _, None)
     | Degrade(c, _, _)
     | Reference(c, _, _)
     | Instruments(c, _)
@@ -90,8 +90,7 @@ fn Instruction::route_plan(
     | Chord(_, _, _, _)
     | Voice(_, _)
     | Number(_, _)
-    | SliceIndex(_, _, _)
-    | Pulse
+    | Trigger(_)
     | Signal(_, _, _) => Plain
   }
 }

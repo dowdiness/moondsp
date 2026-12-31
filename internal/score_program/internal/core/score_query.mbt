@@ -157,7 +157,7 @@ fn ScoreQuery::find_notes(
   self.deepest_visit = self.deepest_visit.max(depth)
   match node.operation(image) {
     Silence => ()
-    Note | Chord | Voice | SliceIndex | Pulse =>
+    Note | Chord | Voice | Trigger =>
       self.find_sounds(image, node, window, route, layers)
     Stack => self.find_layers(image, node, window, route, layers, depth)
     Jux => self.find_layers(image, node, window, route, every_layer, depth)
@@ -173,10 +173,7 @@ fn ScoreQuery::find_notes(
     Ply => self.find_repeated(image, node, window, route, layers, depth)
     Degrade => self.find_kept(image, node, window, route, layers, depth)
     Instruments => self.find_replaced(image, node, window, route, layers, depth)
-    Slice =>
-      self.find_retriggered(image, node, window, route, depth, set_slice=true)
-    Struct =>
-      self.find_retriggered(image, node, window, route, depth, set_slice=false)
+    Retrigger => self.find_retriggered(image, node, window, route, depth)
     Frame => self.find_framed(image, node, window, route, layers, depth)
     Reference => self.find_referenced(image, node, window, route, layers, depth)
     // The route has it.
@@ -672,7 +669,7 @@ fn ScoreQuery::find_replaced(
 
 ///|
 /// The second child supplies trigger timing; the first supplies what sounds.
-/// When `set_slice` is true, each trigger also records its slice step.
+/// Triggers that carry a sample slice also record their slice step on each note.
 fn ScoreQuery::find_retriggered(
   self : ScoreQuery,
   image : ScoreImage,
@@ -680,7 +677,6 @@ fn ScoreQuery::find_retriggered(
   window : Window,
   route : Route,
   depth : Int32,
-  set_slice~ : Bool,
 ) -> Unit {
   let base = self.note_count
   self.find_notes(
@@ -713,7 +709,7 @@ fn ScoreQuery::find_retriggered(
       note.ends.copy_from(step.ends)
       note.seen_from.copy_from(step.seen_from)
       note.seen_until.copy_from(step.seen_until)
-      if set_slice {
+      if step.written_as.has_slice(image) {
         note.slice = Some(step.written_as)
       }
     }
