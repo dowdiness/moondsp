@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Player::effects_sound` is public, and `StereoView::interleave` copies a block to a stereo recording.
 - **Breaking:** `@render.Ending` no longer implements a trait of an internal package, and `@render.RecordingError` is
   `MissingRecording`. What a decoder raises is passed on as it is.
+- **Breaking:** `StartError::StartFaulted` is `StartError::Faulted`, as in the other errors of a player.
 - The package no longer depends on `dowdiness/incr`, which nothing in it used.
 
 ### Numbers that a part of a sound cannot take

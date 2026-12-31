@@ -73,7 +73,7 @@ pub impl Show for SetupError
 
 #derive(@debug.Debug)
 pub suberror StartError {
-  StartFaulted(FaultReason)
+  Faulted(FaultReason)
   PlaybackChanged
   Sample(@scheduler.SampleError)
 }

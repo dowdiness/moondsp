@@ -638,8 +638,7 @@ test "each operation reports a sticky fault in its own error type and silences o
     raised(() => player.pause()) is Some(PlayError::Faulted(r)) && r == reason,
   )
   assert_true(
-    raised(() => score.start()) is Some(StartError::StartFaulted(r)) &&
-    r == reason,
+    raised(() => score.start()) is Some(StartError::Faulted(r)) && r == reason,
   )
   assert_true(
     raised(() => score.replace()) is Some(ReplaceError::Faulted(r)) &&

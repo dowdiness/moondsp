@@ -204,7 +204,7 @@ pub fn PlayableScore::capture_end(
 ) -> Bool {
   let { clock, compiled: { until, .. }, .. } = @session.owner(self.source)
   let is_over = self.stop >= 0L && clock.tick() >= self.stop
-  if until >= 0L && clock.sample() >= until {
+  if clock.sample() >= until {
     // The tempo changes only between blocks, and this is asked after each.
     let after = (clock.sample() - until) * clock.tempo().milli_bpm().to_int64()
     let tick = clock.tick() - after

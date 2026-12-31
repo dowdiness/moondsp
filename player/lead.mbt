@@ -23,7 +23,7 @@ pub fn Cue::start_at(
   let block = player.block_size().to_int64()
   for now = from; now < at; now = now + block {
     if player.process(up_to=(at - now).min(block).to_int()) is Some(reason) {
-      raise StartFaulted(reason)
+      raise Faulted(reason)
     }
   }
   { frames: at - from, endless, }

@@ -35,7 +35,7 @@ pub fn PlayableScore::exchange(
 pub fn Exchange::start(
   self : Exchange,
   from~ : Int64 = 0L,
-  until? : Int64,
+  until~ : Int64 = NEVER,
 ) -> Unit {
   let owner = @session.owner(self.score.source)
   guard from >= 0L && from % owner.ctx.block_size.to_int64() == 0L else {
@@ -45,10 +45,8 @@ pub fn Exchange::start(
   self.install()
   self.score.begin(owner)
   owner.skip_to(from)
-  if until is Some(until) {
-    owner.compiled.until = until.max(0L)
-    owner.finish_if_due()
-  }
+  owner.compiled.until = until.max(0L)
+  owner.finish_if_due()
 }
 
 ///|

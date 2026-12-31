@@ -1,4 +1,8 @@
 ///|
+/// The largest frame, which no clock reaches.
+const NEVER : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+
+///|
 let controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
@@ -42,7 +46,7 @@ fn CompiledPlayback::CompiledPlayback(
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
-    until: @read.OPEN_END,
+    until: NEVER,
     catalog: @palette.Catalog::standard(),
     carried: 0,
     observer: None,
@@ -78,7 +82,7 @@ fn CompiledPlayback::set_pools(
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END
-  self.until = @read.OPEN_END
+  self.until = NEVER
   self.carried = 0
   for row in self.rows {
     @read.retire(row.binding)

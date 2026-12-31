@@ -366,7 +366,7 @@ pub fn Cue::with_tempo(self : Cue, tempo : @meter.Tempo) -> Cue raise FitError {
 ///|
 #derive(Debug)
 pub suberror StartError {
-  StartFaulted(FaultReason)
+  Faulted(FaultReason)
   PlaybackChanged
   Sample(SampleError)
 }
@@ -374,7 +374,7 @@ pub suberror StartError {
 ///|
 pub impl Show for StartError with fn output(self, logger) {
   match self {
-    StartFaulted(reason) => Show::output(reason, logger)
+    Faulted(reason) => Show::output(reason, logger)
     PlaybackChanged =>
       logger.write_string("playback changed before this score was ready")
     Sample(error) => Show::output(error, logger)
@@ -401,7 +401,7 @@ fn Player::missing_sample(
 ///|
 fn Cue::check_start(self : Cue) -> Unit raise StartError {
   if self.player.session is Fault(reason) {
-    raise StartFaulted(reason)
+    raise Faulted(reason)
   }
   let current = self.load_samples() catch { error => raise Sample(error) }
   guard current else { raise PlaybackChanged }

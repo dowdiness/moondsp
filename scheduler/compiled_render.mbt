@@ -330,8 +330,7 @@ fn PatternScheduler::render_compiled(
 
 ///|
 fn PatternScheduler::finish_if_due(self : PatternScheduler) -> Unit {
-  let { until, .. } = self.compiled
-  if until >= 0L && self.clock.sample() >= until {
+  if self.clock.sample() >= self.compiled.until {
     self.compiled.finish_score()
   }
 }

@@ -120,11 +120,6 @@ pub fn player(
 }
 
 ///|
-/// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
-/// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
-/// By default plays one cycle of a pattern or one pass of a song, with `Cut`
-/// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
-/// starting the next phrase.
 fn map_compile_error(error : @player.CompileError) -> RenderError {
   match error {
     Source(problem) => InvalidSource(problem)
@@ -134,6 +129,11 @@ fn map_compile_error(error : @player.CompileError) -> RenderError {
 }
 
 ///|
+/// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
+/// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
+/// By default plays one cycle of a pattern or one pass of a song, with `Cut`
+/// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
+/// starting the next phrase.
 pub fn audio(
   song : @song.Song,
   length? : Length,
@@ -190,8 +190,8 @@ pub fn audio(
     return { sample_rate: request.rate.hz().to_int(), samples: [], }
   }
   cue.start(until=window.until.to_int64()) catch {
-    StartFaulted(TransportExhausted) => raise TransportExhausted
-    PlaybackChanged => raise TransportExhausted
+    Faulted(TransportExhausted) => raise TransportExhausted
+    PlaybackChanged => abort("nothing else plays on this new player")
     Sample(error) => raise Sample(error)
   }
   record(player, window.span) catch {
