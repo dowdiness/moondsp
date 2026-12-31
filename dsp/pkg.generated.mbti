@@ -175,6 +175,7 @@ pub fn Calculation::run(Self, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int3
 type Comb
 pub fn Comb::Comb(SampleRate) -> Self
 pub fn Comb::is_silent(Self) -> Bool
+pub fn Comb::loop_gain(Double, Double) -> Double
 pub fn Comb::max_delay_samples(Self) -> Int32
 pub fn Comb::reset(Self) -> Unit
 pub fn Comb::tick(Self, Float, pitch_hz~ : Float, decay_s~ : Float, damp~ : Float) -> Float
@@ -352,9 +353,8 @@ pub fn Oscillator::tick_pulse(Self, step~ : PhaseStep, width~ : PulseWidth) -> F
 pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
 pub fn Oscillator::tick_sine_offset(Self, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
 pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep) -> Float
-pub fn Oscillator::tick_waveform_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, feedback_turns~ : Float) -> Float
+pub fn Oscillator::tick_waveform_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, feedback_turns~ : Float, phase_offset_turns? : Float) -> Float
 pub fn Oscillator::tick_waveform_offset(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
-pub fn Oscillator::tick_waveform_offset_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float, feedback_turns~ : Float) -> Float
 
 type PanPosition
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError

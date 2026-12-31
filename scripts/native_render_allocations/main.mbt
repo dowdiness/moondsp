@@ -442,11 +442,11 @@ fn probe_waveshaper() -> Double {
       .tick_waveform_feedback(waveform=Sine, step~, feedback_turns=0.4)
       .to_double()
     sum += fb_osc
-      .tick_waveform_offset_feedback(
+      .tick_waveform_feedback(
         waveform=Sine,
         step~,
-        phase_offset_turns=0.1,
         feedback_turns=0.3,
+        phase_offset_turns=0.1,
       )
       .to_double()
     if i == 200 {

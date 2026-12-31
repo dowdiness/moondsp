@@ -13,9 +13,6 @@ pub(all) enum Waveform {
 pub const MAX_OSC_FEEDBACK : Double = 1.0
 
 ///|
-const MAX_OSC_FEEDBACK_F : Float = 1.0
-
-///|
 /// An oscillator whose phase is a Q0.32 fraction of a turn that wraps by
 /// overflow (ADR-0044 decision 1): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.
@@ -249,9 +246,10 @@ pub fn Oscillator::tick_waveform_offset(
 
 ///|
 fn clamp_osc_feedback(feedback_turns : Float) -> Float {
+  let max_fb = Float::from_double(MAX_OSC_FEEDBACK)
   if feedback_turns > 0.0 {
-    if feedback_turns >= MAX_OSC_FEEDBACK_F {
-      MAX_OSC_FEEDBACK_F
+    if feedback_turns >= max_fb {
+      max_fb
     } else {
       feedback_turns
     }
@@ -261,37 +259,18 @@ fn clamp_osc_feedback(feedback_turns : Float) -> Float {
 }
 
 ///|
-/// Self-feedback FM: one sample whose phase is shifted by `feedback_turns`
-/// times the two-sample average of its own previous outputs
-/// `(prev1 + prev2) * 0.5`. Averaging the last two outputs suppresses Nyquist
-/// hunting while preserving classic brassy/woody/reedy harmonics and noisy
-/// high-feedback transients. `feedback_turns` is clamped to `[0, MAX_OSC_FEEDBACK]`.
+/// Self-feedback FM (optionally combined with external phase modulation):
+/// shifts phase by `phase_offset_turns` plus `feedback_turns` times the
+/// two-sample average of its own previous outputs `(prev1 + prev2) * 0.5`.
+/// Averaging the last two outputs suppresses Nyquist hunting while preserving
+/// classic brassy/woody/reedy harmonics and noisy high-feedback transients.
+/// `feedback_turns` is clamped to `[0, MAX_OSC_FEEDBACK]`.
 pub fn Oscillator::tick_waveform_feedback(
   self : Oscillator,
   waveform~ : Waveform,
   step~ : PhaseStep,
   feedback_turns~ : Float,
-) -> Float {
-  let fb = clamp_osc_feedback(feedback_turns)
-  let offset_turns = fb * (0.5 : Float) * (self.prev1 + self.prev2)
-  let sample = self.tick_waveform_offset(
-    waveform~,
-    step~,
-    phase_offset_turns=offset_turns,
-  )
-  self.prev2 = self.prev1
-  self.prev1 = if sample.is_finite() { sample } else { 0.0 }
-  sample
-}
-
-///|
-/// Combined external phase modulation and self-feedback FM.
-pub fn Oscillator::tick_waveform_offset_feedback(
-  self : Oscillator,
-  waveform~ : Waveform,
-  step~ : PhaseStep,
-  phase_offset_turns~ : Float,
-  feedback_turns~ : Float,
+  phase_offset_turns~ : Float = 0.0,
 ) -> Float {
   let fb = clamp_osc_feedback(feedback_turns)
   let total_offset = phase_offset_turns +

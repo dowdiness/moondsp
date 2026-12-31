@@ -105,32 +105,19 @@ fn feedback_oscillator(waveform : @moondsp.Waveform) -> Ready {
         range=@dsp.Range::of_wave(),
         (wires, inputs) => {
           let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
-          match (has_bend, has_fb) {
-            (true, true) =>
-              wires.patch.oscillator(
-                inputs[0],
-                waveform~,
-                phase=inputs[2],
-                feedback=inputs[1],
-                pitch_mod?,
-              )
-            (false, true) =>
-              wires.patch.oscillator(
-                inputs[0],
-                waveform~,
-                feedback=inputs[1],
-                pitch_mod?,
-              )
-            (true, false) =>
-              wires.patch.oscillator(
-                inputs[0],
-                waveform~,
-                phase=inputs[2],
-                pitch_mod?,
-              )
-            (false, false) =>
-              wires.patch.oscillator(inputs[0], waveform~, pitch_mod?)
+          let phase = if has_bend { Some(inputs[2]) } else { None }
+          let feedback : &@moondsp.SignalInput? = if has_fb {
+            Some(inputs[1])
+          } else {
+            None
           }
+          wires.patch.oscillator(
+            inputs[0],
+            waveform~,
+            phase?,
+            feedback?,
+            pitch_mod?,
+          )
         },
       )
     },

@@ -41,6 +41,7 @@ struct Comb {
   mut damp_x1 : Double
   mut audible : Int32
   // Cached coefficients for steady-parameter blocks (avoids `pow` per sample).
+  mut coeffs_ready : Bool
   mut last_pitch : Float
   mut last_decay : Float
   mut last_damp : Float
@@ -66,9 +67,10 @@ pub fn Comb::Comb(sample_rate : SampleRate) -> Comb {
     ap_y1: 0.0,
     damp_x1: 0.0,
     audible: 0,
+    coeffs_ready: false,
     last_pitch: 0.0,
-    last_decay: -1.0,
-    last_damp: -1.0,
+    last_decay: 0.0,
+    last_damp: 0.0,
     int_delay: 1,
     ap_c: 0.0,
     gain: 0.0,
@@ -87,9 +89,7 @@ pub fn Comb::reset(self : Comb) -> Unit {
   self.ap_y1 = 0.0
   self.damp_x1 = 0.0
   self.audible = 0
-  self.last_pitch = 0.0
-  self.last_decay = -1.0
-  self.last_damp = -1.0
+  self.coeffs_ready = false
 }
 
 ///|
@@ -105,6 +105,17 @@ pub fn Comb::max_delay_samples(self : Comb) -> Int32 {
 }
 
 ///|
+/// Per-cycle feedback gain for a comb loop at `pitch_hz` with T60 `decay_s`,
+/// clamped below unity so runaway resonance is impossible.
+pub fn Comb::loop_gain(pitch_hz : Double, decay_s : Double) -> Double {
+  if decay_s <= 0.0 {
+    0.0
+  } else {
+    @math.pow(10.0, -3.0 / (pitch_hz * decay_s)).min(COMB_MAX_GAIN)
+  }
+}
+
+///|
 /// Update cached tuning, allpass, damping, and loop-gain coefficients.
 fn Comb::update_coeffs(
   self : Comb,
@@ -112,6 +123,7 @@ fn Comb::update_coeffs(
   decay_s : Float,
   damp : Float,
 ) -> Unit {
+  self.coeffs_ready = true
   self.last_pitch = pitch_hz
   self.last_decay = decay_s
   self.last_damp = damp
@@ -140,11 +152,7 @@ fn Comb::update_coeffs(
   let eta = (total_delay - int_delay.to_double()).max(0.5).min(1.5)
   self.int_delay = int_delay
   self.ap_c = (1.0 - eta) / (1.0 + eta)
-  self.gain = if dec <= 0.0 {
-    0.0
-  } else {
-    @math.pow(10.0, -3.0 / (p * dec)).min(COMB_MAX_GAIN)
-  }
+  self.gain = Comb::loop_gain(p, dec)
 }
 
 ///|
@@ -159,7 +167,8 @@ pub fn Comb::tick(
   decay_s~ : Float,
   damp~ : Float,
 ) -> Float {
-  if pitch_hz != self.last_pitch ||
+  if !self.coeffs_ready ||
+    pitch_hz != self.last_pitch ||
     decay_s != self.last_decay ||
     damp != self.last_damp {
     self.update_coeffs(pitch_hz, decay_s, damp)
