@@ -20,6 +20,10 @@ moondsp examples/instruments/five.mini -o five.wav
 A sound that is changed while the score plays is heard from its next note on. While there is
 a mistake in the text, the last one without a mistake plays on.
 
+A mistake in a sound is told as soon as it is written, also while nothing uses the sound.
+Only what depends on the value of an input is told where the sound is used, as in
+`sound part(signal, x) { output signal / x; }`, where `x` may be 0.
+
 ## A sound
 
 A `sound` has a name, inputs in brackets, and lines between `{` and `}`. `let`
@@ -235,6 +239,22 @@ stack(note("c2 c2 eb2 g1").s("bass").drive("1 4"), note("g4 ~ c5 ~").s("bell"))
   and at 1760 Hz 31.
 - High notes with a large amount still have some tones that belong to no pitch. Take
   less for them, or a filter before it.
+
+### Drive a filter
+
+A filter with a high `q` gets loud where it resonates. `warm` after it holds that near full scale, and makes it growl:
+
+```mini
+sound acid(pitch, open = 1500, drive = 3) {
+  output 0.3 * (0.5 * saw(pitch)).lpf(200 + open * decay(0.25), 14).warm(drive) * decay(0.4);
+}
+
+note("a1 a1 a2 a1 c2 a1 c3 g1").s("acid").open("800 3000").drive("0.5 3")
+```
+
+- **More drive is rougher and more even**: what is quiet comes up, and the resonance does not get much louder.
+- `.warm` before the filter is another sound: the filter takes the new overtones away again, and its resonance stays loud.
+- Bend before the shape, as here, so that a note keeps its colour while it fades. After it, a note gets cleaner as it fades.
 
 ## Crush and rate
 

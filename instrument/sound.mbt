@@ -7,6 +7,9 @@ priv enum Value {
   Moving(Int32)
   /// The input at this position among those that the score sets.
   Input(Int32)
+  /// What a use of the sound gives, while the sound is checked without one, and what
+  /// is made of it. Nothing is wrong with it, as a use can give any value.
+  Unknown
 }
 
 ///|
@@ -116,7 +119,7 @@ priv struct Builder {
 fn Builder::has_pitch(self : Builder, value : Value) -> Bool {
   match value {
     Moving(part) => self.parts[part].has_pitch
-    Fixed(_) | Input(_) => false
+    Fixed(_) | Input(_) | Unknown => false
   }
 }
 
@@ -151,7 +154,7 @@ fn Builder::left(self : Builder, value : Value) -> Float? {
   match value {
     Fixed(number) => Some(Float::from_double(number))
     Moving(part) => self.parts[part].left
-    Input(_) => None
+    Input(_) | Unknown => None
   }
 }
 
@@ -183,21 +186,25 @@ const VOICES : Int32 = 12
 const FOREVER : Double = @dsp.FOREVER
 
 ///|
-/// What a note can do with a sound.
-priv enum Played {
-  Voices(@sound_bank.VoicePatch)
-  /// It does not give this input.
-  Missing(String)
+/// The first input that a note does not give, if there is one.
+fn Sound::missing_input(self : Sound) -> String? {
+  self.inputs
+  .iter()
+  .find_first(input => input.name != "pitch" && input.usual is None)
+  .map(input => input.name)
 }
 
 ///|
-/// The patch a player performs when a note plays this sound: `pitch` is the
-/// pitch of the note, and `.attack`, `.release` and the like of the score change the
-/// parts of `envelope`.
+/// The patch a player performs when a note plays this sound, which has no
+/// `missing_input`: `pitch` is the pitch of the note, and `.attack`, `.release` and the
+/// like of the score change the parts of `envelope`.
 ///
 /// The player applies the gain and pan of a score, and its filters come last
 /// here, open until the score sets them.
-fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
+fn Sound::instrument(
+  self : Sound,
+  budget : Budget,
+) -> @sound_bank.VoicePatch raise {
   let builder = Builder::{
     is_effect: false,
     parts: [],
@@ -216,8 +223,7 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
           builder.inputs.push({ name, usual, given: None, min: -FAR, max: FAR, })
           { value: Input(builder.inputs.length() - 1), at, }
         }
-        { usual: Some(usual), .. } => builder.expr(usual, inputs, 0)
-        { name, .. } => return Missing(name)
+        { usual, .. } => builder.expr(usual.unwrap(), inputs, 0)
       },
     )
   }
@@ -231,12 +237,10 @@ fn Sound::instrument(self : Sound, budget : Budget) -> Played raise {
     })
     builder.apply(Multiply, written, { value: note, at: self.at, })
   }
-  Voices(
-    @sound_bank.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
-      let controls = builder.controls(output, inputs)
-      @sound_bank.score_filters(patch, builder.wire(output, patch, controls))
-    }),
-  )
+  @sound_bank.VoicePatch::instrument(voices=VOICES, voice=(patch, inputs) => {
+    let controls = builder.controls(output, inputs)
+    @sound_bank.score_filters(patch, builder.wire(output, patch, controls))
+  })
 }
 
 ///|
@@ -313,6 +317,32 @@ fn Sound::effect(
     usual=ReadOnlyArray::from_array(usual),
     patch => builder.wire(output, patch, inputs),
   )
+}
+
+///|
+/// Tell what is wrong in this sound whatever a use of it gives. Only for a sound that a
+/// note cannot play: `instrument` tells all of the others.
+fn Sound::check(self : Sound) -> Unit raise Mistake {
+  let builder = Builder::{
+    // More is allowed in a sound for others than after a phrase.
+    is_effect: false,
+    parts: [],
+    inputs: [],
+    noises: 0,
+    // What plays does not pay for this.
+    budget: { steps: 0, },
+  }
+  let inputs : Array[Located] = []
+  for input in self.inputs {
+    // The numbers in a shape are written here. A number alone is a matter of the call.
+    if input.usual is Some({ kind: Shape(_), .. } as usual) {
+      ignore(builder.expr(usual, inputs, 0))
+      // A call that gives another one does not calculate this one.
+      builder.budget.steps = 0
+    }
+    inputs.push({ value: Unknown, at: FROM_NOTE, })
+  }
+  ignore(builder.body(self.body, inputs, 0))
 }
 
 ///|
@@ -482,6 +512,7 @@ fn Builder::wire(
         let (key, default) = inputs[index].unwrap()
         patch.param(key, default~)
       }
+      Unknown => abort("a sound that is only checked is not wired")
     }
   }
   let w : Wires = { patch, inputs, vibrato: None, }
@@ -519,7 +550,7 @@ fn Builder::heard(self : Builder, output : Value) -> (Array[Bool], Array[Bool]) 
     match value {
       Moving(part) => heard[part] = true
       Input(index) => set[index] = true
-      Fixed(_) => ()
+      Fixed(_) | Unknown => ()
     }
   }
   hear(output)
@@ -619,7 +650,9 @@ fn Builder::ago(
         LONGEST_IN_NOTE
       }
     }
+    Unknown => LONGEST_IN_NOTE
   }
+  guard !(signal is Unknown) else { return Unknown }
   // A line has some length.
   let longest_s = longest.max(0.001)
   let range = self.range(signal).or_silence()
@@ -638,6 +671,7 @@ fn Builder::range(self : Builder, value : Value) -> @dsp.Range {
         Some({ least, most, .. }) => @dsp.Range(least, most)
         None => @dsp.Range::anything()
       }
+    Unknown => @dsp.Range::anything()
   }
 }
 
@@ -726,6 +760,9 @@ fn Builder::apply(
 ) -> Value raise Mistake {
   let { value: b, at, } = right
   match (op, a, b) {
+    (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
+    (_, _, Unknown) | (Add | Subtract | Multiply, Unknown, _) => Unknown
+    (Divide, Unknown, Fixed(_)) => Unknown
     (Add, Fixed(x), Fixed(y)) => fixed(x + y, at~)
     (Add, _, _) => {
       let left = match (self.left(a), self.left(b)) {
@@ -757,7 +794,6 @@ fn Builder::apply(
           self.push([a, b], left~, range~, (_, inputs) => inputs[0] * inputs[1])
       }
     }
-    (Divide, _, Fixed(0.0)) => raise Mistake(at, "nothing can be divided by 0")
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
@@ -766,6 +802,9 @@ fn Builder::apply(
         raise Mistake(
           at, "this can come to 0, and nothing can be divided by that; keep it away from 0, as in max(x, 0.01)",
         )
+      }
+      if a is Unknown {
+        return Unknown
       }
       self.calculate(Divide, a, b)
     }
@@ -798,7 +837,8 @@ fn Builder::calculate(
 
 ///|
 /// `value` as the setting `name`, a number from `least` to `most` that the part
-/// keeps. An input is limited to what every setting takes that it is.
+/// keeps. An input is limited to what every setting takes that it is. For an unknown value
+/// it is any number that the setting takes.
 fn Builder::setting(
   self : Builder,
   value : Located,
@@ -817,6 +857,7 @@ fn Builder::setting(
       }
     Moving(_) =>
       raise Mistake(at, "'\{name}' has to be a number that stays the same")
+    Unknown => [least]
   }
   for number in numbers {
     guard number >= least && number <= most else {

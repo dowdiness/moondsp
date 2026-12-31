@@ -103,26 +103,25 @@ fn playable(text : String) -> Written raise Mistake {
     score_at = reader.at
     let { name, at, .. } = sound
     let root = sound.root()
+    if sound.missing_input() is Some(input) {
+      sound.check()
+      if sound.as_effect() is Some(effect) {
+        effects.push((effect, sound))
+      } else {
+        parts.push((name, at, input))
+      }
+      continue
+    }
     let patch = sound.instrument(budget) catch {
       Mistake(_) as mistake => raise mistake
       error => raise Mistake(at, "'\{name}' cannot be played: \{error}")
     }
-    match patch {
-      Voices(patch) => {
-        past = match
-          @sound_bank.check_past(past, name, @sound_bank.voice_past(patch)) {
-          Ok(past) => past
-          Err(why) => raise Mistake(at, why)
-        }
-        written.push({ name, at, root, patch, })
-      }
-      Missing(input) =>
-        if sound.as_effect() is Some(effect) {
-          effects.push((effect, sound))
-        } else {
-          parts.push((name, at, input))
-        }
+    past = match
+      @sound_bank.check_past(past, name, @sound_bank.voice_past(patch)) {
+      Ok(past) => past
+      Err(why) => raise Mistake(at, why)
     }
+    written.push({ name, at, root, patch, })
   }
   reader.score()
   { written, parts, effects, score_at, }
