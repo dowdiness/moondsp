@@ -9,10 +9,6 @@ pub(all) enum Waveform {
 }
 
 ///|
-/// Maximum self-feedback depth in turns for `Oscillator::tick_waveform_feedback`.
-pub const MAX_OSC_FEEDBACK : Double = 1.0
-
-///|
 /// An oscillator whose phase is a Q0.32 fraction of a turn that wraps by
 /// overflow (ADR-0044 decision 1): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.
@@ -29,15 +25,12 @@ struct Oscillator {
   mut phase : UInt32
   /// How far from the phase the last sample was read.
   mut offset : UInt32
-  /// Last two output samples for 2-sample averaged self-feedback FM.
-  mut prev1 : Float
-  mut prev2 : Float
 }
 
 ///|
 /// Create a new oscillator at phase zero.
 pub fn Oscillator::Oscillator() -> Oscillator {
-  { phase: 0, offset: 0, prev1: 0.0, prev2: 0.0, }
+  { phase: 0, offset: 0, }
 }
 
 ///|
@@ -45,8 +38,6 @@ pub fn Oscillator::Oscillator() -> Oscillator {
 pub fn Oscillator::reset(self : Oscillator) -> Unit {
   self.phase = 0
   self.offset = 0
-  self.prev1 = 0.0
-  self.prev2 = 0.0
 }
 
 ///|
@@ -63,8 +54,6 @@ pub fn Oscillator::copy_state_from(
 ) -> Unit {
   self.phase = source.phase
   self.offset = source.offset
-  self.prev1 = source.prev1
-  self.prev2 = source.prev2
 }
 
 ///|
@@ -242,47 +231,6 @@ pub fn Oscillator::tick_waveform_offset(
       @float.not_a_number
     }
   }
-}
-
-///|
-fn clamp_osc_feedback(feedback_turns : Float) -> Float {
-  let max_fb = Float::from_double(MAX_OSC_FEEDBACK)
-  if feedback_turns > 0.0 {
-    if feedback_turns >= max_fb {
-      max_fb
-    } else {
-      feedback_turns
-    }
-  } else {
-    0.0
-  }
-}
-
-///|
-/// Self-feedback FM (optionally combined with external phase modulation):
-/// shifts phase by `phase_offset_turns` plus `feedback_turns` times the
-/// two-sample average of its own previous outputs `(prev1 + prev2) * 0.5`.
-/// Averaging the last two outputs suppresses Nyquist hunting while preserving
-/// classic brassy/woody/reedy harmonics and noisy high-feedback transients.
-/// `feedback_turns` is clamped to `[0, MAX_OSC_FEEDBACK]`.
-pub fn Oscillator::tick_waveform_feedback(
-  self : Oscillator,
-  waveform~ : Waveform,
-  step~ : PhaseStep,
-  feedback_turns~ : Float,
-  phase_offset_turns~ : Float = 0.0,
-) -> Float {
-  let fb = clamp_osc_feedback(feedback_turns)
-  let total_offset = phase_offset_turns +
-    fb * (0.5 : Float) * (self.prev1 + self.prev2)
-  let sample = self.tick_waveform_offset(
-    waveform~,
-    step~,
-    phase_offset_turns=total_offset,
-  )
-  self.prev2 = self.prev1
-  self.prev1 = if sample.is_finite() { sample } else { 0.0 }
-  sample
 }
 
 ///|

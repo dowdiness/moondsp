@@ -346,7 +346,7 @@ test("a sample cannot take the name of a sound of the text, and no other name is
 });
 
 test("a sound is read without errors, and nothing in it is taken for a part of the score", () => {
-  for (const name of ["five", "echoes"]) {
+  for (const name of ["five", "echoes", "plucked"]) {
     const source = readFileSync(new URL(`../../../examples/instruments/${name}.mini`, import.meta.url), "utf8");
     const { sounds } = new Draft(source).state();
     expect(parseFacts(source).errors).toBe(0);
