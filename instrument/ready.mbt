@@ -12,6 +12,7 @@ priv struct Ready {
 fn ready(name : String) -> Ready? {
   match name {
     "sine" => Some(oscillator(Sine))
+    "fb_sine" => Some(feedback_oscillator(Sine))
     "saw" | "sawtooth" => Some(oscillator(Saw))
     "square" => Some(oscillator(Square))
     "tri" | "triangle" => Some(oscillator(Triangle))
@@ -39,6 +40,7 @@ fn ready(name : String) -> Ready? {
         inputs: [need(SIGNAL), need("time")],
         part: (builder, args) => builder.ago(args[0].value, args[1]),
       })
+    "comb" => Some(comb_resonator())
     "lpf" => Some(filter(LowPass))
     "hpf" => Some(filter(HighPass))
     "bpf" => Some(filter(BandPass))
@@ -77,6 +79,90 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
             phase=inputs[1],
             pitch_mod?,
           )
+        },
+      )
+    },
+  }
+}
+
+///|
+fn feedback_oscillator(waveform : @moondsp.Waveform) -> Ready {
+  {
+    inputs: [need("pitch"), need("feedback"), usual("bend", 0.0)],
+    part: (builder, args) => {
+      builder.limit(
+        args[1],
+        "feedback",
+        0.0,
+        @dsp.MAX_OSC_FEEDBACK,
+        "from 0 to \{@dsp.MAX_OSC_FEEDBACK}",
+      )
+      let pitched = builder.has_pitch(args[0].value)
+      let has_fb = !(args[1].value is Fixed(0.0))
+      let has_bend = !(args[2].value is Fixed(0.0))
+      builder.push(
+        [args[0].value, args[1].value, args[2].value],
+        range=@dsp.Range::of_wave(),
+        (wires, inputs) => {
+          let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
+          match (has_bend, has_fb) {
+            (true, true) =>
+              wires.patch.oscillator(
+                inputs[0],
+                waveform~,
+                phase=inputs[2],
+                feedback=inputs[1],
+                pitch_mod?,
+              )
+            (false, true) =>
+              wires.patch.oscillator(
+                inputs[0],
+                waveform~,
+                feedback=inputs[1],
+                pitch_mod?,
+              )
+            (true, false) =>
+              wires.patch.oscillator(
+                inputs[0],
+                waveform~,
+                phase=inputs[2],
+                pitch_mod?,
+              )
+            (false, false) =>
+              wires.patch.oscillator(inputs[0], waveform~, pitch_mod?)
+          }
+        },
+      )
+    },
+  }
+}
+
+///|
+fn comb_resonator() -> Ready {
+  {
+    inputs: [
+      need(SIGNAL),
+      need("pitch"),
+      usual("decay", 1.0),
+      usual("damp", 0.5),
+    ],
+    part: (builder, args) => {
+      let signal = args[0].value
+      builder.at_least(args[1], "pitch", @dsp.COMB_MIN_PITCH_HZ)
+      builder.limit(
+        args[2],
+        "decay",
+        0.0,
+        @dsp.COMB_MAX_DECAY_S,
+        "from 0 to \{@dsp.COMB_MAX_DECAY_S} seconds",
+      )
+      builder.limit(args[3], "damp", 0.0, 1.0, "from 0 to 1")
+      guard !(signal is Unknown) else { return Unknown }
+      builder.push(
+        [signal, args[1].value, args[2].value, args[3].value],
+        left=builder.left_at_0(signal),
+        (_, inputs) => {
+          inputs[0].comb(inputs[1], decay=inputs[2], damp=inputs[3])
         },
       )
     },

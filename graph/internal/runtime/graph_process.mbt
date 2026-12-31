@@ -104,6 +104,7 @@ fn CompiledNode::run(
       input~,
       freq_node~,
       phase~,
+      feedback~,
       pitch_mod~,
       waveform~,
       osc~,
@@ -128,8 +129,8 @@ fn CompiledNode::run(
       if !node.sounding {
         constant_run(output, from, until, 0.0)
       } else {
-        match (phase, pitch_mod) {
-          (None, Some(pm)) if !pm.is_unity() =>
+        match (feedback, phase, pitch_mod) {
+          (None, None, Some(pm)) if !pm.is_unity() =>
             control_modulated_run(
               osc,
               waveform,
@@ -139,7 +140,7 @@ fn CompiledNode::run(
               from,
               until,
             )
-          (Some(phase), Some(pm)) if !pm.is_unity() =>
+          (None, Some(phase), Some(pm)) if !pm.is_unity() =>
             control_phase_modulated_run(
               osc,
               waveform,
@@ -150,14 +151,58 @@ fn CompiledNode::run(
               from,
               until,
             )
-          (None, _) =>
+          (None, None, _) =>
             oscillator_run(osc, waveform, node.step, output, from, until)
-          (Some(phase), _) =>
+          (None, Some(phase), _) =>
             control_phase_run(
               osc,
               waveform,
               node.step,
               lanes[phase],
+              output,
+              from,
+              until,
+            )
+          (Some(fb), None, Some(pm)) if !pm.is_unity() =>
+            control_modulated_feedback_run(
+              osc,
+              waveform,
+              node.base_turns,
+              lanes[pm.lane],
+              lanes[fb],
+              output,
+              from,
+              until,
+            )
+          (Some(fb), Some(phase), Some(pm)) if !pm.is_unity() =>
+            control_phase_modulated_feedback_run(
+              osc,
+              waveform,
+              node.base_turns,
+              lanes[pm.lane],
+              lanes[phase],
+              lanes[fb],
+              output,
+              from,
+              until,
+            )
+          (Some(fb), None, _) =>
+            control_feedback_run(
+              osc,
+              waveform,
+              node.step,
+              lanes[fb],
+              output,
+              from,
+              until,
+            )
+          (Some(fb), Some(phase), _) =>
+            control_phase_feedback_run(
+              osc,
+              waveform,
+              node.step,
+              lanes[phase],
+              lanes[fb],
               output,
               from,
               until,
@@ -168,13 +213,14 @@ fn CompiledNode::run(
     SignalFrequencyOscillator(
       input~,
       phase~,
+      feedback~,
       pitch_mod~,
       period~,
       waveform~,
       osc~,
     ) =>
-      match (phase, pitch_mod) {
-        (None, Some(pm)) if !pm.is_unity() =>
+      match (feedback, phase, pitch_mod) {
+        (None, None, Some(pm)) if !pm.is_unity() =>
           frequency_signal_modulated_run(
             osc,
             waveform,
@@ -185,7 +231,7 @@ fn CompiledNode::run(
             until,
             period,
           )
-        (Some(phase), Some(pm)) if !pm.is_unity() =>
+        (None, Some(phase), Some(pm)) if !pm.is_unity() =>
           phase_signal_modulated_run(
             osc,
             waveform,
@@ -197,7 +243,7 @@ fn CompiledNode::run(
             until,
             period,
           )
-        (None, _) =>
+        (None, None, _) =>
           frequency_signal_run(
             osc,
             waveform,
@@ -207,12 +253,60 @@ fn CompiledNode::run(
             until,
             period,
           )
-        (Some(phase), _) =>
+        (None, Some(phase), _) =>
           phase_signal_run(
             osc,
             waveform,
             lanes[input],
             lanes[phase],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(fb), None, Some(pm)) if !pm.is_unity() =>
+          frequency_signal_modulated_feedback_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[pm.lane],
+            lanes[fb],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(fb), Some(phase), Some(pm)) if !pm.is_unity() =>
+          phase_signal_modulated_feedback_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[pm.lane],
+            lanes[phase],
+            lanes[fb],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(fb), None, _) =>
+          frequency_signal_feedback_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[fb],
+            lanes[out],
+            from,
+            until,
+            period,
+          )
+        (Some(fb), Some(phase), _) =>
+          phase_signal_feedback_run(
+            osc,
+            waveform,
+            lanes[input],
+            lanes[phase],
+            lanes[fb],
             lanes[out],
             from,
             until,
@@ -352,6 +446,17 @@ fn CompiledNode::run(
         shaper,
         lanes[input],
         lanes[amount],
+        lanes[out],
+        from,
+        until,
+      )
+    Comb(input~, pitch~, decay~, damp~, comb~) =>
+      comb_run(
+        comb,
+        lanes[input],
+        lanes[pitch],
+        lanes[decay],
+        lanes[damp],
         lanes[out],
         from,
         until,
@@ -686,6 +791,257 @@ fn mix_run(
 ) -> Unit {
   for i in from..<until {
     output.set(i, left.get(i) + right.get(i))
+  }
+}
+
+///|
+fn control_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  step : @dsp.PhaseStep,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      osc.tick_waveform_feedback(
+        waveform~,
+        step~,
+        feedback_turns=feedback.get(i),
+      ),
+    )
+  }
+}
+
+///|
+fn control_phase_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  step : @dsp.PhaseStep,
+  offsets : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    let phase_offset_turns = offsets.get(i)
+    let sample = osc.tick_waveform_offset_feedback(
+      waveform~,
+      step~,
+      phase_offset_turns~,
+      feedback_turns=feedback.get(i),
+    )
+    output.set(i, if phase_offset_turns.is_finite() { sample } else { 0.0 })
+  }
+}
+
+///|
+fn control_modulated_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  base_turns : Float,
+  pitch_mod : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    let turns = base_turns * pitch_mod.get(i)
+    let sample : Float = if turns.is_finite() {
+      osc.tick_waveform_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(turns),
+        feedback_turns=feedback.get(i),
+      )
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn control_phase_modulated_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  base_turns : Float,
+  pitch_mod : AudioBuffer,
+  offsets : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    let turns = base_turns * pitch_mod.get(i)
+    let phase_offset_turns = offsets.get(i)
+    let sample : Float = if turns.is_finite() {
+      let s = osc.tick_waveform_offset_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(turns),
+        phase_offset_turns~,
+        feedback_turns=feedback.get(i),
+      )
+      if phase_offset_turns.is_finite() {
+        s
+      } else {
+        0.0
+      }
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn frequency_signal_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    let freq_hz = frequencies.get(i)
+    let sample : Float = if freq_hz.is_finite() {
+      osc.tick_waveform_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
+        feedback_turns=feedback.get(i),
+      )
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn phase_signal_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  offsets : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    let freq_hz = frequencies.get(i)
+    let phase_offset_turns = offsets.get(i)
+    let sample : Float = if freq_hz.is_finite() {
+      let s = osc.tick_waveform_offset_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
+        phase_offset_turns~,
+        feedback_turns=feedback.get(i),
+      )
+      if phase_offset_turns.is_finite() {
+        s
+      } else {
+        0.0
+      }
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn frequency_signal_modulated_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  pitch_mod : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    let freq_hz = frequencies.get(i) * pitch_mod.get(i)
+    let sample : Float = if freq_hz.is_finite() {
+      osc.tick_waveform_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
+        feedback_turns=feedback.get(i),
+      )
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn phase_signal_modulated_feedback_run(
+  osc : Oscillator,
+  waveform : @dsp.Waveform,
+  frequencies : AudioBuffer,
+  pitch_mod : AudioBuffer,
+  offsets : AudioBuffer,
+  feedback : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+  period : Float,
+) -> Unit {
+  for i in from..<until {
+    let freq_hz = frequencies.get(i) * pitch_mod.get(i)
+    let phase_offset_turns = offsets.get(i)
+    let sample : Float = if freq_hz.is_finite() {
+      let s = osc.tick_waveform_offset_feedback(
+        waveform~,
+        step=@dsp.PhaseStep::from_float_turns(freq_hz * period),
+        phase_offset_turns~,
+        feedback_turns=feedback.get(i),
+      )
+      if phase_offset_turns.is_finite() {
+        s
+      } else {
+        0.0
+      }
+    } else {
+      0.0
+    }
+    output.set(i, sample)
+  }
+}
+
+///|
+fn comb_run(
+  comb : @dsp.Comb,
+  input : AudioBuffer,
+  pitch : AudioBuffer,
+  decay : AudioBuffer,
+  damp : AudioBuffer,
+  output : AudioBuffer,
+  from : Int32,
+  until : Int32,
+) -> Unit {
+  for i in from..<until {
+    output.set(
+      i,
+      comb.tick(
+        input.get(i),
+        pitch_hz=pitch.get(i),
+        decay_s=decay.get(i),
+        damp=damp.get(i),
+      ),
+    )
   }
 }
 

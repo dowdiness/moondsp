@@ -298,8 +298,11 @@ pub fn CompiledGraph::another(self : CompiledGraph) -> CompiledGraph {
 fn GraphProgram::patience(self : GraphProgram) -> Int32 {
   let mut samples = self.block_size.to_double()
   for node in self.nodes {
-    if node is Ago(longest~, ..) {
-      samples += (longest * self.sample_rate.hz).ceil()
+    match node {
+      Ago(longest~, ..) => samples += (longest * self.sample_rate.hz).ceil()
+      Comb(_) =>
+        samples += (self.sample_rate.hz / @dsp.COMB_MIN_PITCH_HZ).ceil()
+      _ => ()
     }
   }
   samples.min(2147483647.0).to_int()
@@ -313,6 +316,7 @@ fn slot_index(slot : InputSlot) -> Int32 {
     Input0 => 0
     Input1 => 1
     Input2 => 2
+    Input3 => 3
   }
 }
 
@@ -321,7 +325,7 @@ fn GraphProgram::input_lanes(
   self : GraphProgram,
   index : Int32,
 ) -> FixedArray[Int32] {
-  let lanes : FixedArray[Int32] = [-1, -1, -1]
+  let lanes : FixedArray[Int32] = [-1, -1, -1, -1]
   self.nodes[index].each_input((slot, input) => {
     let mut source = input
     for (from, to, edge_slot) in self.feedback_edges {

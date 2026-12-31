@@ -427,6 +427,32 @@ fn probe_waveshaper() -> Double {
       hold.reset()
     }
   }
+  let comb = @dsp.Comb(sample_rate)
+  for i in 0..<400 {
+    let exc : Float = if i % 100 == 0 { 1.0 } else { 0.0 }
+    sum += comb.tick(exc, pitch_hz=220.0, decay_s=1.0, damp=0.5).to_double()
+    if i == 200 {
+      comb.reset()
+    }
+  }
+  let fb_osc = @dsp.Oscillator()
+  let step = @dsp.PhaseStep::assume_valid_hz(220.0, sample_rate)
+  for i in 0..<400 {
+    sum += fb_osc
+      .tick_waveform_feedback(waveform=Sine, step~, feedback_turns=0.4)
+      .to_double()
+    sum += fb_osc
+      .tick_waveform_offset_feedback(
+        waveform=Sine,
+        step~,
+        phase_offset_turns=0.1,
+        feedback_turns=0.3,
+      )
+      .to_double()
+    if i == 200 {
+      fb_osc.reset()
+    }
+  }
   sum
 }
 

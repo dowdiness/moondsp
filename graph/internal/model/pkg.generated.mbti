@@ -36,7 +36,7 @@ pub fn[I] with_param(DspNode[I], @vocab.NodeParam, Double) -> DspNode[I]
 pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
-  Oscillator(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?, pitch_mod~ : I?)
+  Oscillator(input~ : I, waveform~ : @dsp.Waveform, phase~ : I?, feedback~ : I?, pitch_mod~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : @vocab.Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -44,6 +44,7 @@ pub(all) enum DspNode[I] {
   Filter(input~ : I, mode~ : @dsp.FilterMode, cutoff~ : I, q~ : Double)
   Delay(input~ : I, max_delay~ : Double, delay_time~ : Double, feedback~ : Double)
   Ago(input~ : I, time~ : I, longest~ : Double)
+  Comb(input~ : I, pitch~ : I, decay~ : I, damp~ : I)
   Gain(input~ : I, envelope~ : I?, amount~ : Double)
   Mix(left~ : I, right~ : I)
   Calculate(left~ : I, right~ : I, calculation~ : @dsp.Calculation)

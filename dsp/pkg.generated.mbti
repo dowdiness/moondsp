@@ -7,6 +7,10 @@ import {
 }
 
 // Values
+pub const COMB_MAX_DECAY_S : Double = 30.0
+
+pub const COMB_MIN_PITCH_HZ : Double = 50.0
+
 pub const DEFAULT_VIBRATO_RATE : Double = 5.5
 
 pub const EDGE_SECONDS : Double = 0.005
@@ -16,6 +20,8 @@ pub const FALL : Double = 8.634694098727671
 pub const FOREVER : Double = 86400.0
 
 pub const LEAST_DIVISOR : Double = 0.001
+
+pub const MAX_OSC_FEEDBACK : Double = 1.0
 
 pub const MIN_HOLD_RATE_HZ : Double = 0.1
 
@@ -165,6 +171,13 @@ pub fn Calculation::of(Self, Float, Float) -> Float
 pub fn Calculation::range(Self, Range, Range) -> Range
 pub fn Calculation::rest(Self, Float?, Float?) -> Float?
 pub fn Calculation::run(Self, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int32) -> Unit
+
+type Comb
+pub fn Comb::Comb(SampleRate) -> Self
+pub fn Comb::is_silent(Self) -> Bool
+pub fn Comb::max_delay_samples(Self) -> Int32
+pub fn Comb::reset(Self) -> Unit
+pub fn Comb::tick(Self, Float, pitch_hz~ : Float, decay_s~ : Float, damp~ : Float) -> Float
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Curve {
@@ -339,7 +352,9 @@ pub fn Oscillator::tick_pulse(Self, step~ : PhaseStep, width~ : PulseWidth) -> F
 pub fn Oscillator::tick_sine(Self, step~ : PhaseStep) -> Float
 pub fn Oscillator::tick_sine_offset(Self, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
 pub fn Oscillator::tick_waveform(Self, waveform~ : Waveform, step~ : PhaseStep) -> Float
+pub fn Oscillator::tick_waveform_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, feedback_turns~ : Float) -> Float
 pub fn Oscillator::tick_waveform_offset(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float) -> Float
+pub fn Oscillator::tick_waveform_offset_feedback(Self, waveform~ : Waveform, step~ : PhaseStep, phase_offset_turns~ : Float, feedback_turns~ : Float) -> Float
 
 type PanPosition
 pub fn PanPosition::PanPosition(Double) -> Self raise DspValueError

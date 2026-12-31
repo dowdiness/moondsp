@@ -258,7 +258,7 @@ fn LoopGrowth::grows(
     match self.nodes[index] {
       Filter(cutoff=pace, ..) | Ago(time=pace, ..) => self.stands(pace)
       // A click that is held is a long one, and makes a filter ring louder.
-      SampleHold(_) => false
+      SampleHold(_) | Comb(_) => false
       _ => true
     }
   })

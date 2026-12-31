@@ -54,6 +54,7 @@ priv enum CompiledNode {
     input~ : Int32,
     freq_node~ : Int32,
     phase~ : Int32?,
+    feedback~ : Int32?,
     pitch_mod~ : PitchMod?,
     mut step~ : @dsp.PhaseStep,
     mut base_turns~ : Float,
@@ -66,6 +67,7 @@ priv enum CompiledNode {
   SignalFrequencyOscillator(
     input~ : Int32,
     phase~ : Int32?,
+    feedback~ : Int32?,
     pitch_mod~ : PitchMod?,
     period~ : Float,
     waveform~ : @dsp.Waveform,
@@ -111,6 +113,13 @@ priv enum CompiledNode {
     loops~ : Bool,
     sets_times~ : Bool,
     ago~ : @dsp.Ago,
+  )
+  Comb(
+    input~ : Int32,
+    pitch~ : Int32,
+    decay~ : Int32,
+    damp~ : Int32,
+    comb~ : @dsp.Comb,
   )
   Gain(input~ : Int32, mut amount~ : Float)
   EnvelopeGain(input~ : Int32, envelope~ : Int32, mut amount~ : Float)
@@ -173,12 +182,14 @@ fn compile_node(
           sample_rate~,
         ),
       )
-    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
+    Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~) => {
       let pitch_mod = resolve_pitch_mod(pitch_mod, lanes[2], compiled)
+      let feedback = feedback.map(_ => lanes[3])
       if rates[input] is AudioRate {
         SignalFrequencyOscillator(
           input=lanes[0],
           phase=phase.map(_ => lanes[1]),
+          feedback~,
           pitch_mod~,
           period=Float::from_double(1.0 / sample_rate.hz),
           waveform~,
@@ -189,6 +200,7 @@ fn compile_node(
           input=lanes[0],
           freq_node=input,
           phase=phase.map(_ => lanes[1]),
+          feedback~,
           pitch_mod~,
           step=@dsp.PhaseStep::from_float_turns(0.0),
           base_turns=0.0,
@@ -286,6 +298,14 @@ fn compile_node(
       Clip(input=lanes[0], threshold=Float::from_double(threshold))
     Waveshape(curve~, ..) =>
       Waveshape(input=lanes[0], amount=lanes[1], shaper=@dsp.Waveshaper(curve))
+    Comb(_) =>
+      Comb(
+        input=lanes[0],
+        pitch=lanes[1],
+        decay=lanes[2],
+        damp=lanes[3],
+        comb=@dsp.Comb(sample_rate),
+      )
     SampleHold(_) =>
       SampleHold(
         input=lanes[0],
@@ -471,6 +491,7 @@ fn CompiledNode::reset(
     GlidingParam(glide~) => glide.arrive()
     Ago(ago~, ..) => ago.reset()
     Waveshape(shaper~, ..) => shaper.reset()
+    Comb(comb~, ..) => comb.reset()
     SampleHold(holder~, ..) => holder.reset()
     Filter(filters~, ..) as node => {
       // The right filter takes the left one's state when it starts.
