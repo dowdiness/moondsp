@@ -299,6 +299,8 @@ fn seconds_until(
         let { end, rest, .. } = heard(input)
         let signal = if range.least == range.most {
           let rest = rest * Float::from_double(range.least)
+          // What is multiplied with 0 is silent, however long it goes on.
+          let end = if amount == 0.0 { end.min(0.0) } else { end }
           { ..heard(input).then(amount, 0.0), end, rest, }
         } else {
           heard(input).then(amount, 0.0)
