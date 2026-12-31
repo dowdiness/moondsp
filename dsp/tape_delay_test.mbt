@@ -484,3 +484,55 @@ test "TapeDelay QuickCheck: finite and bounded under arbitrary modulation" {
     count=100,
   )
 }
+
+///|
+test "TapeDelay mid-glide retargeting never overshoots new target" {
+  // Exact reproduction from PR #884 review (both upward and downward).
+  let up = @dsp.TapeDelay(48000.0, time=0.1)
+  up.set_time(0.4)
+  for _ in 0..<1000 {
+    ignore(up.tick(0.0))
+  }
+  let stop_up = up.current_time() + 0.001
+  up.set_time(stop_up)
+  let target_up = up.time()
+  for _ in 0..<4800 {
+    ignore(up.tick(0.0))
+    assert_true(up.current_time() <= target_up + 1.0e-5)
+  }
+  assert_true((up.current_time() - target_up).abs() < 1.0e-4)
+
+  // Symmetric downward mid-glide retargeting.
+  let down = @dsp.TapeDelay(48000.0, time=0.4)
+  down.set_time(0.1)
+  for _ in 0..<1000 {
+    ignore(down.tick(0.0))
+  }
+  let stop_down = down.current_time() - 0.001
+  down.set_time(stop_down)
+  let target_down = down.time()
+  for _ in 0..<4800 {
+    ignore(down.tick(0.0))
+    assert_true(down.current_time() >= target_down - 1.0e-5)
+  }
+  assert_true((down.current_time() - target_down).abs() < 1.0e-4)
+}
+
+///|
+test "TapeDelay rejects buffers above 2^23 samples and never stalls at max span" {
+  // 50 s at 192 kHz = 9,600,000 samples > 2^23 -> cleanly rejected.
+  assert_true(
+    (Some(@dsp.TapeDelay(192000.0, max_time=50.0, time=1.0)) catch {
+      _ => None
+    })
+    is None,
+  )
+  // Near-max buffer (43 s at 192 kHz = 8,256,000 samples < 2^23) glides without stalling.
+  let long_delay = @dsp.TapeDelay(192000.0, max_time=43.0, time=1.0)
+  long_delay.set_time(43.0)
+  for _ in 0..<10000 {
+    ignore(long_delay.tick(0.0))
+  }
+  // Must have advanced substantially past 1.0 s (not stalled at 1.0 s).
+  assert_true(long_delay.current_time() > 1.02)
+}

@@ -41,9 +41,10 @@ const TAPE_DEFAULT_GLIDE_SECONDS : Float = 0.05
 const TAPE_DEFAULT_MIX : Float = 0.35
 
 ///|
-/// Maximum buffer length in samples (2^24 = exact Float32 integer range,
-/// ~349 seconds at 48 kHz).
-const TAPE_MAX_BUFFER_SAMPLES : Float = 16_777_216.0
+/// Maximum buffer length in samples (2^23, ~174.8 seconds at 48 kHz).
+/// Keeps every possible relative glide error `|e| < 2^23`, where Float32
+/// ULP <= 0.5 so the +0.5 sample/sample slowdown slew never stalls.
+const TAPE_MAX_BUFFER_SAMPLES : Float = 8_388_608.0
 
 ///|
 const TAPE_TWO_PI : Float = 6.2831855
@@ -259,8 +260,18 @@ pub fn TapeDelay::set_time(self : TapeDelay, seconds : Float) -> Unit {
     self.glide_err = 0.0
     self.glide_vel = 0.0
   } else {
-    // Preserve current position `target + err` and velocity across retargeting.
-    self.glide_err = self.glide_err + (old_samples - new_samples)
+    // Preserve current position `target + err` and clamp velocity to the
+    // critically damped zero-overshoot bound (`v` toward target <= w * |e|).
+    let new_err = self.glide_err + (old_samples - new_samples)
+    self.glide_err = new_err
+    let bound = -self.glide_omega_dt * new_err
+    if new_err < 0.0 && self.glide_vel > bound {
+      self.glide_vel = bound
+    } else if new_err > 0.0 && self.glide_vel < bound {
+      self.glide_vel = bound
+    } else if new_err == 0.0 {
+      self.glide_vel = 0.0
+    }
   }
 }
 
