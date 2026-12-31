@@ -7,11 +7,12 @@ sound even(signal) {
   output 0.3 * signal / max(loudness, 0.25);
 }
 
-// A string: a short noise that hears itself once in each turn of its pitch.
+// A string that is plucked at a fifth of its length: what goes there comes back after a fifth of a turn.
 sound string(pitch) {
-  let pluck = noise().lpf(4000) * decay(0.01);
+  let finger = noise().lpf(4000) * decay(0.01);
+  let pluck = finger - finger.ago(0.2 / max(pitch, 20));
 
-  output pluck + 0.98 * self.ago(1 / max(pitch, 20)).lpf(6000);
+  output pluck.comb(pitch, 2);
 }
 
 // A pulse that is high while a saw is above `width`, which moves.

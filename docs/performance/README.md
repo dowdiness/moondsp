@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Strings](2026-12-31-strings.md) | Tuning, decay and cost of `.comb` beside a loop, the cost of a vibrato in the pitch itself, and the rejected `fb_sine` (#842). |
 | [Names read by a pattern](2026-12-31-names-read-by-a-pattern.md) | Cost of reading note names, chord names and identifiers with a regular expression in place of a loop, and the rejected `get_view`. |
 | [Sounds that nothing uses](2026-12-31-sounds-that-nothing-uses.md) | Cost of telling what is wrong in a sound before it is used (#806). |
 | [The heaviest slot at its speed](2026-12-31-the-heaviest-slot-at-its-speed.md) | How often a refusal names the wrong step, and what choosing by speed costs (#800). |

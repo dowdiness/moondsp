@@ -1,0 +1,37 @@
+// Two plucked instruments. A comb is the string of one, and the wooden box of the other.
+
+sound guitar(pitch, soft = 0.7, ring = 3) {
+  // The finger pulls a point of the string to one side and lets it go.
+  let finger = (decay(0.004) + 0.8 * noise() * decay(0.012)).hpf(80).lpf(2200 + 4 * pitch);
+  let pluck = finger - 0.9 * finger.ago(0.2 / max(pitch, 20));
+
+  // It swings up and down for long, and sideways for a shorter time, a little lower.
+  let long = pluck.comb(pitch, ring, soft);
+  let short = pluck.comb(pitch * 0.9994, 0.3 * ring, 1);
+  let string = 0.5 * long + 0.5 * short;
+
+  // The air in the body and its top.
+  let body = 0.9 * string.bpf(105, 3) + 0.6 * string.bpf(210, 4) + 0.3 * string.bpf(420, 3);
+
+  output 1.4 * (string + body);
+}
+
+sound kalimba(pitch, ring = 1.6) {
+  // A tongue of metal has an overtone that is no multiple of its pitch, and it fades fast.
+  let tongue = sine(pitch) * attack(0.002).decay(ring);
+  let high = 0.4 * sine(pitch * 6.3) * decay(0.25);
+
+  // The thumb slides off, and the box answers.
+  let thumb = noise().bpf(3000, 0.6) * decay(0.04);
+  let box = (2 * decay(0.004) + 0.5 * thumb).hpf(120).comb(185, 0.2, 1);
+
+  output 0.5 * (tongue + high + 2.5 * thumb + 1.2 * box);
+}
+
+bpm(84);
+stack(
+  note("[a2 e3 b3 c4 e4 c4 b3 e3] [f2 c3 a3 c4 e4 c4 a3 c3] [c3 g3 b3 e4 g4 e4 b3 g3] [g2 d3 a3 b3 d4 b3 a3 d3]")
+    .slow(4).s("guitar").gain("0.9 0.6 0.7 0.6 0.8 0.6 0.7 0.5").pan(-0.15).room(0.15),
+  note("[~ e5 ~ [b4 c5]] [a4@3 ~] [~ g5 e5 ~] [d5@2 b4 ~]")
+    .slow(4).s("kalimba").gain("0.8 1 0.8 0.7").pan(0.25).room(0.25)
+)

@@ -12,6 +12,7 @@ import lightOrbit from "../../../examples/light-orbit.mini?raw";
 import loopCycle from "../../../examples/loop-cycle.mini?raw";
 import overlayGroove from "../../../examples/overlay-groove.mini?raw";
 import overlayGrouping from "../../../examples/overlay-grouping.mini?raw";
+import plucked from "../../../examples/instruments/plucked.mini?raw";
 import restsAndGates from "../../../examples/rests-and-gates.mini?raw";
 import scramble from "../../../examples/scramble.mini?raw";
 import roomOfLight from "../../../examples/room-of-light.mini?raw";
@@ -71,6 +72,8 @@ export const EXAMPLES: readonly Example[] = [
     source: beep },
   { label: "Five sounds: drum, tick, reed, bell and wind", note: "Each is a few lines above the score. Copy one into yours.",
     source: five },
+  { label: "Plucked: a guitar and a kalimba", note: "A comb is the string of the guitar and the wooden box of the kalimba. Add .soft(1) or .ring(1) after .s(\"guitar\").",
+    source: plucked },
   { label: "Sounds after a phrase: echo, sway and crunch", note: "All notes of a phrase go through them together, and their inputs move with the beat.",
     source: echoes },
   { label: "Random slots: scramble", note: ".scramble(n, p?, seed?) picks random slots (with replacement) in lockstep across bass and lead with matching (4, 0.5), while .scramble(8, 0.6).loopCycle(4) pins a scrambled hat variation.",

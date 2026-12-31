@@ -60,7 +60,7 @@ Three names are special:
 
 | Input | |
 |---|---|
-| `pitch` | the pitch of the note. `pitch = 65` also says what `s("...")` plays |
+| `pitch` | the pitch of the note, as `.vib` moves it. `pitch = 65` also says what `s("...")` plays |
 | `envelope` | may be a shape, which the score can change (below) |
 | `signal` | what stands before the dot, for a sound that is a part of others |
 
@@ -149,13 +149,12 @@ the other methods for samples do nothing.
 <!-- LIVE_PARTS_START -->
 <dl>
   <dt>sine(pitch, bend = 0), also saw, square and tri</dt><dd>a wave from -1 to 1. <code>bend</code> shifts its place, in turns, so another wave can bend it</dd>
-  <dt>fb_sine(pitch, feedback, bend = 0)</dt><dd>a sine wave that bends itself from its own last samples. <code>feedback</code> goes from 0 to 1</dd>
   <dt>noise()</dt><dd>noise from -1 to 1. Every note has the same, and two in one sound differ</dd>
   <dt>.lpf(cutoff, q = 0.707), also .hpf and .bpf</dt><dd>what stands before the dot, through a filter</dd>
   <dt>.gain(amount)</dt><dd>what stands before the dot, times <code>amount</code></dd>
   <dt>max(a, b), also min</dt><dd>the larger of two values at each moment, or the smaller</dd>
   <dt>.ago(time)</dt><dd>what stands before the dot, as it was <code>time</code> seconds ago</dd>
-  <dt>.comb(pitch, decay = 1, damp = 0.5)</dt><dd>what stands before the dot, through a tuned comb resonator (from 50 Hz up), decaying in <code>decay</code> seconds (0 to 30) with <code>damp</code> (0 to 1) softening highs</dd>
+  <dt>.comb(pitch, decay = 1, damp = 0.5)</dt><dd>what stands before the dot, again after each turn of <code>pitch</code>, as in a string. It rings for <code>decay</code> seconds, and more <code>damp</code>, from 0 to 1, is darker</dd>
   <dt>.warm(amount)</dt><dd>what stands before the dot, with what is loud in it rounded. More is rounder and louder</dd>
   <dt>.fold(amount)</dt><dd>what stands before the dot, with what is loud in it turned back, again and again</dd>
   <dt>.crush(bits)</dt><dd>what stands before the dot, rounded to steps of loudness. Fewer bits are rougher</dd>
@@ -199,13 +198,13 @@ note("[a3,e4] c4 [g3,d4] b3").s("marimba").gain("1 0.3").even()
   nothing. It has to stay 0.001 or more away from 0.
 - **That number is also how much louder it can get.** Over 0.25 nothing gets more than 4 times as loud. It counts most where a
   note starts: `loudness` is still near 0 there. With 0.01 the start can be 100 times as loud.
-- `1 / pitch` is the time of one turn, for a string: `self.ago(1 / max(pitch, 20))`. The 20 says that it is never longer than
-  a twentieth of a second.
+- `1 / pitch` is the time of one turn: `x.ago(0.2 / max(pitch, 20))` is `x` a fifth of a turn ago. The 20 says that a turn is
+  never longer than a twentieth of a second.
 - They are exact, as `+` is. So a hard edge at a high pitch has tones that belong to no pitch: for a loud sound with
   round edges take `.warm`.
 - `max` and `min` stand alone, as `sine(pitch)` does: `max(x, 1)` and not `x.max(1)`.
 
-[`loudness.mini`](../examples/instruments/loudness.mini) has an even marimba, a string, a pulse and a hollow bell.
+[`loudness.mini`](../examples/instruments/loudness.mini) has an even marimba, a plucked string, a pulse and a hollow bell.
 
 ## Warm and fold
 
@@ -239,7 +238,7 @@ stack(note("c2 c2 eb2 g1").s("bass").drive("1 4"), note("g4 ~ c5 ~").s("bell"))
   1.8 times as loud, not 0.8 times, until it is held at one level. For an echo that dies away,
   write `0.36 * self.ago(0.25).warm(2)`, or bend outside of the loop.
 - What is bent comes half a sample later, and loses 2 dB at 10 kHz, also where a moving amount comes to 0.
-  Only a string hears that: `self.ago(1 / 440).warm(1)` is 8 hundredths of a semitone flat,
+  Only a loop as short as one turn of a pitch hears that: `self.ago(1 / 440).warm(1)` is 8 hundredths of a semitone flat,
   and at 1760 Hz 31.
 - High notes with a large amount still have some tones that belong to no pitch. Take
   less for them, or a filter before it.
@@ -259,6 +258,30 @@ note("a1 a1 a2 a1 c2 a1 c3 g1").s("acid").open("800 3000").drive("0.5 3")
 - **More drive is rougher and more even**: what is quiet comes up, and the resonance does not get much louder.
 - `.warm` before the filter is another sound: the filter takes the new overtones away again, and its resonance stays loud.
 - Bend before the shape, as here, so that a note keeps its colour while it fades. After it, a note gets cleaner as it fades.
+
+## Strings and boxes
+
+`comb` gives back what goes in after each turn of its pitch, again and again, a little quieter and darker.
+A short noise becomes a plucked string:
+
+```mini
+sound string(pitch, ring = 2, soft = 0.5) {
+  output (noise().lpf(3000) * decay(0.01)).comb(pitch, ring, soft);
+}
+
+note("e2 b2 e3 g3 b3 e4").s("string").ring("3 1").vib(0.2)
+```
+
+- **`decay` is how long it takes to fall by 60 dB**, from 0 to 30 seconds. High notes fall faster, as on a real string: with 2
+  seconds, A4 rings for 1.9 and A5 for 1.2. Overtones fall faster than the pitch, and more so with more `damp`.
+- **It is in tune at every pitch** from 20 Hz to a quarter of the sample rate. A string written as
+  `self.ago(1 / max(pitch, 20)).lpf(6000)` is not: the filter makes each turn longer, by a quarter of a semitone at A4.
+- **What goes in decides the rest.** Softer noise is a softer finger. Without what stood there a fifth of a turn before,
+  `x - x.ago(0.2 / max(pitch, 20))`, the string is plucked at a fifth of its length.
+- **A pitch that is no note is a box or a pipe**: `knock.comb(185, 0.2, 1)` is a small one of wood.
+- A short noise is quiet after a filter, so a string may need to be made louder at the end.
+
+[`plucked.mini`](../examples/instruments/plucked.mini) has a guitar and a kalimba.
 
 ## Crush and rate
 
@@ -430,7 +453,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
 - A time ago that a score can set is at most 2 seconds. There is no such limit after a phrase.
 - All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
   that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
-  counts twice, for two ears. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.
+  counts twice, for two ears. A `.comb` counts as 0.05 seconds ago. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.
 - At most 64 sounds stand after phrases, counted after the names of the score are written out.
 - Values are nested less than 128 deep, counted in the same way.
 
