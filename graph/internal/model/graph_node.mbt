@@ -763,7 +763,7 @@ pub fn mark_reachable(
 /// Statically classify the evaluation rate of each node in `nodes`.
 /// Nodes participating in a feedback cycle (reading an input at index >= self)
 /// or driven by time-varying generators (`Oscillator`, `Noise`, `Adsr`, `Shape`,
-/// `Shape`, `SamplePlayer`, `Filter`, `Delay`, `Ago`, `Waveshape`, `SampleHold`) are
+/// `SamplePlayer`, `Filter`, `Delay`, `Ago`, `Waveshape`, `SampleHold`) are
 /// `AudioRate`; `Param` is `ControlRate`;
 /// `Constant` is `Constant`; stateless combinators inherit the join of their
 /// inputs' rates.

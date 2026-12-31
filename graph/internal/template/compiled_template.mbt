@@ -135,7 +135,7 @@ pub fn AnalyzedGraph::live_position(
 }
 
 ///|
-/// Positions of `Adsr`, `Decay` and `Shape` nodes that survived optimize_graph, ascending.
+/// Positions of `Adsr` and `Shape` nodes that survived optimize_graph, ascending.
 pub fn AnalyzedGraph::envelope_positions(
   self : AnalyzedGraph,
 ) -> FixedArray[Int32] {
