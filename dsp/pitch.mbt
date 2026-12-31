@@ -1,18 +1,22 @@
 ///|
-/// 440 × 2^((n − 69) / 12) Hz for the notes n from 60 to 71, each the nearest
-/// `Double`.
-let middle_octave_hz : ReadOnlyArray[Double] = [
-  261.6255653005986, 277.1826309768721, 293.6647679174076, 311.1269837220809, 329.6275569128699,
-  349.2282314330039, 369.9944227116344, 391.99543598174927, 415.3046975799451, 440.0,
-  466.1637615180899, 493.8833012561241,
-]
-
-///|
-/// What takes a note of the octave from 60 to the same note of each octave
-/// of MIDI notes, from 0 to 11 up to 120 to 127.
-let octave_scale : ReadOnlyArray[Double] = [
-  0.03125, 0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0,
-]
+/// 440 × 2^((n − 69) / 12) Hz, as the nearest `Double`, for the note n that is
+/// `in_octave` semitones, 0 to 11, above 60.
+fn middle_octave_hz(in_octave : Int32) -> Double {
+  match in_octave {
+    0 => 261.6255653005986
+    1 => 277.1826309768721
+    2 => 293.6647679174076
+    3 => 311.1269837220809
+    4 => 329.6275569128699
+    5 => 349.2282314330039
+    6 => 369.9944227116344
+    7 => 391.99543598174927
+    8 => 415.3046975799451
+    9 => 440.0
+    10 => 466.1637615180899
+    _ => 493.8833012561241
+  }
+}
 
 ///|
 /// Past this many semitones from 0, a frequency is 0 or infinite.
@@ -30,7 +34,7 @@ pub fn midi_to_hz(pitch : Double) -> Double {
   let octave = (semitone / 12.0).floor()
   let in_octave = (semitone - 12.0 * octave).to_int()
   let rest = @math.pow(2.0, (pitch - semitone) / 12.0)
-  @math.scalbn(middle_octave_hz[in_octave] * rest, octave.to_int() - 5)
+  @math.scalbn(middle_octave_hz(in_octave) * rest, octave.to_int() - 5)
 }
 
 ///|
@@ -41,13 +45,24 @@ pub fn hz_to_midi(hz : Double) -> Double {
 ///|
 /// `midi_to_hz` of a note, without its `pow`.
 fn hz_of_note(note : @pitch.MidiNote) -> Double {
-  middle_octave_hz[note.number % 12] * octave_scale[note.number / 12]
+  @math.scalbn(middle_octave_hz(note.number % 12), note.number / 12 - 5)
 }
 
 ///|
 /// The step of a note: of `midi_to_hz(note.number)` Hz, as `from_hz` gives
 /// it. It allocates nothing and calls no `pow`, so a render can ask for the
 /// step of a note that it has just chosen.
+///
+/// ```mbt check
+/// test {
+///   let rate = @dsp.SampleRate(48000.0)
+///   let a4 = @dsp.PhaseStep::from_midi(@pitch.MidiNote(69), rate)
+///   assert_eq(a4, @dsp.PhaseStep::from_hz(440.0, rate))
+///   // Seven cents sharp, for a second oscillator.
+///   let sharp = a4.scale(@dsp.FrequencyRatio(1.0040516))
+///   assert_true(sharp > a4)
+/// }
+/// ```
 pub fn PhaseStep::from_midi(
   note : @pitch.MidiNote,
   sample_rate : SampleRate,

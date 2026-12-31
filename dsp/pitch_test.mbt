@@ -171,3 +171,25 @@ test "midi_to_hz: a whole pitch is the nearest Double to its frequency" {
   assert_eq(@dsp.midi_to_hz(69.0), 440.0)
   assert_eq(@dsp.midi_to_hz(-3.0), 6.875)
 }
+
+///|
+test "midi_to_hz: no Double is nearer to the frequency of a note from 60 to 71" {
+  // The frequency f has f¹² = 440¹² × 2^(n − 69). A Double from 256 to 512
+  // is m × 2⁻⁴⁴ for a whole m, and it is the nearest when f is between
+  // (2m − 1) × 2⁻⁴⁵ and (2m + 1) × 2⁻⁴⁵. In whole numbers, times 2⁵⁴⁹:
+  // (2m − 1)¹² × 2⁹ < 440¹² × 2^(n − 60 + 540) < (2m + 1)¹² × 2⁹.
+  let twelve = @bigint.BigInt::from_int(12)
+  let one = @bigint.BigInt::from_int(1)
+  for in_octave in 0..<12 {
+    let bits = @dsp.midi_to_hz((60 + in_octave).to_double()).reinterpret_as_uint64()
+    assert_eq(bits >> 52, 1031)
+    let m = @bigint.BigInt::from_uint64(
+      (bits & 0xFFFFFFFFFFFFFUL) | (1UL << 52),
+    )
+    let below = (m + m - one).pow(twelve) << 9
+    let above = (m + m + one).pow(twelve) << 9
+    let frequency = @bigint.BigInt::from_int(440).pow(twelve) <<
+      (in_octave + 540)
+    assert_true(below < frequency && frequency < above)
+  }
+}

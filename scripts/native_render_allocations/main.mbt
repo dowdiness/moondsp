@@ -710,6 +710,7 @@ fn probe_note_changes() -> Double {
 /// One voice that takes the next note of `line` at every step boundary: the
 /// step of a note is found in the render. The native audit starts here, and
 /// also checks that no `pow` is reached.
+#inline(never)
 fn note_changes(
   line : FixedArray[@pitch.MidiNote],
   rate : @dsp.SampleRate,
