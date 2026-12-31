@@ -20,6 +20,10 @@ moondsp examples/instruments/five.mini -o five.wav
 A sound that is changed while the score plays is heard from its next note on. While there is
 a mistake in the text, the last one without a mistake plays on.
 
+A mistake in a sound is told as soon as it is written, also while nothing uses the sound.
+Only what depends on the value of an input is told where the sound is used, as in
+`sound part(signal, x) { output signal / x; }`, where `x` may be 0.
+
 ## A sound
 
 A `sound` has a name, inputs in brackets, and lines between `{` and `}`. `let`

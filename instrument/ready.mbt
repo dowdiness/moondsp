@@ -94,6 +94,7 @@ fn larger_or_smaller(
     part: (builder, args) => {
       match (args[0].value, args[1].value) {
         (Fixed(x), Fixed(y)) => Fixed(of_numbers(x, y))
+        (Unknown, _) | (_, Unknown) => Unknown
         (a, b) => builder.calculate(calculation, a, b)
       }
     },
@@ -130,6 +131,7 @@ fn waveshaper(curve : @dsp.Curve, amount : String) -> Ready {
     part: (builder, args) => {
       let signal = args[0].value
       let amount = args[1].value
+      guard !(signal is Unknown || amount is Unknown) else { return Unknown }
       if amount is Fixed(number) && curve.bends_nothing(number) {
         return signal
       }
@@ -156,6 +158,7 @@ fn sample_hold() -> Ready {
     inputs: [need(SIGNAL), need("hertz")],
     part: (builder, args) => {
       let signal = args[0].value
+      guard !(signal is Unknown) else { return Unknown }
       builder.push(
         [signal, args[1].value],
         left=builder.left_at_0(signal),

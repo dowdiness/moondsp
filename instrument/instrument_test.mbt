@@ -444,12 +444,12 @@ test "a text that would take for ever or fill the stack is refused" {
     Array::makei(100000, i => "let a\{i} = 0; ").join("") +
     "output 0; }",
     // Together too much, though each of them is not.
-    tower(11, 2) + it("p10(0)*decay(1)").replace(old="it", new="other"),
+    tower(10, 2) + it("p9(0)*decay(1)").replace(old="it", new="other"),
   ]
   inspect(
     texts.map(mistake).join("\n"),
     content=(
-      #|the sounds have more than 4096 calculations with every call written out | p5(x); } sou
+      #|the sounds have more than 4096 calculations with every call written out | p0(x)+p0(x);
       #|this is nested deeper than 128 with every call written out | x); } sound 
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------

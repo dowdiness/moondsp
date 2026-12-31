@@ -81,6 +81,20 @@ test("a mistake in a sound is marked in it, and the last good text plays on", as
   await expect(log(page)).not.toHaveClass(/error/);
 });
 
+test("a wrong number in a sound that nothing uses is marked, and the last good text plays on", async ({ page }) => {
+  const dull = "sound dull(signal) { output 0.5 * signal * decay(1); }";
+  await play(page, `${dull}\n${HUM}\nnote("a4").s("hum")`);
+  await expectFrequency(page, 440);
+  await change(page, "decay(1)", "decay(9999)");
+  await expect(log(page)).toContainText("'decay' has to be from 0 to 3600 seconds, not 9999");
+  await expect(page.locator(".cm-line").first().locator(".cm-diagnostic-error")).toHaveText("9");
+  await expect(page.locator("#status")).toHaveText("Playing");
+  await expectFrequency(page, 440);
+  await change(page, "decay(9999)", "decay(2)");
+  await expect(log(page)).not.toHaveClass(/error/);
+  await expectFrequency(page, 440);
+});
+
 test("of many quick edits, some of them wrong, the last one is heard", async ({ page }) => {
   await play(page, `${HUM}\nnote("a4").s("hum")`);
   for (const times of ["3", "(", "4", "1 * ", "2 * pich", "2"]) {

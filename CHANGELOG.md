@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `scheduler.PlayableEffect` has `hears_room` and `delay`.
 - `dsp` has `is_audible`, and `StereoReverb` and `StereoDelay` have `past`, `longest_way` and a `frames` for `process`.
 
+### Mistakes in sounds that nothing uses
+
+- A wrong number in a sound for other sounds, or for after a phrase, is told while nothing uses the sound, as in one
+  that a note can play. What depends on an input is still told where the sound is used
+  ([when](docs/sound-notation.md#sound-notation), #806).
+- **Breaking:** a shape that an input has by itself is refused if it is wrong in every use, as in
+  `sound part(x, swell = decay(9999)) { ... }`, also if each call gives another one.
+
 ### Divide, max and min in a sound
 
 - A sound can divide by a value that moves, and `max(a, b)` and `min(a, b)` are the larger and the smaller of two
