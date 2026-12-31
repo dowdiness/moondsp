@@ -256,7 +256,7 @@ test "728 recheck P1 duplicate pure-silence structures compile and match" {
       "stack(s(\"~ ~\"), s(\"[~ ~] bd\"))", "stack(s(\"~ ~\"), s(\"~ ~\"))", "stack(s(\"~*2\"), s(\"~*2 sd\"))",
       "stack(s(\"~ ~\"), s(\"~ ~\"), s(\"bd\"))", "s(\"[~ ~] [~ ~] bd\")", "s(\"~*2 ~*2 bd\")",
     ] {
-    let input = match Draft(source).prepare_playback() {
+    let input = match Draft(source).playback_input() {
       Ok(input) => input
       Err(diag) => fail("unexpected error for \{source}: \{diag.problem}")
     }

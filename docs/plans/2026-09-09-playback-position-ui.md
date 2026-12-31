@@ -282,13 +282,13 @@ EditTransaction = (base: DraftVersion, edits: Array[TextEdit])
 Draft::new(text) -> Draft raise DraftEditError
 Draft::state() -> DraftState
 Draft::edit(transaction) -> Result[DraftState, DraftEditError]
-Draft::prepare_playback() -> Result[PlaybackInput, DraftDiagnostic]
+Draft::playback_input() -> Result[PlaybackInput, DraftDiagnostic]
 Draft::locate_origin(origin) -> OriginLocation
 Draft::reset(text) -> Result[DraftState, DraftEditError]
 Draft::dispose() -> Unit
 ```
 
-`prepare_playback` captures valid source input. It does not submit a command,
+`playback_input` captures valid source input. It does not submit a command,
 allocate audio resources, or promise runtime acceptance. Pattern and song
 preparation both return `Ok(PlaybackInput)`; invalid drafts return `Err`.
 Whether the input contains origins is a property of the input, not a third
@@ -297,7 +297,7 @@ preparation outcome alongside success and failure.
 `reset` explicitly abandons old source continuity; ordinary edits use `edit`.
 `state` and `locate_origin` are read-only. `DraftState` exposes no mutable source
 or binding tables. Diagnostics carry their `DraftVersion`, including failures
-discovered by `prepare_playback` after partial syntax recognition.
+discovered by `playback_input` after partial syntax recognition.
 
 Construction can exhaust the epoch namespace; edits/reset report explicit
 identity exhaustion rather than wrapping or partially publishing state.
@@ -346,7 +346,7 @@ existing browser `Session` remains the accepted-score authority.
 
 #### Immutable input and receipt
 
-`PlaybackInput` is an opaque immutable value. `Draft::prepare_playback` creates
+`PlaybackInput` is an opaque immutable value. `Draft::playback_input` creates
 draft inputs; `PlaybackInput::text(text)` deliberately creates text-only inputs
 for programmatic callers. Neither constructor means the runtime has accepted
 the input. Do not reuse the existing parsed `mini.PlaySource` name: input and
@@ -395,7 +395,7 @@ FFI upload must not partially mutate accepted playback state.
 
 `SchedulerSession.update/restart` accept `PlaybackInput`. `TextInput` is an
 explicit choice for programmatic playback, never recovery from failure to
-compile a pattern with origins. `Draft::prepare_playback` creates a song input
+compile a pattern with origins. `Draft::playback_input` creates a song input
 without a source map for valid songs; it does not classify that successful
 preparation as an error or lesser readiness state.
 

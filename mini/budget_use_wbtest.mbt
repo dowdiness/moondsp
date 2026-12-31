@@ -11,7 +11,7 @@ fn admit(draft : Draft) -> Array[@song.Spending] raise {
     Ok(playable) => playable
     Err(diagnostic) => raise diagnostic.problem
   }
-  let input = draft.prepare_playback().unwrap()
+  let input = draft.playback_input().unwrap()
   let song = input.to_song()
   let (_, _, compiled) = song.compile(request) catch {
     err => raise SourceProblem::from_song(err)

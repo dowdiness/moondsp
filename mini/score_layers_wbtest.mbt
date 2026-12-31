@@ -3,7 +3,7 @@ test "a layer gives its code without comments, spaces and the names of lets" {
   let info = Draft(
       "let bd = /* one; */ note(\"c4  e4\")  // two\n .room(0.2); let b = bd.slow(2) + bd;\n$: b\n$: bd.fast(2) + s(\"bd  sd\")\n",
     )
-    .prepare_playback()
+    .playback_input()
     .unwrap()
     .info()
   let codes = info.layers().map(layer => layer.code(rename=name => "<\{name}>"))

@@ -49,7 +49,7 @@ surface:
 |---|---|---|
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@timeline.Timeline[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
-| **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `prepare_playback`, `check_playback_within`, `locate_origin` |
+| **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `playback_input`, `check_playback_within`, `locate_origin` |
 | **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `identities`, `identified`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@timeline.Timeline[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
@@ -138,7 +138,7 @@ binding survives only while its declaration stays uniquely provable. Ambiguity,
 undefined names, opaque preceding scope, and deletion retire the binding; undo
 does not revive it.
 
-`prepare_playback()` returns a frozen `PlaybackInput` or a version-tagged
+`playback_input()` returns a frozen `PlaybackInput` or a version-tagged
 `DraftDiagnostic`. The input owns the captured text and the
 identities of its parts. Later edits leave that input intact.
 
@@ -152,7 +152,7 @@ or song via `@score.ScoreVM`.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises
-`@player.CompileError` with a source problem or admission refusal.
+`@player.CompileError`, which tells why.
 `Draft::signal_graphs(buckets~)` raises `SignalGraphError` on an invalid
 bucket count, source failure or failed time query.
 

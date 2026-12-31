@@ -247,14 +247,13 @@ test "unrepresentable finite endpoints reject before publication or restart" {
   let invalid = "bpm(0.001); song(section(\"a\",2000000000,silence()),part(\"p\",\"a\"))"
   assert_true(
     submit(player, invalid, restart=false)
-    is Some(CompileError::Refused(Unfit(SongEndOutOfRange))),
+    is Some(CompileError::Unfit(SongEndOutOfRange)),
   )
   assert_eq(player.state(), Empty)
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 8)
   assert_true(
-    submit(player, invalid)
-    is Some(CompileError::Refused(Unfit(SongEndOutOfRange))),
+    submit(player, invalid) is Some(CompileError::Unfit(SongEndOutOfRange)),
   )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
@@ -278,7 +277,7 @@ test "repeat admission rejects sub-block cycles without replacing music" {
   let too_short = "bpm(1000); song(section(\"a\",1/100000,silence()),part(\"p\",\"a\")).repeat()"
   assert_true(
     submit(player, too_short)
-    is Some(CompileError::Refused(Unfit(RepeatShorterThanBlock))),
+    is Some(CompileError::Unfit(RepeatShorterThanBlock)),
   )
   assert_position(player, 1024)
   assert_tempo(player, 120.0)
@@ -297,7 +296,7 @@ test "one-block repeat is valid but faster source and demo tempos reject" {
   assert_position(player, 512)
   assert_true(
     submit(player, "bpm(120.001); " + body, restart=false)
-    is Some(CompileError::Refused(Unfit(RepeatShorterThanBlock))),
+    is Some(CompileError::Unfit(RepeatShorterThanBlock)),
   )
   assert_true(
     set_tempo(player, 120.001) is Some(FitError::RepeatShorterThanBlock),

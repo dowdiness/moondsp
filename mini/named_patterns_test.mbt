@@ -129,7 +129,7 @@ test "named document events retain distinct references and their shared definiti
   let draft = @mini.Draft(
     "let phrase = note(\"60\").slow(3); stack(phrase,phrase)",
   )
-  let input = match draft.prepare_playback() {
+  let input = match draft.playback_input() {
     Ok(input) => input
     Err(diag) => fail(diag.problem.to_string())
   }

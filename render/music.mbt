@@ -7,10 +7,8 @@ pub(all) suberror RenderError {
   InvalidSampleRate(Int32)
   InvalidBlockSize(Int32)
   InvalidTempo(Double)
-  InvalidSource(@song.SongProblem)
-  Refused(@player.AdmissionError)
-  InvalidMusic(@scheduler.FitError)
   Setup(@player.SetupError)
+  Compile(@player.CompileError)
   Sample(@scheduler.SampleError)
   TransportExhausted
   RejectedNotes(Int32)
@@ -30,10 +28,8 @@ pub impl Show for RenderError with fn output(self, logger) {
     InvalidBlockSize(size) =>
       logger.write_string("unsupported block size: \{size} frames")
     InvalidTempo(bpm) => logger.write_string("unsupported tempo: \{bpm} BPM")
-    InvalidSource(problem) => Show::output(problem, logger)
-    Refused(error) => Show::output(error, logger)
-    InvalidMusic(problem) => Show::output(problem, logger)
     Setup(problem) => Show::output(problem, logger)
+    Compile(problem) => Show::output(problem, logger)
     Sample(problem) => Show::output(problem, logger)
     TransportExhausted =>
       logger.write_string("the render exceeds the transport's range")
@@ -117,15 +113,6 @@ pub fn player(
 }
 
 ///|
-fn map_compile_error(error : @player.CompileError) -> RenderError {
-  match error {
-    Source(problem) => InvalidSource(problem)
-    Refused(Unfit(error)) => InvalidMusic(error)
-    Refused(error) => Refused(error)
-  }
-}
-
-///|
 /// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
 /// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
 /// By default plays one cycle of a pattern or one pass of a song, with `Cut`
@@ -150,7 +137,7 @@ pub fn audio(
     None => {
       let authored = info.bpm
       @meter.Tempo(authored) catch {
-        _ => raise InvalidMusic(InvalidTempo(authored))
+        _ => raise Compile(Unfit(InvalidTempo(authored)))
       }
     }
   }
@@ -166,7 +153,9 @@ pub fn audio(
           Unreachable | TooLong =>
             @cuts.Span::from_frames(BLOCK.to_int64()).unwrap()
         }).frames
-      guard pass_frames >= 1 else { raise InvalidMusic(RepeatShorterThanFrame) }
+      guard pass_frames >= 1 else {
+        raise Compile(Unfit(RepeatShorterThanFrame))
+      }
       if pass_frames < BLOCK {
         pass_frames
       } else {
@@ -181,7 +170,7 @@ pub fn audio(
   )
   let player = player(sample_rate~, block_size~, sounds~)
   let cue = player.compile_for_export(song, tempo, until) catch {
-    error => raise map_compile_error(error)
+    error => raise Compile(error)
   }
   guard window.span.frames > 0 else {
     return { sample_rate: request.rate.hz().to_int(), samples: [], }

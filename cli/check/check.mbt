@@ -11,7 +11,7 @@ pub(all) enum Refusal {
   /// With its place in the text, if it has one.
   Unready(@mini.SourceProblem, @mini.TextPosition?)
   OffTempo(@meter.TempoOutOfRange)
-  Uncued(@player.AdmissionError)
+  Uncued(@player.CompileError)
 }
 
 ///|
@@ -165,7 +165,7 @@ fn admit(
       error => return Refused(OffTempo(error))
     },
   )
-  let input = match draft.prepare_playback() {
+  let input = match draft.playback_input() {
     Ok(input) => input
     Err(diagnostic) =>
       return Refused(Refusal::unready(text, diagnostic.problem))
@@ -178,7 +178,8 @@ fn admit(
       return Refused(
         Refusal::unready(text, @mini.SourceProblem::from_song(error)),
       )
-    Refused(error) => return Refused(Uncued(error))
+    Unfit(_) | IncompatibleCatalog | UnplayableSound(_, _) as error =>
+      return Refused(Uncued(error))
   }
   let warnings = info
     .warnings()

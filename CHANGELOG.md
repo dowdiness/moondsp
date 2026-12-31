@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### One error for a score that does not compile
+
+- **Breaking:** `@player.CompileError` tells directly why a score cannot be played: `Source`, `Unfit`, `IncompatibleCatalog` or
+  `UnplayableSound`. `AdmissionError`, which held the last three inside `Refused`, is gone.
+- **Breaking:** `@render.RenderError::Compile` holds that error. It takes the place of `InvalidSource`, `Refused` and `InvalidMusic`.
+- **Breaking:** `@mini.Draft::prepare_playback` is `Draft::playback_input`. The browser export keeps its name.
+
 ### Rhythmic structuring with `.struct`
 
 - `.struct("rhythm")` retriggers any pattern on the hits of a boolean rhythm pattern, sampling whatever is sounding at
