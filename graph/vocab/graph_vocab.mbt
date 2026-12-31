@@ -12,7 +12,6 @@ pub(all) enum NodeKind {
   Delay
   Ago
   Gain
-  Mul
   Mix
   Calculate
   Clip

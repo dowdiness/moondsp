@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A time ago that nothing limits
+
+- **Breaking:** in a sound that a note plays, a time ago that moves is refused if the text does not say how long it can get,
+  as it was after a phrase. It was held at 2 seconds without a word, so `x.ago(3 + 0.001 * noise().lpf(100))` came after 2.
+  Limit it: `min(2 * time, 0.5)` ([the past](docs/sound-notation.md#the-past)).
+
+### Parts of `dsp` that nothing used
+
+- **Breaking:** `SoftSaturator`, `saturate_sample` and `DcBlocker` are gone, with `InvalidSaturationDrive` and
+  `InvalidAsymmetry`. `Waveshaper` with `Warm` bends a wave with far fewer wrong tones, and
+  `OnePoleHighPass` takes away what is constant.
+
 ### A room and a delay before a sound
 
 - `.room` and `.delay` can stand before a sound that follows a phrase, which then hears them:
@@ -36,7 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([how to use them](docs/sound-notation.md#divide-max-and-min)): for an even level, a rectifier, a pulse whose width moves
   or a string at the pitch of the note. A divisor that can come to 0 is refused, with what to write instead (#858).
 - With them, `Signal` has `/`, `max` and `min`, and `dsp` has `Calculation`, `Range` and `LEAST_DIVISOR`.
-- **Breaking:** `NodeKind` has one more, `Calculate`.
+- **Breaking:** `NodeKind` has `Calculate`, also for a product, and no `Mul`.
 - A note whose sound comes to rest at a number that is then taken away, as `max(x, 0.1) - 0.1`, is known to end.
 
 ### One level for a score

@@ -240,7 +240,7 @@ fn RenderGen::acyclic_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
           ),
           false,
         )
-      8 => (DspNode::mul(mono(), mono()), false)
+      8 => (DspNode::calculate(mono(), Multiply, mono()), false)
       9 => (DspNode::mix(mono(), mono()), false)
       10 => {
         let calculation : @dsp.Calculation = match self.next(3) {
@@ -447,15 +447,14 @@ fn same_fold(x : Float?, y : Float?) -> Bool {
 }
 
 ///|
-/// `fold_constant` folds a `Mul`, `Mix` or `Calculate` whose inputs are both constant to
+/// `fold_constant` folds a `Mix` or `Calculate` whose inputs are both constant to
 /// what it gives, and nothing else.
 fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
   let gen = RenderGen(seed)
   let (nodes, _) = gen.acyclic_graph()
   let count = nodes.length()
-  nodes.push(DspNode::mul(gen.next(count), gen.next(count)))
   nodes.push(DspNode::mix(gen.next(count), gen.next(count)))
-  for calculation in [@dsp.Calculation::Divide, Max, Min] {
+  for calculation in [@dsp.Calculation::Multiply, Divide, Max, Min] {
     nodes.push(
       DspNode::calculate(gen.next(count), calculation, gen.next(count)),
     )
@@ -470,12 +469,6 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
   let constant_of = (input : Int32) => constants[input]
   for node in nodes {
     let want = match node {
-      Mul(left~, right~) =>
-        match (constants[left], constants[right]) {
-          (Some(a), Some(b)) =>
-            Some(Float::from_double(a.to_double() * b.to_double()))
-          _ => None
-        }
       Mix(left~, right~) =>
         match (constants[left], constants[right]) {
           (Some(a), Some(b)) =>
@@ -497,12 +490,12 @@ fn fold_constant_folds_constant_pairs(seed : Int32) -> Bool {
 }
 
 ///|
-test "prop: fold_constant folds exactly a Mul, Mix or Calculate of two constants" {
+test "prop: fold_constant folds exactly a Mix or Calculate of two constants" {
   @qc.quick_check_fn(fold_constant_folds_constant_pairs, max_success=2000)
 }
 
 ///|
-/// A random acyclic graph, or a `Mul` or `Mix` of a constant and a constant
+/// A random acyclic graph, or a product or `Mix` of a constant and a constant
 /// or a noise read by a gain.
 fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
   guard self.next(2) == 0 else { return self.acyclic_graph() }
@@ -512,7 +505,7 @@ fn RenderGen::folding_graph(self : RenderGen) -> (Array[DspNode[Int32]], Bool) {
     DspNode::noise(self.next(1000).reinterpret_as_uint())
   }
   let combined = if self.next(2) == 0 {
-    DspNode::mul(0, 1)
+    DspNode::calculate(0, Multiply, 1)
   } else {
     DspNode::mix(0, 1)
   }

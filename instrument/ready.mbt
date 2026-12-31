@@ -22,7 +22,7 @@ fn ready(name : String) -> Ready? {
           // Two noises of one sound differ.
           builder.noises += 1
           let seed = builder.noises
-          builder.push([], range=@dsp.Range(-1.0, 1.0), (wires, _) => {
+          builder.push([], range=@dsp.Range::of_wave(), (wires, _) => {
             wires.patch.noise(seed~)
           })
         },
@@ -68,7 +68,7 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
       let pitched = builder.has_pitch(args[0].value)
       builder.push(
         [args[0].value, args[1].value],
-        range=@dsp.Range(-1.0, 1.0),
+        range=@dsp.Range::of_wave(),
         (wires, inputs) => {
           let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
           wires.patch.oscillator(
@@ -136,11 +136,10 @@ fn waveshaper(curve : @dsp.Curve, amount : String) -> Ready {
         return signal
       }
       let left = builder.left_at_0(signal)
-      let most = curve.most_level(
-        builder.range(signal).size(),
-        amount=builder.range(amount).most,
+      let range = curve.range(
+        builder.range(signal),
+        amount=builder.range(amount),
       )
-      let range = @dsp.Range(-most, most)
       builder.push([signal, amount], left~, range~, (_, inputs) => {
         match curve {
           Warm => inputs[0].warm(inputs[1])

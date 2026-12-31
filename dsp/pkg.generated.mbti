@@ -47,8 +47,6 @@ pub fn[T : ArithSym] remap(T, from_min~ : Double, from_max~ : Double, to_min~ : 
 
 pub fn sanitize_buffer(MutArrayView[Float]) -> Int32
 
-pub fn saturate_sample(Float) -> Float
-
 pub fn semitones_to_ratio_f(Float) -> Float
 
 pub fn turns(Double) -> Double
@@ -83,8 +81,6 @@ pub suberror DspValueError {
   InvalidCompressorRatio(Double)
   InvalidMakeupGainDb(Double)
   InvalidDynamicsTime(Double)
-  InvalidSaturationDrive(Double)
-  InvalidAsymmetry(Double)
 }
 pub impl Show for DspValueError
 
@@ -118,6 +114,7 @@ pub fn Ago::hold(Self) -> Unit
 pub fn Ago::is_silent(Self) -> Bool
 pub fn Ago::is_valid_longest(Double, SampleRate) -> Bool
 pub fn Ago::longest_move(DspContext) -> Double
+pub fn Ago::range(Range) -> Range
 pub fn Ago::reach(Self, Int32, Int32) -> Int32
 pub fn Ago::read(Self, AudioBuffer, Int32, Int32) -> Unit
 pub fn Ago::release(Self) -> Unit
@@ -159,12 +156,14 @@ pub fn Bpm::default() -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Calculation {
+  Multiply
   Divide
   Max
   Min
 }
 pub fn Calculation::of(Self, Float, Float) -> Float
 pub fn Calculation::range(Self, Range, Range) -> Range
+pub fn Calculation::rest(Self, Float?, Float?) -> Float?
 pub fn Calculation::run(Self, AudioBuffer, AudioBuffer, AudioBuffer, Int32, Int32) -> Unit
 
 #derive(Eq, @debug.Debug)
@@ -175,21 +174,12 @@ pub(all) enum Curve {
 }
 pub fn Curve::bends_nothing(Self, Double) -> Bool
 pub fn Curve::most_gain(Self, Double) -> Double
-pub fn Curve::most_level(Self, Double, amount~ : Double) -> Double
+pub fn Curve::range(Self, Range, amount~ : Range) -> Range
 
 type CutoffFrequency
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
 pub impl OnePoleRate for CutoffFrequency
-
-type DcBlocker
-pub fn DcBlocker::DcBlocker(CutoffFrequency) -> Self
-pub fn DcBlocker::copy_state_from(Self, Self) -> Unit
-pub fn DcBlocker::default(SampleRate) -> Self
-pub fn DcBlocker::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn DcBlocker::reset(Self) -> Unit
-pub fn DcBlocker::set_cutoff(Self, CutoffFrequency) -> Unit
-pub fn DcBlocker::tick(Self, Float) -> Float
 
 type Decay
 pub fn Decay::Decay(time~ : StageTime) -> Self
@@ -419,8 +409,9 @@ pub fn Range::max(Self, Self) -> Self
 pub fn Range::min(Self, Self) -> Self
 pub fn Range::nearest(Self) -> Double
 pub fn Range::of(Array[Double]) -> Self
+pub fn Range::of_envelope() -> Self
+pub fn Range::of_wave() -> Self
 pub fn Range::only(Double) -> Self
-pub fn Range::or_silence(Self) -> Self
 pub fn Range::size(Self) -> Double
 pub impl Add for Range
 pub impl Mul for Range
@@ -514,13 +505,6 @@ pub struct SmoothingTime {
 pub fn SmoothingTime::assume_valid_seconds(Double, SampleRate) -> Self
 pub fn SmoothingTime::seconds(Double, SampleRate) -> Self raise DspValueError
 pub impl OnePoleRate for SmoothingTime
-
-#derive(Eq, @debug.Debug)
-type SoftSaturator
-pub fn SoftSaturator::SoftSaturator(drive? : Double, asymmetry? : Double) -> Self raise DspValueError
-pub fn SoftSaturator::process_in_place(Self, MutArrayView[Float]) -> Unit
-pub fn SoftSaturator::tick(Self, Float) -> Float
-pub fn SoftSaturator::updated(Self, drive? : Double, asymmetry? : Double) -> Self raise DspValueError
 
 pub struct StageTime {
   // private fields

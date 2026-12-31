@@ -307,6 +307,8 @@ sound drop(pitch) {
 - The times are exact to the sample, and one that falls between two is read between them.
 - A time can move, which bends the pitch: `saw(pitch).ago(0.01 + 0.004 * sine(0.5))`. One
   that jumps fades to its new place in 10 ms.
+- The text has to say how long a time that moves can get. If it does not, as for `2 * time` with a `time` that the
+  score sets, limit it: `min(2 * time, 0.5)`.
 - `self` always needs a time, since a sound cannot be made of what it is just now.
   The shortest is one sample.
 - A loop that can get louder and louder, as with `1.2 * self.ago(0.3)`, is turned down
@@ -415,8 +417,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
 - The sounds of a text take at most 4096 steps to write out. Each number, name,
   call and calculation is one, again each time its sound is used. A few lines that
   use each other in doubles would otherwise take for ever to read.
-- A time ago that a score can set is at most 2 seconds, and one that is calculated
-  from such an input stays at 2. There is no such limit after a phrase.
+- A time ago that a score can set is at most 2 seconds. There is no such limit after a phrase.
 - All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
   that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
   counts twice, for two ears. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.

@@ -450,7 +450,7 @@ fn Builder::shape(
     }
   }
   let left : Float? = if comes_to_0 { Some(0.0) } else { None }
-  self.push([], left~, range=@dsp.Range(0.0, 1.0), settings~, (wires, _) => {
+  self.push([], left~, range=@dsp.Range::of_envelope(), settings~, (wires, _) => {
     let { patch, .. } = wires
     let set = (control : @moondsp.PatchControl, value : Setting) => {
       match value {
@@ -598,8 +598,8 @@ fn Builder::body(
 }
 
 ///|
-/// The longest time of a note's past where the text does not say how long it is.
-const LONGEST_IN_NOTE : Double = 2.0
+/// The longest time ago, in seconds, that a method of the score can set.
+const LONGEST_FROM_SCORE : Double = 2.0
 
 ///|
 /// `signal` as it was `time` ago.
@@ -620,7 +620,7 @@ fn Builder::ago(
     }
     Input(index) => {
       let given = self.inputs[index].given
-      let longest = given.map_or(LONGEST_IN_NOTE, given => given.most)
+      let longest = given.map_or(LONGEST_FROM_SCORE, given => given.most)
       ignore(
         self.setting(
           time,
@@ -628,7 +628,7 @@ fn Builder::ago(
           0.0,
           longest,
           if given is None {
-            "from 0 to \{LONGEST_IN_NOTE} seconds"
+            "from 0 to \{LONGEST_FROM_SCORE} seconds"
           } else {
             "0 seconds or more"
           },
@@ -638,23 +638,21 @@ fn Builder::ago(
     }
     Moving(_) => {
       let { most, .. } = self.range(time.value)
-      if most < @double.infinity {
-        most
-      } else if self.is_effect {
+      guard most < @double.infinity else {
         raise Mistake(
           time.at,
-          "nothing says how long this time can get; keep it between two numbers, as in 0.01 + 0.005 * sine(0.5)",
+          "nothing says how long this time can get; limit it, as in min(x, 0.5)",
         )
-      } else {
-        LONGEST_IN_NOTE
       }
+      most
     }
-    Unknown => LONGEST_IN_NOTE
+    // It is not wired.
+    Unknown => 0.0
   }
   guard !(signal is Unknown) else { return Unknown }
   // A line has some length.
   let longest_s = longest.max(0.001)
-  let range = self.range(signal).or_silence()
+  let range = @dsp.Ago::range(self.range(signal))
   self.push([signal, time.value], left=self.left(signal), range~, (_, inputs) => {
     inputs[0].ago(inputs[1], longest_s~)
   })
@@ -780,22 +778,7 @@ fn Builder::apply(
         at,
       })
     (Multiply, Fixed(x), Fixed(y)) => fixed(x * y, at~)
-    (Multiply, _, _) => {
-      let left = match (self.left(a), self.left(b)) {
-        (Some(0.0), _) | (_, Some(0.0)) => Some((0.0 : Float))
-        (Some(x), Some(y)) => Some(x * y)
-        _ => None
-      }
-      let range = self.range(a) * self.range(b)
-      match (a, b) {
-        (signal, Fixed(level)) | (Fixed(level), signal) =>
-          self.push([signal], left~, range~, (_, inputs) => {
-            inputs[0].gain(level)
-          })
-        _ =>
-          self.push([a, b], left~, range~, (_, inputs) => inputs[0] * inputs[1])
-      }
-    }
+    (Multiply, _, _) => self.calculate(Multiply, a, b)
     (Divide, Fixed(x), Fixed(y)) => fixed(x / y, at~)
     (Divide, _, Fixed(y)) =>
       self.apply(Multiply, a, { value: fixed(1.0 / y, at~), at, })
@@ -821,20 +804,21 @@ fn Builder::calculate(
   a : Value,
   b : Value,
 ) -> Value {
-  let left = match (self.left(a), self.left(b)) {
-    // Whatever the divisor does.
-    (Some(0.0), _) if calculation is Divide => Some((0.0 : Float))
-    (Some(x), Some(y)) => Some(calculation.of(x, y))
-    _ => None
-  }
+  let left = calculation.rest(self.left(a), self.left(b))
   let range = calculation.range(self.range(a), self.range(b))
-  self.push([a, b], left~, range~, (_, inputs) => {
-    match calculation {
-      Divide => inputs[0] / inputs[1]
-      Max => inputs[0].max(inputs[1])
-      Min => inputs[0].min(inputs[1])
-    }
-  })
+  match (calculation, a, b) {
+    (Multiply, signal, Fixed(level)) | (Multiply, Fixed(level), signal) =>
+      self.push([signal], left~, range~, (_, inputs) => inputs[0].gain(level))
+    _ =>
+      self.push([a, b], left~, range~, (_, inputs) => {
+        match calculation {
+          Multiply => inputs[0] * inputs[1]
+          Divide => inputs[0] / inputs[1]
+          Max => inputs[0].max(inputs[1])
+          Min => inputs[0].min(inputs[1])
+        }
+      })
+  }
 }
 
 ///|

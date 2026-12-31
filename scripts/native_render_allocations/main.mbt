@@ -441,7 +441,7 @@ fn probe_calculation() -> Double {
     b.set(i, Float::from_int(i % 5 - 2) * 0.0006)
   }
   let mut sum = 0.0
-  for calculation in [@dsp.Calculation::Divide, Max, Min] {
+  for calculation in [@dsp.Calculation::Multiply, Divide, Max, Min] {
     calculation.run(a, b, output, 0, 64)
     for i in 0..<64 {
       sum += output.get(i).to_double()
