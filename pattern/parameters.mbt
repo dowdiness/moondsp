@@ -186,81 +186,64 @@ pub fn SlotWeight::SlotWeight(
 }
 
 ///|
+/// So many cycles of a sequence whose slots are whole cycles. What has them did not come
+/// from an `@n`, and so its limit does not hold.
+#internal(score_compilation)
+pub fn SlotWeight::of_cycles(cycles : @time.CycleCount) -> SlotWeight {
+  { value: cycles.count, }
+}
+
+///|
 /// The weight of a slot written without one.
 pub fn SlotWeight::one() -> SlotWeight {
   { value: 1, }
 }
 
 ///|
-/// The most a weighted sequence's slot weights may add up to.
-pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
-
-///|
 #derive(Eq, Debug)
 pub(all) suberror InvalidWeightedSlots {
   EmptySlots
   InvalidWeight(InvalidSlotWeight)
-  TotalWeightExceeded(Int32)
 }
 
 ///|
 /// The slots of a weighted sequence, each with its share of the cycle: at
-/// least one slot, and weights adding up to at most
-/// `WEIGHTED_SLOTS_TOTAL_LIMIT`.
+/// least one slot.
 struct WeightedSlots[A] {
   members : Array[A]
   weights : Array[Int32]
-  total : Int32
 }
 
 ///|
-/// One slot.
-pub fn[A] WeightedSlots::of(slot : A, weight : SlotWeight) -> WeightedSlots[A] {
-  { members: [slot], weights: [weight.value], total: weight.value, }
-}
-
-///|
-/// These slots and then `slot`; raises `InvalidWeightedSlots` when the weights
-/// would add up to more than `WEIGHTED_SLOTS_TOTAL_LIMIT`.
-pub fn[A] WeightedSlots::then(
-  self : WeightedSlots[A],
-  slot : A,
-  weight : SlotWeight,
-) -> WeightedSlots[A] raise InvalidWeightedSlots {
-  let total = self.total + weight.value
-  guard total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
-    raise TotalWeightExceeded(total)
+/// `first` and then `rest`.
+pub fn[A] WeightedSlots::of(
+  first : (A, SlotWeight),
+  rest : ArrayView[(A, SlotWeight)],
+) -> WeightedSlots[A] {
+  let slots = [first, ..rest]
+  {
+    members: slots.map(slot => slot.0),
+    weights: slots.map(slot => slot.1.value),
   }
-  let members = self.members.copy()
-  members.push(slot)
-  let weights = self.weights.copy()
-  weights.push(weight.value)
-  { members, weights, total, }
 }
 
 ///|
 /// `slots` as weighted slots; raises `InvalidWeightedSlots` when there is none
-/// or their weights break the bounds above.
+/// or a weight is not one of a `SlotWeight`.
 pub fn[A] WeightedSlots::WeightedSlots(
   slots : Array[(A, Int32)],
 ) -> WeightedSlots[A] raise InvalidWeightedSlots {
   guard !slots.is_empty() else { raise EmptySlots }
   let members : Array[A] = Array(capacity=slots.length())
   let weights : Array[Int32] = Array(capacity=slots.length())
-  let mut total = 0
   for (slot, raw_weight) in slots {
     let weight = SlotWeight(raw_weight) catch {
       err => raise InvalidWeight(err)
     }
-    let next_total = total + weight.value
-    guard next_total <= WEIGHTED_SLOTS_TOTAL_LIMIT else {
-      raise TotalWeightExceeded(next_total)
-    }
     members.push(slot)
     weights.push(weight.value)
-    total = next_total
   }
-  { members, weights, total, }
+  { members, weights, }
 }
 
 ///|
@@ -269,7 +252,7 @@ pub fn[A, B] WeightedSlots::map(
   self : WeightedSlots[A],
   f : (A) -> B raise?,
 ) -> WeightedSlots[B] raise? {
-  { members: self.members.map(f), weights: self.weights, total: self.total, }
+  { members: self.members.map(f), weights: self.weights, }
 }
 
 ///|

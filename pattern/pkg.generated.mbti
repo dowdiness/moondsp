@@ -17,8 +17,6 @@ pub const PLY_COUNT_LIMIT : Int32 = 64
 
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
-pub const WEIGHTED_SLOTS_TOTAL_LIMIT : Int32 = 256
-
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
@@ -58,7 +56,6 @@ pub(all) suberror InvalidTimeScale {
 pub(all) suberror InvalidWeightedSlots {
   EmptySlots
   InvalidWeight(InvalidSlotWeight)
-  TotalWeightExceeded(Int32)
 }
 
 #derive(Eq, @debug.Debug)
@@ -260,6 +257,7 @@ pub struct SlotWeight {
   value : Int32
 }
 pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
+pub fn SlotWeight::of_cycles(@time.CycleCount) -> Self
 pub fn SlotWeight::one() -> Self
 
 #derive(Eq, Hash, @debug.Debug)
@@ -276,8 +274,7 @@ type WeightedSlots[A]
 pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots
 pub fn[A, B] WeightedSlots::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A] WeightedSlots::members(Self[A]) -> Array[A]
-pub fn[A] WeightedSlots::of(A, SlotWeight) -> Self[A]
-pub fn[A] WeightedSlots::then(Self[A], A, SlotWeight) -> Self[A] raise InvalidWeightedSlots
+pub fn[A] WeightedSlots::of((A, SlotWeight), ArrayView[(A, SlotWeight)]) -> Self[A]
 pub fn[A] WeightedSlots::weights(Self[A]) -> Array[Int32]
 
 // Type aliases
