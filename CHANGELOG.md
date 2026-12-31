@@ -26,6 +26,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - How long a rest was does not change what an effect does to the next note. After a long one the past of an effect was
   silent, also where it is not, as in `signal * (1 - signal).ago(0.3)`: the note was heard only after 0.3 seconds.
 
+### A host needs only public packages
+
+- `sample_files` reads and writes the manifest of a project's samples, and `codec/pcm` decodes WAV and FLAC files to PCM
+  at the rate of the host. The CLI and the browser editor used both as an internal package.
+- `presets/recordings` has the built-in recordings as FLAC files.
+- `Cue::start` and `Cue::start_at` have `until`, the frame from which on no note starts. What sounds rings out. A host
+  can record a phrase with its tail by calling `process`, as `@render.audio` does.
+- `Player::effects_sound` is public, and `StereoView::interleave` copies a block to a stereo recording.
+- **Breaking:** `@render.Ending` no longer implements a trait of an internal package, and `@render.RecordingError` is
+  `MissingRecording`. What a decoder raises is passed on as it is.
+- **Breaking:** `StartError::StartFaulted` is `StartError::Faulted`, as in the other errors of a player.
+- The package no longer depends on `dowdiness/incr`, which nothing in it used.
+
 ### Numbers that a part of a sound cannot take
 
 - **Breaking:** in a sound, a number outside of what a part takes is refused, as for `q` and times, and also if a score sets it: an amount

@@ -1,0 +1,30 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/moondsp/codec/pcm"
+
+import {
+  "dowdiness/moondsp/codec/flac",
+  "dowdiness/moondsp/dsp",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decode(Bytes, @dsp.SampleRate, channels? : ChannelPolicy, max_frames? : @dsp.FrameCount) -> (FixedArray[Float], @dsp.PcmLayout) raise DecodeError
+
+// Errors
+#derive(@debug.Debug)
+pub suberror DecodeError {
+  InvalidFlac(@flac.FlacError)
+  InvalidRecording(String)
+  TooManyFrames(Int32)
+}
+pub impl Show for DecodeError
+
+// Types and methods
+pub(all) enum ChannelPolicy {
+  Mono
+  Preserve
+}
+
+// Type aliases
+
+// Traits

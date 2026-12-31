@@ -3,7 +3,6 @@ name = "dowdiness/moondsp"
 version = "0.6.0"
 
 import {
-  "dowdiness/incr@0.16.0",
   "moonbitlang/quickcheck@0.15.1",
 }
 

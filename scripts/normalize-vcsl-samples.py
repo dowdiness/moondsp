@@ -4,7 +4,7 @@
 Applies pure linear gain (no compression or limiting) to each mono 48 kHz FLAC
 under web/live/public/samples/vcsl/ so its active 0.5 s RMS targets -16.0 dBFS
 while keeping its peak strictly at or below -1.0 dBFS, then regenerates
-internal/recordings/bank.mbt with maximum lossless FLAC compression.
+presets/recordings/bank.mbt with maximum lossless FLAC compression.
 """
 
 import os

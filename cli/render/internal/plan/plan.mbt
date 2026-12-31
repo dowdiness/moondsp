@@ -37,8 +37,10 @@ pub struct RenderSpec {
   range : @time.Span?
   /// The frame of the score where it starts. All other frames count from it.
   from : Int64
-  /// Its frames are the most the render may take, its tail the most it may ring.
-  window : @cuts.Window
+  /// How long it plays.
+  frames : Int32
+  /// The most it may ring after that.
+  longest_ring : Int32
   /// The parts that are played, as a song plays them once. A pattern has none.
   parts : ArrayView[PartRun]
   /// How many parts the score declares, also those shorter than a frame.
@@ -72,16 +74,14 @@ pub fn RenderSpec::RenderSpec(
     raise PastTransport(cycles.end)
   }
   guard range is None || from < until else { raise EmptyRange }
-  let ring = if range is None {
-    (sample_rate.hz() * LONGEST_RING).to_int64()
+  let longest_ring = if range is None {
+    (sample_rate.hz() * LONGEST_RING).to_int()
   } else {
-    0L
+    0
   }
-  let window = @cuts.Window(
-    frames=until - from + ring,
-    onsets_until=until - from,
-  ) catch {
-    _ => raise TooLong
+  let frames = until - from
+  guard frames + longest_ring.to_int64() <= @render.MAX_FRAMES else {
+    raise TooLong
   }
   let outline = info.outline()
   let parts = []
@@ -108,7 +108,8 @@ pub fn RenderSpec::RenderSpec(
     extent,
     range,
     from,
-    window,
+    frames: frames.to_int(),
+    longest_ring,
     parts: parts[:],
     part_count: outline.length(),
     layers: info.layers(),

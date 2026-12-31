@@ -31,4 +31,4 @@ for flac in flacs:
     encoded = base64.b64encode(flac.read_bytes()).decode()
     lines += ["", "///|", f"let {flac.stem} : String ="]
     lines += [f"  #|{encoded[i:i + 96]}" for i in range(0, len(encoded), 96)]
-(root / "internal/recordings/bank.mbt").write_text("\n".join(lines) + "\n")
+(root / "presets/recordings/bank.mbt").write_text("\n".join(lines) + "\n")

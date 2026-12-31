@@ -39,14 +39,6 @@ pub fn Audio::wav(
 }
 
 ///|
-fn CaptureError::from_take(error : @take.TakeError) -> CaptureError {
-  match error {
-    Faulted(reason) => Faulted(reason)
-    RejectedNotes(n) => RejectedNotes(n)
-  }
-}
-
-///|
 fn capture_interval(
   player : @player.Player,
   length : Length,
@@ -68,11 +60,7 @@ pub fn capture(
   player : @player.Player,
   length : Length,
 ) -> Audio raise CaptureError {
-  let cut = capture_interval(player, length)
-  let pcm = @take.record(player, Capture(cut)) catch {
-    error => raise CaptureError::from_take(error)
-  }
-  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
+  record(player, capture_interval(player, length))
 }
 
 ///|
@@ -84,12 +72,11 @@ pub async fn capture_with_blocks(
   length : Length,
   after_block : async () -> Unit,
 ) -> Audio {
-  let cut = capture_interval(player, length)
-  let pcm = @take.record_with_blocks(player, Capture(cut), after_block) catch {
-    @take.TakeError::_ as error => raise CaptureError::from_take(error)
-    error => raise error
+  let take = Take(player, capture_interval(player, length))
+  while take.next_block() {
+    after_block()
   }
-  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
+  take.finish()
 }
 
 ///|
@@ -157,10 +144,10 @@ pub fn replay(
     guard f < frames else { raise EventOutOfRange(i, f, frames) }
     prev_frame = f
   }
-  let take = @take.Take(player, Capture(cut))
+  let take = Take(player, cut)
   let mut ev_idx = 0
-  while take.written() < frames {
-    let cursor = take.written()
+  while take.written < frames {
+    let cursor = take.written
     while ev_idx < events.length() && events[ev_idx].frame == cursor {
       let ev = events[ev_idx]
       let status = player.set_control(ev.handle, ev.value)
@@ -172,12 +159,9 @@ pub fn replay(
     } else {
       None
     }
-    let _ = take.next_block(max_frames?) catch {
-      error => raise Capture(CaptureError::from_take(error))
-    }
+    let _ = take.next_block(max_frames?) catch { error => raise Capture(error) }
   }
-  let pcm = take.finish() catch {
-    error => raise Capture(CaptureError::from_take(error))
+  take.finish() catch {
+    error => raise Capture(error)
   }
-  { sample_rate: player.sample_rate().hz().to_int(), samples: pcm, }
 }

@@ -42,7 +42,7 @@ fn Layer::level_in(self : Layer, section : Int32?) -> Level? {
 fn cuts(spec : @plan.RenderSpec) -> FixedArray[Int32] {
   let cuts = [
     0,
-    spec.window.onsets_until,
+    spec.frames,
     ..spec.parts.map(run => run.start),
     ..spec.parts.map(run => run.end),
   ]
@@ -284,7 +284,7 @@ fn Meter::add_sends(
 /// Whether the score has stopped. Notes can still be heard, but no longer count
 /// towards the levels.
 fn Meter::is_ringing(self : Meter) -> Bool {
-  self.position >= self.spec.window.onsets_until
+  self.position >= self.spec.frames
 }
 
 ///|
@@ -414,7 +414,7 @@ fn Meter::finish(self : Meter) -> Array[Layer] {
     let windows = if is_song {
       runs.map(run => (run.start, run.end))
     } else {
-      [(0, spec.window.onsets_until)]
+      [(0, spec.frames)]
     }
     let tone = self.tone(layer, windows)
     {

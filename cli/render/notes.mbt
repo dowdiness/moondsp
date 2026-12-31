@@ -37,7 +37,7 @@ fn LayerNotes::record(
   frame : Int32,
   onset : @player.Onset,
 ) -> Unit {
-  guard frame < self.spec.window.onsets_until else { return }
+  guard frame < self.spec.frames else { return }
   self.block.record(frame, onset)
 }
 

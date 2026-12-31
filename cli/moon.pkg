@@ -1,8 +1,9 @@
 import {
-  "dowdiness/moondsp/internal/recordings" @bank,
+  "dowdiness/moondsp/presets/recordings",
   "dowdiness/moondsp/cli/check",
   "dowdiness/moondsp/cli/render",
-  "dowdiness/moondsp/internal/sample_assets",
+  "dowdiness/moondsp/sample_files",
+  "dowdiness/moondsp/codec/pcm",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",
   "moonbitlang/core/argparse",

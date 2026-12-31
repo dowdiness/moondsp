@@ -5,8 +5,6 @@ import {
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/dsp",
   "dowdiness/moondsp/graph",
-  "dowdiness/moondsp/internal/cuts",
-  "dowdiness/moondsp/meter",
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/scheduler",
   "dowdiness/moondsp/song",
@@ -36,10 +34,8 @@ pub suberror CaptureError {
 }
 pub impl Show for CaptureError
 
-pub suberror RecordingError {
+pub suberror MissingRecording {
   MissingRecording
-  InvalidRecording(String)
-  TooManyFrames(Int32)
 }
 
 pub(all) suberror RenderError {
@@ -90,7 +86,6 @@ pub(all) enum Ending {
   LetRing(Length)
   KeepPlaying(Length)
 }
-pub impl @cuts.Ending for Ending
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Length {

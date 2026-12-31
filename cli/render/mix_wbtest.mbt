@@ -1,7 +1,7 @@
 ///|
 fn accepted(
   text : String,
-  samples~ : ArrayView[@sample_assets.Entry] = [],
+  samples~ : ArrayView[@sample_files.Entry] = [],
 ) -> @check.AcceptedScore raise {
   match @check.check(text, samples~) {
     Accepted(score) => score
@@ -18,7 +18,7 @@ fn loaded(text : String) -> @check.AcceptedScore raise {
       Generated(generator) =>
         { values: @presets.generate(generator, offline_rate()), layout: Mono, }
       Recorded => {
-        let bytes = @bank.file(sample.sound.name())
+        let bytes = @recordings.file(sample.sound.name())
         PCM::decode(sample, bytes.map(bytes => (bytes, Preserve)))
       }
     }
@@ -93,7 +93,7 @@ fn performed(text : String, log~ : Bool = false) -> Performance raise {
 fn rendered_with_wholes(text : String) -> (Rendering, Array[Level]) raise {
   let performance = performed(text)
   let meter = performance.meter
-  let whole = (0, meter.spec.window.onsets_until)
+  let whole = (0, meter.spec.frames)
   let wholes = [ for layer in meter.layers => meter.level(layer, [whole]) ]
   (performance.finish(), wholes)
 }

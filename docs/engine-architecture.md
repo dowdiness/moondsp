@@ -175,7 +175,9 @@ Shared authoring identity:
 | [`clap_host/`](../clap_host/README.mbt.md) | Flat primitive integer-handle C-ABI bridge exposing scalar getters/setters without object leaking | `engine_create`, `engine_destroy`, `engine_note_on`, `engine_process`, `engine_set_param` |
 | [`clap_plugin/`](../clap_plugin/README.md) | Native CLAP plugin payload, C ABI shim, build scripts, and `clap-validator` automation | `moondsp_clap.c`, `moondsp_clap_moonbit.h`, `clap_payload.mbt` |
 | [`render/`](../render/README.mbt.md) | Records Mini or MoonBit music and captures player output as stereo samples or WAV bytes | `audio`, `capture`, `player`, `Audio` |
-| [`internal/recordings/`](../internal/recordings/) | Factory FLAC files shared by `render` and CLI | `file`, `files` |
+| [`presets/recordings/`](../presets/recordings/) | Factory FLAC files shared by `render` and CLI | `file`, `files` |
+| [`sample_files/`](../sample_files/README.mbt.md) | The manifest that names the samples of a project | `parse_manifest`, `declare_sample` |
+| [`codec/pcm/`](../codec/pcm/README.mbt.md) | A WAV or FLAC recording as PCM at the rate of its host. Offline only | `decode` |
 | [`cmd/main/`](../cmd/main/), [`cli/`](../cli/), [`cli/check/`](../cli/check/), [`cli/render/`](../cli/render/) | The `moondsp` command line, with behavior in [`tests/cram/cli.md`](../tests/cram/cli.md) | `run_cli`, `@check.check`, `@render.Job` |
 
 ---

@@ -301,13 +301,32 @@ fn PatternScheduler::render_compiled(
   reverb : @moondsp.MutStereoView,
   delay : @moondsp.MutStereoView,
 ) -> @meter.ClockStatus {
-  let update = control_offset(self.clock.sample(), self.ctx.block_size)
-  let first = if update == 0 { frames } else { frames.min(update) }
-  let result = self.render_window(0, first, update == 0, output, reverb, delay)
-  if result is Exhausted || first == frames {
-    return result
+  for offset = 0; offset < frames; {
+    let at = self.clock.sample()
+    let update = control_offset(at, self.ctx.block_size)
+    let mut size = frames - offset
+    if update > 0 {
+      size = size.min(update)
+    }
+    let until = self.compiled.until
+    if until > at {
+      size = size.to_int64().min(until - at).to_int()
+    }
+    if self.render_window(offset, size, update == 0, output, reverb, delay)
+      is Exhausted {
+      return Exhausted
+    }
+    self.finish_if_due()
+    continue offset + size
   }
-  self.render_window(first, frames - first, true, output, reverb, delay)
+  Completed
+}
+
+///|
+fn PatternScheduler::finish_if_due(self : PatternScheduler) -> Unit {
+  if self.clock.sample() >= self.compiled.until {
+    self.compiled.finish_score()
+  }
 }
 
 ///|
