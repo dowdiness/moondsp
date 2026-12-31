@@ -67,7 +67,7 @@ priv struct Effect {
   note : HeldNote?
   /// Whether the score has set its values.
   mut has_settings : Bool
-  /// Otherwise it is silent, inside too, until something plays into it.
+  /// Otherwise it is silent, inside too, until its section or something plays into it.
   mut is_awake : Bool
   /// Whether its section plays, or notes still sound in it. Otherwise its loops fade out.
   mut is_held : Bool
@@ -331,25 +331,24 @@ fn Effect::next_deadline(self : Effect, at : Int64, stop : Int64) -> Int64 {
 }
 
 ///|
-/// Decide whether it sleeps, by what happened since this was last decided.
+/// Decide whether it sleeps, by what happened since this was last decided. While its section
+/// plays it does not, however silent it is: what it remembers, as `1 - signal` some time ago,
+/// is to be there when the next note comes.
 fn Effect::update_sleep(self : Effect) -> Unit {
   guard !self.is_gone() else { return }
   self.spaces.update_sleep()
   self.is_held = self.was_held
   self.was_held = false
-  if self.playable.sounds_by_itself && self.is_held {
+  if self.is_held {
     self.is_awake = true
   }
   guard self.is_awake else { return }
   let is_over = if self.playable.sounds_by_itself {
-    !self.is_held && self.fade_position == 0
-  } else if self.note is Some(_) && self.is_held {
-    // The next note can open a shape, and what goes on behind it is heard then.
-    false
+    self.fade_position == 0
   } else {
     self.left.has_finished() && self.right.has_finished()
   }
-  if is_over {
+  if !self.is_held && is_over {
     self.sleep()
   } else {
     self.left.release_loops(!self.is_held)

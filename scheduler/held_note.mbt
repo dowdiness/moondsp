@@ -3,7 +3,7 @@
 /// long as it is written, whatever becomes of its voice.
 priv struct HeldNote {
   mut is_held : Bool
-  /// As it is written, of which it takes this share.
+  /// As it is written, of which it takes this share: 0 if only `earliest` says when it ends.
   span : @read.Span
   mut share : Double
   /// It does not end before this sample, as its hold goes on until then.

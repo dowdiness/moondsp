@@ -133,7 +133,7 @@ note("e4 g4 a4 b4").s("keys").decay("0.1 0.1 0.1 0.6").release(1)
   `.gate(0)`, which is silent without one. Without a `decay` it ends after them, however
   long its gate is.
 
-The `envelope` of a sound is made of numbers, without inputs.
+The `envelope` of a sound that a note plays is made of numbers, without inputs.
 
 They do the same on `epiano`, `organ`, `strings`, `brass`, `flute`, `lead`, `sub`
 and `acid`. On samples and on the other built-in sounds that have an envelope, `.hold`

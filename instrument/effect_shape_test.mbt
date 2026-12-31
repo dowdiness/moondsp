@@ -141,6 +141,7 @@ test "a shape is let go when the last of the notes that go through it ends" {
   for
     phrases in [
       "note(\"c4 ~ ~ ~\").s(\"one\"), note(\"~ c4 c4 c4 ~ ~ ~ ~\").s(\"one\")", "note(\"c4 ~\").s(\"one\"), note(\"~ c4 ~ ~ ~ ~ ~ ~\").s(\"one\")",
+      "note(\"c4 ~ ~ ~\").s(\"one\"), note(\"~ c4@3 ~ ~ ~ ~\").s(\"one\")",
     ] {
     assert_levels(levels_of("stack(\{phrases}).open()", 2.0), i => {
       fall(i - 8000)
@@ -206,39 +207,87 @@ test "a shape is let go in each cycle, and in a part that comes back" {
 }
 
 ///|
-test "a note keeps its length in beats when the tempo changes" {
-  let (player, cue) = player_of(
-    sounds_with_shapes + "note(\"c4 ~\").s(\"tick\").open()",
-  )
-  let (_, slower) = player_of("bpm(60); note(\"c4\")")
+/// Two seconds of `text`, at `bpm` from sample 4096 on.
+fn heard_at_another_tempo(text : String, bpm : Int32) -> Array[Float] raise {
+  let (player, cue) = player_of(sounds_with_shapes + text)
+  let (_, other) = player_of("bpm(\{bpm}); note(\"c4\")")
   cue.start()
   let samples = play(player, 0.512)
-  // From 4096 on it is played at half the speed, so what is left lasts twice as long.
-  player.set_tempo(slower.score().tempo)
+  player.set_tempo(other.score().tempo)
   samples.append(play(player, 1.5))
-  assert_levels(levels(samples), i => fall(i - (4096 + 2 * (8000 - 4096))))
+  samples
+}
+
+///|
+test "a note keeps its length in beats when the tempo changes, and a hold its seconds" {
+  // 8000 samples in beats, of which 3904 are left, and 7200 in seconds.
+  let in_beats = "note(\"c4 ~\").s(\"tick\")"
+  let in_seconds = "note(\"c4 ~\").s(\"drop\").gate(0).attack(0).hold(0.9)"
+  let both = "stack(\{in_beats}, \{in_seconds})"
+  let slower = 4096 + 2 * 3904
+  let faster = 4096 + 3904 / 2
+  for
+    each in [
+      (in_beats, 60, slower),
+      (in_beats, 240, faster),
+      (in_seconds, 60, 7200),
+      (in_seconds, 240, 7200),
+      (both, 60, slower),
+      (both, 240, 7200),
+    ] {
+    let (text, bpm, end) = each
+    // The next cycle starts after 10048 samples at the faster tempo, and 27904 at the other.
+    let length = if bpm == 60 { 16000 } else { 10000 }
+    let samples = heard_at_another_tempo("\{text}.open()", bpm)[:length].to_owned()
+    assert_levels(levels(samples), i => fall(i - end))
+  }
+}
+
+///|
+test "a voice keeps the same lengths when the tempo changes" {
+  let flat = "\{numbers}note(\"c4 ~\").s(\"flat\")"
+  for each in [(60, 4096 + 2 * 3904), (240, 4096 + 3904 / 2)] {
+    let (bpm, end) = each
+    // The jump up at the next note is none down.
+    assert_eq(end_of(heard_at_another_tempo(flat, bpm)[:12000].to_owned()), end)
+    // Its hold says how long it is.
+    let held = "note(\"c4 ~\").s(\"triangle\").hold(0.9).release(0.05)"
+    assert_eq(
+      heard_at_another_tempo(held, bpm)[:10000],
+      heard_at_another_tempo(held, 120)[:10000],
+      msg=bpm.to_string(),
+    )
+  }
+}
+
+///|
+/// Both are a number while they are held.
+let numbers : String = "sound flat(pitch) { output 0.1 * release(0); } sound over(signal) { output 0 * signal + 0.1 * release(0); } "
+
+///|
+/// Where such a number ends, which is the one jump down.
+fn end_of(samples : Array[Float]) -> Int32 raise {
+  let mut end = 1
+  for i in 1..<samples.length() {
+    if samples[i] - samples[i - 1] < samples[end] - samples[end - 1] {
+      end = i
+    }
+  }
+  assert_true(samples[end] - samples[end - 1] < -0.01)
+  end
 }
 
 ///|
 test "a shape in an effect ends at the same sample as the note" {
-  // Each is a number while it is held, and the end is the one jump down.
-  let sounds = "sound flat(pitch) { output 0.1 * release(0); } sound over(signal) { output 0 * signal + 0.1 * release(0); } "
-  let end = text => {
-    let samples = heard("\{sounds}\{text}", 1.0)
-    let mut end = 1
-    for i in 1..<samples.length() {
-      if samples[i] - samples[i - 1] < samples[end] - samples[end - 1] {
-        end = i
-      }
-    }
-    assert_true(samples[end] - samples[end - 1] < -0.01)
-    end
-  }
   for bpm in [113, 120] {
     // At 120 bpm a step has 4000 samples, and the first two are 400.4 and 400.8.
     for gate in ["0.1001", "0.1002", "0.217", "0.33"] {
-      let score = "bpm(\{bpm}); note(\"~ c4 ~ ~\").s(\"flat\").gate(\{gate})"
-      assert_eq(end("\{score}.over()"), end(score), msg=score)
+      let score = "\{numbers}bpm(\{bpm}); note(\"~ c4 ~ ~\").s(\"flat\").gate(\{gate})"
+      assert_eq(
+        end_of(heard("\{score}.over()", 1.0)),
+        end_of(heard(score, 1.0)),
+        msg=score,
+      )
     }
   }
 }
@@ -407,4 +456,21 @@ test "playing again forgets how long the last note was held" {
   let first = play(player, 1.1)
   cue.start()
   assert_eq(play(player, 1.1), first)
+}
+
+///|
+test "how long nothing was played does not change what an effect does to a note" {
+  // What it multiplies is 1 from 0.25 s after its section began.
+  for effect in ["1 - signal", "1 - 0 * decay(0.1)"] {
+    let sounds = "sound one(pitch) { output 0.2 * sine(pitch) * release(0); } sound after(signal) { output signal * (\{effect}).ago(0.25); } "
+    for rests in ["~", "~@3", "~@11"] {
+      let phrase = "bpm(120); note(\"[\{rests} c5 ~ ~ ~ ~]/4\").s(\"one\").gate(0.1)"
+      let dry = heard("\{sounds}\{phrase}", 8.0)
+      assert_true(loudest_between(dry, 0.0, 8.0) > 0.01)
+      assert_true(
+        farthest(heard("\{sounds}\{phrase}.after()", 8.0), dry) < 0.00001,
+        msg="\{effect} \{rests}",
+      )
+    }
+  }
 }

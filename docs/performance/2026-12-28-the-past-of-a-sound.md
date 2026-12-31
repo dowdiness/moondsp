@@ -78,5 +78,11 @@ the time that they took before, and nothing more is allocated while they play.
 | the same through `signal * signal` | 29.0 |
 | the same through `signal * decay(0.1)` | 31.6 |
 
-An effect with a shape stays awake while its section plays, so between its notes it costs what it does in them. Scores
-without one take the time that they took before, and the probes of the audio thread count no more allocations with one.
+Scores without one take the time that they took before, and the probes of the audio thread count no more allocations with one.
+
+## Effects in a rest
+
+2026-12-31. An effect does not sleep any more while its section plays, so in a rest it costs what it does under notes. One
+note and 119.5 s of rest through eight echoes in a row (`moondsp`, native, release, fastest of three): 4.6 s
+to play and measure instead of 1.3 s, which is about 9 µs a block for each echo. The most that a block can take is what it was, as all effects can play at
+once. Those of sections that do not play still sleep.
