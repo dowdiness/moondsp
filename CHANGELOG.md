@@ -31,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `presets.Recording`, `presets.generated_frames`, `presets.SampleRefused::OtherRate`, `@recordings.capacity` and
   `RenderError::Store` are gone, as nothing uses them.
 
+### Strings and boxes in a sound
+
+- `.comb(pitch, decay = 1, damp = 0.5)` gives back what goes in after each turn of a pitch, as a string or a wooden box does
+  ([how it works](docs/sound-notation.md#strings-and-boxes)). In MoonBit it is `Signal::comb`, and `Comb` in `dsp`.
+  It goes down to 20 Hz, and neighbouring notes ring alike.
+- [`plucked.mini`](examples/instruments/plucked.mini) has a steel guitar and a kalimba made with it.
+- `.vib` moves the `pitch` of a written sound itself, and so all that is made of it: a `.comb`, a time as in
+  `self.ago(1 / max(pitch, 20))` and a cutoff as in `.lpf(pitch * 4)`. It moved only the waves.
+
 ### One step per cycle
 
 - `<a b c>` inside the quotes plays one step per cycle, in turn: `chord("<C Am F G7>")`, `s("bd <sd cp>")`. It lasts as
