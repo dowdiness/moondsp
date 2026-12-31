@@ -87,12 +87,12 @@ test("adjacent boundary edits preserve outer sibling boundaries and expose the s
   const atoms = leafNodes(projection);
   const before = layoutNodes(projection).filter(item => atoms.includes(item.node));
   expect(boundaryInfo(projection, atoms[0])?.right).toBe(atoms[1]);
-  const edited = apply(content, applied(moveBoundary(content, projection, atoms[0], 0.75)));
+  const edited = apply(content, applied(moveBoundary(content, projection, atoms[0], 15)));
   const next = projectNotation("note", edited);
   expect(next.error).toBeNull();
   const afterAtoms = leafNodes(next);
   const after = layoutNodes(next).filter(item => afterAtoms.includes(item.node));
-  expect(boundaryInfo(next, afterAtoms[0])?.ratio).toBeCloseTo(0.75, 2);
+  expect(boundaryInfo(next, afterAtoms[0])).toMatchObject({ at: 15, of: 20 });
   expect(after[0].start).toBe(before[0].start);
   expect(after[2].start).toBe(before[2].start);
   expect(after.at(-1)?.end).toBe(before.at(-1)?.end);
@@ -104,12 +104,12 @@ test("saturated sibling weights are reduced before finding a representable bound
   expect(projection.error).toBeNull();
   const atoms = leafNodes(projection);
   const before = layoutNodes(projection).filter(item => atoms.includes(item.node));
-  const edited = apply(content, applied(moveBoundary(content, projection, atoms[0], 0.75)));
+  const edited = apply(content, applied(moveBoundary(content, projection, atoms[0], 15)));
   expect(edited).toBe("C4@3 D4@1 E4@2");
   const next = projectNotation("note", edited);
   const afterAtoms = leafNodes(next);
   const after = layoutNodes(next).filter(item => afterAtoms.includes(item.node));
-  expect(boundaryInfo(next, afterAtoms[0])?.ratio).toBeCloseTo(0.75, 2);
+  expect(boundaryInfo(next, afterAtoms[0])).toMatchObject({ at: 15, of: 20 });
   expect(after[2].start).toBe(before[2].start);
 });
 
@@ -118,10 +118,11 @@ test("a repeated weight is a notation mistake, and unusable boundary targets fai
   const content = "C4 D4";
   const projection = projectNotation("note", content);
   expect(projection.error).toBeNull();
-  const atom = leafNodes(projection)[1];
-  expect(boundaryInfo(projection, atom)).toBeNull();
-  expect(moveBoundary(content, projection, atom, 0)).toMatchObject({ ok: false });
-  expect(moveBoundary(content, projection, atom, 1)).toMatchObject({ ok: false });
+  const atoms = leafNodes(projection);
+  expect(boundaryInfo(projection, atoms[1])).toBeNull();
+  expect(moveBoundary(content, projection, atoms[1], 10)).toMatchObject({ ok: false });
+  expect(moveBoundary(content, projection, atoms[0], 0)).toMatchObject({ ok: false });
+  expect(moveBoundary(content, projection, atoms[0], 20)).toMatchObject({ ok: false });
   const slow = "C4/2";
   const slowProjection = projectNotation("note", slow);
   expect(slowProjection.error).toBeNull();
@@ -193,7 +194,7 @@ test("source intervals resolve complete contiguous siblings and reject partial g
   expect(sourceRangeNodes(suffixed, 0, 2)).toEqual([c]);
   const inner = leafNodes(projection).filter(index => projection.nodes[index].value !== "E4");
   expect(sourceRangeNodes(projection, 1, 6)).toEqual(inner);
-  const edited = applied(transposeRange(content, projection, inner, 1));
+  const edited = applied(transposeRange(projection, inner, 1));
   expect(apply(content, edited.changes)).toBe("[C#4 D#4]*2  E4");
   const singleContent = "[C4]*2";
   const single = projectNotation("note", singleContent);
@@ -224,9 +225,74 @@ test("range transpose is atomic at MIDI limits and duplicate keeps independent r
   expect(copied.slice(duplicate.selection.from, duplicate.selection.to)).toBe("[C4@2 D4*3]*2");
   const copyProjection = projectNotation("note", copied);
   const groups = copyProjection.nodes.flatMap((node, index) => node.kind === "group" ? [index] : []);
-  const transposed = applied(transposeRange(copied, copyProjection, [groups[1]], 1));
+  const transposed = applied(transposeRange(copyProjection, [groups[1]], 1));
   expect(apply(copied, transposed.changes)).toContain("[C#4@2 D#4*3]*2");
   const high = "G9";
   const highProjection = projectNotation("note", high);
-  expect(transposeRange(high, highProjection, [leafNodes(highProjection)[0]], 1)).toMatchObject({ ok: false });
+  expect(transposeRange(highProjection, [leafNodes(highProjection)[0]], 1)).toMatchObject({ ok: false });
+});
+
+test("a step in <> says that its weight counts cycles", () => {
+  const projection = projectNotation("note", "C4 <D4@3 [E4 F4]>");
+  expect(projection.error).toBeNull();
+  const slotAround = (structure: typeof projection, value: string) => {
+    const step = structure.nodes.find(node => node.value === value)!;
+    return step.parent === null ? null : structure.nodes[step.parent].slot;
+  };
+  expect(["C4", "D4", "E4", "F4"].map(value => slotAround(projection, value))).toEqual(["share", "cycle", "share", "share"]);
+  // Said once, by the sequence.
+  expect(projection.nodes.filter(node => node.slot !== null).map(node => node.kind)).toEqual(["sequence", "sequence", "sequence"]);
+  // A step alone still counts cycles.
+  expect(slotAround(projectNotation("note", "<C4>"), "C4")).toBe("cycle");
+  expect(projection.span).toBe(4);
+});
+
+test("a boundary in <> moves by whole cycles and keeps how long the group lasts", () => {
+  const content = "<C4@3 D4 E4>";
+  const projection = projectNotation("note", content);
+  const [c, d, e] = leafNodes(projection);
+  expect(boundaryInfo(projection, c)).toEqual({ right: d, at: 3, of: 4, least: 1, most: 3 });
+  const edited = apply(content, applied(moveBoundary(content, projection, c, 2)));
+  expect(edited).toBe("<C4@2 D4@2 E4>");
+  expect(projectNotation("note", edited).span).toBe(projection.span);
+  // A pointer between two cycles takes the nearer one.
+  expect(apply(content, applied(moveBoundary(content, projection, c, 2.4)))).toBe("<C4@2 D4@2 E4>");
+  // A step holds at most 16 cycles, and the other keeps the rest.
+  const wide = "[<C4@14 D4@6>]*2";
+  const wideProjection = projectNotation("note", wide);
+  const [wideC] = leafNodes(wideProjection);
+  expect(boundaryInfo(wideProjection, wideC)).toMatchObject({ at: 14, of: 20, least: 4, most: 16 });
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 16)))).toBe("[<C4@16 D4@4>]*2");
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 4)))).toBe("[<C4@4 D4@16>]*2");
+  expect(moveBoundary(wide, wideProjection, wideC, 17)).toMatchObject({ ok: false });
+  const full = projectNotation("note", "[<C4@16 D4@16>]*2");
+  expect(full.error).toBeNull();
+  expect(boundaryInfo(full, leafNodes(full)[0])).toBeNull();
+  // Weights with a common divisor are cycles too, and are not reduced.
+  const even = "<C4@2 D4@2>";
+  const evenProjection = projectNotation("note", even);
+  expect(apply(even, applied(moveBoundary(even, evenProjection, leafNodes(evenProjection)[0], 3)))).toBe("<C4@3 D4@1>");
+  // One cycle each: there is nothing between them to move.
+  expect(boundaryInfo(projection, d)).toBeNull();
+  expect(moveBoundary(content, projection, d, 1)).toMatchObject({ ok: false, reason: expect.stringMatching(/no boundary/) });
+  expect(projection.nodes[e].weight).toBe(1);
+});
+
+test("edits in <> that name a length or a copy change how many cycles it lasts, and the others do not", () => {
+  const content = "<C4 D4 [E4 F4]>";
+  const projection = projectNotation("note", content);
+  const [c, d, e] = leafNodes(projection);
+  const after = (changes: Parameters<typeof apply>[1]) => {
+    const text = apply(content, changes);
+    return [text, projectNotation("note", text).span];
+  };
+  expect(after(applied(relocateNode(content, projection, c, d)).changes)).toEqual(["<D4 C4 [E4 F4]>", 3]);
+  expect(after(applied(moveRange(content, projection, [c], 2)).changes)).toEqual(["<D4 [E4 F4] C4>", 3]);
+  expect(after(applied(transposeRange(projection, [c, d], 2)).changes)).toEqual(["<D4 E4 [E4 F4]>", 3]);
+  expect(after(applied(splitNode(content, projection, c)))).toEqual(["<[C4 C4] D4 [E4 F4]>", 3]);
+  expect(after(applied(repeatNode(content, projection, c, 2)))).toEqual(["<C4*2 D4 [E4 F4]>", 3]);
+  expect(after(applied(weightNode(content, projection, c, 2)))).toEqual(["<C4@2 D4 [E4 F4]>", 4]);
+  expect(after(applied(duplicateRange(content, projection, [d])).changes)).toEqual(["<C4 D4 D4 [E4 F4]>", 4]);
+  // Inside a step of <>, a sequence divides its cycle as anywhere else.
+  expect(boundaryInfo(projection, e)).toMatchObject({ at: 10, of: 20 });
 });

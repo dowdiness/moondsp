@@ -44,15 +44,15 @@ fn SourceMap::resolve_origins(
   for expr in expressions {
     match expr.node {
       Sounds(syntax) => {
-        frame(syntax.content)
+        frame(syntax.span)
         syntax.each_word((_, span) => atom("sound", span))
       }
       Notes(syntax) => {
-        frame(syntax.content)
+        frame(syntax.span)
         syntax.each_word((_, span) => atom("note", span))
       }
       Chords(syntax) => {
-        frame(syntax.content)
+        frame(syntax.span)
         syntax.each_word((_, span) => atom("chord", span))
       }
       Apply(_, Control(_, Signal(signal))) =>

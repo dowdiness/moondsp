@@ -16,7 +16,10 @@ priv struct NotationProjectionNode {
   value : String
   mut parent : Int32?
   children : Array[Int32]
+  /// The slots a step takes of its layer.
   mut weight : Int32
+  /// How long one slot of a sequence lasts; other nodes have no slots.
+  slot : SlotLength?
   modifiers : Array[NotationProjectionModifier]
 }
 
@@ -25,6 +28,9 @@ const NOTATION_PROJECTION_NODE_LIMIT : Int32 = 256
 
 ///|
 const NOTATION_PROJECTION_EVENT_LIMIT : Int32 = 256
+
+///|
+const NOTATION_PROJECTION_CYCLE_LIMIT : Int32 = 16
 
 ///|
 /// The source tree the editor draws, children before their parents.
@@ -44,6 +50,7 @@ fn NotationProjection::node(
   span : MiniSpan,
   value : String,
   children : Array[Int32],
+  slot? : SlotLength,
 ) -> Int32 raise SourceProblem {
   guard self.nodes.length() < NOTATION_PROJECTION_NODE_LIMIT else {
     raise OverLimit(NotationNodes)
@@ -61,6 +68,7 @@ fn NotationProjection::node(
     parent: None,
     children,
     weight: 1,
+    slot,
     modifiers: [],
   })
   if kind == "atom" {
@@ -73,9 +81,10 @@ fn NotationProjection::node(
 /// The node standing for these layers: the only layer, or a parallel node.
 fn[W] NotationProjection::layers(
   self : NotationProjection,
-  layers : Array[NotationLayer[W]],
+  syntax : NotationSyntax[W],
 ) -> Int32 raise SourceProblem {
-  let roots = layers.map(layer => self.layer(layer))
+  let layers = syntax.layers
+  let roots = layers.map(layer => self.layer(layer, syntax.slot))
   guard roots.length() > 1 else { return roots[0] }
   self.node(
     "parallel",
@@ -86,20 +95,22 @@ fn[W] NotationProjection::layers(
 }
 
 ///|
-/// The node standing for a layer: its only step, or a sequence node.
+/// The node standing for a layer: its only step when a weight could not change
+/// how long that lasts, or else a sequence node.
 fn[W] NotationProjection::layer(
   self : NotationProjection,
   layer : NotationLayer[W],
+  slot : SlotLength,
 ) -> Int32 raise SourceProblem {
-  let steps = layer.steps.all()
+  let steps = layer.steps.members()
   let children = steps.map(step => self.step(step))
   for index, step in steps {
     self.nodes[children[index]].weight = step.slots().value
   }
-  guard children.length() > 1 || layer.steps is RelativeDurations(_) else {
+  if (slot, layer.steps) is (CycleShare, Equal([_])) {
     return children[0]
   }
-  self.node("sequence", layer.span, "", children)
+  self.node("sequence", layer.span, "", children, slot~)
 }
 
 ///|
@@ -113,7 +124,7 @@ fn[W] NotationProjection::step(
       self.node("atom", span, "~", [])
     }
     Word(_, span) => self.node("atom", span, self.word_text(span), [])
-    Group(layers, span) => self.node("group", span, "", [self.layers(layers)])
+    Group(inner) => self.node("group", inner.span, "", [self.layers(inner)])
   }
   let modifiers : Array[NotationProjectionModifier] = step.modifiers.map(modifier => {
     let (kind, value, args) = match modifier.kind {
@@ -181,6 +192,11 @@ fn projection_node_json(node : NotationProjectionNode) -> Json {
     },
     "children": Json::array(node.children.map(child => Json(child))),
     "weight": Json(node.weight),
+    "slot": match node.slot {
+      Some(CycleShare) => "share"
+      Some(WholeCycle) => "cycle"
+      None => Json::null()
+    },
     "modifiers": Json::array(node.modifiers.map(projection_modifier_json)),
   }
 }
@@ -314,7 +330,7 @@ fn[W] project_notation_full(
     atom_by_span: Map([]),
     has_rests: false,
   }
-  let root = projection.layers(syntax.layers)
+  let root = projection.layers(syntax)
   let epoch = @identity.SourceEpoch::SourceEpoch(1L) catch {
     _ => raise Internal("invalid projection epoch")
   }
@@ -335,10 +351,15 @@ fn[W] project_notation_full(
     },
     combine=(s, _) => @score.PatternExpr(Combine(s)),
   )
-  guard expr.entry_period() is Some(period) &&
-    period.cycles.numerator.to_double().max(1.0) is span_value &&
-    span_value <= 16.0 else {
+  guard expr.entry_period() is Some(period) else {
     raise OverLimit(EntryPeriod)
+  }
+  let span_value = period.cycles.numerator.to_double().max(1.0)
+  guard span_value <= NOTATION_PROJECTION_CYCLE_LIMIT.to_double() else {
+    raise Mistake(
+      0,
+      "The visual editor shows patterns of up to \{NOTATION_PROJECTION_CYCLE_LIMIT} cycles; this one repeats after \{span_value.to_int()}. Edit it as text.",
+    )
   }
   @song.check_expr_limits(expr, span_value, from_cycle_start=true) catch {
     err => raise SourceProblem::from_song(err)

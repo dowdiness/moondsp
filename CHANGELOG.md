@@ -16,6 +16,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.vib` moves the `pitch` of a written sound itself, and so all that is made of it: a `.comb`, a time as in
   `self.ago(1 / max(pitch, 20))` and a cutoff as in `.lpf(pitch * 4)`. It moved only the waves.
 
+### One step per cycle
+
+- `<a b c>` inside the quotes plays one step per cycle, in turn: `chord("<C Am F G7>")`, `s("bd <sd cp>")`. It lasts as
+  many cycles as it has steps, or as their weights add up to, so nobody counts them for `.slow(4)` or `/4`
+  ([how it works](docs/mini-notation.md#inside-quoted-notation), #839). It was refused.
+- A bracket that does not fit the one before it is told with both ways to mend it.
+- The editor moves the weights in `<...>` by whole cycles, and refuses a change after which it could no longer show the
+  pattern. For any pattern of more than 16 cycles it says that this is the reason.
+
 ### Shapes in a sound after a phrase
 
 - A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:

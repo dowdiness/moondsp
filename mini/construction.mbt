@@ -39,23 +39,20 @@ fn[W] NotationSyntax::visits(
   self : NotationSyntax[W],
   word : (W) -> Int32,
 ) -> Int32 {
-  fn walk(layers : Array[NotationLayer[W]]) -> Int32 {
-    let mut cost = 1
-    for layer in layers {
-      cost = add_visits(cost, 1)
-      for step in layer.steps.all() {
-        let body = match step.body {
-          Rest(_) => 1
-          Word(value, _) => word(value)
-          Group(inner, _) => walk(inner)
-        }
-        cost = add_visits(cost, body)
-        cost = add_visits(cost, step.modifiers.length())
+  let mut cost = 1
+  for layer in self.layers {
+    cost = add_visits(cost, 1)
+    for step in layer.steps.members() {
+      let body = match step.body {
+        Rest(_) => 1
+        Word(value, _) => word(value)
+        Group(inner) => inner.visits(word)
       }
+      cost = add_visits(cost, body)
+      cost = add_visits(cost, step.modifiers.length())
     }
-    cost
   }
-  walk(self.layers)
+  cost
 }
 
 ///|

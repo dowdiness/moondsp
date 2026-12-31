@@ -107,6 +107,12 @@ Inside the quotes, `*n` repeats one item and `/n` stretches one item:
 s("bd*4 sd/2")
 ```
 
+Steps in `<...>` take turns, one per cycle:
+
+```mini
+chord("<C Am F G7>").s("pad") + s("bd <sd cp>")
+```
+
 Apply a change every few cycles:
 
 ```mini

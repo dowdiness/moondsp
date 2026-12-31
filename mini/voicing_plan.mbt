@@ -117,18 +117,19 @@ fn collect_chord_steps(
   spans : Array[MiniSpan],
 ) -> Unit raise SourceProblem {
   for layer in layers {
-    for step in layer.steps.all() {
+    for step in layer.steps.members() {
       match step.body {
         Rest(_) => ()
         Word(chord, span) => {
           steps.push(chord.step)
           spans.push(span)
         }
-        Group(inner, group_span) => {
-          guard inner.length() == 1 else {
+        Group(inner) => {
+          guard inner.layers.length() == 1 else {
+            let (open, close) = inner.slot.brackets()
             raise Mistake(
-              group_span.start,
-              "parallel layers inside [...] are not supported with chord voicing constraints",
+              inner.span.start,
+              "parallel layers inside \{open}...\{close} are not supported with chord voicing constraints",
             )
           }
           for modifier in step.modifiers {
@@ -141,48 +142,11 @@ fn collect_chord_steps(
               Slow(_) | Degrade(_) => ()
             }
           }
-          collect_chord_steps(inner, steps, spans)
+          collect_chord_steps(inner.layers, steps, spans)
         }
       }
     }
   }
-}
-
-///|
-fn map_chord_layer(
-  layer : NotationLayer[ChordName],
-  realized : Array[@harmony.Voicing]?,
-) -> NotationLayer[VoicedChord] raise SourceProblem {
-  let mut cursor = 0
-  fn map_layer(
-    sub : NotationLayer[ChordName],
-  ) -> NotationLayer[VoicedChord] raise SourceProblem {
-    fn map_step(
-      step : NotationStep[ChordName],
-    ) -> NotationStep[VoicedChord] raise SourceProblem {
-      let body : NotationBody[VoicedChord] = match step.body {
-        Rest(span) => Rest(span)
-        Word(chord, span) =>
-          if realized is Some(plan) {
-            let voicing = plan[cursor]
-            cursor += 1
-            Word({ notes: voicing.pitches().map(p => p.number), }, span)
-          } else {
-            Word(chord.default_voiced(span), span)
-          }
-        Group(inner, span) => Group(inner.map(map_layer), span)
-      }
-      { body, modifiers: step.modifiers, weight: step.weight, }
-    }
-
-    let steps : LayerSteps[VoicedChord] = match sub.steps {
-      EqualSlots(items) => EqualSlots(items.map(map_step))
-      RelativeDurations(weighted) => RelativeDurations(weighted.map(map_step))
-    }
-    { steps, span: sub.span, }
-  }
-
-  map_layer(layer)
 }
 
 ///|
@@ -191,14 +155,11 @@ fn HarmonicProgression::plan_notation(
   builder : Parser,
 ) -> NotationSyntax[VoicedChord] raise SourceProblem {
   if self.config.is_empty() {
-    return {
-      content: self.notation.content,
-      layers: self.notation.layers.map(layer => map_chord_layer(layer, None)),
-    }
+    return self.notation.map_words(ChordName::default_voiced)
   }
   guard builder.planner.plans < MAX_SCORE_PLANS else {
     raise Mistake(
-      self.notation.content.start,
+      self.notation.span.start,
       "too many voiced chord progressions in score (limit \{MAX_SCORE_PLANS})",
     )
   }
@@ -212,7 +173,8 @@ fn HarmonicProgression::plan_notation(
     bass?=self.config.bass,
     top?=self.config.top,
   )
-  let realized_layers : Array[NotationLayer[VoicedChord]] = []
+  // One voicing per chord, in source order.
+  let voicings : Array[@harmony.Voicing] = []
   for layer in self.notation.layers {
     let steps : Array[@harmony.HarmonicStep] = []
     let spans : Array[MiniSpan] = []
@@ -221,22 +183,23 @@ fn HarmonicProgression::plan_notation(
       err => {
         let at = spans
           .get(err.step())
-          .map_or(self.notation.content.start, s => s.start)
+          .map_or(self.notation.span.start, s => s.start)
         raise Mistake(at, "\{err}")
       }
     }
     builder.planner.evaluations += stats.evaluations
     guard builder.planner.evaluations <= MAX_SCORE_EVALUATIONS else {
       raise Mistake(
-        self.notation.content.start,
+        self.notation.span.start,
         "chord voicing planning exceeded score evaluation budget (\{MAX_SCORE_EVALUATIONS})",
       )
     }
-    realized_layers.push(map_chord_layer(layer, Some(realized)))
+    voicings.append(realized)
   }
-  let voiced : NotationSyntax[VoicedChord] = {
-    content: self.notation.content,
-    layers: realized_layers,
-  }
-  voiced
+  let mut next = 0
+  self.notation.map_words((_, _) => {
+    let voicing = voicings[next]
+    next += 1
+    { notes: voicing.pitches().map(pitch => pitch.number), }
+  })
 }
