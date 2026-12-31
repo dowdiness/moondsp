@@ -157,3 +157,53 @@ test "Comb capacity at 48 kHz is compact (~1024 samples)" {
   assert_true(comb.max_delay_samples() <= 1024)
   assert_true(comb.max_delay_samples() >= 960)
 }
+
+///|
+test "Comb stays finite and strictly bounded under rapid pitch modulation" {
+  let sr = try! @dsp.SampleRate(48000.0)
+  let pairs : Array[(Float, Float)] = [
+    (477.56, 480.0),
+    (10643.0, 12000.0),
+    (50.0, 12000.0),
+  ]
+  for pair in pairs {
+    let (p0, p1) = pair
+    let comb = @dsp.Comb(sr)
+    for i in 0..<48000 {
+      let p = if i % 2 == 0 { p0 } else { p1 }
+      let y = comb.tick(
+        if i == 0 {
+          1.0
+        } else {
+          0.0
+        },
+        pitch_hz=p,
+        decay_s=1.0,
+        damp=0.0,
+      )
+      assert_true(y.is_finite())
+      // Convex interpolation + damping + gain < 1 guarantees |y| <= 1 for a unit impulse.
+      assert_true(y.abs() <= 1.001)
+    }
+  }
+}
+
+///|
+test "Comb::is_silent stays false when pitch drops after excitation" {
+  let sr = try! @dsp.SampleRate(48000.0)
+  let comb = @dsp.Comb(sr)
+  let y0 = comb.tick(1.0, pitch_hz=1000.0, decay_s=1.0, damp=0.0)
+  assert_true(y0.abs() > 0.9)
+  let mut max_echo : Float = 0.0
+  for i in 1..<1024 {
+    let y = comb.tick(0.0, pitch_hz=50.0, decay_s=1.0, damp=0.0)
+    if i == 64 {
+      assert_false(comb.is_silent())
+    }
+    if y.abs() > max_echo {
+      max_echo = y.abs()
+    }
+  }
+  assert_true(max_echo > 0.8)
+  assert_false(comb.is_silent())
+}
