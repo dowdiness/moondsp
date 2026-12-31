@@ -107,6 +107,7 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
     inputs: [need(SIGNAL), need("cutoff"), usual("q", 0.707)],
     part: (builder, args) => {
       let signal = args[0].value
+      builder.at_least(args[1], "cutoff", @dsp.MIN_SIGNAL_CUTOFF_HZ.to_double())
       let q = builder.setting(
         args[2],
         "q",
@@ -125,10 +126,12 @@ fn filter(mode : @moondsp.FilterMode) -> Ready {
 ///|
 /// With a written amount that bends nothing there is no part at all: the sound stays what it
 /// was, to the last bit.
-fn waveshaper(curve : @dsp.Curve, amount : String) -> Ready {
+fn waveshaper(curve : @dsp.Curve, name : String) -> Ready {
   {
-    inputs: [need(SIGNAL), need(amount)],
+    inputs: [need(SIGNAL), need(name)],
     part: (builder, args) => {
+      let { least, most, } = curve.amounts()
+      builder.limit(args[1], name, least, most, "from \{least} to \{most}")
       let signal = args[0].value
       let amount = args[1].value
       guard !(signal is Unknown || amount is Unknown) else { return Unknown }
@@ -157,6 +160,7 @@ fn sample_hold() -> Ready {
     inputs: [need(SIGNAL), need("hertz")],
     part: (builder, args) => {
       let signal = args[0].value
+      builder.at_least(args[1], "hertz", @dsp.MIN_HOLD_RATE_HZ)
       guard !(signal is Unknown) else { return Unknown }
       builder.push(
         [signal, args[1].value],

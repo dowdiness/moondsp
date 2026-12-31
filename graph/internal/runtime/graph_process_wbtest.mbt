@@ -76,15 +76,31 @@ fn compile_stereo_feedback_sampler(
 ) -> CompiledGraph raise {
   let nodes : Array[@model.DspNode[Int32]] = if with_feedback {
     [
-      @model.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-      @model.DspNode::mix(0, 2),
-      @model.DspNode::gain(1, feedback_gain),
-      @model.DspNode::output(1),
+      @model.DspNode::SamplePlayer(
+        number=0.0,
+        pitch=60.0,
+        speed=1.0,
+        begin=0.0,
+        end=1.0,
+        loop_samples=0.0,
+        pitch_mod=None,
+      ),
+      @model.DspNode::Mix(left=0, right=2),
+      @model.DspNode::Gain(input=1, amount=feedback_gain, envelope=None),
+      @model.DspNode::Output(input=1),
     ]
   } else {
     [
-      @model.DspNode::sample_player(number=0.0, pitch=60.0, speed=1.0),
-      @model.DspNode::output(0),
+      @model.DspNode::SamplePlayer(
+        number=0.0,
+        pitch=60.0,
+        speed=1.0,
+        begin=0.0,
+        end=1.0,
+        loop_samples=0.0,
+        pitch_mod=None,
+      ),
+      @model.DspNode::Output(input=0),
     ]
   }
   let (analyzed, _) = @template.AnalyzedGraph::analyze(nodes)

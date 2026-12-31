@@ -2,7 +2,7 @@
 fn struck(
   p : @moondsp.PatchBuilder[@moondsp.PatchControl],
 ) -> @moondsp.Signal[@moondsp.PatchControl] {
-  p.sine(pitch(p)) * p.decay(gate=p.gate(Gate), time=0.05)
+  p.sine(pitch(p)) * p.shape(gate=p.gate(Gate), decay=0.05)
 }
 
 ///|
@@ -25,11 +25,11 @@ test "a sound divides by what moves, and takes the larger or the smaller of two"
   })
   // Divided by its own loudness.
   plays_like(
-    "sound even(signal) { output signal / max(max(signal, -signal).lpf(5), 0.25); } " +
+    "sound even(signal) { output signal / max(max(signal, -signal).lpf(10), 0.25); } " +
     it("(\{struck_text}).even()"),
     p => {
       let x = struck(p)
-      x / x.max(-x).lowpass(cutoff_hz=5.0, q=0.707).max(p.constant(0.25))
+      x / x.max(-x).lowpass(cutoff_hz=10.0, q=0.707).max(p.constant(0.25))
     },
   )
 }
@@ -99,7 +99,7 @@ test "two numbers are one number" {
 ///|
 test "a divisor that can come to 0 is refused at its place" {
   let written = [
-    "decay(2)", "sine(2)", "(1 + sine(2))", "(1.0009 + sine(2))", "sine(pitch).lpf(5)",
+    "decay(2)", "sine(2)", "(1 + sine(2))", "(1.0009 + sine(2))", "sine(pitch).lpf(10)",
     "max(sine(2), 0)", "min(sine(2), 0.5)", "pitch", "max(pitch, sine(3))", "(2 + sine(1)).ago(0.1)",
     "(2 + sine(1)).warm(1)",
   ]
@@ -140,7 +140,7 @@ test "a divisor that can come to 0 is refused at its place" {
 /// A limit on a pitch is one on the time of a string: 1 / 20 of a second and not 2.
 test "a string is as long as the lowest pitch that it is given" {
   plays_like(it("noise() * decay(0.01) + 0.9 * self.ago(1 / max(pitch, 20))"), p => {
-    let hit = p.noise(seed=1) * p.decay(gate=p.gate(Gate), time=0.01)
+    let hit = p.noise(seed=1) * p.shape(gate=p.gate(Gate), decay=0.01)
     let time = p.constant(1.0) / pitch(p).max(p.constant(20.0))
     p.feedback(past => hit + past.ago(time, longest_s=0.05).gain(0.9))
   })

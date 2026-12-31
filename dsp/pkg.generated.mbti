@@ -17,7 +17,7 @@ pub const FOREVER : Double = 86400.0
 
 pub const LEAST_DIVISOR : Double = 0.001
 
-pub const MIN_HOLD_RATE_HZ : Float = 0.1
+pub const MIN_HOLD_RATE_HZ : Double = 0.1
 
 pub const MIN_SIGNAL_CUTOFF_HZ : Float = 10.0
 
@@ -172,6 +172,7 @@ pub(all) enum Curve {
   Fold
   Crush
 }
+pub fn Curve::amounts(Self) -> Range
 pub fn Curve::bends_nothing(Self, Double) -> Bool
 pub fn Curve::most_gain(Self, Double) -> Double
 pub fn Curve::range(Self, Range, amount~ : Range) -> Range
@@ -180,14 +181,6 @@ type CutoffFrequency
 pub fn CutoffFrequency::hz(Double, SampleRate) -> Self raise DspValueError
 pub fn CutoffFrequency::nearest_hz(Float, SampleRate) -> Self
 pub impl OnePoleRate for CutoffFrequency
-
-type Decay
-pub fn Decay::Decay(time~ : StageTime) -> Self
-pub fn Decay::is_idle(Self) -> Bool
-pub fn Decay::reset(Self) -> Unit
-pub fn Decay::set_time(Self, StageTime) -> Unit
-pub fn Decay::start(Self) -> Unit
-pub fn Decay::tick(Self) -> Float
 
 type DelayLine
 pub fn DelayLine::DelayLine(DelaySamples, feedback? : FeedbackAmount) -> Self

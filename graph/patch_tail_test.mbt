@@ -30,7 +30,7 @@ fn assert_near(tail : Double?, seconds : Double) -> Unit raise {
 test "a product is over with its first factor, a sum with its last term" {
   let gate = (p : @graph.PatchBuilder[Ctl]) => p.gate(Gate("gate"))
   let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => {
-    p.decay(gate=gate(p), time~)
+    p.shape(gate=gate(p), decay=time)
   }
   assert_near(tail_of(p => p.sine(440.0) * fall(p, 0.3)), 0.3)
   assert_near(tail_of(p => fall(p, 0.3) * fall(p, 2.0)), 0.3)
@@ -88,8 +88,8 @@ test "a shape ends by its release, by a fall to 0 or with its note" {
     })
   }
   let never = @dsp.FOREVER
-  assert_near(shape(never, 1.0, 0.5, false), 0.605)
-  assert_near(shape(2.0, 0.0, never, false), 2.105)
+  assert_near(shape(never, 1.0, 0.5, false), 0.6)
+  assert_near(shape(2.0, 0.0, never, false), 2.1)
   assert_near(shape(never, 1.0, never, true), 0.105)
   assert_eq(shape(never, 1.0, never, false), None)
   assert_eq(shape(2.0, 0.5, never, false), None)
@@ -188,7 +188,7 @@ test "a loop ends by what stands in it" {
   }
   assert_eq(tail_of(hum), None)
   assert_near(
-    tail_of(p => hum(p) * p.decay(gate=p.gate(Gate("gate")), time=1.0)),
+    tail_of(p => hum(p) * p.shape(gate=p.gate(Gate("gate")), decay=1.0)),
     1.0,
   )
 }
@@ -278,7 +278,7 @@ test "prop: nothing is heard of a click in a loop after the tail" {
             let build = (p : @graph.PatchBuilder[Ctl]) => {
               p.feedback(past => {
                 let time = p.constant(0.03) + p.sine(3.0).gain(sway)
-                click_of(p) * p.decay(gate=p.gate(Gate("gate")), time=0.01) +
+                click_of(p) * p.shape(gate=p.gate(Gate("gate")), decay=0.01) +
                 past
                 .ago(time, longest_s=0.034)
                 .lowpass(cutoff_hz=cutoff, q~)
@@ -306,7 +306,7 @@ test "prop: nothing is heard of a click in a loop after the tail" {
 ///|
 test "a bend ends with what it bends, and makes a loop longer" {
   let struck = (p : @graph.PatchBuilder[Ctl]) => {
-    p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3)
+    p.sine(440.0) * p.shape(gate=p.gate(Gate("gate")), decay=0.3)
   }
   assert_near(tail_of(p => struck(p).warm(p.sine(1.0))), 0.3)
   assert_near(tail_of(p => struck(p).fold(3.0)), 0.3)
@@ -330,7 +330,7 @@ test "a bend ends with what it bends, and makes a loop longer" {
 ///|
 test "a held value ends at the next moment, and steps with what they round" {
   let struck = (p : @graph.PatchBuilder[Ctl]) => {
-    p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3)
+    p.sine(440.0) * p.shape(gate=p.gate(Gate("gate")), decay=0.3)
   }
   assert_near(tail_of(p => struck(p).crush(4.0)), 0.3)
   assert_near(tail_of(p => struck(p).rate(5.0)), 0.5)
@@ -347,7 +347,7 @@ test "a held value ends at the next moment, and steps with what they round" {
 test "a calculation is over when what it leaves is silence" {
   let gate = (p : @graph.PatchBuilder[Ctl]) => p.gate(Gate("gate"))
   let struck = (p : @graph.PatchBuilder[Ctl], time : Double) => {
-    p.sine(440.0) * p.decay(gate=gate(p), time~)
+    p.sine(440.0) * p.shape(gate=gate(p), decay=time)
   }
   let limited = (p : @graph.PatchBuilder[Ctl], x : @graph.Signal[Ctl]) => {
     x.min(p.constant(0.5)).max(p.constant(-0.5))
@@ -390,7 +390,7 @@ test "a loop rings as long as its limits and divisors say" {
   ) => {
     tail_of(p => {
       p.feedback(past => {
-        p.sine(440.0) * p.decay(gate=p.gate(Gate("gate")), time=0.3) +
+        p.sine(440.0) * p.shape(gate=p.gate(Gate("gate")), decay=0.3) +
         through(p, past.ago(0.1, longest_s=0.1))
       })
     })

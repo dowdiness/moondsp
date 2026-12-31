@@ -1,15 +1,31 @@
 ///|
-fn decay_of(samples : Int32) -> @dsp.Decay raise {
+/// A shape with only a decay, of so many samples.
+fn struck(samples : Int32) -> @dsp.Shape raise {
+  let sample_rate = @dsp.SampleRate(48000.0)
+  @dsp.Shape(
+    attack=@dsp.StageTime::seconds(0.0, sample_rate),
+    hold=fall_time(4147200000.0),
+    decay=fall_time(samples.to_double()),
+    sustain=@dsp.SustainLevel(0.0),
+    release=fall_time(4147200000.0),
+    ends_with_note=false,
+    sample_rate~,
+  )
+}
+
+///|
+/// So many samples. A day of them is for ever.
+fn fall_time(samples : Double) -> @dsp.ShapeTime raise {
   let rate = @dsp.SampleRate(48000.0)
-  @dsp.Decay(time=@dsp.StageTime::seconds(samples.to_double() / rate.hz, rate))
+  @dsp.ShapeTime::assume_valid_seconds(samples / rate.hz, rate)
 }
 
 ///|
 test "a decay is silent until it starts, falls 60 dB in its time, then is idle" {
-  let decay = decay_of(480)
+  let decay = struck(480)
   assert_true(decay.is_idle())
   assert_eq(decay.tick(), 0.0)
-  decay.start()
+  decay.gate_on()
   assert_eq(decay.tick(), 1.0)
   let mut last : Float = 1.0
   for n in 1..<480 {
@@ -28,15 +44,15 @@ test "a decay is silent until it starts, falls 60 dB in its time, then is idle" 
 
 ///|
 test "a decay of no time is one sample long, and starts again from 1" {
-  let decay = decay_of(0)
-  decay.start()
+  let decay = struck(0)
+  decay.gate_on()
   assert_eq([decay.tick(), decay.tick()], [1.0, 0.0])
-  let long = decay_of(100)
-  long.start()
+  let long = struck(100)
+  long.gate_on()
   for _ in 0..<50 {
     ignore(long.tick())
   }
-  long.start()
+  long.gate_on()
   assert_eq(long.tick(), 1.0)
   long.reset()
   assert_true(long.is_idle())
@@ -45,8 +61,8 @@ test "a decay of no time is one sample long, and starts again from 1" {
 ///|
 test "a decay ends in its time, short or long" {
   for samples in [1, 2, 3, 100, 4799, 48000, 1000003, 28800000] {
-    let decay = decay_of(samples)
-    decay.start()
+    let decay = struck(samples)
+    decay.gate_on()
     for _ in 0..<(samples - 1) {
       ignore(decay.tick())
     }
@@ -58,8 +74,8 @@ test "a decay ends in its time, short or long" {
 
 ///|
 test "the longest decays still fall" {
-  let decay = decay_of(2147483647)
-  decay.start()
+  let decay = struck(2147483647)
+  decay.gate_on()
   for _ in 0..<100000 {
     ignore(decay.tick())
   }
@@ -70,14 +86,13 @@ test "the longest decays still fall" {
 
 ///|
 test "a new time goes on from the present level at the new pace" {
-  let rate = @dsp.SampleRate(48000.0)
-  let decay = decay_of(1000)
-  decay.start()
+  let decay = struck(1000)
+  decay.gate_on()
   for _ in 0..<500 {
     ignore(decay.tick())
   }
   // Half the fall is left, and takes half of the new time.
-  decay.set_time(@dsp.StageTime::seconds(4000.0 / 48000.0, rate))
+  decay.set_decay(fall_time(4000.0))
   for _ in 0..<1000 {
     ignore(decay.tick())
   }
@@ -87,7 +102,7 @@ test "a new time goes on from the present level at the new pace" {
     ignore(decay.tick())
   }
   assert_true(!decay.is_idle())
-  decay.set_time(@dsp.StageTime::seconds(0.0, rate))
+  decay.set_decay(fall_time(0.0))
   ignore(decay.tick())
   assert_true(decay.is_idle())
 }

@@ -139,7 +139,7 @@ test "a voice ends when the envelope that moves its filter reaches 0" {
           (p.saw(110.0 * @math.pow(2.0, note.to_double() / 12.0)) *
           p.adsr(gate~, release=0.05)).filter(
             mode~,
-            cutoff_hz=p.decay(gate~, time=0.05).gain(6000.0),
+            cutoff_hz=p.shape(gate~, decay=0.05).gain(6000.0),
             q=0.7,
           )
         }),
@@ -163,7 +163,7 @@ test "a voice ends when the envelope that moves its filter reaches 0" {
 ///|
 test "a reset takes a decay back to silence" {
   let runtime = @graph.PatchRuntime(
-    @graph.Patch::build(p => p.decay(gate=p.gate(Strike), time=0.05)),
+    @graph.Patch::build(p => p.shape(gate=p.gate(Strike), decay=0.05)),
     DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=128),
   )
   assert_true(runtime.set_gate(Strike, true) is Applied)
@@ -175,7 +175,7 @@ test "a reset takes a decay back to silence" {
 
 ///|
 test "a decay goes on after the gate closes, where an adsr is released" {
-  let decay = @graph.Patch::build(p => p.decay(gate=p.gate(Strike), time=0.05))
+  let decay = @graph.Patch::build(p => p.shape(gate=p.gate(Strike), decay=0.05))
   let whole = sweep_run(decay, 2560)
   assert_eq(whole[0], 1.0)
   assert_true(whole[1200] > 0.03 && whole[2500] == 0.0)
@@ -186,7 +186,7 @@ test "a decay goes on after the gate closes, where an adsr is released" {
 test "a voice is finished only after its decay" {
   let runtime = @graph.PatchRuntime(
     @graph.Patch::build(p => {
-      p.decay(gate=p.gate(Strike), time=0.05).gain(1.0e-6)
+      p.shape(gate=p.gate(Strike), decay=0.05).gain(1.0e-6)
     }),
     DspContext(sample_rate=@dsp.SampleRate(48000.0), block_size=128),
   )
@@ -201,13 +201,7 @@ test "a voice is finished only after its decay" {
 }
 
 ///|
-test "a decay without a time, and a cutoff from another patch, are refused" {
-  let missing = Result::Ok(
-    @graph.Patch::build(p => p.decay(gate=p.gate(Strike), time=p.bind(Time))),
-  ) catch {
-    error => Err(error)
-  }
-  assert_true(missing is Err(MissingDefault(argument="time")))
+test "a cutoff from another patch is refused" {
   let mut other : @graph.Signal[SweepKey]? = None
   ignore(
     @graph.Patch::build(p => {

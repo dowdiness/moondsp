@@ -2,7 +2,7 @@
 
 // Whatever is quiet gets louder, up to 4 times, and the end of a note is as loud as its start.
 sound even(signal) {
-  let loudness = max(signal, -signal).lpf(5);
+  let loudness = max(signal, -signal).lpf(10);
 
   output 0.3 * signal / max(loudness, 0.25);
 }
