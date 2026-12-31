@@ -12,6 +12,7 @@ priv enum CompiledExprKind {
   KVoiceSample
   KNumber
   KSliceIndex
+  KPulse
   KSignal
   KSequence
   KStack
@@ -30,6 +31,7 @@ priv enum CompiledExprKind {
   KJux
   KInstruments
   KSlice
+  KStruct
   KScalar
   KControlPattern
 }
@@ -44,6 +46,7 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KVoiceSample,
   KNumber,
   KSliceIndex,
+  KPulse,
   KSignal,
   KSequence,
   KStack,
@@ -62,6 +65,7 @@ let all_compiled_expr_kinds : Array[CompiledExprKind] = [
   KJux,
   KInstruments,
   KSlice,
+  KStruct,
   KScalar,
   KControlPattern,
 ]
@@ -142,10 +146,15 @@ fn record_pattern_node_kinds(
         }
       })
     }
-    Slice(left, right, _) => {
+    Retrigger(left, Slice(right, _)) => {
       seen.insert(KSlice)
       record_pattern_node_kinds(left, seen)
       record_pattern_tree_kinds(right, seen, _ => seen.insert(KSliceIndex))
+    }
+    Retrigger(left, Struct(right)) => {
+      seen.insert(KStruct)
+      record_pattern_node_kinds(left, seen)
+      record_pattern_tree_kinds(right, seen, _ => seen.insert(KPulse))
     }
     Control(left, _, right) => {
       match right {
@@ -276,6 +285,7 @@ priv enum ParityOp {
   PatternGain
   SignalLpf
   Slice(Int32, String)
+  Struct(String)
 }
 
 ///|
@@ -430,6 +440,10 @@ impl @cqc.Arbitrary for ParityOp with fn arbitrary(size, rs) {
     (1, @cqc.pure(PatternGain)),
     (1, @cqc.pure(SignalLpf)),
     (3, @cqc.pure(Slice(4, "0 2 1 3"))),
+    (
+      3,
+      @cqc.elements([Struct("t ~ t [t f]"), Struct("t(3,8)"), Struct("1 0 x ~")]),
+    ),
   ]).run(size, rs)
 }
 
@@ -555,6 +569,7 @@ fn apply_parity_op(
       } else {
         expr
       }
+    Struct(rhythm) => "\{expr}.struct(\"\{rhythm}\")"
   }
 }
 
@@ -945,5 +960,19 @@ test "composed parsed Mini patterns keep only heard required samples" {
     let prepared = @song.from_pattern(pattern, catalog~)
     let names = prepared.info().samples[:].map(sample => sample.sound.name())
     assert_eq(names, ["burst"], msg=label)
+  }
+}
+
+///|
+test ".struct and .ply direct vs parsed compilation parity" {
+  let catalog = @palette.Catalog::standard()
+  let sources = [
+    "note(\"C4 E4 G4\").struct(\"t ~ t -\").ply(2)", "note(\"C4 E4 G4\").ply(2).struct(\"t ~ t -\")",
+    "chord(\"C Am\").slow(2).struct(\"t - - t - - t -\").ply(2)", "note(\"C4 E4 G4\").struct(\"t(3,8)\").rev().ply(2)",
+  ]
+  for source in sources {
+    let direct = PlaybackInput::text(source, catalog~).to_song()
+    let parsed = @song.from_pattern(parse(source, catalog~), catalog~)
+    assert_true(check_compiled_parity(direct, parsed, source), msg=source)
   }
 }

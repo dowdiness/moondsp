@@ -72,6 +72,7 @@ fn Parser::expanded_visits(self : Parser, node : ResolvedMiniExprNode) -> Int32 
       let other = match transform {
         Every(_, branch) | Jux(branch) => visits(branch)
         Slice(_, syntax) => syntax.visits(_ => 1)
+        Struct(syntax) => syntax.visits(_ => 1)
         Control(_, value) => value.visits()
         Effect({ values, .. }) =>
           values.fold(init=0, (sum, given) => {

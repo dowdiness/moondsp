@@ -81,6 +81,7 @@ priv enum MiniTransform {
   /// method of Mini elsewhere, or why it cannot be that.
   InputOr(String, Int32, MiniTransform, Result[MiniTransform, SourceProblem])
   Slice(Int32, QuotedNotation)
+  Struct(QuotedNotation)
   LoopAt(@pattern.TimeScale)
   Every(@time.CycleCount, Array[MiniTransform])
   Jux(Array[MiniTransform])
@@ -775,6 +776,14 @@ fn Parser::parse_transform_body(
         )
       }
       Slice(n, { text, at, })
+    }
+    Struct => {
+      let open_at = self.expect_open_paren()
+      self.skip_whitespace()
+      let (text, at) = self.read_quoted_string_with_start()
+      self.skip_whitespace()
+      self.expect_close_paren(open_at)
+      Struct({ text, at, })
     }
     LoopAt => LoopAt(self.read_positive_factor(method_start, name))
     Every => {

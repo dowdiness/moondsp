@@ -62,6 +62,7 @@ priv enum ResolvedTransform {
   Degrade(@pattern.Probability)
   Control(@score.ScoreControl, ControlValue)
   Slice(Int32, NotationSyntax[Int32])
+  Struct(NotationSyntax[Bool])
   Every(@time.CycleCount, ExprId)
   Jux(ExprId)
   Effect(EffectCall[GivenValue])
@@ -357,8 +358,12 @@ fn Parser::validate_transpose(
             check(child, delta)
             check(branch, delta)
           }
-          Timing(_) | Degrade(_) | Control(_, _) | Slice(_, _) | Effect(_) =>
-            check(child, delta)
+          Timing(_)
+          | Degrade(_)
+          | Control(_, _)
+          | Slice(_, _)
+          | Struct(_)
+          | Effect(_) => check(child, delta)
         }
     }
   }
@@ -431,6 +436,7 @@ fn Parser::resolve_transform(
       Control(Declared(control), argument.read_declared(control))
     }
     Slice(n, quoted) => Slice(n, quoted.parse(slice_indices(n)))
+    Struct(quoted) => Struct(quoted.parse(struct_steps()))
     LoopAt(cycles) => {
       let slowed = self.append_expression(
         span,
@@ -637,6 +643,7 @@ fn ResolvedMiniExprNode::each_child(
         | Degrade(_)
         | Control(_, _)
         | Slice(_, _)
+        | Struct(_)
         | Effect(_) => ()
       }
     }

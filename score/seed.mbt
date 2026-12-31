@@ -49,6 +49,11 @@ fn seed_slice_leaf(count : Int32, index : Int32) -> @identity.ContentSeed {
 }
 
 ///|
+fn seed_struct_leaf(_unit : Unit) -> @identity.ContentSeed {
+  @identity.ContentSeed::from_text("struct")
+}
+
+///|
 fn seed_control_value(
   control : ScoreControl,
   value : Double,
@@ -99,6 +104,14 @@ fn seed_instruments(
   right : @identity.ContentSeed,
 ) -> @identity.ContentSeed {
   @identity.ContentSeed::compose("instruments", [left, right], s => s)
+}
+
+///|
+fn seed_struct(
+  left : @identity.ContentSeed,
+  right : @identity.ContentSeed,
+) -> @identity.ContentSeed {
+  @identity.ContentSeed::compose("struct", [left, right], s => s)
 }
 
 ///|
@@ -244,13 +257,18 @@ fn PatternExpr::content_seed(
         base.content_seed(memo),
         voices.fold(combine=seed_structure, leaf=seed_voice_leaf),
       )
-    Slice(base, indices, slice_count) =>
+    Retrigger(base, Slice(indices, slice_count)) =>
       seed_slice(
         base.content_seed(memo),
         indices.fold(combine=seed_structure, leaf=index => {
           seed_slice_leaf(slice_count, index)
         }),
         slice_count,
+      )
+    Retrigger(base, Struct(rhythm)) =>
+      seed_struct(
+        base.content_seed(memo),
+        rhythm.fold(combine=seed_structure, leaf=seed_struct_leaf),
       )
     Control(base, control, values) =>
       seed_control(

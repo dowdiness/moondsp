@@ -98,6 +98,11 @@ fn[A] atom_tree_node_cost(tree : PatternTree[A]) -> NodeCost {
 }
 
 ///|
+fn[T] retrigger_structure_cost(selector : PatternTree[T]) -> NodeCost {
+  atom_tree_node_cost(selector).layers(1)
+}
+
+///|
 fn expr_node_cost_table(
   root : PatternExpr,
   anchors : SourceAnchors?,
@@ -122,8 +127,10 @@ fn expr_node_cost_table(
         } else {
           eval(base).merged_at_onset(atom_tree_node_cost(voices).layers(2))
         }
-      Slice(base, indices, _) =>
-        eval(base).retriggered_by(atom_tree_node_cost(indices).layers(1))
+      Retrigger(base, Slice(indices, _)) =>
+        eval(base).retriggered_by(retrigger_structure_cost(indices))
+      Retrigger(base, Struct(rhythm)) =>
+        eval(base).retriggered_by(retrigger_structure_cost(rhythm))
       Control(base, control, values) =>
         eval(base).merged_control(control_tree_signal_cost(values, control))
     }
@@ -141,7 +148,7 @@ fn PatternExpr::is_delegatable_wrapper(self : PatternExpr) -> Bool {
       Reference(_, _, ..) => return at_root
       Combine(Stack([only])) => cursor = only
       Combine(Stack(_)) => return true
-      Control(child, _, _) | Slice(child, _, _) | Instruments(child, _) => {
+      Control(child, _, _) | Retrigger(child, _) | Instruments(child, _) => {
         cursor = child
         at_root = false
       }
@@ -186,8 +193,12 @@ fn unary_wrapper_cost(expr : PatternExpr) -> (NodeCost) -> NodeCost {
         let provider = atom_tree_node_cost(voices).layers(2)
         cost => cost.merged_at_onset(provider)
       }
-    Slice(_, indices, _) => {
-      let structure = atom_tree_node_cost(indices).layers(1)
+    Retrigger(_, Slice(indices, _)) => {
+      let structure = retrigger_structure_cost(indices)
+      cost => cost.retriggered_by(structure)
+    }
+    Retrigger(_, Struct(rhythm)) => {
+      let structure = retrigger_structure_cost(rhythm)
       cost => cost.retriggered_by(structure)
     }
     Combine(
@@ -461,7 +472,7 @@ pub fn PatternExpr::cost_shares(
           Reference(_, child, label=None)
           | Control(child, _, _)
           | Instruments(child, _)
-          | Slice(child, _, _)
+          | Retrigger(child, _)
           | Combine(
             Reverse(child)
             | Iter(child, _)

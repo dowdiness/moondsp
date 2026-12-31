@@ -252,7 +252,7 @@ function offered(source: string, language: ScoreLanguage | null): string[] | nul
 test("completion offers each position's names from the vocabulary", () => {
   const language = languageOf(new ScoreNames());
   const patterns = ["s", "note", "chord", "silence", "stack"];
-  const transforms = ["fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "vib", "attack", "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux", "off", "superimpose"];
+  const transforms = ["fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter", "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "vib", "attack", "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay", "duck", "param", "begin", "end", "speed", "slice", "struct", "loopAt", "every", "jux", "off", "superimpose"];
   for (const [source, expected] of [
     ["|", ["sound", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],
     ['let beat = s("bd");\n|', ["beat", "let", "$:", "bpm", "delay", "master", "song", ...patterns]],

@@ -11,7 +11,7 @@ pub(all) enum Operation {
   /// A sound that takes the place of another.
   Voice
   Number
-  SliceIndex
+  Trigger
   Signal
   Frame
   Reference
@@ -25,7 +25,7 @@ pub(all) enum Operation {
   Every
   Jux
   Instruments
-  Slice
+  Retrigger
   Control
   Iter
   Ply
@@ -48,7 +48,7 @@ let operations : FixedArray[Operation] = [
   Chord,
   Voice,
   Number,
-  SliceIndex,
+  Trigger,
   Signal,
   Frame,
   Reference,
@@ -62,7 +62,7 @@ let operations : FixedArray[Operation] = [
   Every,
   Jux,
   Instruments,
-  Slice,
+  Retrigger,
   Control,
   Iter,
   Ply,
@@ -147,6 +147,12 @@ pub fn Node::chord_pitch(
   tone : Int32,
 ) -> Double {
   image[self.values(children=0) + 1 + tone].to_double()
+}
+
+///|
+/// Whether a `Trigger` carries a sample slice `(count, index)`.
+pub fn Node::has_slice(self : Node, image : ScoreImage) -> Bool {
+  self.value_count(image) == 2
 }
 
 ///|

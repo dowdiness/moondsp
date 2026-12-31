@@ -166,7 +166,7 @@ pub(all) enum PatternExprKind {
   Reference(@identity.PatternNodeId, PatternExpr, label~ : String?)
   Jux(PatternExpr, PatternExpr)
   Instruments(PatternExpr, PatternTree[@palette.Sound])
-  Slice(PatternExpr, PatternTree[Int32], Int32)
+  Retrigger(PatternExpr, RetriggerSource)
   Control(PatternExpr, ScoreControl, PatternTree[ControlInput])
 }
 
@@ -234,6 +234,11 @@ pub struct ReferenceBinding {
   binding : @identity.ReferenceBindingId
 }
 pub fn ReferenceBinding::ReferenceBinding(definition_id~ : @identity.DefinitionId, reference~ : @identity.ReferenceId, binding~ : @identity.ReferenceBindingId) -> Self raise @identity.StableIdError
+
+pub(all) enum RetriggerSource {
+  Struct(PatternTree[Unit])
+  Slice(PatternTree[Int32], Int32)
+}
 
 pub(all) enum ScoreControl {
   Common(@control.Control)

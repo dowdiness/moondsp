@@ -2262,8 +2262,8 @@ test "methods_after names the methods the compiler accepts after a receiver" {
     "fast", "slow", "late", "early", "fadeIn", "fadeOut", "gate", "rev", "iter",
     "loopCycle", "scramble", "ply", "transpose", "degradeBy", "lpf", "hpf", "vib",
     "attack", "hold", "decay", "sustain", "release", "gain", "pan", "room", "delay",
-    "duck", "param", "begin", "end", "speed", "slice", "loopAt", "every", "jux",
-    "off", "superimpose", "s",
+    "duck", "param", "begin", "end", "speed", "slice", "struct", "loopAt", "every",
+    "jux", "off", "superimpose", "s",
   ]
   let song = "song(section(\"a\", 4, s(\"bd\")), part(\"p\", \"a\"))"
   for
@@ -2349,6 +2349,7 @@ fn sample(argument : @mini.Argument) -> String raise {
         "prefix" => "\"f\""
         "id" => "\"occ_0123456789abcdef0123456789abcdef\""
         "indices" => "\"0 1\""
+        "rhythm" => "\"t ~ t t\""
         "bounds" => "\"C3 D5\""
         "spacing" => "\"drop2\""
         "pitch" => "\"D4\""

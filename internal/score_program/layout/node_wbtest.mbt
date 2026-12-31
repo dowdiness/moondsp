@@ -34,7 +34,8 @@ test "what sounds is read back as it was written" {
     Chord(sound=6, pitches=[60, 64, 67], atom=1L << 40),
   )
   let voice = test_image.node(Voice(sound=9))
-  let index = test_image.node(SliceIndex(count=8, index=3))
+  let index = test_image.node(Trigger(slice=Some((8, 3))))
+  let pulse = test_image.node(Trigger(slice=None))
   let image = test_image.image()
   assert_eq(note.operation(image), Note)
   assert_eq(note.sound(image), 5)
@@ -49,7 +50,10 @@ test "what sounds is read back as it was written" {
   assert_eq(chord.source_atom(image), 1L << 40)
   assert_eq(voice.operation(image), Voice)
   assert_eq(voice.sound(image), 9)
+  assert_true(index.has_slice(image))
   assert_eq((index.slice_count(image), index.slice_index(image)), (8, 3))
+  assert_eq(pulse.operation(image), Trigger)
+  assert_false(pulse.has_slice(image))
 }
 
 ///|
