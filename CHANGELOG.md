@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Numbers that a part of a sound cannot take
+
+- **Breaking:** a number outside of what a part takes is refused, as for `q` and times, and also if a score sets it: an amount
+  of `warm` and `fold` is from 0 to 100, the bits of `crush` from 1 to 24, a `rate` 0.1 or more and a cutoff 10 or more. It
+  counted as the nearest end without a word, so `.lpf(5)` played as `.lpf(10)`. What moves is still held there.
+- `dsp` has `Curve::amounts`, and `MIN_HOLD_RATE_HZ` is a `Double`.
+
 ### A time ago that nothing limits
 
 - **Breaking:** in a sound that a note plays, a time ago that moves is refused if the text does not say how long it can get,

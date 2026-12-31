@@ -621,18 +621,16 @@ fn Builder::ago(
     Input(index) => {
       let given = self.inputs[index].given
       let longest = given.map_or(LONGEST_FROM_SCORE, given => given.most)
-      ignore(
-        self.setting(
-          time,
-          "ago",
-          0.0,
-          longest,
-          if given is None {
-            "from 0 to \{LONGEST_FROM_SCORE} seconds"
-          } else {
-            "0 seconds or more"
-          },
-        ),
+      self.limit(
+        time,
+        "ago",
+        0.0,
+        longest,
+        if given is None {
+          "from 0 to \{LONGEST_FROM_SCORE} seconds"
+        } else {
+          "0 seconds or more"
+        },
       )
       longest
     }
@@ -822,9 +820,52 @@ fn Builder::calculate(
 }
 
 ///|
+/// Refuses `value` for `name`, which takes a number from `least` to `most`, if it is another
+/// number. An input is limited to what everything takes that it goes to. What moves is left to
+/// the part.
+fn Builder::limit(
+  self : Builder,
+  value : Located,
+  name : String,
+  least : Double,
+  most : Double,
+  range : String,
+) -> Unit raise Mistake {
+  let { value, at, } = value
+  let numbers = match value {
+    Fixed(number) => [number]
+    Input(index) => {
+      let input = self.inputs[index]
+      input.min = input.min.max(least)
+      input.max = input.max.min(most)
+      match input {
+        { given: Some({ least, most, .. }), .. } => [least, most]
+        { usual, .. } => [usual]
+      }
+    }
+    Moving(_) | Unknown => []
+  }
+  for number in numbers {
+    guard number >= least && number <= most else {
+      raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
+    }
+  }
+}
+
+///|
+/// `limit` for what takes any number from `least` on.
+fn Builder::at_least(
+  self : Builder,
+  value : Located,
+  name : String,
+  least : Double,
+) -> Unit raise Mistake {
+  self.limit(value, name, least, @double.infinity, "\{least} or more")
+}
+
+///|
 /// `value` as the setting `name`, a number from `least` to `most` that the part
-/// keeps. An input is limited to what every setting takes that it is. For an unknown value
-/// it is any number that the setting takes.
+/// keeps. For an unknown value it is any number that the setting takes.
 fn Builder::setting(
   self : Builder,
   value : Located,
@@ -833,28 +874,17 @@ fn Builder::setting(
   most : Double,
   range : String,
 ) -> Setting raise Mistake {
-  let { value, at, } = value
-  let numbers = match value {
-    Fixed(number) => [number]
-    Input(index) =>
-      match self.inputs[index] {
-        { given: Some({ least, most, .. }), .. } => [least, most]
-        { usual, .. } => [usual]
-      }
+  self.limit(value, name, least, most, range)
+  match value.value {
+    Fixed(number) => Number(number)
+    Input(index) => Input(index)
+    Unknown => Number(least)
     Moving(_) =>
-      raise Mistake(at, "'\{name}' has to be a number that stays the same")
-    Unknown => [least]
+      raise Mistake(
+        value.at,
+        "'\{name}' has to be a number that stays the same",
+      )
   }
-  for number in numbers {
-    guard number >= least && number <= most else {
-      raise Mistake(at, "'\{name}' has to be \{range}, not \{number}")
-    }
-  }
-  guard value is Input(index) else { return Number(numbers[0]) }
-  let input = self.inputs[index]
-  input.min = input.min.max(least)
-  input.max = input.max.min(most)
-  Input(index)
 }
 
 ///|

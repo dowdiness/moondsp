@@ -249,10 +249,7 @@ pub fn tail(
         heard[input].then(curve.most_gain(ranges[amount].most), 0.0)
       // The last value is held until the next moment.
       SampleHold(input~, rate~) =>
-        heard[input].then(
-          1.0,
-          1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ.to_double()),
-        )
+        heard[input].then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
       Output(input~) => heard[input]
       Clip(input~, ..) | Pan(input~, ..) | StereoMixDown(input~) =>
         heard[input].then(1.0, 0.0)

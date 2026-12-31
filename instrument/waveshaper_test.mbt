@@ -39,9 +39,9 @@ test "warm and fold bend what stands before the dot" {
 }
 
 ///|
-test "a written amount of 0 or less leaves the sound as it was, to the last bit" {
+test "a written amount of 0 leaves the sound as it was, to the last bit" {
   let plain = note_of(it("saw(pitch) * decay(0.1)"))
-  for bent in ["warm(0)", "fold(0)", "warm(-3)", "fold(1 - 1)"] {
+  for bent in ["warm(0)", "fold(0)", "fold(1 - 1)", "crush(24)"] {
     assert_eq(note_of(it("saw(pitch).\{bent} * decay(0.1)")), plain)
   }
   assert_true(note_of(it("saw(pitch).warm(0.5) * decay(0.1)")) != plain)
