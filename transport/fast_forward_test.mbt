@@ -97,33 +97,37 @@ test "skipping to a rounded boundary plays the same hit as rendering up to it" {
       let clock_render = at_start(@meter.Tempo(bpm), 48000.0)
       let track_render = @transport.Track(notes, clock_render)
       clock_render.start()
-      assert_eq(
-        clock_render.begin_block(@meter.BlockFrames(boundary)),
-        Completed,
-      )
-      assert_eq(track_render.begin_block(), Ready)
+      guard clock_render.next_block(@meter.BlockFrames(boundary)) is Some(r0) else {
+        fail("expected r0")
+      }
       assert_true(
-        track_render.next_onset() is Step(offset=0, payload=Some(0), ..),
+        track_render.next_hit(r0) is Some({ offset: 0, payload: Some(0), .. }),
       )
-      assert_true(track_render.next_onset() is End)
-      assert_eq(clock_render.begin_block(@meter.BlockFrames(1)), Completed)
-      assert_eq(track_render.begin_block(), Ready)
-      let render_index = track_render.playhead.index()
-      let render_onset = track_render.next_onset()
-      assert_eq(render_index, 1)
-      assert_true(render_onset is Step(offset=0, payload=Some(1), ..))
-      assert_true(track_render.next_onset() is End)
+      assert_true(track_render.next_hit(r0) is None)
+      guard clock_render.next_block(@meter.BlockFrames(1)) is Some(r1) else {
+        fail("expected r1")
+      }
+      assert_true(
+        track_render.next_hit(r1)
+        is Some({ index: 1, offset: 0, payload: Some(1), }),
+      )
+      assert_eq(track_render.playhead.index(), 1)
+      assert_true(track_render.next_hit(r1) is None)
 
       let clock_skip = at_start(@meter.Tempo(bpm), 48000.0)
       let track_skip = @transport.Track(notes, clock_skip)
       clock_skip.start()
       assert_eq(clock_skip.advance(boundary.reinterpret_as_uint()), Completed)
       assert_eq(clock_skip.sample(), clock_render.sample() - 1L)
-      assert_eq(clock_skip.begin_block(@meter.BlockFrames(1)), Completed)
-      assert_eq(track_skip.begin_block(), Ready)
-      assert_eq(track_skip.playhead.index(), render_index)
-      assert_eq(track_skip.next_onset(), render_onset)
-      assert_true(track_skip.next_onset() is End)
+      guard clock_skip.next_block(@meter.BlockFrames(1)) is Some(s0) else {
+        fail("expected s0")
+      }
+      assert_true(
+        track_skip.next_hit(s0)
+        is Some({ index: 1, offset: 0, payload: Some(1), }),
+      )
+      assert_eq(track_skip.playhead.index(), 1)
+      assert_true(track_skip.next_hit(s0) is None)
     },
     max_size=605,
   )
@@ -144,18 +148,16 @@ test "a skip at the slower tempo consumes a hit on the last skipped sample" {
       let track = @transport.Track(notes, clock)
       clock.start()
       let frame = @meter.BlockFrames(1)
-      assert_eq(clock.begin_block(frame), Completed)
-      assert_eq(track.begin_block(), Ready)
-      assert_true(track.next_onset() is Step(index=0, ..))
-      assert_true(track.next_onset() is End)
+      guard clock.next_block(frame) is Some(b0) else { fail("expected b0") }
+      assert_true(track.next_hit(b0) is Some({ index: 0, .. }))
+      assert_true(track.next_hit(b0) is None)
       clock.set_tempo(@meter.Tempo(slow_bpm.to_double()))
       assert_eq(
         clock.advance((step_samples_slow - 1).reinterpret_as_uint()),
         Completed,
       )
-      assert_eq(clock.begin_block(frame), Completed)
-      assert_eq(track.begin_block(), Ready)
-      assert_true(track.next_onset() is End)
+      guard clock.next_block(frame) is Some(b1) else { fail("expected b1") }
+      assert_true(track.next_hit(b1) is None)
     },
     max_size=6,
   )
@@ -174,24 +176,23 @@ test "advancing zero samples after a tempo change preserves the last sample widt
       )
       let track = @transport.Track(notes, clock)
       clock.start()
-      assert_eq(
-        clock.begin_block(@meter.BlockFrames(step_samples + 1)),
-        Completed,
-      )
-      assert_eq(track.begin_block(), Ready)
-      assert_true(track.next_onset() is Step(index=0, ..))
+      guard clock.next_block(@meter.BlockFrames(step_samples + 1)) is Some(b0) else {
+        fail("expected b0")
+      }
+      assert_true(track.next_hit(b0) is Some({ index: 0, .. }))
       assert_true(
-        track.next_onset() is Step(index=1, offset=off, ..) &&
+        track.next_hit(b0) is Some({ index: 1, offset: off, .. }) &&
         off == step_samples,
       )
-      assert_true(track.next_onset() is End)
+      assert_true(track.next_hit(b0) is None)
       for bpm_next in c.tempos.0 {
         clock.set_tempo(@meter.Tempo(bpm_next))
         assert_eq(clock.advance(0U), Completed)
       }
-      assert_eq(clock.begin_block(@meter.BlockFrames(1)), Completed)
-      assert_eq(track.begin_block(), Ready)
-      assert_true(track.next_onset() is End)
+      guard clock.next_block(@meter.BlockFrames(1)) is Some(b1) else {
+        fail("expected b1")
+      }
+      assert_true(track.next_hit(b1) is None)
       true
     },
     observe=c => {
@@ -233,8 +234,10 @@ test "prop: after a skip and a tempo change the next block matches absolute musi
     clock.start()
     assert_eq(clock.advance(skipped), Completed)
     clock.set_tempo(millibeats(play_tempo))
-    assert_eq(clock.begin_block(@meter.BlockFrames(span.frames)), Completed)
-    span.expected_block(pattern[:], rate).check_track(track)
+    guard clock.next_block(@meter.BlockFrames(span.frames)) is Some(block) else {
+      fail("expected block")
+    }
+    span.expected_block(pattern[:], rate).check_track(track, block)
     true
   })
 }

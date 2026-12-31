@@ -12,7 +12,7 @@ pub(all) enum ControlUnit {
 pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
-    MidiToHz => @dsp.midi_to_hz(value)
+    MidiToHz => @pitch.midi_to_hz(value)
   }
 }
 
@@ -21,7 +21,7 @@ pub fn ControlUnit::convert(self : ControlUnit, value : Double) -> Double {
 fn ControlUnit::invert(self : ControlUnit, value : Double) -> Double {
   match self {
     Linear => value
-    MidiToHz => @dsp.hz_to_midi(value)
+    MidiToHz => @pitch.hz_to_midi(value)
   }
 }
 

@@ -66,21 +66,21 @@ fn PlaybackSpan::expected_block(
 fn ExpectedBlock::check_track(
   self : ExpectedBlock,
   track : @transport.Track[Int32],
+  block : @transport.Block,
 ) -> Unit raise {
-  assert_eq(track.begin_block(), Ready)
-  assert_eq(track.playhead.index(), self.current_step)
-  assert_eq(track.playhead.phase(), self.phase)
   let actual = []
-  while track.borrow_next_step() is Some(step) {
+  while track.next(block) is Some(step) {
     actual.push((step.offset.to_int64(), step.index, step.payload))
   }
+  assert_eq(track.playhead.index(), self.current_step)
+  assert_eq(track.playhead.phase(), self.phase)
   assert_eq(actual, self.steps)
 }
 
 ///|
 fn ExpectedBlock::check_partitions(
   self : ExpectedBlock,
-  player : @transport.Sequencer[Int32],
+  player : Solo[Int32],
   frames : Int32,
   partition : Array[Int32],
   hits_only~ : Bool,
@@ -145,9 +145,7 @@ test "prop: independent loops match absolute musical time through edits and diff
       for rhythm in groove => @transport.Track(rhythm.notes, clock)
     ]
     let solo = [
-      for rhythm in groove => {
-        @transport.Sequencer(rhythm.notes, tempo, sample_rate~)
-      }
+      for rhythm in groove => Solo(rhythm.notes, tempo, sample_rate~)
     ]
     let fills = [
       for i, rhythm in fill => {
@@ -170,13 +168,9 @@ test "prop: independent loops match absolute musical time through edits and diff
       if phrase == 4 {
         clock.stop()
         for player in solo {
-          player.stop()
+          player.clock.stop()
         }
-        assert_true(clock.begin_block(@meter.BlockFrames(1)) is Completed)
-        for track in tracks {
-          assert_eq(track.begin_block(), Ready)
-          assert_true(track.borrow_next_step() is None)
-        }
+        assert_true(clock.next_block(@meter.BlockFrames(1)) is None)
       }
       if phrase == 0 || phrase == 2 || phrase == 4 {
         if phrase == 2 {
@@ -185,7 +179,7 @@ test "prop: independent loops match absolute musical time through edits and diff
           clock.start()
         }
         for player in solo {
-          player.start()
+          player.clock.start()
         }
         tick = 0L
         previous_width = 1L
@@ -201,12 +195,14 @@ test "prop: independent loops match absolute musical time through edits and diff
       }
       let new_tempo = millibeats(milli)
       clock.set_tempo(new_tempo)
-      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
+      guard clock.next_block(@meter.BlockFrames(frames)) is Some(block) else {
+        fail("expected block")
+      }
       // Alternate three phrases of the groove with three of the fill.
       let section = if phrase / 3 % 2 == 0 { groove } else { fill }
       for i, track in tracks {
         let player = solo[i]
-        player.set_tempo(new_tempo)
+        player.clock.set_tempo(new_tempo)
         let rhythm = section[i]
         match phrase % 6 {
           0 => {
@@ -229,7 +225,7 @@ test "prop: independent loops match absolute musical time through edits and diff
         let hit = if variant % 3 == 0 { None } else { Some(1000 + phrase) }
         rhythm.edit(length, rate, frames % length, hit)
         let expected = span.expected_block(rhythm.pattern[:length], rate)
-        expected.check_track(track)
+        expected.check_track(track, block)
         let position = track.playhead
         assert_eq(position.length(), length)
         assert_eq(position.step_rate(), rate)

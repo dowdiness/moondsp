@@ -178,7 +178,7 @@ test "prop: a change between blocks plays from the next block's first sample, un
 }
 
 ///|
-test "prop: setting the steps a sequencer already plays changes nothing" {
+test "prop: setting the steps a track already plays changes nothing" {
   @qc.quick_check_fn_error((
     values : (UInt32, UInt32, UInt32, UInt64, Array[UInt32], Array[UInt64]),
   ) => {
@@ -225,7 +225,7 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
     let until = config.until(20000L)
     let count = config.pattern.length()
     let change_block = (block % 8U).reinterpret_as_int()
-    let change_after = (reads % 8U).reinterpret_as_int()
+    let change_after = 1 + (reads % 8U).reinterpret_as_int()
     let other = @transport.Steps::over(
       steps_of((bits % 64UL).to_int() + 1, bits / 64UL, 5000)[:],
       cycles=1,
@@ -249,13 +249,13 @@ test "prop: a change made while a block's onsets are unread plays as if made aft
         } else {
           until - sample
         }).to_int()
-        assert_true(sequencer.begin_block(@meter.BlockFrames(length)) is Ready)
-        let mut read = 0
-        if mid_block && i == change_block && change_after == 0 {
-          change()
+        guard sequencer.clock.next_block(@meter.BlockFrames(length))
+          is Some(block) else {
+          fail("expected block")
         }
-        while sequencer.track.next_onset()
-              is Step(offset~, payload=Some(payload), ..) {
+        let mut read = 0
+        while sequencer.track.next_hit(block)
+              is Some({ offset, payload: Some(payload), .. }) {
           trace.push((sample + offset.to_int64(), payload))
           read += 1
           if mid_block && i == change_block && read == change_after {
@@ -296,24 +296,26 @@ test "prop: edits while stopped play nothing, and play from step 0 at the next s
     let last = (before % 8U).reinterpret_as_int()
     for i in 0..<=last {
       let frames = @meter.BlockFrames(lengths[i % lengths.length()])
-      assert_true(sequencer.begin_block(frames) is Ready)
+      guard sequencer.clock.next_block(frames) is Some(block) else {
+        fail("expected block")
+      }
       if i < last {
-        while sequencer.track.next_onset() is Step(..) {
+        while sequencer.track.next_hit(block) is Some(_) {
 
         }
       } else {
         for _ in 0..<(reads % 4U).reinterpret_as_int() {
-          ignore(sequencer.track.next_onset())
+          ignore(sequencer.track.next_hit(block))
         }
       }
     }
-    sequencer.stop()
+    sequencer.clock.stop()
     let edited = steps_of(count, bits, 6000)
     for i, step in edited {
       steps[i] = step
     }
     assert_eq(played(sequencer, lengths, until), [])
-    sequencer.start()
+    sequencer.clock.start()
     assert_eq(
       played(sequencer, lengths, until),
       { ..config, pattern: edited, }.expected(until),

@@ -14,6 +14,7 @@ priv struct DrumLoop {
   pushed : @transport.Timing
   frames : @meter.BlockFrames
   hits : Array[Double?]
+  mut current_block : @transport.Block?
   mut boundaries : Int32
 }
 
@@ -47,6 +48,7 @@ pub fn start_loop(max_steps : Int32) -> Unit {
     pushed: try! @transport.Timing(swing=-0.25, delay=-0.05),
     frames: frames(),
     hits: pattern,
+    current_block: None,
     boundaries: 0,
   })
   clock.start()
@@ -106,8 +108,8 @@ pub fn edit_loop(block : Int32) -> Int32 {
     _ => band.pushed
   }
   band.track.set_timing(timing)
-  guard band.clock.begin_block(band.frames) is Completed else { panic() }
-  guard band.track.begin_block() is Ready else { panic() }
+  guard band.clock.next_block(band.frames) is Some(opened) else { panic() }
+  band.current_block = Some(opened)
   let head = band.track.playhead
   status +
   steps.length() +
@@ -124,21 +126,14 @@ fn step_checksum(index : Int32, offset : Int32, hit : Double?) -> Double {
 }
 
 ///|
-/// Run both readers over identical edits in separate instances.
 #export_name("read_loop")
-pub fn read_loop(borrow : Int32) -> Double {
+pub fn read_loop() -> Double {
   guard drums.val is Some(band) else { panic() }
+  guard band.current_block is Some(block) else { panic() }
   let mut sum = 0.0
-  if borrow == 1 {
-    while band.track.borrow_next_step() is Some(step) {
-      band.boundaries += 1
-      sum += step_checksum(step.index, step.offset, step.payload)
-    }
-  } else {
-    while band.track.next_step() is Step(index~, offset~, payload~) {
-      band.boundaries += 1
-      sum += step_checksum(index, offset, payload)
-    }
+  while band.track.next(block) is Some({ index, offset, payload, }) {
+    band.boundaries += 1
+    sum += step_checksum(index, offset, payload)
   }
   sum
 }

@@ -13,7 +13,7 @@ fn rendered(block : Int32, samples : Int32) -> Array[Double] raise {
   let output = context.make_buffer()
   let pcm : Array[Double] = []
   while pcm.length() < samples {
-    assert_true(hits.render_block(output) is Ready)
+    assert_true(hits.render_block(output))
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -68,7 +68,7 @@ test "a fill and the main pattern both survive a stop and restart" {
   let output = context.make_buffer()
   let first_block = () => {
     hits.start()
-    assert_eq(hits.render_block(output), Ready)
+    assert_true(hits.render_block(output))
     hits.stop()
     [
       for i in 0..<128 => output.get(i)
@@ -127,7 +127,7 @@ fn played_hits(
         (edit.1)(hits, steps)
       }
     }
-    assert_true(hits.render_block(output) is Ready)
+    assert_true(hits.render_block(output))
     for i in 0..<block {
       pcm.push(output.get(i).to_double())
     }
@@ -248,27 +248,29 @@ fn onsets(
   edits~ : Array[
     (
       Int32,
-      (@transport.Sequencer[String], @transport.Steps[String]) -> Unit raise,
+      (@transport.Clock, @transport.Track[String], @transport.Steps[String]) -> Unit raise,
     ),
   ] = [],
 ) -> String raise {
   let steps = @transport.Steps::over(names(text)[:], cycles=1)
-  let sequencer = @transport.Sequencer(
-    steps,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  sequencer.start()
+  let track = @transport.Track(steps, clock)
+  clock.start()
   let frames = @meter.BlockFrames(256)
   let played = []
   for sample = 0; sample < BAR + BAR / 2; sample = sample + 256 {
     for edit in edits {
       if edit.0 == sample {
-        (edit.1)(sequencer, steps)
+        (edit.1)(clock, track, steps)
       }
     }
-    assert_true(sequencer.begin_block(frames) is Ready)
-    while sequencer.track.next_onset() is Step(offset~, payload=Some(name), ..) {
+    guard clock.next_block(frames) is Some(block) else {
+      fail("expected block")
+    }
+    while track.next_hit(block) is Some({ offset, payload: Some(name), .. }) {
       played.push("\{sample + offset}:\{name}")
     }
   }
@@ -284,13 +286,13 @@ test "the onsets of the fixed groove and of each edit" {
     ),
   )
   inspect(
-    onsets(GROOVE, edits=[(EARLY, (_, steps) => steps[7] = Some("high"))]),
+    onsets(GROOVE, edits=[(EARLY, (_, _, steps) => steps[7] = Some("high"))]),
     content=(
       #|0:low 12000:high 24000:low 36000:high 42000:high 48000:low 60000:high 72000:low 84000:high 96000:low 108000:high 120000:low 132000:high 138000:high 144000:low
     ),
   )
   inspect(
-    onsets(GROOVE, edits=[(EARLY, (_, steps) => steps[0] = Some("high"))]),
+    onsets(GROOVE, edits=[(EARLY, (_, _, steps) => steps[0] = Some("high"))]),
     content=(
       #|0:low 12000:high 24000:low 36000:high 48000:low 60000:high 72000:low 84000:high 96000:high 108000:high 120000:low 132000:high 144000:low
     ),
@@ -299,8 +301,8 @@ test "the onsets of the fixed groove and of each edit" {
     onsets(GROOVE, edits=[
       (
         LATE,
-        (sequencer, _) => {
-          sequencer.track
+        (_, track, _) => {
+          track
           .cue(@transport.Steps::over(names("H.LH..L.HH.LH..L")[:], cycles=1))
           .play()
         },
@@ -312,7 +314,7 @@ test "the onsets of the fixed groove and of each edit" {
   )
   inspect(
     onsets(GROOVE, edits=[
-      (LATE, (sequencer, _) => sequencer.set_tempo(@meter.Tempo(150.0))),
+      (LATE, (clock, _, _) => clock.set_tempo(@meter.Tempo(150.0))),
     ]),
     content=(
       #|0:low 12000:high 24000:low 36000:high 48000:low 57831:high 67431:low 77031:high 86631:low 96231:high 105831:low 115431:high 125031:low 134631:high

@@ -5,13 +5,13 @@ import {
   "dowdiness/moondsp/graph/internal/template",
   "dowdiness/moondsp/graph/internal/runtime",
   "dowdiness/moondsp/graph/internal/staging",
+  "dowdiness/moondsp/pitch",
   "moonbitlang/core/bench",
   "moonbitlang/core/debug",
   "moonbitlang/core/set",
 }
 
 import {
-  "dowdiness/moondsp/pitch",
   "moonbitlang/core/math",
   "moonbitlang/core/quickcheck" @cqc,
   "moonbitlang/quickcheck" @qc,

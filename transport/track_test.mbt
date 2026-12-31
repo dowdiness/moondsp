@@ -11,20 +11,22 @@ test "two tracks can start independent blocks from the same editable steps" {
   let lead = @transport.Track(notes, clock)
   let echo = @transport.Track(notes, clock)
   clock.start()
-  assert_eq(clock.begin_block(@meter.BlockFrames(12001)), Completed)
-  assert_eq(lead.begin_block(), Ready)
-  assert_true(lead.next_step() is Step(payload=Some(1), ..))
+  guard clock.next_block(@meter.BlockFrames(12001)) is Some(block) else {
+    fail("expected block")
+  }
+  assert_true(lead.next(block) is Some({ payload: Some(1), .. }))
   notes[1] = Some(99)
   assert_eq(notes.set_loop_length(2), Accepted)
   notes.set_step_rate(@transport.StepRate(steps=12))
-  assert_eq(echo.begin_block(), Ready)
-  assert_true(echo.next_step() is Step(payload=Some(1), ..))
-  let reply = echo.next_step()
-  assert_true(reply is Step(index=1, offset=8000, payload=Some(99)))
-  assert_true(echo.next_step() is End)
-  assert_true(lead.next_step() is Step(index=1, offset=6000, payload=Some(2)))
-  assert_true(lead.next_step() is Step(payload=Some(3), ..))
-  assert_true(lead.next_step() is End)
+  assert_true(echo.next(block) is Some({ payload: Some(1), .. }))
+  let reply = echo.next(block)
+  assert_true(reply is Some({ index: 1, offset: 8000, payload: Some(99), }))
+  assert_true(echo.next(block) is None)
+  assert_true(
+    lead.next(block) is Some({ index: 1, offset: 6000, payload: Some(2), }),
+  )
+  assert_true(lead.next(block) is Some({ payload: Some(3), .. }))
+  assert_true(lead.next(block) is None)
 }
 
 ///|
@@ -45,43 +47,42 @@ test "a cue changes only its own track, at the next fresh block" {
   let beat = @meter.BlockFrames(6000)
   clock.start()
   let block = (drum_hit : Int32, bass_hit : Int32) => {
-    assert_eq(clock.begin_block(beat), Completed)
-    assert_eq(drums.begin_block(), Ready)
-    assert_eq(bass.begin_block(), Ready)
-    guard drums.next_onset() is Step(payload=Some(actual), ..) else {
+    guard clock.next_block(beat) is Some(blk) else { fail("expected block") }
+    guard drums.next_hit(blk) is Some({ payload: Some(actual), .. }) else {
       fail("missing hit")
     }
     assert_eq(actual, drum_hit)
-    guard bass.next_onset() is Step(payload=Some(actual), ..) else {
+    guard bass.next_hit(blk) is Some({ payload: Some(actual), .. }) else {
       fail("missing hit")
     }
     assert_eq(actual, bass_hit)
-    assert_true(drums.next_onset() is End)
-    assert_true(bass.next_onset() is End)
+    assert_true(drums.next_hit(blk) is None)
+    assert_true(bass.next_hit(blk) is None)
+    blk
   }
-  block(1, 1)
+  let b0 = block(1, 1)
   drum_fill.play()
   fill[1] = Some(60)
-  assert_eq(drums.begin_block(), Ready)
-  assert_true(drums.next_step() is End)
+  // Re-reading the drained block neither replays nor publishes the cue.
+  assert_true(drums.next(b0) is None)
   assert_eq(drums.playhead.payload(), Some(2))
-  block(60, 2)
+  ignore(block(60, 2))
   assert_eq(drums.playhead.length(), 5)
   assert_eq(bass.playhead.length(), 3)
   // While the fill plays, the other track sees every revision of the verse.
   for i in 0..<9 {
     verse[i % 3] = Some(100 + i)
     let tick = i + 2
-    block(fill[tick % 5].unwrap(), verse[tick % 3].unwrap())
+    ignore(block(fill[tick % 5].unwrap(), verse[tick % 3].unwrap()))
   }
   drums.main.play()
-  block(108, 108)
+  ignore(block(108, 108))
   assert_eq(drums.playhead.payload(), Some(106))
   assert_eq(drums.playhead.length(), 3)
   // Only the last selection before the next block matters.
   drum_fill.play()
   drums.main.play()
-  block(106, 106)
+  ignore(block(106, 106))
 }
 
 ///|
@@ -93,21 +94,23 @@ test "prop: independent snapshots catch up to arbitrary bursts of edits" {
     let steps = @transport.Steps::over(pattern[:], cycles=1)
     let rate = @meter.SampleRate(100.0)
     let tempo = @meter.Tempo(120.0)
-    let a = @transport.Sequencer(steps, tempo, sample_rate=rate)
-    let b = @transport.Sequencer(steps, tempo, sample_rate=rate)
+    let a = Solo(steps, tempo, sample_rate=rate)
+    let b = Solo(steps, tempo, sample_rate=rate)
     let bar = @meter.BlockFrames(200)
-    a.start()
-    b.start()
-    let check = (player : @transport.Sequencer[Int32]) => {
-      assert_eq(player.begin_block(bar), Ready)
+    a.clock.start()
+    b.clock.start()
+    let check = (player : Solo[Int32]) => {
+      guard player.clock.next_block(bar) is Some(blk) else {
+        fail("expected block")
+      }
       for i, expected in pattern {
-        guard player.track.next_step() is Step(index~, payload~, ..) else {
+        guard player.track.next(blk) is Some({ index, payload, .. }) else {
           fail("missing step")
         }
         assert_eq(index, i)
         assert_eq(payload, expected)
       }
-      assert_true(player.track.next_step() is End)
+      assert_true(player.track.next(blk) is None)
     }
     for (start, burst) in [(0U, 0U), (4U, 3U), (7U, 59U), ..changes] {
       let index = (start % count.reinterpret_as_uint()).reinterpret_as_int()

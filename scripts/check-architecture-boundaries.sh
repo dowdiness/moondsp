@@ -161,7 +161,7 @@ check_manifest "internal/compiled_score/moon.pkg" '^dowdiness/moondsp/(control|i
 check_manifest "mini/moon.pkg" '^(dowdiness/moondsp/(control|harmony|identity|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(control|harmony|identity|internal/compiled_score|meter|palette|pattern|pitch|rhythm|score|song|time|timeline))$' \
   '^(dowdiness/moondsp/(internal/clock_grid|internal/compiled_score|internal/score_program/(build|fixture|layout|read)|transport))$'
-check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
+check_manifest "graph/moon.pkg" '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$' \
   '^(dowdiness/moondsp/(dsp|identity|pitch|graph/vocab|graph/internal/(model|template|runtime|staging)))$'
 # The graph vocabulary types, defined once and re-exported by the graph facade.
 check_manifest "graph/vocab/moon.pkg" '^$'
@@ -172,8 +172,8 @@ check_manifest \
 # Shared lifecycle and primitive browser adapter; see docs/engine-architecture.md.
 check_manifest "engine/moon.pkg" '^(dowdiness/moondsp/(dsp|graph|engine/lifecycle))$'
 check_manifest "engine/lifecycle/moon.pkg" '^(dowdiness/moondsp/dsp)$'
-# The musical transport: one clock and its sample conversions, and a step
-# sequencer on it that needs no graph, voice pool, pattern, or scheduler. Above
+# The musical transport: one clock and its sample conversions, and tracks of
+# steps on it that need no graph, voice pool, pattern, or scheduler. Above
 # `time` (for `Rational`), below the scheduler and every embedded instrument.
 check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|meter|time)$'
 # Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
@@ -199,12 +199,13 @@ check_manifest \
 check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|palette|sound_bank))$'
 # Sounds written above a score (ADR-0053, ADR-0056). It gives the sound bank
 # patches, and names `control` for the range of a resonance, `palette` for
-# the inputs that a score sets, and `dsp` for a time without an end and the note
-# number of a pitch in hertz. Mini and player are not in production imports.
+# the inputs that a score sets, `dsp` for a time without an end, and `pitch`
+# for the note number of a pitch in hertz. Mini and player are not in
+# production imports.
 check_manifest \
   "instrument/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|sound_bank))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|player|presets|render|sound_bank))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|palette|pitch|sound_bank))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(control|dsp|mini|palette|pitch|player|presets|render|sound_bank))$'
 # Reads such a text for Mini. All hosts share it.
 check_manifest \
   "instrument/text/moon.pkg" \
@@ -228,7 +229,7 @@ check_manifest "browser/probes/moon.pkg" '^(dowdiness/moondsp)$'
 # control source (`voice_onsets`), so they reach control and voice as well,
 # and sequence the graph-free step-hits demo on the transport.
 check_manifest "scripts/render_allocations/moon.pkg" '^(dowdiness/moondsp/(control|dsp|rhythm|examples/step_hits|graph|meter|pitch|random|transport|voice))$'
-# The graph-free step-hits demo: a transport sequencer driving one DSP voice.
+# The graph-free step-hits demo: a transport track driving one DSP voice.
 check_manifest "examples/step_hits/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|transport))$'
 # Synth-only consumer verification (#825 Phase 0A): custom voice authoring and
 # rendering with zero imports of `mini`, `player`, or `scheduler`.
@@ -240,8 +241,9 @@ check_manifest "examples/phrase_export/moon.pkg" '^(dowdiness/moondsp/(control|m
 # Pattern/Timeline -> song -> player/render with zero mini or internal imports.
 check_manifest "examples/playback/moon.pkg" '^(dowdiness/moondsp/(palette|pitch|player|render|score|song|timeline))$'
 # The native probe of the transport and DSP hot-path operations, and of the
-# #458 voice measured from `dsp`'s parts.
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
+# #458 voice measured from `dsp`'s parts. Its bass line is made of
+# `pitch`'s notes (#883).
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|pitch|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'

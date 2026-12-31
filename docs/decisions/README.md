@@ -83,3 +83,4 @@ shipped plan or spec.
 - [ADR-0063 — A divisor stays away from 0](0063-a-divisor-stays-away-from-0.md) (Accepted)
 - [ADR-0064 — A score has its recordings with it](0064-a-score-has-its-recordings-with-it.md) (Accepted)
 - [ADR-0065 — Patterns in turn count their own cycles](0065-patterns-in-turn-count-their-own-cycles.md) (Accepted)
+- [ADR-0066 — A track is read through the clock's block](0066-a-track-is-read-through-the-clocks-block.md) (Accepted)

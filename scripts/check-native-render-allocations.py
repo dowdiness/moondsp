@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Fail when a call reachable from audited render-path types (`Sequencer`,
-`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
+"""Fail when a call reachable from audited render-path types (`Track`, `Playhead`, `Cue`, `Clip`, `LoopView`, `StepView`, `Steps`,
 `Clock`,
 `FractionalDelayLine`, `dsp`'s `Adsr` and its `Segment`, `dsp`'s
-`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, and the #458 voice
-built from them in scripts/float_study/hit_voice)
+`Oscillator`, `PhaseStep`, `StepSmoother` and `Ramp`, the #458 voice
+built from them in scripts/float_study/hit_voice, and a voice that takes a
+new note at a step boundary)
 other than their setup methods can allocate, in the generated native C of
 scripts/native_render_allocations.
 
@@ -24,7 +24,6 @@ PACKAGE = "scripts/native_render_allocations"
 # Constructors allocate by design; FractionalDelayLine::set_delay_samples calls
 # abort() on capacity mismatch (which emits moonbit_eprintln).
 TYPES = (
-    ("9transport", "9Sequencer", ("9Sequencer9Sequencer", "9Sequencer17Sequencer_2einner")),
     ("9transport", "5Track", ("5Track5Track", "5Track13Track_2einner", "5Track3cue")),
     ("9transport", "8Playhead", ("8Playhead3new",)),
     ("9transport", "3Cue", ()),
@@ -38,6 +37,7 @@ TYPES = (
          "5Steps12over_2einner", "5Steps8generate", "5Steps16generate_2einner"),
     ),
     ("9transport", "5Clock", ("5Clock9at__start",)),
+    ("9transport", "5Block", ()),
     ("9transport", "6Timing", ("6Timing6Timing", "6Timing14Timing_2einner")),
     (
         "3dsp",
@@ -101,10 +101,9 @@ TYPES = (
     ("5score", "9SignalBus", ()),
 )
 METHODS = (
-    "begin__block",
-    "next__onset",
-    "next__step",
-    "borrow__next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set__loop__length",
     "set__step__rate",
     "timing",
@@ -161,9 +160,9 @@ METHODS = (
     "hold",
 )
 REQUIRED = (
-    "begin__block",
-    "next__onset",
-    "next__step",
+    "next__block",
+    "next__hit",
+    "next",
     "set",
     "read",
     "tick__with__delay",
@@ -176,8 +175,9 @@ REQUIRED = (
 # Methods a type must contribute itself, where another audited type has a
 # method of the same name that would otherwise stand in for it.
 REQUIRED_BY_TYPE = (
-    ("9transport", "5Track", ("begin__block", "borrow__next__step")),
-    ("9transport", "8Playhead", ("begin__block", "index", "phase", "payload")),
+    ("9transport", "5Track", ("next", "next__hit")),
+    ("9transport", "5Clock", ("next__block",)),
+    ("9transport", "8Playhead", ("take__pending", "index", "phase", "payload")),
     ("9transport", "4Clip", ("sync",)),
     ("9transport", "8LoopView", ("read",)),
     ("9transport", "5Steps", ("set__loop__length", "set", "at")),
@@ -232,7 +232,7 @@ NON_ALLOCATING = {
     "Moonbit_array_length",
     "Moonbit_object_tag",
     # The two moonbit_runtime.h macros pack and read inline enum tags
-    # using only bit shifts and masks, including NextStep's payload tag.
+    # using only bit shifts and masks, including an Option's payload tag.
     "Moonbit_make_regular_object_header",
     "Moonbit_tag_from_header",
     # Count bits, with __builtin_popcount where the C compiler has it.
@@ -259,6 +259,8 @@ C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
 DEFINITION = re.compile(r"^(?:static )?[A-Za-z_][\w\s*]*?\b(_M0\w+)\([^;{]*?\)\s*\{", re.M)
 CALL = re.compile(r"\b(\w+)\s*\(")
 ALIAS = re.compile(r"^#define (_M0\w+) (\w+)$", re.M)
+# `@math.pow` of the core library, in a generated name.
+POW = "4math3pow"
 
 
 def generated_c():
@@ -320,6 +322,24 @@ def main():
     if len(rational_probes) != 1:
         sys.exit(f"{PACKAGE}: missing probe_rational caller")
     roots.extend(rational_probes)
+    note_changes = [
+        name for name in functions
+        if name.endswith("27native__render__allocations13note__changes")
+    ]
+    if len(note_changes) != 1:
+        sys.exit(f"{PACKAGE}: missing note_changes caller")
+    roots.extend(note_changes)
+    # `pow` allocates nothing, so the audit below lets it pass. A note's step
+    # must not ask for one: on a single-precision FPU it is software floating
+    # point. The probe's own detune asks for it before the render, so the program
+    # has it under this name.
+    if not any(POW in name for name in functions):
+        sys.exit(f"{PACKAGE}: no math.pow in the program to tell a note change from")
+    powers = sorted(
+        name for name in reachable(functions, note_changes) if POW in name
+    )
+    if powers:
+        sys.exit(f"{PACKAGE}: note_changes reaches {', '.join(powers)}")
     missing = [m for m in REQUIRED if m not in found_names]
     missing += [
         f"{pkg}::{owner}::{name}"
@@ -336,10 +356,25 @@ def main():
     if without_body:
         print("Methods missing or inlined in this probe include " + ", ".join(without_body))
     audit(functions, aliases, roots, NON_ALLOCATING,
-          f"{len(roots)} Sequencer, Track, Playhead, Cue, Clip, LoopView, StepView, "
+          f"{len(roots)} Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, Rhythm, RandomStream and Rational functions")
+          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "
+          "Rational functions")
+
+
+def reachable(functions, roots):
+    seen = set()
+    pending = list(roots)
+    while pending:
+        name = pending.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        pending.extend(
+            callee for callee in CALL.findall(functions[name]) if callee in functions
+        )
+    return seen
 
 
 def audit(functions, aliases, roots, allowed, label):

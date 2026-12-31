@@ -8,7 +8,8 @@ pub(all) enum LoopLengthChange {
 }
 
 ///|
-/// An editable loop. Each track takes its own snapshot at the block boundary.
+/// An editable loop. Each track takes its own snapshot at its first read of
+/// a block.
 /// Keep payloads immutable. Replacing a slot is an edit, mutating an object
 /// stored in the slot is visible to everyone holding that object.
 struct Steps[T] {

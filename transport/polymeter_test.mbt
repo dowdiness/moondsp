@@ -31,12 +31,12 @@ test "the kick starts its second bar on the third hi-hat step" {
     while clock.sample() < 672001L {
       let start = clock.sample()
       let frames = block_size.min((672001L - start).to_int())
-      assert_true(clock.begin_block(@meter.BlockFrames(frames)) is Completed)
-      assert_true(kick.begin_block() is Ready)
-      assert_true(hi_hat.begin_block() is Ready)
-      while kick.next_step() is Step(index~, offset~, payload~) {
-        guard hi_hat.next_step()
-          is Step(index=hat_index, offset=hat_offset, payload=hat) else {
+      guard clock.next_block(@meter.BlockFrames(frames)) is Some(block) else {
+        fail("expected block")
+      }
+      while kick.next(block) is Some({ index, offset, payload, }) {
+        guard hi_hat.next(block)
+          is Some({ index: hat_index, offset: hat_offset, payload: hat, }) else {
           fail("missing hi-hat boundary")
         }
         assert_eq(hat_offset, offset)
@@ -48,7 +48,7 @@ test "the kick starts its second bar on the third hi-hat step" {
         assert_eq(index == 0 && hat_index == 0, elapsed == 0 || elapsed == 112)
         elapsed += 1
       }
-      assert_true(hi_hat.next_step() is End)
+      assert_true(hi_hat.next(block) is None)
       assert_eq(kick.playhead.phase(), hi_hat.playhead.phase())
     }
     assert_eq(elapsed, 113)
@@ -64,12 +64,12 @@ test "dotted eighths, two-bar pulses and triplets wrap independently of the bar"
       (@transport.StepRate(steps=12), 8000L),
     ] {
     let layout = @transport.StepLayout(loop_length=5, step_rate=rate)
-    let sequencer = @transport.Sequencer(
+    let sequencer = Solo(
       @transport.Steps::generate(layout, step => Some(step)),
       @meter.Tempo(120.0),
       sample_rate=@meter.SampleRate(48000.0),
     )
-    sequencer.start()
+    sequencer.clock.start()
     let trace = played(sequencer, [1, 4096, 65536], 7L * spacing + spacing / 2L)
     assert_eq(
       trace,

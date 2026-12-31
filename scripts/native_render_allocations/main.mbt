@@ -14,7 +14,8 @@ priv enum Sound {
 /// The native audit starts here too, so methods inlined into the audio
 /// loop are checked for all four payload types. Keep setup in the caller.
 fn[T] play_edits(
-  sequencer : @transport.Sequencer[T],
+  clock : @transport.Clock,
+  track : @transport.Track[T],
   steps : @transport.Steps[T],
   view : @transport.LoopView[T],
   cue : @transport.Cue[T],
@@ -49,18 +50,18 @@ fn[T] play_edits(
       1 => pushed
       _ => @transport.Timing::straight()
     }
-    sequencer.track.set_timing(feel)
-    if !sequencer.track.timing().is_straight() {
+    track.set_timing(feel)
+    if !track.timing().is_straight() {
       checksum += 1
     }
-    guard sequencer.begin_block(frames) is Ready else { panic() }
-    while sequencer.track.borrow_next_step() is Some(step) {
+    guard clock.next_block(frames) is Some(blk) else { panic() }
+    while track.next(blk) is Some(step) {
       if step.payload is Some(_) {
         checksum += 1
       }
       checksum += step.offset + step.index
     }
-    let head = sequencer.track.playhead
+    let head = track.playhead
     checksum += head.index() + head.length() + head.step_rate().steps
     if head.payload() is Some(_) {
       checksum += 1
@@ -81,13 +82,13 @@ fn[T] play(
   ) catch {
     _ => abort("steps")
   }
-  let sequencer = @transport.Sequencer(
-    steps,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(1000.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   ) catch {
-    _ => abort("sequencer")
+    _ => abort("clock")
   }
+  let track = @transport.Track(steps, clock)
   let frames = @meter.BlockFrames(128) catch { _ => abort("frames") }
   let slower = @meter.Tempo(500.0) catch { _ => abort("tempo") }
   let sixteenths = try! @transport.StepRate(steps=16)
@@ -96,16 +97,16 @@ fn[T] play(
     _ => abort("timing")
   }
   let pushed = -swung
-  let main = sequencer.track.main
+  let main = track.main
   let view = @transport.LoopView(steps)
-  let fill = sequencer.track.cue(groove)
-  sequencer.start()
+  let fill = track.cue(groove)
+  clock.start()
   let mut sum = 0.0
   for block in 0..<1000 {
     if block % 100 == 50 {
-      sequencer.stop()
-      sequencer.start()
-      sequencer.set_tempo(slower)
+      clock.stop()
+      clock.start()
+      clock.set_tempo(slower)
     }
     steps[block % 16] = groove[block % 16]
     if block % 64 == 32 {
@@ -113,36 +114,35 @@ fn[T] play(
     } else if block % 64 == 0 {
       main.play()
     }
-    match sequencer.begin_block(frames) {
-      Ready => ()
-      BlockUnread => sum = sum + 1.0
-      ClockExhausted => sum = sum + 2.0
-    }
-    if block % 2 == 0 {
-      while sequencer.track.next_onset()
-            is Step(offset~, payload=Some(payload), ..) {
-        sum = sum + weight(payload) * offset.to_double()
-        groove[0] = steps[block % 16]
-      }
-    } else {
-      while sequencer.track.next_step() is Step(index~, offset~, payload~) {
-        let value = match payload {
-          Some(payload) => weight(payload)
-          None => 0.5
+    match clock.next_block(frames) {
+      Some(blk) =>
+        if block % 2 == 0 {
+          while track.next_hit(blk)
+                is Some({ offset, payload: Some(payload), .. }) {
+            sum = sum + weight(payload) * offset.to_double()
+            groove[0] = steps[block % 16]
+          }
+        } else {
+          while track.next(blk) is Some({ index, offset, payload, }) {
+            let value = match payload {
+              Some(payload) => weight(payload)
+              None => 0.5
+            }
+            sum = sum + (index.to_double() + value) * offset.to_double()
+            groove[0] = steps[block % 16]
+          }
         }
-        sum = sum + (index.to_double() + value) * offset.to_double()
-        groove[0] = steps[block % 16]
-      }
+      None => if clock.is_running() { sum = sum + 2.0 }
     }
-    let phase = sequencer.track.playhead.phase()
+    let phase = track.playhead.phase()
     sum = sum +
-      sequencer.track.playhead.index().to_double() +
+      track.playhead.index().to_double() +
       phase.to_double() +
       phase.to_double()
   }
   sum +
   play_edits(
-    sequencer, steps, view, main, frames, sixteenths, triplets, swung, pushed,
+    clock, track, steps, view, main, frames, sixteenths, triplets, swung, pushed,
   )
 }
 
@@ -191,42 +191,34 @@ fn[T] play_shared(
     } else if block % 64 == 0 {
       main.play()
     }
-    match clock.begin_block(frames) {
-      Completed => ()
-      Exhausted => sum = sum + 3.0
-    }
-    match track_a.begin_block() {
-      Ready => ()
-      BlockUnread => sum = sum + 1.0
-      ClockExhausted => sum = sum + 2.0
-    }
-    match track_b.begin_block() {
-      Ready => ()
-      BlockUnread => sum = sum + 1.0
-      ClockExhausted => sum = sum + 2.0
-    }
-    if block % 2 == 0 {
-      while track_a.next_onset() is Step(offset~, payload=Some(payload), ..) {
-        sum = sum + weight(payload) * offset.to_double()
-      }
-      while track_b.next_step() is Step(index~, offset~, payload~) {
-        let value = match payload {
-          Some(payload) => weight(payload)
-          None => 0.5
+    match clock.next_block(frames) {
+      Some(blk) =>
+        if block % 2 == 0 {
+          while track_a.next_hit(blk)
+                is Some({ offset, payload: Some(payload), .. }) {
+            sum = sum + weight(payload) * offset.to_double()
+          }
+          while track_b.next(blk) is Some({ index, offset, payload, }) {
+            let value = match payload {
+              Some(payload) => weight(payload)
+              None => 0.5
+            }
+            sum = sum + (index.to_double() + value) * offset.to_double()
+          }
+        } else {
+          while track_a.next(blk) is Some({ index, offset, payload, }) {
+            let value = match payload {
+              Some(payload) => weight(payload)
+              None => 0.5
+            }
+            sum = sum + (index.to_double() + value) * offset.to_double()
+          }
+          while track_b.next_hit(blk)
+                is Some({ offset, payload: Some(payload), .. }) {
+            sum = sum + weight(payload) * offset.to_double()
+          }
         }
-        sum = sum + (index.to_double() + value) * offset.to_double()
-      }
-    } else {
-      while track_a.next_step() is Step(index~, offset~, payload~) {
-        let value = match payload {
-          Some(payload) => weight(payload)
-          None => 0.5
-        }
-        sum = sum + (index.to_double() + value) * offset.to_double()
-      }
-      while track_b.next_onset() is Step(offset~, payload=Some(payload), ..) {
-        sum = sum + weight(payload) * offset.to_double()
-      }
+      None => if clock.is_running() { sum = sum + 3.0 }
     }
     let phase_a = track_a.playhead.phase()
     let phase_b = track_b.playhead.phase()
@@ -505,6 +497,7 @@ fn main {
     probe_calculation() +
     (probe_hit_voice() catch { _ => abort("a probe setting was refused") }) +
     probe_voice_parts() +
+    probe_note_changes() +
     probe_euclid_random() +
     probe_rational() +
     probe_score_vm(),
@@ -673,6 +666,77 @@ fn probe_voice_parts() -> Double {
         .to_double() +
         swept.tick(env.tick(), cutoff~).low.to_double()
     }
+  }
+  sum
+}
+
+///|
+/// A bass line for `note_changes`: the detune and the voice are made here,
+/// before the render.
+fn probe_note_changes() -> Double {
+  let rate = @dsp.SampleRate(22050.0) catch { _ => abort("rate") }
+  // Semitones above the root: to the lowest and the highest note and past
+  // them, both sides of an octave, and to a note above half the rate.
+  let line : FixedArray[Int32] = [
+    -30, -24, 0, 11, 12, 23, 24, 45, 102, 103, 200,
+  ]
+  // Seven cents: a pitch between two notes takes a `pow`, here before the
+  // render.
+  let detune = @dsp.FrequencyRatio(@pitch.midi_to_hz(69.07) / 440.0) catch {
+    _ => abort("ratio")
+  }
+  let envelope = @dsp.Adsr(
+    attack=@dsp.StageTime::assume_valid_seconds(0.003, rate),
+    decay=@dsp.StageTime::assume_valid_seconds(0.4, rate),
+    sustain=@dsp.SustainLevel::assume_valid(0.0),
+    release=@dsp.StageTime::assume_valid_seconds(0.1, rate),
+  )
+  note_changes(
+    line,
+    rate,
+    detune,
+    @dsp.Oscillator(),
+    @dsp.Oscillator(),
+    envelope,
+  )
+}
+
+///|
+/// The root of the bass line, C1.
+const ROOT : Int32 = 24
+
+///|
+/// One voice that takes the next step of `line` at every step boundary: the
+/// note is made and its step is found in the render. The native audit
+/// starts here, and also checks that no `pow` is reached.
+#inline(never)
+fn note_changes(
+  line : FixedArray[Int32],
+  rate : @dsp.SampleRate,
+  detune : @dsp.FrequencyRatio,
+  oscillator : @dsp.Oscillator,
+  detuned : @dsp.Oscillator,
+  envelope : @dsp.Adsr,
+) -> Double {
+  let step_frames = 97
+  let mut step = @dsp.PhaseStep::from_float_turns(0.0)
+  let mut detuned_step = step
+  let mut sum = 0.0
+  for frame in 0..<(64 * step_frames) {
+    if frame % step_frames == 0 {
+      let note = @pitch.MidiNote::clamped(
+        ROOT + line[frame / step_frames % line.length()],
+      )
+      step = @dsp.PhaseStep::from_midi(note, rate)
+      detuned_step = step.scale(detune)
+      envelope.gate_on()
+    }
+    sum = sum +
+      (envelope.tick() *
+      (
+        oscillator.tick_waveform(waveform=Triangle, step~) +
+        detuned.tick_waveform(waveform=Saw, step=detuned_step)
+      )).to_double()
   }
   sum
 }

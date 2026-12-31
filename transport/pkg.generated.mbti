@@ -28,17 +28,11 @@ pub(all) suberror TimingError {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub(all) enum BlockStatus {
-  Ready
-  BlockUnread
-  ClockExhausted
-}
-pub fn BlockStatus::is_ready(Self) -> Bool
+type Block
 
 type Clock
 pub fn Clock::advance(Self, UInt32) -> @meter.ClockStatus
 pub fn Clock::at_start(@meter.Tempo, @meter.SampleRate) -> Self
-pub fn Clock::begin_block(Self, @meter.BlockFrames) -> @meter.ClockStatus
 pub fn Clock::block_end(Self, @meter.BlockFrames) -> @time.Rational?
 pub fn Clock::block_span(Self, @meter.BlockFrames) -> @time.Rational
 pub fn Clock::block_ticks(Self, @meter.BlockFrames) -> Int64
@@ -46,6 +40,7 @@ pub fn Clock::grid(Self) -> @meter.TickGrid
 pub fn Clock::has_reached(Self, @meter.Reachable) -> Bool
 pub fn Clock::has_reached_position(Self, @time.Rational) -> Bool
 pub fn Clock::is_running(Self) -> Bool
+pub fn Clock::next_block(Self, @meter.BlockFrames) -> Block?
 pub fn Clock::position(Self) -> @time.Rational
 pub fn Clock::reset(Self) -> Unit
 pub fn Clock::sample(Self) -> Int64
@@ -72,28 +67,12 @@ type LoopView[T]
 pub fn[T] LoopView::LoopView(Steps[T]) -> Self[T]
 pub fn[T] LoopView::read(Self[T]) -> ArrayView[T?]
 
-#derive(Eq, @debug.Debug)
-pub enum NextStep[T] {
-  Step(index~ : Int32, offset~ : Int32, payload~ : T?)
-  End
-}
-
 type Playhead[T]
 pub fn[T] Playhead::index(Self[T]) -> Int32
 pub fn[T] Playhead::length(Self[T]) -> Int32
 pub fn[T] Playhead::payload(Self[T]) -> T?
 pub fn[T] Playhead::phase(Self[T]) -> @time.Rational
 pub fn[T] Playhead::step_rate(Self[T]) -> StepRate
-
-pub struct Sequencer[T] {
-  track : Track[T]
-  // private fields
-}
-pub fn[T] Sequencer::Sequencer(Steps[T], @meter.Tempo, sample_rate~ : @meter.SampleRate, timing? : Timing) -> Self[T]
-pub fn[T] Sequencer::begin_block(Self[T], @meter.BlockFrames) -> BlockStatus
-pub fn[T] Sequencer::set_tempo(Self[T], @meter.Tempo) -> Unit
-pub fn[T] Sequencer::start(Self[T]) -> Unit
-pub fn[T] Sequencer::stop(Self[T]) -> Unit
 
 #derive(Eq, @debug.Debug)
 pub struct StepLayout {
@@ -148,11 +127,9 @@ pub struct Track[T] {
   // private fields
 }
 pub fn[T] Track::Track(Steps[T], Clock, timing? : Timing) -> Self[T]
-pub fn[T] Track::begin_block(Self[T]) -> BlockStatus
-pub fn[T] Track::borrow_next_step(Self[T]) -> StepView[T]?
 pub fn[T] Track::cue(Self[T], Steps[T]) -> Cue[T]
-pub fn[T] Track::next_onset(Self[T]) -> NextStep[T]
-pub fn[T] Track::next_step(Self[T]) -> NextStep[T]
+pub fn[T] Track::next(Self[T], Block) -> StepView[T]?
+pub fn[T] Track::next_hit(Self[T], Block) -> StepView[T]?
 pub fn[T] Track::set_timing(Self[T], Timing) -> Unit
 pub fn[T] Track::timing(Self[T]) -> Timing
 

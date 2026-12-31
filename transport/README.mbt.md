@@ -34,10 +34,9 @@ test "the hi-hat crosses the bar line" {
   let mut hits = 0
   clock.start()
   for _ in 0..<4 {
-    assert_eq(clock.begin_block(beat), Completed)
+    guard clock.next_block(beat) is Some(block) else { fail("expected block") }
     for track in band {
-      assert_eq(track.begin_block(), Ready)
-      while track.borrow_next_step() is Some(step) {
+      while track.next(block) is Some(step) {
         if step.payload is Some(_) {
           hits += 1
         }
@@ -50,13 +49,16 @@ test "the hi-hat crosses the bar line" {
 }
 ```
 
-Advance the shared clock once per block. Then open each track and drain
-its events before advancing the clock again. The
+Take the clock's next block once per audio callback, and read each track
+with that block. A track cannot be read without it, so no part reads ahead
+of the clock. A part that owns the clock returns the block to the parts
+that follow it. The
 [step-hits instrument](https://github.com/dowdiness/moondsp/blob/main/examples/step_hits/step_hits.mbt) shows how to
 render audio between hits using the sample offsets.
 
 To skip audio between blocks, call `clock.advance(n)` with the number of
-samples to skip. Check for `Completed`, then open the next block as usual.
+samples to skip. Check for `Completed`, then take the next block as usual.
+Once time has moved, a block that was open can no longer be read.
 If a hit falls between the last skipped sample and the first sample of
 that block, it plays at offset zero. Changing tempo before the next block
 keeps that boundary intact.
@@ -100,104 +102,110 @@ test "the editor sees the change before the player" {
     max_steps=16,
   )
   let display = @transport.LoopView(notes)
-  let player = @transport.Sequencer(
-    notes,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  let track = player.track
+  let track = @transport.Track(notes, clock)
   let block = @meter.BlockFrames(12001)
-  player.start()
-  assert_eq(player.begin_block(block), Ready)
+  clock.start()
+  guard clock.next_block(block) is Some(b0) else { fail("expected b0") }
+  assert_true(
+    track.next_hit(b0) is Some({ offset: 0, payload: Some("kick"), .. }),
+  )
   assert_eq(notes.set_loop_length(5), Accepted)
   notes.set_step_rate(triplets)
   notes[2] = Some("clap")
   assert_eq(display.read().length(), 5)
   assert_eq(track.playhead.length(), 3)
   assert_eq(track.playhead.payload(), Some("snare"))
-  assert_true(track.next_onset() is Step(offset=0, payload=Some("kick"), ..))
   assert_true(
-    track.next_onset() is Step(offset=12000, payload=Some("snare"), ..),
+    track.next_hit(b0) is Some({ offset: 12000, payload: Some("snare"), .. }),
   )
-  assert_true(track.next_onset() is End)
-  assert_eq(player.begin_block(block), Ready)
+  assert_true(track.next_hit(b0) is None)
+  guard clock.next_block(block) is Some(b1) else { fail("expected b1") }
+  assert_true(
+    track.next_hit(b1) is Some({ offset: 3999, payload: Some("clap"), .. }),
+  )
+  assert_true(track.next_hit(b1) is None)
   assert_eq(track.playhead.length(), 5)
   assert_eq(track.playhead.step_rate(), triplets)
-  assert_true(track.next_onset() is Step(offset=3999, payload=Some("clap"), ..))
-  assert_true(track.next_onset() is End)
 }
 ```
 
-- `Sequencer` drives one track with a private clock. It opens the clock
-  and the track together. Read events from `player.track`.
 - `set_loop_length` returns `Accepted`, `TooShort` below one, or `TooLong`
   above `max_steps()`. A rejected edit leaves all previous edits intact.
 - Use `notes[i]` for indices in `0..<notes.length()`. Out-of-range access
   aborts. Outside the audio callback you can use `for i, hit in notes`.
 - Each track takes its own copy of the current edits, length and rate
-  when it opens a fresh running block. Two tracks can share the same
-  `Steps`. To change them together, edit before either opens its block.
+  at its first read of a block. Two tracks can share the same `Steps`.
+  To change them together, edit before either reads the block.
 - Serialize reads and edits in the host. Keep payloads immutable and
   replace whole entries. Copies of a slot share the object it contains.
 
 ## Play a fill and return to the main pattern
 
 Bind the fill once with `track.cue`. Calling `play()` selects a pattern for
-the next block. The last selection wins. Both patterns follow the clock
-even while silent, so returning to the main pattern preserves its timing.
+the next block the track reads. The last selection wins. Both patterns
+follow the clock even while silent, so returning to the main pattern
+preserves its timing.
 
 ```mbt check
 ///|
 test "a fill follows the beat already in progress" {
   let rate = @transport.StepRate(steps=16)
   let beat = @transport.Steps([Some("kick"), None, Some("snare")], rate)
-  let player = @transport.Sequencer(
-    beat,
+  let clock = @transport.Clock::at_start(
     @meter.Tempo(120.0),
-    sample_rate=@meter.SampleRate(48000.0),
+    @meter.SampleRate(48000.0),
   )
-  let track = player.track
+  let track = @transport.Track(beat, clock)
   let fill = track.cue(@transport.Steps([Some("high"), Some("low")], rate))
   let frames = @meter.BlockFrames(6000)
-  player.start()
-  assert_eq(player.begin_block(frames), Ready)
-  assert_true(track.next_step() is Step(index=0, payload=Some("kick"), ..))
-  assert_true(track.next_step() is End)
+  clock.start()
+  guard clock.next_block(frames) is Some(b0) else { fail("expected b0") }
+  assert_true(track.next(b0) is Some({ index: 0, payload: Some("kick"), .. }))
+  assert_true(track.next(b0) is None)
   fill.play()
-  assert_eq(player.begin_block(frames), Ready)
-  assert_true(track.next_step() is Step(index=1, payload=Some("low"), ..))
-  assert_true(track.next_step() is End)
+  guard clock.next_block(frames) is Some(b1) else { fail("expected b1") }
+  assert_true(track.next(b1) is Some({ index: 1, payload: Some("low"), .. }))
+  assert_true(track.next(b1) is None)
   track.main.play()
-  assert_eq(player.begin_block(frames), Ready)
-  assert_true(track.next_step() is Step(index=2, payload=Some("snare"), ..))
-  assert_true(track.next_step() is End)
+  guard clock.next_block(frames) is Some(b2) else { fail("expected b2") }
+  assert_true(track.next(b2) is Some({ index: 2, payload: Some("snare"), .. }))
+  assert_true(track.next(b2) is None)
 }
 ```
 
-## Read events and observe the playhead
+## Read steps and observe the playhead
 
-All three methods advance the same track. Indices count from zero in the
+Both methods advance the same track. Indices count from zero in the
 playing loop. Offsets count samples from the beginning of the block.
 
 | Need | Loop condition |
 |---|---|
-| Audio rendering with preallocated storage | `while track.borrow_next_step() is Some(step)` |
-| A value to keep, including rests | `while track.next_step() is Step(index~, offset~, payload~)` |
-| Only hits | `while track.next_onset() is Step(offset~, payload=Some(hit), ..)` |
+| Every step, rests included | `while track.next(block) is Some(step)` |
+| Only hits | `while track.next_hit(block) is Some(step)` |
 
-A rest has an empty payload. Only the end of the block returns `End` or,
-for a borrowed step, `None`. Read `step.index`, `step.offset` and
-`step.payload` before the next read or block change. The track reuses
-the same view.
+A rest has an empty payload. `None` ends the block. Read `step.index`,
+`step.offset` and `step.payload` before the next read: the track reuses
+the same view, so copy what you want to keep.
 
-The playhead follows the clock at the exclusive end of the block.
-`track.playhead.index()`, `payload()` and the exact fractional `phase()`
-in `[0, 1)` are independent of how many events you have consumed.
+A step arrives in its own block or not at all. Steps you leave unread
+when the clock moves on are dropped, never played late. So are the steps
+of a block that a track did not read. A block from an earlier callback
+has no steps, and reading a block again after `None` replays nothing.
 
-`BlockUnread` means the current block still needs draining. Opening a
-drained block twice never replays it. At the clock limit, a shared
-`Clock` returns `Exhausted` and a `Sequencer` returns `ClockExhausted`.
-Calling `start()` resets time to zero.
+`next_block` returns `None` while the clock is stopped. At the clock's
+limit it also returns `None` and `is_running()` stays true, so check that
+if you need to tell the two apart. Calling `start()` resets time to zero.
+
+The playhead is the clock's position in the pattern of the last block the
+track read. `track.playhead.index()` and the exact fractional `phase()` in
+`[0, 1)` are independent of how many steps you have read. After an edit to
+the length, the rate, the cue or the timing, read the block before you
+look at the playhead: until then it places the new position in the old
+pattern.
 
 ### Setup and realtime limits
 
@@ -213,8 +221,8 @@ and include `@transport.StepLayoutError::..` for future cases.
 
 Create tracks, cues, rates and any boxed payloads before rendering. On
 native, keep them alive until playback finishes so dropping a final
-reference cannot free memory in the callback. Use `borrow_next_step()`
-for audio. Retained events and rational phase values can allocate on WasmGC.
+reference cannot free memory in the callback. Reading steps allocates
+nothing. Rational phase values can allocate on WasmGC.
 
 For a display, create a `LoopView` once. Its `read()` returns a read-only
 slice of the editable loop without allocating. The slice reflects slot
@@ -231,11 +239,17 @@ Playback alone needs no such cache. See the
 | `StepLayout(steps_per_cycle=8, cycles=2)` | `StepLayout::per_cycle(steps_per_cycle=8, cycles=2)` |
 | `Steps::from_layout(layout, rule)` | `Steps::generate(layout, rule)` |
 | `StepCursor(steps, clock)` | `Track(steps, clock)` |
-| `sequencer.next_step()` | `sequencer.track.next_step()` |
-| `step.is_empty()` | `step is End` |
+| `Sequencer(steps, tempo, sample_rate~)` | `clock = Clock::at_start(tempo, sample_rate)` and `Track(steps, clock)` |
+| `sequencer.start()`, `stop()`, `set_tempo(tempo)` | The same on `clock` |
+| `clock.begin_block(frames)`, `sequencer.begin_block(frames)` | `guard clock.next_block(frames) is Some(block) else { … }` |
+| `track.begin_block()` | Nothing: the first read of a block opens it |
+| `track.borrow_next_step()`, `track.next_step()` | `track.next(block)` |
+| `track.next_onset()` | `track.next_hit(block)` |
+| `is Step(index~, offset~, payload~)`, `is End` | `is Some({ index, offset, payload })`, `is None` |
+| `BlockUnread` | Nothing: unread steps are dropped |
+| `ClockExhausted`, `Exhausted` from a block | `None` while `is_running()` |
 | `current_step()` and `step_phase()` | `track.playhead.index()` and `track.playhead.phase()` |
 | `play(other)` | Bind `fill = track.cue(other)` once and call `fill.play()` |
-| `OnsetsUnread` | `BlockUnread` |
 
 Use `layout.loop_length` and `layout.step_rate`. For fixed whole-cycle
 drum grids, use `@step_score.GridShape` with its read-only `steps_per_cycle`
