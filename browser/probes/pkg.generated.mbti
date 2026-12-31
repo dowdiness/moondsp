@@ -1,40 +1,8 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/browser_test"
+package "dowdiness/moondsp-browser/probes"
 
 // Values
-pub fn crackle_probe_block_count() -> Int32
-
-pub fn crackle_probe_last_error() -> Int32
-
-pub fn crackle_probe_metric(Int32, Int32) -> Double
-
-pub fn crackle_probe_reset() -> Unit
-
-pub fn crackle_probe_run(Int32, Int32, Double, Double, Int32, Int32) -> Bool
-
-pub fn crackle_probe_sample(Int32, Int32) -> Double
-
-pub fn crackle_probe_stream_init(Int32, Int32, Double, Double, Int32) -> Bool
-
-pub fn crackle_probe_stream_process() -> Bool
-
 pub fn mul_adsr_peak(Double, Int32) -> Double
-
-pub fn player_error_char(Int32) -> Int32
-
-pub fn player_error_length() -> Int32
-
-pub fn player_init(Double, Int32) -> Bool
-
-pub fn player_init_sine(Double, Int32) -> Bool
-
-pub fn player_left_sample(Int32) -> Double
-
-pub fn player_process() -> Bool
-
-pub fn player_right_sample(Int32) -> Double
-
-pub fn player_set_gain(Double) -> Bool
 
 pub fn proof_action(Int32) -> Bool
 
@@ -53,22 +21,6 @@ pub fn proof_process(Double, Double, Double, Double, Double) -> Bool
 pub fn proof_reset() -> Unit
 
 pub fn proof_right_sample(Int32) -> Double
-
-pub fn sample_copy_checksum() -> Double
-
-pub fn sample_copy_reserve(Int32) -> Int32
-
-pub fn sample_copy_sample(Int32) -> Double
-
-pub fn sample_copy_write(Int32, Float) -> Unit
-
-pub fn sample_player_probe_init(Double, Double, Double, Double) -> Int32
-
-pub fn sample_player_probe_process(Int32, Int32) -> Double
-
-pub fn sample_player_probe_reload() -> Int32
-
-pub fn sample_store_create(Int32, Int32, Int32) -> Int32
 
 pub fn set_force_stereo_init_failure(Bool) -> Unit
 

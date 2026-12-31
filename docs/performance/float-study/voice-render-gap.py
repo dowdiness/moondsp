@@ -50,7 +50,7 @@ def main():
         ["moon", "build", "--release", "--target", "wasm-gc", "--quiet", PACKAGE],
         cwd=ROOT, env={**os.environ, "NEW_MOON_MOD": "0"}, check=True,
     )
-    wasm = ROOT / "_build/wasm-gc/release/build" / PACKAGE / "render_gap.wasm"
+    wasm = ROOT / "_build/wasm-gc/release/build/dowdiness/moondsp" / PACKAGE / "render_gap.wasm"
     for flags in FLAG_SETS:
         print(f"node {' '.join(flags) or '(default flags)'}")
         out = subprocess.run(

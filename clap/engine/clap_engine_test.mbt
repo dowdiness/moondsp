@@ -1,12 +1,12 @@
 ///|
-fn new_test_engine() -> @clap_engine.ClapSynth {
-  @clap_engine.ClapSynth(sample_rate=48000.0, max_block_size=128, max_voices=8) catch {
+fn new_test_engine() -> @engine.ClapSynth {
+  @engine.ClapSynth(sample_rate=48000.0, max_block_size=128, max_voices=8) catch {
     error => abort("expected CLAP synth engine to initialize: \{error}")
   }
 }
 
 ///|
-fn rendered_peak(engine : @clap_engine.ClapSynth, frames : Int32) -> Float {
+fn rendered_peak(engine : @engine.ClapSynth, frames : Int32) -> Float {
   let processed = engine.process(frames)
   for i in 0..<processed; peak = (0.0 : Float) {
     let l = engine.left_sample(i).abs()
@@ -21,7 +21,7 @@ fn rendered_peak(engine : @clap_engine.ClapSynth, frames : Int32) -> Float {
 
 ///|
 test "default synth template has the expected node count and compiles" {
-  let template = @clap_engine.default_patch()
+  let template = @engine.default_patch()
   @debug.assert_eq(template.length(), 7)
   ignore(
     @moondsp.PatchRuntime(
@@ -44,8 +44,8 @@ test "engine initializes and renders silence before notes" {
 
 ///|
 test "engine rejects unsafe tiny sample rates" {
-  match (Ok(@clap_engine.ClapSynth(sample_rate=1.0)) catch { e => Err(e) }) {
-    Err(@clap_engine.ClapSynthError::InvalidSampleRate) => ()
+  match (Ok(@engine.ClapSynth(sample_rate=1.0)) catch { e => Err(e) }) {
+    Err(@engine.ClapSynthError::InvalidSampleRate) => ()
     _ => abort("expected invalid sample rate")
   }
 }
@@ -97,7 +97,7 @@ test "fully wildcard note off releases all active notes" {
 
 ///|
 test "voice stealing removes stale active note for stolen slot" {
-  let engine = @clap_engine.ClapSynth(
+  let engine = @engine.ClapSynth(
     sample_rate=48000.0,
     max_block_size=128,
     max_voices=1,
@@ -111,8 +111,8 @@ test "voice stealing removes stale active note for stolen slot" {
 }
 
 ///|
-fn engine_at(sample_rate : Double) -> @clap_engine.ClapSynth {
-  @clap_engine.ClapSynth(sample_rate~, max_block_size=64, max_voices=2) catch {
+fn engine_at(sample_rate : Double) -> @engine.ClapSynth {
+  @engine.ClapSynth(sample_rate~, max_block_size=64, max_voices=2) catch {
     error => abort("expected CLAP synth engine to initialize: \{error}")
   }
 }
@@ -160,23 +160,13 @@ fn gen_value_near(
 ///|
 /// The parameters `moondsp_clap.c` declares to the host, with their ranges.
 let declared_params : Array[
-  (Int32, Double, Double, (@clap_engine.ClapSynth) -> Double),
+  (Int32, Double, Double, (@engine.ClapSynth) -> Double),
 ] = [
-  (
-    @clap_engine.PARAM_MASTER_GAIN,
-    0.0,
-    4.0,
-    @clap_engine.ClapSynth::master_gain,
-  ),
-  (@clap_engine.PARAM_VOICE_GAIN, 0.0, 4.0, @clap_engine.ClapSynth::voice_gain),
-  (
-    @clap_engine.PARAM_CUTOFF_HZ,
-    20.0,
-    20000.0,
-    @clap_engine.ClapSynth::cutoff_hz,
-  ),
-  (@clap_engine.PARAM_RESONANCE, 0.05, 32.0, @clap_engine.ClapSynth::resonance),
-  (@clap_engine.PARAM_PAN, -1.0, 1.0, @clap_engine.ClapSynth::pan),
+  (@engine.PARAM_MASTER_GAIN, 0.0, 4.0, @engine.ClapSynth::master_gain),
+  (@engine.PARAM_VOICE_GAIN, 0.0, 4.0, @engine.ClapSynth::voice_gain),
+  (@engine.PARAM_CUTOFF_HZ, 20.0, 20000.0, @engine.ClapSynth::cutoff_hz),
+  (@engine.PARAM_RESONANCE, 0.05, 32.0, @engine.ClapSynth::resonance),
+  (@engine.PARAM_PAN, -1.0, 1.0, @engine.ClapSynth::pan),
 ]
 
 ///|
@@ -228,7 +218,7 @@ test "prop: a parameter takes exactly the values in its declared range" {
 }
 
 ///|
-fn held_note(note_id : Int32, key : Int32) -> @clap_engine.ClapSynth {
+fn held_note(note_id : Int32, key : Int32) -> @engine.ClapSynth {
   let engine = engine_at(48000.0)
   guard engine.note_on(note_id~, key~, velocity=0.5) else {
     abort("expected the held note to start")
@@ -239,8 +229,8 @@ fn held_note(note_id : Int32, key : Int32) -> @clap_engine.ClapSynth {
 
 ///|
 fn renders_same(
-  engine : @clap_engine.ClapSynth,
-  other : @clap_engine.ClapSynth,
+  engine : @engine.ClapSynth,
+  other : @engine.ClapSynth,
   frames : Int32,
 ) -> Bool {
   let rendered = engine.process(frames)
@@ -278,7 +268,7 @@ test "prop: a note-on outside velocity [0, 1] starts nothing and keeps the key's
 }
 
 ///|
-fn reads_silence(engine : @clap_engine.ClapSynth, frames : Int32) -> Bool {
+fn reads_silence(engine : @engine.ClapSynth, frames : Int32) -> Bool {
   for i in -1..<=frames {
     if engine.left_sample(i) != 0.0 || engine.right_sample(i) != 0.0 {
       return false

@@ -170,6 +170,7 @@ pub fn edit_draft(draft : @mini.Draft, transaction : String) -> String {
 /// Give the identities of the text, which go with it to the program that plays it, or why
 /// it cannot be played.
 #export_name("prepare_playback")
+#warnings("-alert_two_instances")
 pub fn prepare_playback(
   draft : @mini.Draft,
   on_identities : (FixedArray[Double]) -> Unit,

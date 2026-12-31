@@ -21,7 +21,7 @@ if (core.status !== 0) process.exit(core.status ?? 1);
 await Promise.all([
   ...['graph-engine.js', 'graph-engine.d.ts', 'graph-processor.js', 'audio-power.js', 'audio-power.d.ts'].map(name =>
     copyFile(new URL(`web/${name}`, root), new URL(name, destination))),
-  copyFile(new URL('_build/wasm-gc/release/build/browser/browser.wasm', root),
+  copyFile(new URL('_build/wasm-gc/release/build/dowdiness/moondsp-browser/moondsp-browser.wasm', root),
     new URL('moonbit_dsp.wasm', destination)),
   copyFile(new URL('LICENSE', root), new URL('LICENSE', destination)),
 ]);

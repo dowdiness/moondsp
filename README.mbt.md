@@ -62,14 +62,14 @@ Render a score to WAV or note-event JSONL, inspect live-playback budget limits, 
 
 ```bash
 # Inspect diagnostics, budget headroom, and sound summary, then render WAV
-moon run cmd/main --target native --release -- examples/kalimba-garden.mini -o song.wav
+moon run cli/main --target native --release -- examples/kalimba-garden.mini -o song.wav
 
 # Render a seamless loop normalized to -1 dB, or measure a specific cycle range
-moon run cmd/main --target native --release -- examples/loop-cycle.mini --loop --normalize -1 -o loop.wav
-moon run cmd/main --target native --release -- examples/kalimba-garden.mini --cycles 16..32
+moon run cli/main --target native --release -- examples/loop-cycle.mini --loop --normalize -1 -o loop.wav
+moon run cli/main --target native --release -- examples/kalimba-garden.mini --cycles 16..32
 
 # Diff how the sound changed between two versions of a score
-moon run cmd/main --target native --release -- new.mini --compare old.mini
+moon run cli/main --target native --release -- new.mini --compare old.mini
 ```
 
 Running without a score prints all CLI options, syntax summaries, and available built-in sounds. Output format and exit codes are documented in [`tests/cram/cli.md`](https://github.com/dowdiness/moondsp/blob/main/tests/cram/cli.md).

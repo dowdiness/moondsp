@@ -114,22 +114,22 @@ jobs:
       - name: Build native release CLI
         env:
           MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
-        run: moon build --target native --release cmd/main
+        run: moon build --target native --release cli/main
       - name: Run the command line's cram tests
         env:
           MOON_CC_WRAPPER: ${{ github.workspace }}/scripts/ci-moon-cc-wrapper.sh
         run: moon cram test --release tests/cram
       - name: Check sample exports, playback and reopening
         run: |
-          python3 scripts/check-render-endings.py _build/native/release/build/cmd/main/main.exe
-          scripts/check-local-samples.py _build/native/release/build/cmd/main/main.exe
-          python3 scripts/check-stereo-samples.py _build/native/release/build/cmd/main/main.exe "$RUNNER_TEMP/stereo"
+          python3 scripts/check-render-endings.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe
+          scripts/check-local-samples.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe
+          python3 scripts/check-stereo-samples.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe "$RUNNER_TEMP/stereo"
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
       - name: Compare the editor's engine with the command line
         run: |
           node web/live/scripts/sync-assets.mjs
-          node web/live/scripts/compare-with-command-line.mjs _build/native/release/build/cmd/main/main.exe
+          node web/live/scripts/compare-with-command-line.mjs _build/native/release/build/dowdiness/moondsp-cli/main/main.exe
       - name: Play and write a score with the wasm command line
-        run: moon run cmd/main --target wasm --release -- tests/cram/fixtures/two-layers.mini -o song.wav
+        run: moon run cli/main --target wasm --release -- tests/cram/fixtures/two-layers.mini -o song.wav

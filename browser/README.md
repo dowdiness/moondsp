@@ -232,7 +232,7 @@ Submit tempo changes with the score.
 
 Fixed compiled-graph proof harnesses (`init_compiled_*`, `queue_compiled_*`,
 `init_demo`, `tick`, `tick_source`, `reset_phase`, `get_browser_*`) live in
-`browser_test/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
+`browser/probes/` (`moonbit_dsp_test.wasm`) so the production `browser/` WASM
 artifact exports only the Graph Host and Scheduler Playback APIs.
 
 ## Threading and call order

@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/clap_host"
+package "dowdiness/moondsp-clap/host"
 
 // Values
 pub fn engine_all_notes_off(Int32) -> Bool

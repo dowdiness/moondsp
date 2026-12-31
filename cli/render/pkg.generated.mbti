@@ -1,9 +1,9 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/cli/render"
+package "dowdiness/moondsp-cli/render"
 
 import {
-  "dowdiness/moondsp/cli/check",
-  "dowdiness/moondsp/cli/render/internal/plan",
+  "dowdiness/moondsp-cli/check",
+  "dowdiness/moondsp-cli/render/internal/plan",
   "dowdiness/moondsp/codec/flac",
   "dowdiness/moondsp/codec/wav",
   "dowdiness/moondsp/identity",

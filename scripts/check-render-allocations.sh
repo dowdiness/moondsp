@@ -23,7 +23,7 @@ moon build scripts/render_allocations scripts/player_allocations --target wasm-g
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 for probe in render_allocations player_allocations; do
-  wasm=_build/wasm-gc/release/build/scripts/$probe/$probe.wasm
+  wasm=_build/wasm-gc/release/build/dowdiness/moondsp/scripts/$probe/$probe.wasm
   cp "$wasm" "$work/$probe.wasm"
   moon-wasm-opt --all-features -S "$wasm" -o "$work/$probe.wat" 2>/dev/null
   python3 scripts/instrument-wasm-allocations.py "$work/$probe.wat" "$work/$probe.counted.wat" >/dev/null

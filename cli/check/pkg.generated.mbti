@@ -1,5 +1,5 @@
 // Generated file, DON'T EDIT IT
-package "dowdiness/moondsp/cli/check"
+package "dowdiness/moondsp-cli/check"
 
 import {
   "dowdiness/moondsp/dsp",

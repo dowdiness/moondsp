@@ -25,9 +25,6 @@ jobs:
       - name: Run architecture boundary check
         run: ./scripts/check-architecture-boundaries.sh
 
-      - name: Compile the hosts outside the library's module
-        run: ./scripts/check-hosts-outside.py
-
       - name: Run incr import boundary check
         run: ./scripts/check-incr-import-boundaries.sh
 
