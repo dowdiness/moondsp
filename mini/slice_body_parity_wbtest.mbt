@@ -44,3 +44,13 @@ test "S4 body controls under rev, iter, every, and nested slice match playback" 
     "note(\"C4\").gain(\"0.5 0.8\").slice(4, \"0 1\").rev().slice(2, \"0 1\").ply(2)",
   ])
 }
+
+///|
+test "S5 struct over slice and ply preserves begin/end and control precedence" {
+  check_programs([
+    "s(\"piano_c4\").slice(4, \"0 1 2 3\").struct(\"t*4\")", "s(\"piano_c4\").begin(0.1).slice(4, \"0 1 2 3\").struct(\"t ~ t -\")",
+    "s(\"piano_c4\").slice(4, \"0 1 2 3\").begin(0.5).struct(\"t*4\")", "s(\"piano_c4\").slice(4, \"0 1 2 3\").struct(\"t*4\").ply(2)",
+    "note(\"C4 E4 G4\").struct(\"t ~ t -\").ply(2)", "note(\"C4 E4 G4\").ply(2).struct(\"t ~ t -\")",
+    "chord(\"C Am\").slow(2).struct(\"t - - t - - t -\").ply(2)", "note(\"C4 E4 G4\").struct(\"t(3,8)\").rev().ply(2)",
+  ])
+}

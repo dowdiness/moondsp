@@ -964,11 +964,13 @@ fn ScoreVM::emit_sound_events(
 fn ScoreVM::record_retrigger_point(
   self : ScoreVM,
   frame : EvalFrame,
+  begin : Double,
+  end : Double,
 ) -> Unit raise VmQueryError {
   if self.point_passes_degrades(frame) {
     let cycle = cycle_containing(frame.query.start, frame.kind)
-    let trigger_whole = frame.time.map_span(unit_cycle_span(cycle))
-    self.retrigger_wholes.push(trigger_whole)
+    let whole = frame.time.map_span(unit_cycle_span(cycle))
+    self.retrigger_points.push({ whole, begin, end, })
   }
 }
 
@@ -1401,13 +1403,13 @@ fn ScoreVM::step_instruction(
       }
     SliceTrigger(begin~, end~) =>
       if frame.kind.is_point() {
-        self.record_retrigger_point(frame)
+        self.record_retrigger_point(frame, begin, end)
       } else {
         self.emit_retriggered_events(program, frame, begin, end, into)
       }
     Pulse =>
       if frame.kind.is_point() {
-        self.record_retrigger_point(frame)
+        self.record_retrigger_point(frame, 0.0, 0.0)
       } else {
         self.emit_retriggered_events(program, frame, 0.0, 0.0, into)
       }
@@ -1779,12 +1781,13 @@ fn ScoreVM::step_instruction(
         }
       }
     }
-    Retrigger(body~, triggers~, ..) => {
+    Retrigger(body~, triggers~, begin_slot~, end_slot~) => {
       // Point-mode nested retrigger: collect each active trigger event, then
       // treat it as one event. Everything outside this `Retrigger` is decided
       // on the trigger event's own whole; `body` is sampled at that event's
-      // onset with fresh degrade and voice layers.
-      let trigger_base = self.retrigger_wholes.length
+      // onset with fresh degrade and voice layers and any slice begin/end
+      // controls pushed inside outer controls.
+      let trigger_base = self.retrigger_points.length
       self.run_point_query(
         program,
         root=triggers,
@@ -1794,9 +1797,10 @@ fn ScoreVM::step_instruction(
         age=Affine::identity(),
         into~,
       )
-      let trigger_end = self.retrigger_wholes.length
+      let trigger_end = self.retrigger_points.length
       for idx in trigger_base..<trigger_end {
-        let trigger_whole = self.retrigger_wholes[idx]
+        let trigger_point = self.retrigger_points[idx]
+        let trigger_whole = trigger_point.whole
         let event_whole = frame.time.map_span(trigger_whole)
         let step = frame.point_step(
           trigger_whole.start,
@@ -1816,16 +1820,38 @@ fn ScoreVM::step_instruction(
         )
         let first_event = self.retrigger_body_events.length
         let sub_base = self.frames.length
+        let control_base = self.control_trail.length
+        if begin_slot.is_present() {
+          self.control_trail.push(
+            ControlLayer::static_value(
+              ControlMask::single(begin_slot),
+              trigger_point.begin,
+            ),
+          )
+        }
+        if end_slot.is_present() {
+          self.control_trail.push(
+            ControlLayer::static_value(
+              ControlMask::single(end_slot),
+              trigger_point.end,
+            ),
+          )
+        }
         self.frames.push({
           ..frame,
           node: body,
           query: @time.Span(trigger_whole.start, trigger_whole.start),
           kind: PointAtStart,
           ply: 1,
+          controls: {
+            base: frame.controls.base,
+            end: self.control_trail.length,
+          },
           degrades: TrailRange::at(self.degrade_trail.length),
           voices: TrailRange::at(self.voice_trail.length),
         })
         self.eval_stack(program, sub_base, into)
+        self.control_trail.rewind(control_base)
         if outer_voice.is_present() {
           for event in first_event..<self.retrigger_body_events.length {
             self.retrigger_body_events[event] = {
@@ -1835,7 +1861,7 @@ fn ScoreVM::step_instruction(
           }
         }
       }
-      self.retrigger_wholes.rewind(trigger_base)
+      self.retrigger_points.rewind(trigger_base)
     }
     Affine(..)
     | Ply(..)
@@ -1890,7 +1916,7 @@ pub fn ScoreVM::query(
   self.reference_trail.clear()
   self.clock_trail.clear()
   self.retrigger_trail.clear()
-  self.retrigger_wholes.clear()
+  self.retrigger_points.clear()
   guard !during.is_empty() else { return }
   let unit = @time.Rational::one()
   match program.mode {

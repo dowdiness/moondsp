@@ -305,6 +305,7 @@ test "packed queries preserve ordered events, origins, providers and retrigger o
       "let a=note(\"[60 ~ 62]*3 65@2,67\");let b=a.s(\"bass ~ piano_c4\");stack(b,b.slow(2)).rev().gain(sine)",
       "s(\"bd sd cp hh\").every(2,rev()).iter(4)", "note(\"C4\").ply(3).s(\"bass pad piano_c4\").jux(iter(3))",
       "s(\"piano_c4\").slice(8,\"0 ~ 3\").every(4,ply(2))", "s(\"piano_c4\").ply(3).rev().slice(8,\"0 2 3\")",
+      "s(\"piano_c4\").slice(4,\"0 1 2 3\").struct(\"t ~ t -\")", "note(\"C4 E4 G4\").struct(\"t(3,8)\").every(2,ply(2))",
       "s(\"bd sd\").iter(3).ply(3).degradeBy(0.5)", "song(section(\"a\",3,note(\"C4 E4\").iter(3).ply(2)),part(\"p\",\"a\"),part(\"q\",\"a\")).repeat()",
       "stack(silence(),chord(\"C G7\").jux(rev()),chord(\"C\"),s(\"bd hh\").pan(-0.5))",
       "s(\"ping burst,hh\").rev().slice(8,\"0 1 7 2\").gain(0.5)", "note(\"60? 62(3,8,1) ~ 64@3\").degradeBy(0.3).every(3,rev()).fast(3)",

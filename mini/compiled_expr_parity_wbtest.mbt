@@ -964,7 +964,7 @@ test "composed parsed Mini patterns keep only heard required samples" {
 }
 
 ///|
-test ".struct and .ply composition parity between ScoreVM and ScoreProgram" {
+test ".struct and .ply direct vs parsed compilation parity" {
   let catalog = @palette.Catalog::standard()
   let sources = [
     "note(\"C4 E4 G4\").struct(\"t ~ t -\").ply(2)", "note(\"C4 E4 G4\").ply(2).struct(\"t ~ t -\")",

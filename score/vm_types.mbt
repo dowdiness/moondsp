@@ -1113,6 +1113,23 @@ priv struct RetriggerBodyEvent {
 }
 
 ///|
+#valtype
+priv struct RetriggerPoint {
+  whole : @time.Span
+  begin : Double
+  end : Double
+}
+
+///|
+fn RetriggerPoint::empty() -> RetriggerPoint {
+  {
+    whole: @time.Span(@time.Rational::zero(), @time.Rational::zero()),
+    begin: 0.0,
+    end: 0.0,
+  }
+}
+
+///|
 /// Reusable zero-allocation iterative stack VM for executing `ScoreProgram`.
 /// All lexical environments and scratch arenas are uniform `Trail[T]` stacks.
 struct ScoreVM {
@@ -1130,7 +1147,7 @@ struct ScoreVM {
   body_control_pool : Trail[ControlLayer]
   body_reference_pool : Trail[AnchorId]
   body_clock_pool : Trail[ClockStep]
-  retrigger_wholes : Trail[@time.Span]
+  retrigger_points : Trail[RetriggerPoint]
   mut events_buffer : EventBuffer?
 }
 
@@ -1182,9 +1199,9 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
       AnchorId::none(),
     ),
     body_clock_pool: Trail::make(BODY_CLOCK_POOL_CAPACITY, ClockStep::empty()),
-    retrigger_wholes: Trail::make(
+    retrigger_points: Trail::make(
       MAX_VM_POINT_MATCHES * 4,
-      @time.Span(@time.Rational::zero(), @time.Rational::zero()),
+      RetriggerPoint::empty(),
     ),
     events_buffer: None,
   }

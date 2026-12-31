@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Rhythmic structuring with `.struct`
+
+- `.struct("rhythm")` retriggers any pattern on the hits of a boolean rhythm pattern, sampling whatever is sounding at
+  each hit's onset (`chord("C Am").struct("t ~ t [t ~]")`, `note("C4 E4 G4 B4").struct("t(3,8)")`). Trigger steps accept
+  `t`, `true`, `1`, or `x`; rests accept `~`, `f`, `false`, or `0`; and `-` ties the preceding plain step by one slot
+  (`"t - - t - - t -"`).
+
 ### Shapes in a sound after a phrase
 
 - A sound that follows a phrase can have shapes, which start again from 0 with each note that goes through it:
