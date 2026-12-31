@@ -133,6 +133,63 @@ pub fn tail(
   nodes : Array[DspNode[Int32]],
   values : (Int32, NodeParam, Double) -> Array[Double],
 ) -> Double? {
+  seconds_until(Silent, nodes, values)
+}
+
+///|
+/// An upper bound of the seconds after which what went into `nodes` makes no difference to
+/// what they give, or `None` if nothing says that it ever ends to make one. `values` is as
+/// for `tail`.
+///
+/// Silence says nothing of this: the next note can bring back what a product silenced. So a
+/// node depends on all that one of its inputs does. What goes on by itself, as a wave, is
+/// as it is because of when it started.
+pub fn forgets_after(
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Double? {
+  seconds_until(Forgotten, nodes, values)
+}
+
+///|
+priv enum End {
+  /// Of what is heard after a note.
+  Silent
+  /// Of the difference that something in the past makes.
+  Forgotten
+}
+
+///|
+/// What depends on all that `inputs` do. `self` was made of them, each as long as the longest
+/// of them.
+fn Heard::depending_on(self : Heard, inputs : Array[Heard]) -> Heard {
+  // What a loop gives back in another way than as a signal, nobody knows.
+  let is_known = inputs.all(input => {
+    input.loops.keys().all(ago => self.loops.contains(ago))
+  })
+  { ..self, end: if is_known { self.end } else { never }, rest: 0.0, }
+}
+
+///|
+/// Whether the notes move what the node at `index` gives.
+fn is_moved(nodes : Array[DspNode[Int32]], index : Int32) -> Bool {
+  let reached = FixedArray::make(nodes.length(), false)
+  @model.mark_reachable(nodes, reached, index)
+  for i, node in nodes {
+    if reached[i] && node is (ExternalInput(_) | Shape(_) | Adsr(_)) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// The rules for both ends.
+fn seconds_until(
+  wanted : End,
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Double? {
   guard find_single_output_index(nodes) is Some(output) else { return None }
   let loops = AgoLoops(nodes)
   let { order, feedback_edges, .. } = GraphOrder(nodes, loops, output)
@@ -150,16 +207,40 @@ pub fn tail(
     }
     numbers.iter().fold(init=never, (x, y) => x.min(y))
   }
-  let heard = FixedArray::make(nodes.length(), Heard::until(0.0))
+  // Until its turn comes, nothing is known of a node.
+  let all_heard = FixedArray::make(nodes.length(), Heard::until(never))
   // Each `Ago` of a loop that is closed, in that order.
   let closed : Array[Int32] = []
   for i in order {
     let node = nodes[i]
     let values = (param, own) => values(i, param, own)
+    // Those that are read now. What closes a loop reads its signal a turn later.
+    let numbers = match node {
+      Ago(time~, ..) if loops.closes[i] => [time]
+      _ => node.inputs()
+    }
+    let inputs = numbers.map(input => all_heard[input])
+    let latest = inputs
+      .iter()
+      .fold(init=0.0, (end, input) => end.max(input.end))
+    let heard = (input : Int32) => {
+      match wanted {
+        Silent => all_heard[input]
+        Forgotten => { ..all_heard[input], end: latest, }
+      }
+    }
     let signal = match node {
       ExternalInput(_) => Heard::until(0.0)
       Constant(value~) =>
         { ..Heard::until(0.0), rest: Float::from_double(value), }
+      // It is what the score says now.
+      Param(_) if wanted is Forgotten => Heard::until(0.0)
+      // It depends on when it began to count.
+      SampleHold(_) if wanted is Forgotten => Heard::until(never)
+      // A time that moves too fast is reached in one fade after the other, which depends on
+      // when the first of them began.
+      Ago(time~, ..) if wanted is Forgotten && is_moved(nodes, time) =>
+        Heard::until(never)
       Param(_) | Oscillator(_) | Noise(_) | Vibrato(_) | SamplePlayer(_) =>
         Heard::until(never)
       Adsr(release~, ..) => Heard::until(greatest(values(Release, release)))
@@ -183,7 +264,7 @@ pub fn tail(
       }
       Filter(input~, cutoff~, q~, mode~) => {
         let resonances = values(Q, q)
-        heard[input].then(
+        heard(input).then(
           loudest_pitch(mode, resonances),
           greatest(resonances.map(slowness)) *
           @dsp.FALL /
@@ -193,40 +274,48 @@ pub fn tail(
       Delay(input~, delay_time~, feedback~, ..) => {
         let share = greatest(values(Feedback, feedback).map(x => x.abs()))
         let time = greatest(values(DelayTime, delay_time))
-        heard[input].then(
+        heard(input).then(
           sum_of_turns(share),
           times(time, 1.0 + @dsp.turns(share)),
         )
       }
       Ago(input~, longest~, ..) =>
         if !loops.closes[i] {
-          heard[input].then(1.0, longest)
+          heard(input).then(1.0, longest)
         } else {
-          { ..Heard::until(-never), loops: Map([(i, (1.0, longest))]), }
+          {
+            ..Heard::until(
+              match wanted {
+                Silent => -never
+                Forgotten => latest
+              },
+            ),
+            loops: Map([(i, (1.0, longest))]),
+          }
         }
       Gain(input~, envelope~, amount~) => {
         let range = growth.range_of_param(i, Gain, amount)
         let amount = range.size()
-        let { end, rest, .. } = heard[input]
+        let { end, rest, .. } = heard(input)
         let signal = if range.least == range.most {
           let rest = rest * Float::from_double(range.least)
-          { ..heard[input].then(amount, 0.0), end, rest, }
+          { ..heard(input).then(amount, 0.0), end, rest, }
         } else {
-          heard[input].then(amount, 0.0)
+          heard(input).then(amount, 0.0)
         }
         match envelope {
           Some(envelope) =>
             signal.times(
               times(ranges[input].size(), amount),
-              heard[envelope],
+              heard(envelope),
               ranges[envelope].size(),
             )
           None => signal
         }
       }
-      Mix(left~, right~) => heard[left].plus(heard[right])
+      Mix(left~, right~) => heard(left).plus(heard(right))
       Calculate(left~, right~, calculation~) => {
-        let (a, b) = (heard[left], heard[right])
+        let (a, b) = (heard(left), heard(right))
         let rest = calculation.of(a.rest, b.rest)
         match calculation {
           Multiply => a.times(ranges[left].size(), b, ranges[right].size())
@@ -244,8 +333,14 @@ pub fn tail(
           }
         }
       }
-      Waveshape(input~, curve~, amount~) =>
-        heard[input].then(curve.most_gain(ranges[amount].most), 0.0)
+      Waveshape(input~, curve~, amount~) => {
+        let gain = match (wanted, curve) {
+          // A difference that is as small as can be can become a step.
+          (Forgotten, Crush) => never
+          _ => curve.most_gain(ranges[amount].most)
+        }
+        heard(input).then(gain, 0.0)
+      }
       // The last value is held until the next moment.
       Comb(input~, pitch~, decay~, ..) => {
         let dec = ranges[decay].most.min(@dsp.COMB_MAX_DECAY_S).max(0.0)
@@ -255,25 +350,29 @@ pub fn tail(
         heard[input].then(sum_of_turns(share), dec * 1.25)
       }
       SampleHold(input~, rate~) =>
-        heard[input].then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
-      Output(input~) => heard[input]
+        heard(input).then(1.0, 1.0 / lowest(rate).max(@dsp.MIN_HOLD_RATE_HZ))
+      Output(input~) => heard(input)
       Clip(input~, ..) | Pan(input~, ..) | StereoMixDown(input~) =>
-        heard[input].then(1.0, 0.0)
+        heard(input).then(1.0, 0.0)
+    }
+    let signal = match wanted {
+      Silent => signal
+      Forgotten => signal.depending_on(inputs)
     }
     let mut signal = signal
     // This is outside of a loop that is closed, and hears it.
     for ago in closed {
       if nodes[ago] is Ago(input~, ..) {
-        signal = signal.hearing(ago, heard[input])
+        signal = signal.hearing(ago, all_heard[input])
       }
     }
     let closing = loops.closing.filter(ago => {
       nodes[ago] is Ago(input~, ..) && input == i
     })
-    heard[i] = signal.closing(closing, growing)
+    all_heard[i] = signal.closing(closing, growing)
     closed.append(closing[:])
   }
-  let { end, rest, .. } = heard[output]
+  let { end, rest, .. } = all_heard[output]
   if end < never && rest == 0.0 {
     Some(end.max(0.0))
   } else {

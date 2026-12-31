@@ -179,6 +179,13 @@ test "an effect that nobody touched goes on" {
     next + bent,
     whole="stack(\{once}.more(2), \{next})\{bent}",
   )
+  // The one that is taken away still rings, into the one that goes on.
+  let inner = ".echo(0.3, 0.9)"
+  assert_goes_on(
+    "stack(\{first}\{inner}, \{next})\{bent}",
+    next + bent,
+    whole="stack(\{once}\{inner}, \{next})\{bent}",
+  )
   // At another level, with what is on its way. The step is over after two blocks.
   let changed = heard_writing(
     [(0, first + long), (40, first + long + ".gain(0.5)")],

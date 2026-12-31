@@ -252,6 +252,23 @@ test "what sounds by itself stops with its section, and comes back with it" {
 }
 
 ///|
+test "what sounds by itself fades with its section, and does not click" {
+  let samples = heard(
+    "sound steady(signal) { output 0 * signal + 0.3; } bpm(240); song(section(\"a\", 1, note(\"60\").s(\"drop\").steady()), section(\"b\", 1, note(\"60\").s(\"drop\").gain(0)), part(\"1\", \"a\"), part(\"2\", \"b\"))",
+    2.0,
+  )
+  let most = samples.iter().fold(init=(0.0 : Float), (x, y) => x.max(y))
+  assert_true(most > 0.05)
+  let mut step : Float = 0.0
+  for i in 1..<samples.length() {
+    step = step.max((samples[i] - samples[i - 1]).abs())
+  }
+  // It fades for 5 ms, which are 40 samples.
+  assert_true(step < most / 39.0)
+  assert_true(samples[samples.length() - 1] == 0.0)
+}
+
+///|
 test "a loop that would never end fades out after the score, one that ends is left alone" {
   let song = (effect : String) => {
     "bpm(240); song(section(\"a\", 1, note(\"60 ~ ~ ~\").s(\"drop\").\{effect}), part(\"1\", \"a\"))"
@@ -327,8 +344,7 @@ test "why a sound cannot stand after a phrase" {
     [
       "sound late(signal) { output signal; } \{x}.late(0.1)",
       "sound a(signal, time) { output signal.ago(time); } \{x}.a(-1)",
-      "sound a(signal) { output signal * decay(0.2); } \{x}.a()",
-      "sound a(signal, envelope = decay(1)) { output signal * envelope; } \{x}.a()",
+      "sound a(signal, envelope) { output signal * envelope; } \{x}.a()",
       "sound a(signal, pitch) { output signal * sine(pitch); } \{x}.a()",
       "sound a(signal, time) { output signal.ago(0.1 + signal); } \{x}.a(1)",
       "\{x}.echo(200)",
@@ -359,8 +375,7 @@ test "why a sound cannot stand after a phrase" {
     content=(
       #|59: 'late' is a method of Mini, and also a sound of this text; give the sound another name | late(0.1
       #|74: in 'a': a time ago is 0 seconds or more, not -1 | -1)
-      #|34: in 'a': a shape, such as decay(0.2), cannot start with the notes before it yet | decay(0.
-      #|88: 'a' cannot follow a pattern: a shape, such as decay(0.2), cannot start with the notes before it yet | a()
+      #|77: 'a' needs a value for 'envelope' | a()
       #|77: 'a' cannot follow a pattern: it has a 'pitch', and the notes before it can have several | a()
       #|42: in 'a': nothing says how long this time can get; limit it, as in min(x, 0.5) | 0.1 + si
       #|21: with 'echo', the times ago of the text add up to more than 348 seconds; those of a note count once for each of its voices, and those of a sound after a phrase twice, for two ears, with 4 seconds for a .delay before it and 0.6 for a .room | echo(200

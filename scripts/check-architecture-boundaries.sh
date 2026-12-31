@@ -179,13 +179,12 @@ check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|met
 # Step grids reuse the clock and sound vocabulary; only conversion reads Mini.
 check_manifest "step_score/moon.pkg" '^(dowdiness/moondsp/(meter|palette|time))$' '^(dowdiness/moondsp/(meter|palette|time|transport))$'
 check_manifest "step_score/mini/moon.pkg" '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time))$' '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time|transport))$'
-check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|time|transport|voice))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/cuts|internal/port|internal/score_program/(session|read)|meter|palette|pattern|rhythm|time|transport|voice))$'
+check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/port|internal/score_program/(session|read)|meter|palette|pattern|time|transport|voice))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/port|internal/score_program/(session|read)|meter|palette|pattern|rhythm|time|transport|voice))$'
 # The platform-free player (ADR-0029): prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
 check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
 check_manifest "internal/cuts/moon.pkg" '^dowdiness/moondsp/(meter|time)$' '^dowdiness/moondsp/(meter|time|transport)$'
-check_manifest "internal/take/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|player))$'
 # Pure sound/patch authoring extracted from `player/` (#825 Phase 0A).
 # `sound_bank` owns the public sound/patch authoring types directly and marks
 # score-text / player plumbing `#internal(sound_bank)` (warning externally,
@@ -211,10 +210,12 @@ check_manifest \
   "instrument/text/moon.pkg" \
   '^dowdiness/moondsp/(instrument|mini|palette|sound_bank)$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|pattern|presets|sound_bank|time))$'
-check_manifest "internal/sample_assets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|palette|pitch|presets))$'
+# Any recording as PCM at the rate of its host, and the manifest of a project (ADR-0045).
+check_manifest "codec/pcm/moon.pkg" '^dowdiness/moondsp/(codec/(flac|wav)|dsp)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|dsp|palette|presets))$'
+check_manifest "sample_files/moon.pkg" '^dowdiness/moondsp/(codec/pcm|palette|pitch)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|mini|palette|pitch|player|presets|render))$'
 check_manifest \
   "render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/wav|internal/(cuts|master|recordings|sample_assets|take)|meter|palette|player|presets|scheduler|song|sound_bank|time))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(pcm|wav)|internal/cuts|meter|palette|player|presets|presets/recordings|scheduler|song|sound_bank|time))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(meter|mini|palette|pattern|pitch|player|presets|scheduler|score|song|sound_bank|time|timeline|transport))$'
 check_manifest \
   "browser/moon.pkg" \
@@ -255,14 +256,14 @@ check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|presets|score|sound_bank))$'
 check_manifest "cmd/main/moon.pkg" '^(dowdiness/moondsp/cli)$'
 # It reads the range of `--cycles` as a `Span` (ADR-0060).
-check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|internal/(recordings|sample_assets)|palette|time))$'
-check_manifest "internal/recordings/moon.pkg" '^$'
+check_manifest "cli/moon.pkg" '^(dowdiness/moondsp/(cli/(check|render)|codec/pcm|palette|presets/recordings|sample_files|time))$'
+check_manifest "presets/recordings/moon.pkg" '^$'
 check_manifest \
   "cli/render/moon.pkg" \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/(sample_assets|take)|meter|mini|palette|pitch|player|presets|render|time))$' \
-  '^(dowdiness/moondsp|dowdiness/moondsp/(internal/recordings|cli/(check|render/internal/plan)|codec/(flac|wav)|identity|internal/sample_assets|meter|mini|palette|pitch|player|presets|render|time))$'
-check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(internal/cuts|meter|mini|pattern|render|time|transport))$'
-check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|internal/sample_assets|meter|mini|palette|player|presets|song|scheduler|sound_bank|time))$'
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|render|time))$' \
+  '^(dowdiness/moondsp|dowdiness/moondsp/(cli/(check|render/internal/plan)|codec/(flac|pcm|wav)|identity|meter|mini|palette|pitch|player|presets|presets/recordings|render|sample_files|time))$'
+check_manifest "cli/render/internal/plan/moon.pkg" '^(dowdiness/moondsp/(meter|mini|pattern|render|time|transport))$'
+check_manifest "cli/check/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument/text|meter|mini|palette|player|presets|sample_files|song|scheduler|sound_bank|time))$'
 
 # Future graph internals. Absent manifests are skipped. These rules are the
 # migration guardrails: runtime internals must not import graph authoring,
@@ -306,7 +307,7 @@ while IFS= read -r manifest; do
   if manifest_imports "$manifest" | grep -E '^prod dowdiness/moondsp/internal/score_program/build$' >/dev/null; then
     violations+=("$manifest imports score_program/build on the playback side")
   fi
-  for codec in codec/wav codec/flac internal/recordings internal/sample_assets internal/take render; do
+  for codec in codec/wav codec/flac codec/pcm presets/recordings sample_files render; do
     # grep without -q reads all its input; with -q and pipefail, the SIGPIPE it
     # sends manifest_imports would hide a match that is not the last import.
     if manifest_imports "$manifest" | grep -x "prod dowdiness/moondsp/$codec" >/dev/null; then
@@ -315,12 +316,12 @@ while IFS= read -r manifest; do
   done
 done < <(find dsp graph voice scheduler transport engine sound_bank player presets browser clap_engine clap_host clap_plugin -name moon.pkg)
 
-# ADR-0048. A public method that ends a score would let callers discard
-# pending attacks on a borrowed player. Only internal traits can do that.
+# ADR-0048. Where a performance ends is said when it starts, so no public function
+# ends the one that a caller plays. The cursor of a recording stays internal too.
 for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.generated.mbti; do
   while IFS= read -r line; do
     violations+=("$api exposes an internal recording operation: $line")
-  done < <(grep -E '^pub (async )?fn .*(@(cuts|take)\.|(record_window(_with_blocks)?|finish_score)\()' "$api")
+  done < <(grep -E '^pub (async )?fn.*(@cuts\.|finish_score)' "$api")
 done
 
 # Graph is not a secondary DSP facade. It may expose graph APIs whose signatures

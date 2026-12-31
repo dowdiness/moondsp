@@ -590,6 +590,7 @@ pub struct StereoView {
 }
 pub fn StereoView::StereoView(left~ : ArrayView[Float], right~ : ArrayView[Float]) -> Self raise DspValueError
 pub fn StereoView::empty() -> Self
+pub fn StereoView::interleave(Self, into~ : FixedArray[Float], at~ : Int32) -> Unit
 pub fn StereoView::length(Self) -> Int32
 #alias("_[_:_]")
 pub fn StereoView::view(Self, start? : Int32, end? : Int32) -> Self

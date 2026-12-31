@@ -19,21 +19,36 @@ fn Ending::problem(self : Ending) -> String {
 }
 
 ///|
-/// The CLI and the two one-shot entry points use the same sample clock.
-/// A musical extension spends the fraction already covered by the body.
-pub impl @cuts.Ending for Ending with fn window(self, body, rate, tempo) {
-  let body_end = body.frames.to_int64()
-  fn frames_with(extra : Length) -> Int64 raise @cuts.WindowError {
-    let span = extra.endpoint(rate).measure(rate, tempo, credit=body.excess) catch {
-        InvalidDuration(_) => raise InvalidExtension
+/// What one recording has of a score. Notes start before the frame `until`.
+priv struct Window {
+  until : Int32
+  span : @cuts.Span
+}
+
+///|
+/// The window of `body` with this ending. A musical extension spends the
+/// fraction already covered by the body.
+fn Ending::window(
+  self : Ending,
+  body : @cuts.Span,
+  rate : @meter.SampleRate,
+  tempo : @meter.Tempo,
+) -> Window raise RenderError {
+  fn with_extra(extra : Length) -> @cuts.Span raise RenderError {
+    let extra = extra.endpoint(rate).measure(rate, tempo, credit=body.excess) catch {
+        InvalidDuration(_) => raise InvalidEnding(self)
       }
-    body_end + span.frames.to_int64()
+    let frames = body.frames.to_int64() + extra.frames.to_int64()
+    guard @cuts.Span::from_frames(frames) is Some(span) else { raise TooLong }
+    span
   }
 
   match self {
-    Cut => body.window()
-    LetRing(extra) =>
-      @cuts.Window(frames=frames_with(extra), onsets_until=body_end)
-    KeepPlaying(extra) => @cuts.Window(frames=frames_with(extra))
+    Cut => { until: body.frames, span: body, }
+    LetRing(extra) => { until: body.frames, span: with_extra(extra), }
+    KeepPlaying(extra) => {
+      let span = with_extra(extra)
+      { until: span.frames, span, }
+    }
   }
 }

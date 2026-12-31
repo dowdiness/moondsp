@@ -18,7 +18,7 @@ test "a part covers its frames, and one shorter than a frame has none" {
       #|).repeat()
     ),
   )
-  assert_eq(spec.window.onsets_until, 18000)
+  assert_eq(spec.frames, 18000)
   assert_eq(
     spec.parts.map(run => (run.part_index, run.part.name, run.start, run.end)),
     [(0, "head", 0, 6000), (2, "tail", 6000, 18000)],
@@ -35,7 +35,7 @@ test "the plan distinguishes a time past the transport from an oversized recordi
     )
   }
   // An array of samples holds 11184 cycles of two seconds, less the ring.
-  assert_eq(song(11150).window.tail_frames(), 60 * 48000)
+  assert_eq(song(11150).longest_ring, 60 * 48000)
   try song(11160) catch {
     TooLong => ()
     e => raise e

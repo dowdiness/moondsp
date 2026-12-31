@@ -100,11 +100,12 @@ fn PatternScheduler::retime(
   self.clock.set_tempo(tempo)
   for pool in self.compiled.pools {
     for row in pool.notes {
-      if row.gated && !row.held {
-        row.retime(self.clock)
+      if row.note.is_held {
+        row.note.retime(self.clock)
       }
     }
   }
+  self.mix.effects.retime(self.clock)
 }
 
 ///|
@@ -196,28 +197,29 @@ pub fn EndPosition::cycle(self : EndPosition) -> Double {
 }
 
 ///|
+/// Whether the score is over, by itself or because its performance was started to end
+/// here. `end` then has where that was.
 pub fn PlayableScore::capture_end(
   self : PlayableScore,
   end : EndPosition,
 ) -> Bool {
-  end.capture(
-    @session.owner(self.source).clock,
-    self.stop,
-    @session.program(self.source),
-  )
-}
-
-///|
-fn EndPosition::capture(
-  self : EndPosition,
-  clock : @transport.Clock,
-  stop : Int64,
-  program : @read.Program,
-) -> Bool {
-  guard stop >= 0L && clock.tick() >= stop else { return false }
-  self.sample = clock.sample_at_tick(stop)
-  self.cycle = @read.end_cycle(program)
-  true
+  let { clock, compiled: { until, .. }, .. } = @session.owner(self.source)
+  let is_over = self.stop >= 0L && clock.tick() >= self.stop
+  if clock.sample() >= until {
+    // The tempo changes only between blocks, and this is asked after each.
+    let after = (clock.sample() - until) * clock.tempo().milli_bpm().to_int64()
+    let tick = clock.tick() - after
+    if !is_over || tick < self.stop {
+      end.sample = until
+      end.cycle = tick.to_double() / clock.ticks_per_cycle().to_double()
+      return true
+    }
+  }
+  if is_over {
+    end.sample = clock.sample_at_tick(self.stop)
+    end.cycle = @read.end_cycle(@session.program(self.source))
+  }
+  is_over
 }
 
 ///|

@@ -10,19 +10,20 @@ pub struct Lead {
 ///|
 /// Start this cue and play it up to the sample `at`, from so early that it then sounds as
 /// if it had been played from the beginning. `song` is what it was compiled from, which
-/// one from words does not have. Not for the audio thread.
+/// one from words does not have. `until` is as in `Cue::start`. Not for the audio thread.
 pub fn Cue::start_at(
   self : Cue,
   song : @song.Song,
   at : Int64,
+  until? : Int64,
 ) -> Lead raise StartError {
   let { player, .. } = self
   let (from, endless) = self.start_for(song, at)
-  self.start_from(from, () => ())
+  self.start_from(from, until, () => ())
   let block = player.block_size().to_int64()
   for now = from; now < at; now = now + block {
     if player.process(up_to=(at - now).min(block).to_int()) is Some(reason) {
-      raise StartFaulted(reason)
+      raise Faulted(reason)
     }
   }
   { frames: at - from, endless, }
@@ -33,11 +34,11 @@ pub fn Cue::start_at(
 /// the names for `Lead::endless`. Ends what plays.
 ///
 /// What is heard at `at` came through the sounds, their effects, the room or the delay,
-/// and the master, one after the other. Each has its time to fall by 75 dB. The notes that
-/// were held so long before can have started much earlier, so it starts with the first of
-/// them.
+/// and the master, one after the other. Each has its time to fall by 75 dB, or to forget what
+/// it heard. The notes that were held so long before can have started much earlier, so it
+/// starts with the first of them.
 ///
-/// An effect that never ends is as it is because of all that it played. That began with
+/// An effect that never forgets is as it is because of all that it played. That began with
 /// its section.
 fn Cue::start_for(
   self : Cue,
@@ -75,10 +76,10 @@ fn Cue::start_for(
       key.as_common().bind(key => song.range_of(key))
     }
     let after = plays_into.map_or(0.0, into => tails[into])
-    let own = patch.tail(given)
+    let own = patch.forgets_after(given)
     let before = player.bus.sends_tail(room=hears_room, delay=delay is Some(_))
     tails.push(before + own.unwrap_or(0.0) + after)
-    if own is None || patch.moves() {
+    if own is None {
       endless.push((section, number))
     }
     effects = effects.max(tails[i])

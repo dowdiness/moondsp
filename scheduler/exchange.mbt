@@ -30,8 +30,13 @@ pub fn PlayableScore::exchange(
 ///|
 /// Play it, from its frame `from` on, a multiple of the block, so that what changes in it
 /// does so at the same frames as from the beginning. Nothing rings out into it, and no
-/// note sounds that started before.
-pub fn Exchange::start(self : Exchange, from~ : Int64 = 0L) -> Unit {
+/// note sounds that started before. From the frame `until` on no note starts, and what
+/// sounds rings out.
+pub fn Exchange::start(
+  self : Exchange,
+  from~ : Int64 = 0L,
+  until~ : Int64 = NEVER,
+) -> Unit {
   let owner = @session.owner(self.score.source)
   guard from >= 0L && from % owner.ctx.block_size.to_int64() == 0L else {
     abort("a score starts at a block")
@@ -40,6 +45,8 @@ pub fn Exchange::start(self : Exchange, from~ : Int64 = 0L) -> Unit {
   self.install()
   self.score.begin(owner)
   owner.skip_to(from)
+  owner.compiled.until = until.max(0L)
+  owner.finish_if_due()
 }
 
 ///|

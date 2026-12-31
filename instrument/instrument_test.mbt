@@ -1182,3 +1182,14 @@ test "a hold is over at the same sample as in the shape" {
   assert_eq(play("0.000001"), held)
   assert_true(play("0.03") != held)
 }
+
+///|
+test "a hold says how long a note of a built-in sound is, however long it is written" {
+  let held = render("bpm(120); note(\"c4 ~ ~ ~\").s(\"triangle\").hold(0.1)")
+  assert_true(power(held) > 0.0)
+  for notes in ["c4 ~", "c4"] {
+    let score = "bpm(120); note(\"\{notes}\").s(\"triangle\")"
+    assert_eq(render("\{score}.hold(0.1)"), held, msg=notes)
+    assert_true(render(score) != held)
+  }
+}

@@ -9,22 +9,12 @@ test "extending a musical cut spends the fraction of a frame already rendered" {
         for n in [0, 1, 2, 5] {
           let end_ = @time.Rational(num + n.to_int64() * den, den)
           let total = @cuts.measure(end_, rate, tempo)
-          let ring = @cuts.Ending::window(
-            Ending::LetRing(Cycles(n)),
-            body,
-            rate,
-            tempo,
-          )
-          let next = @cuts.Ending::window(
-            Ending::KeepPlaying(Cycles(n)),
-            body,
-            rate,
-            tempo,
-          )
-          assert_eq(ring.frames, total.frames)
-          assert_eq(ring.onsets_until, body.frames)
-          assert_eq(next.frames, total.frames)
-          assert_eq(next.tail_frames(), 0)
+          let ring = Ending::window(LetRing(Cycles(n)), body, rate, tempo)
+          let next = Ending::window(KeepPlaying(Cycles(n)), body, rate, tempo)
+          assert_eq(ring.span.frames, total.frames)
+          assert_eq(ring.until, body.frames)
+          assert_eq(next.span.frames, total.frames)
+          assert_eq(next.until, total.frames)
         }
       }
     }
@@ -43,19 +33,9 @@ test "seconds and frame extensions are independent of the musical remainder" {
       (0.5 / 48000, 1L),
       (0.25, 12000L),
     ] {
-    let ring = @cuts.Ending::window(
-      Ending::LetRing(Seconds(seconds)),
-      body,
-      rate,
-      tempo,
-    )
-    let exact = @cuts.Ending::window(
-      Ending::LetRing(Frames(frames)),
-      body,
-      rate,
-      tempo,
-    )
-    assert_eq(ring, exact)
-    assert_eq(ring.tail_frames().to_int64(), frames)
+    let ring = Ending::window(LetRing(Seconds(seconds)), body, rate, tempo)
+    let exact = Ending::window(LetRing(Frames(frames)), body, rate, tempo)
+    assert_eq(ring.span.frames, exact.span.frames)
+    assert_eq((ring.span.frames - ring.until).to_int64(), frames)
   }
 }

@@ -1,4 +1,8 @@
 ///|
+/// The largest frame, which no clock reaches.
+const NEVER : Int64 = 0x7FFF_FFFF_FFFF_FFFFL
+
+///|
 let controls : ReadOnlyArray[@control.Control] = @control.Control::all()
 
 ///|
@@ -13,6 +17,8 @@ priv struct CompiledPlayback {
   rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
+  /// The frame from which on no note starts, whatever the score has there.
+  mut until : Int64
   mut catalog : @palette.Catalog
   mut carried : Int32
   mut observer : ((Int64, Onset) -> Unit)?
@@ -40,6 +46,7 @@ fn CompiledPlayback::CompiledPlayback(
     rows,
     run: @session.run(session),
     stop: @read.OPEN_END,
+    until: NEVER,
     catalog: @palette.Catalog::standard(),
     carried: 0,
     observer: None,
@@ -75,6 +82,7 @@ fn CompiledPlayback::set_pools(
 fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   self.stop = @read.OPEN_END
+  self.until = NEVER
   self.carried = 0
   for row in self.rows {
     @read.retire(row.binding)
@@ -82,7 +90,7 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
   for pool in self.pools {
     for row in pool.notes {
       @read.retire(row.binding)
-      row.gated = false
+      row.note.is_held = false
     }
   }
 }
@@ -98,8 +106,8 @@ fn CompiledPlayback::install(
 }
 
 ///|
-/// Drop any attacks rounded to the first frame of the tail. Sounding
-/// rows retain their bindings and their original gate deadlines.
+/// Start no more notes, also none that was rounded to this frame. Those that sound keep
+/// their bindings and their gates.
 fn CompiledPlayback::finish_score(self : CompiledPlayback) -> Unit {
   @session.detach(self.session)
   for i in 0..<self.carried {
@@ -107,11 +115,6 @@ fn CompiledPlayback::finish_score(self : CompiledPlayback) -> Unit {
     @read.retire(row.binding)
   }
   self.carried = 0
-}
-
-///|
-pub impl @cuts.Performance for PatternScheduler with fn finish_score(self) {
-  self.compiled.finish_score()
 }
 
 ///|
@@ -441,7 +444,7 @@ fn PatternScheduler::tap_voices(self : PatternScheduler) -> Unit {
 ///|
 priv struct NoteRow {
   onset : Onset
-  span : @read.Span
+  note : HeldNote
   binding : @read.Follower
   /// Onset control snapshot indexed by `@control.Control`.
   mut controls : @read.Controls
@@ -449,14 +452,8 @@ priv struct NoteRow {
   mut serials : FixedArray[Int64]
   mut pool : Int32
   /// The effect that it plays into, if that is not the mix.
-  mut plays_into : @moondsp.EffectFeed?
+  mut plays_into : Effect?
   mut handle : @moondsp.VoiceHandle
-  mut deadline : Int64
-  /// The note does not end before this, as its hold goes on until then.
-  mut earliest : Int64
-  mut gated : Bool
-  mut held : Bool
-  mut ratio : Double
   mut observing : Bool
 }
 
@@ -464,18 +461,13 @@ priv struct NoteRow {
 fn NoteRow::NoteRow(max_slots : Int32) -> NoteRow {
   {
     onset: Onset(),
-    span: @read.span(),
+    note: HeldNote(),
     binding: @read.follower(),
     controls: @read.Controls(slots=max_slots),
     serials: FixedArray::make(max_slots, 0L),
     pool: 0,
     plays_into: None,
     handle: @moondsp.VoiceHandle::from_parts(slot=0, generation=0),
-    deadline: 0L,
-    earliest: 0L,
-    gated: false,
-    held: false,
-    ratio: 1.0,
     observing: false,
   }
 }

@@ -83,7 +83,7 @@ fn Request::window(
   tempo : @meter.Tempo,
   song : @time.Rational?,
   ending : Ending,
-) -> @cuts.Window raise RenderError {
+) -> Window raise RenderError {
   let body = match self.end_ {
     Some(endpoint) =>
       endpoint.measure(self.rate, tempo) catch {
@@ -98,10 +98,7 @@ fn Request::window(
       }
     }
   }
-  @cuts.Ending::window(ending, body, self.rate, tempo) catch {
-    InvalidExtension => raise InvalidEnding(ending)
-    TooLong => raise TooLong
-  }
+  ending.window(body, self.rate, tempo)
 }
 
 ///|
@@ -123,11 +120,6 @@ pub fn player(
 }
 
 ///|
-/// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
-/// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
-/// By default plays one cycle of a pattern or one pass of a song, with `Cut`
-/// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
-/// starting the next phrase.
 fn map_compile_error(error : @player.CompileError) -> RenderError {
   match error {
     Source(problem) => InvalidSource(problem)
@@ -137,6 +129,11 @@ fn map_compile_error(error : @player.CompileError) -> RenderError {
 }
 
 ///|
+/// Render any playable source (Mini text, a frozen draft, or a `@score.Pattern`
+/// / `@timeline.Timeline`) into owned stereo audio using the unified playback engine.
+/// By default plays one cycle of a pattern or one pass of a song, with `Cut`
+/// ending. Use `ending=LetRing(Seconds(2))` to keep decay tails without
+/// starting the next phrase.
 pub fn audio(
   song : @song.Song,
   length? : Length,
@@ -182,25 +179,24 @@ pub fn audio(
     _ => BLOCK
   }
   let until = @time.Rational(
-    window.onsets_until.to_int64() * tempo.milli_bpm().to_int64(),
+    window.until.to_int64() * tempo.milli_bpm().to_int64(),
     @meter.TickGrid(request.rate).ticks_per_cycle(),
   )
   let player = player(sample_rate~, block_size~, sounds~)
   let cue = player.compile_for_export(song, tempo, until) catch {
     error => raise map_compile_error(error)
   }
-  guard window.frames > 0 else {
+  guard window.span.frames > 0 else {
     return { sample_rate: request.rate.hz().to_int(), samples: [], }
   }
-  cue.start() catch {
-    StartFaulted(TransportExhausted) => raise TransportExhausted
-    PlaybackChanged => raise TransportExhausted
+  cue.start(until=window.until.to_int64()) catch {
+    Faulted(TransportExhausted) => raise TransportExhausted
+    PlaybackChanged => abort("nothing else plays on this new player")
     Sample(error) => raise Sample(error)
   }
-  let pcm = @take.record(player, Export(window)) catch {
-    error => raise RenderError::from_capture(CaptureError::from_take(error))
+  record(player, window.span) catch {
+    error => raise RenderError::from_capture(error)
   }
-  { sample_rate: request.rate.hz().to_int(), samples: pcm, }
 }
 
 ///|

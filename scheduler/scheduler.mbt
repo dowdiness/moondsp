@@ -70,6 +70,7 @@ pub fn PatternScheduler::process(
   if @read.current(self.compiled.run) is None &&
     self.compiled.carried == 0 &&
     self.active_note_count() == 0 &&
+    !mix.effects.has_held_note() &&
     !compiled.pools.any(pool => pool.voices.has_followers()) {
     let mut offset = 0
     while offset < frames {
@@ -104,7 +105,7 @@ pub fn PatternScheduler::last_sanitized_count(self : PatternScheduler) -> Int32 
 pub fn PatternScheduler::active_note_count(self : PatternScheduler) -> Int32 {
   for pool in self.compiled.pools; total = 0 {
     let slot_count = for row in pool.notes; n = 0 {
-      continue if row.gated { n + 1 } else { n }
+      continue if row.note.is_held { n + 1 } else { n }
     } nobreak {
       n
     }

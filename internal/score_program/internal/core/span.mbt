@@ -47,6 +47,12 @@ pub fn finish_tick(span : Span) -> Int64 {
 }
 
 ///|
+pub fn copy_span(span : Span, to~ : Span) -> Unit {
+  to.start = span.start
+  to.finish = span.finish
+}
+
+///|
 /// Remember where the current part starts, for `tick_of`.
 fn ScoreQuery::locate_start(self : ScoreQuery) -> Unit {
   let { image, row, lap, negative_start, .. } = self

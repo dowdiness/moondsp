@@ -67,3 +67,22 @@ A time that always moves costs most, as each sample is then read between two pla
 So a room takes 10 to 15 µs and a delay 1 to 5 µs. 64 effects, the most that a score can have, take about 1.5 ms of a
 block of 2.67 ms if each has a room that sounds. A room or a delay that is silent sleeps and takes nothing. Scores without one take
 the time that they took before, and nothing more is allocated while they play.
+
+## A shape in an effect
+
+2026-12-31. The same benchmark, on wasm-gc, beside an effect without a shape:
+
+| µs a block, on average | |
+|---|---:|
+| four notes | 28.0 |
+| the same through `signal * signal` | 29.0 |
+| the same through `signal * decay(0.1)` | 31.6 |
+
+Scores without one take the time that they took before, and the probes of the audio thread count no more allocations with one.
+
+## Effects in a rest
+
+2026-12-31. An effect does not sleep any more while its section plays, so in a rest it costs what it does under notes. One
+note and 119.5 s of rest through eight echoes in a row (`moondsp`, native, release, fastest of three): 4.6 s
+to play and measure instead of 1.3 s, which is about 9 µs a block for each echo. The most that a block can take is what it was, as all effects can play at
+once. Those of sections that do not play still sleep.

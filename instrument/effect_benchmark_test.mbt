@@ -21,12 +21,14 @@ test "bench/sounds after a phrase" (b : @bench.T) {
         "eight times the notes, each in a room, with an echo",
         "stack(\{Array::make(8, "\{phrase}.room(0.5).echo(0.3)").join(", ")})",
       ),
+      ("notes, a square", "\{phrase}.bend()"),
+      ("notes, a shape", "\{phrase}.struck()"),
       ("nothing", "s(\"~\")"),
       ("nothing, eight echoes asleep", "stack(\{silent})"),
     ] {
     let (name, score) = each
     let { score, sounds, .. } = @instrument.read(
-      sounds_of_the_tests + "\n" + score,
+      "\{sounds_of_the_tests}\n\{sounds_with_shapes}\{score}",
       @presets.standard(),
     )
     let player = @render.player(sample_rate=48000, block_size=128, sounds~)

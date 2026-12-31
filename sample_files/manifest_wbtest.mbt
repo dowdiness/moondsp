@@ -1,4 +1,13 @@
 ///|
+fn refused(f : () -> Unit raise ManifestError) -> Bool {
+  try f() catch {
+    _ => true
+  } noraise {
+    _ => false
+  }
+}
+
+///|
 test "compact manifest round-trips at exactly 1 MiB of escaped UTF-8" {
   let suffix = "音🎵\"\\.wav"
   let wire =
@@ -11,21 +20,20 @@ test "compact manifest round-trips at exactly 1 MiB of escaped UTF-8" {
     root: "A4",
     channels: Mono,
   }
-  guard encode_manifest([entry]) is Ok(bytes) else {
-    fail("exact limit must fit")
-  }
+  let bytes = encode_manifest([entry])
   assert_eq(bytes.length(), limit)
-  guard parse_manifest(bytes)
-    is Ok([{ name, file: path, root, channels: Mono, }]) else {
+  guard parse_manifest(bytes) is [{ name, file: path, root, channels: Mono, }] else {
     fail("export must reopen")
   }
   assert_eq(name, "voice")
   assert_eq(path.0, file)
   assert_eq(root, "A4")
   assert_true(
-    encode_manifest([{ ..entry, file: FileName(file + "x"), }]) is Err(_),
+    refused(() => {
+      ignore(encode_manifest([{ ..entry, file: FileName(file + "x"), }]))
+    }),
   )
-  assert_true(parse_manifest(bytes + b" ") is Err(_))
+  assert_true(refused(() => ignore(parse_manifest(bytes + b" "))))
 }
 
 ///|
@@ -33,15 +41,15 @@ test "channels default to preserve and both policies round-trip explicitly" {
   let wire =
     #|{"samples":[{"name":"x","file":"x.wav","root":"A4"}]}
   assert_true(
-    parse_manifest(@utf8.encode(wire)) is Ok([{ channels: Preserve, .. }]),
+    parse_manifest(@utf8.encode(wire)) is [{ channels: Preserve, .. }],
   )
   let mixed =
     #|{"samples":[{"name":"x","file":"x.wav","root":"A4","channels":"mono"},
     #|{"name":"y","file":"x.wav","root":"A4","channels":"preserve"}]}
-  let entries = parse_manifest(@utf8.encode(mixed)).unwrap()
+  let entries = parse_manifest(@utf8.encode(mixed))
   assert_true(entries is [{ channels: Mono, .. }, { channels: Preserve, .. }])
   assert_eq(
-    encode_manifest(entries).unwrap(),
+    encode_manifest(entries),
     @utf8.encode(mixed.replace_all(old="\n", new="")),
   )
   for
@@ -51,7 +59,7 @@ test "channels default to preserve and both policies round-trip explicitly" {
     ] {
     let bad =
       $|{"samples":[{"name":"x","file":"x.wav","root":"A4","channels":\{policy}}]}
-    assert_true(parse_manifest(@utf8.encode(bad)) is Err(_))
+    assert_true(refused(() => ignore(parse_manifest(@utf8.encode(bad)))))
   }
 }
 
@@ -62,6 +70,8 @@ test "manifest export enforces the decoder's path rules" {
     let json : Json = {
       "samples": [{ "name": "voice", "file": file, "root": "A4" }],
     }
-    assert_true(parse_manifest(@utf8.encode(json.stringify())) is Err(_))
+    assert_true(
+      refused(() => ignore(parse_manifest(@utf8.encode(json.stringify())))),
+    )
   }
 }
