@@ -1,19 +1,24 @@
 // Two plucked instruments. A comb is the string of one, and the wooden box of the other.
 
-sound guitar(pitch, soft = 0.7, ring = 3) {
-  // The finger pulls a point of the string to one side and lets it go.
-  let finger = (decay(0.004) + 0.8 * noise() * decay(0.012)).hpf(80).lpf(2200 + 4 * pitch);
-  let pluck = finger - 0.9 * finger.ago(0.2 / max(pitch, 20));
+sound guitar(pitch, bright = 1, ring = 1, buzz = 1, envelope = release(2)) {
+  // A pick lets the string go at once, so high overtones start too. High strings get a little less.
+  let pick = (decay(0.004) + 0.3 * noise() * decay(0.01)).hpf(60).lpf(min(bright * (1400 + 6 * pitch), 9000));
+  let pluck = (pick - 0.6 * pick.ago(0.1 / max(pitch, 20))) * 3600 / (max(pitch, 20) + 1000);
 
-  // It swings up and down for long, and sideways for a shorter time, a little lower.
-  let long = pluck.comb(pitch, ring, soft);
-  let short = pluck.comb(pitch * 0.9994, 0.3 * ring, 1);
-  let string = 0.5 * long + 0.5 * short;
+  // It swings in two directions that are not quite in tune. Low strings ring longer.
+  let time = ring * 2200 / (max(pitch, 20) + 80);
+  let string = pluck.comb(pitch, time, 0) + 0.4 * pluck.comb(pitch * 1.0004, 0.5 * time, 0);
 
-  // The air in the body and its top.
-  let body = 0.9 * string.bpf(105, 3) + 0.6 * string.bpf(210, 4) + 0.3 * string.bpf(420, 3);
+  // The hand knocks on the wood, which rings, and the string sounds through it.
+  let knock = 5 * decay(0.004) + noise() * decay(0.02);
+  let wood = knock.bpf(104, 9) + 1.2 * knock.bpf(196, 12) + 0.4 * knock.bpf(400, 10);
+  let through = 0.3 * string.bpf(150, 0.7) + 0.2 * string.bpf(420, 0.8);
 
-  output 1.4 * (string + body);
+  // While it swings wide, the string just touches a fret, once in each turn, with a trace of noise.
+  let touch = max(string - 0.4, 0);
+  let fret = 0.4 * touch.hpf(1500).lpf(5000) + 0.06 * touch * noise().bpf(2800, 0.7);
+
+  output 0.22 * (string.hpf(70) + through + 2.2 * wood + buzz * fret) * envelope;
 }
 
 sound kalimba(pitch, ring = 1.6) {

@@ -72,7 +72,7 @@ export const EXAMPLES: readonly Example[] = [
     source: beep },
   { label: "Five sounds: drum, tick, reed, bell and wind", note: "Each is a few lines above the score. Copy one into yours.",
     source: five },
-  { label: "Plucked: a guitar and a kalimba", note: "A comb is the string of the guitar and the wooden box of the kalimba. Add .soft(1) or .ring(1) after .s(\"guitar\").",
+  { label: "Plucked: a guitar and a kalimba", note: "A comb is the string of the guitar and the wooden box of the kalimba. Add .bright(0.5) or .ring(0.3) after .s(\"guitar\").",
     source: plucked },
   { label: "Sounds after a phrase: echo, sway and crunch", note: "All notes of a phrase go through them together, and their inputs move with the beat.",
     source: echoes },

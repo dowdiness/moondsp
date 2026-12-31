@@ -281,7 +281,7 @@ note("e2 b2 e3 g3 b3 e4").s("string").ring("3 1").vib(0.2)
 - **A pitch that is no note is a box or a pipe**: `knock.comb(185, 0.2, 1)` is a small one of wood.
 - A short noise is quiet after a filter, so a string may need to be made louder at the end.
 
-[`plucked.mini`](../examples/instruments/plucked.mini) has a guitar and a kalimba.
+[`plucked.mini`](../examples/instruments/plucked.mini) has a steel guitar and a kalimba.
 
 ## Crush and rate
 
