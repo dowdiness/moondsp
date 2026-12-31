@@ -550,7 +550,9 @@ test "a change is given up if another score is taken while it is made" {
 test "a pause or another tempo while a start is made is not undone" {
   let changes : Array[(@player.Player) -> Unit raise] = [
     player => player.pause(),
-    player => player.set_tempo(@meter.Tempo(180)),
+    player => {
+      player.set_tempo(cue_of(player, "bpm(180); silence()").score().tempo)
+    },
   ]
   for change in changes {
     let player = player_for_changes()

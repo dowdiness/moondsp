@@ -15,5 +15,4 @@ import {
   "dowdiness/moondsp/player",
   "dowdiness/moondsp/render",
   "dowdiness/moondsp/presets",
-  "dowdiness/moondsp/meter",
 } for "test"
