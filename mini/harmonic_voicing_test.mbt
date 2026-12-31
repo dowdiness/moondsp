@@ -187,3 +187,21 @@ test "mini voicing: live projection preserves authored harmony tokens" {
   assert_true(projected.contains("Cm9"))
   assert_true(projected.contains("Bmaj9"))
 }
+
+///|
+test "mini voicing: each layer of chords is led by itself, and its chords stay in their places" {
+  let voiced = "range(\"C3 C5\").voiceLead()"
+  let notes = (score : String) => {
+    let program = compiled_repeat_program(score)
+    heard_in(program, 0L).copy()
+  }
+  let sorted = (notes : Array[String]) => {
+    notes.sort()
+    notes
+  }
+  let together = sorted(notes("chord(\"C G, Am [F E] Dm\").\{voiced}"))
+  let apart = sorted(
+    notes("chord(\"C G\").\{voiced} + chord(\"Am [F E] Dm\").\{voiced}"),
+  )
+  assert_eq(together, apart)
+}

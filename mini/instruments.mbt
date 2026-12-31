@@ -47,39 +47,35 @@ fn[W] NotationSyntax::coverage(
   self : NotationSyntax[W],
   visit : (W, MiniSpan) -> Unit,
 ) -> Coverage {
-  fn scan(layers : Array[NotationLayer[W]]) -> Coverage {
-    fn step_coverage(step : NotationStep[W]) -> Coverage {
-      if step.modifiers.any(m => m.kind is Euclid(None, ..)) {
-        return Silent
-      }
-      let body = match step.body {
-        Rest(_) => Silent
-        Word(word, span) => {
-          visit(word, span)
-          Continuous
-        }
-        Group(inner, _) => scan(inner)
-      }
-      let gaps = step.modifiers.any(m => {
-        match m.kind {
-          Euclid(Some(rhythm), ..) => rhythm.pulses() < rhythm.steps()
-          Degrade(..) => true
-          Euclid(None, ..) | Slow(_) | Repeat(_) => false
-        }
-      })
-      if gaps {
-        body.with_gaps()
-      } else {
-        body
-      }
+  fn step_coverage(step : NotationStep[W]) -> Coverage {
+    if step.modifiers.any(m => m.kind is Euclid(None, ..)) {
+      return Silent
     }
-
-    Coverage::together(
-      layers.map(layer => {
-        Coverage::in_turn(layer.steps.all().map(step_coverage))
-      }),
-    )
+    let body = match step.body {
+      Rest(_) => Silent
+      Word(word, span) => {
+        visit(word, span)
+        Continuous
+      }
+      Group(inner) => inner.coverage(visit)
+    }
+    let gaps = step.modifiers.any(m => {
+      match m.kind {
+        Euclid(Some(rhythm), ..) => rhythm.pulses() < rhythm.steps()
+        Degrade(..) => true
+        Euclid(None, ..) | Slow(_) | Repeat(_) => false
+      }
+    })
+    if gaps {
+      body.with_gaps()
+    } else {
+      body
+    }
   }
 
-  scan(self.layers)
+  Coverage::together(
+    self.layers.map(layer => {
+      Coverage::in_turn(layer.steps.members().map(step_coverage))
+    }),
+  )
 }
