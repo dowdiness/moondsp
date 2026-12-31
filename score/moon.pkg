@@ -16,5 +16,6 @@ import {
 
 import {
   "dowdiness/moondsp/internal/query_metrics",
+  "moonbitlang/core/bench",
   "moonbitlang/quickcheck" @qc,
 } for "wbtest"

@@ -172,26 +172,23 @@ fn expr_shift_flags(
 }
 
 ///|
-/// Apply a unary `PatternExpr` wrapper's cost transformation to `shares`.
-fn apply_unary_share_wrapper(
-  expr : PatternExpr,
-  shares : CostShares,
-) -> CostShares {
+/// What a unary `PatternExpr` wrapper makes of the cost of its child.
+fn unary_wrapper_cost(expr : PatternExpr) -> (NodeCost) -> NodeCost {
   match expr.kind {
     Control(_, control, values) => {
       let signal = control_tree_signal_cost(values, control)
-      shares.map_costs(cost => cost.merged_control(signal))
+      cost => cost.merged_control(signal)
     }
     Instruments(_, voices) =>
       if is_single_leaf_tree(voices) {
-        shares.layers(1)
+        cost => cost.layers(1)
       } else {
         let provider = atom_tree_node_cost(voices).layers(2)
-        shares.map_costs(cost => cost.merged_at_onset(provider))
+        cost => cost.merged_at_onset(provider)
       }
     Slice(_, indices, _) => {
       let structure = atom_tree_node_cost(indices).layers(1)
-      shares.map_costs(cost => cost.retriggered_by(structure))
+      cost => cost.retriggered_by(structure)
     }
     Combine(
       Fast(_, _)
@@ -201,17 +198,15 @@ fn apply_unary_share_wrapper(
       | Iter(_, _)
       | LoopCycle(_, _)
       | Scramble(_, _) as structure,
-    ) =>
-      match unary_time_geom(structure) {
-        Some(geom) => shares.map_costs(cost => cost.map_time(geom))
-        None => shares
-      }
-    Combine(Ply(_, count)) =>
-      shares.map_costs(cost => cost.plied(count).layers(1))
-    Combine(Degrade(_, _, _)) => shares.layers(2)
-    Reference(_, _, label=None) => shares.layers(1)
-    Combine(Euclid(_, rhythm)) => shares.map_costs(cost => cost.euclid(rhythm))
-    _ => shares
+    ) => {
+      let geom = unary_time_geom(structure)
+      cost => cost.map_time_opt(geom)
+    }
+    Combine(Ply(_, count)) => cost => cost.plied(count).layers(1)
+    Combine(Degrade(_, _, _)) => cost => cost.layers(2)
+    Reference(_, _, label=None) => cost => cost.layers(1)
+    Combine(Euclid(_, rhythm)) => cost => cost.euclid(rhythm)
+    _ => cost => cost
   }
 }
 
@@ -266,12 +261,10 @@ fn NodeCost::is_nonzero_for(self : NodeCost, metric : QueryCostMetric) -> Bool {
 }
 
 ///|
-/// Post-order continuation for `PatternExpr::cost_shares`. Unary wrappers read
-/// their parameters directly from `expr.kind` in `WrapUnary` instead of
-/// duplicating every AST constructor into `CostShareOp`.
+/// Post-order continuation for `PatternExpr::cost_shares`.
 priv enum CostShareOp {
   Identity
-  WrapUnary
+  WrapUnary((NodeCost) -> NodeCost)
   Slot(total_weight~ : Double, weight~ : Double, shift~ : Bool)
   JuxBranch(shift~ : Bool)
   RefDelegate(
@@ -287,17 +280,91 @@ priv enum CostShareOp {
 
 ///|
 priv enum CostShareFrame {
-  Eval(expr~ : PatternExpr, delegate~ : Bool)
-  Apply(expr~ : PatternExpr, delegate~ : Bool, op~ : CostShareOp)
+  /// `width` is how many cycles of `expr` the query reads there.
+  Eval(expr~ : PatternExpr, delegate~ : Bool, width~ : Double)
+  Apply(key~ : CostShareKey, op~ : CostShareOp)
+}
+
+///|
+/// The mode and the width step in which an expression has its shares.
+#derive(Eq, Hash)
+priv struct CostShareKey {
+  expr : PatternExpr
+  delegate : Bool
+  width_step : Int32
+}
+
+///|
+/// Widths in one octave that are told apart where a shared expression is read at
+/// several. The paths to it can have more widths than there is time for.
+const WIDTH_STEPS : Double = 2.0
+
+///|
+/// Past this many octaves from one cycle all widths are one step: either what grows with the
+/// width decides there, or what does not.
+const WIDTH_OCTAVES : Double = 24.0
+
+///|
+fn width_step(width : Double) -> Int32 {
+  if width > 0.0 {
+    let octave = @math.log2(width).clamp(min=-WIDTH_OCTAVES, max=WIDTH_OCTAVES)
+    (octave * WIDTH_STEPS).floor().to_int()
+  } else {
+    (-WIDTH_OCTAVES * WIDTH_STEPS).to_int()
+  }
+}
+
+///|
+/// Finite, so that a cost that does not grow with the width stays a number.
+const MAX_WIDTH : Double = 1.0e300
+
+///|
+/// The width at which a child of cost `child` spends in the proportion in which `wrap` makes
+/// it spend at `width`: what grows with the width, against what does not. `wrap` is the cost
+/// of the parent, so no transform has a rule of its own here.
+fn width_in_child(
+  metric : QueryCostMetric,
+  width : Double,
+  child : NodeCost,
+  wrap : (NodeCost) -> NodeCost,
+) -> Double {
+  let bound = (cost : NodeCost) => {
+    if metric is Events {
+      cost.events
+    } else {
+      cost.work
+    }
+  }
+  let { q, d, anywhere, .. } = bound(child)
+  let nothing = WidthBound::constant(0.0)
+  let spent = (part : (WidthBound) -> WidthBound) => {
+    let cost = { ..child, events: part(child.events), work: part(child.work), }
+    bound(wrap(cost)).at(width, false)
+  }
+  let least = spent(_ => nothing)
+  let growing = spent(b => { ..nothing, q: b.q, d: b.d, }) - least
+  let fixed = spent(b => { ..b, q: 0.0, d: 0.0, }) - least
+  // The width where `q·w² + d·w` is to `anywhere` as `growing` is to `fixed`.
+  let grown = growing / fixed * anywhere
+  guard !grown.is_inf() else { return MAX_WIDTH }
+  let half = d / 2.0
+  let inner = grown / (half + @math.hypot(half, q.sqrt() * grown.sqrt()))
+  // It is not a number for a child that costs nothing.
+  if inner >= 0.0 {
+    inner.min(MAX_WIDTH)
+  } else {
+    width
+  }
 }
 
 ///|
 /// Attribute `metric` at query width `width` across named `Reference` nodes and
 /// unnamed `Stack` branches in this `PatternExpr`.
 ///
-/// Shares are memoized by `(expr, delegate)` without local query width — so
-/// every DAG node is visited at most twice even under distinct `Fast`/`Slow`
-/// factors — and evaluated at `width` once at the root.
+/// A sequence blames its heaviest slot at the width at which it is read. Shares are
+/// memoized by expression, mode and `width_step`, and evaluated at `width` once at the
+/// root. Widths within one step share the slot of the first, so what is read at both
+/// may blame a slot that is a little lighter than another.
 #internal(score_compilation)
 pub fn PatternExpr::cost_shares(
   self : PatternExpr,
@@ -307,18 +374,47 @@ pub fn PatternExpr::cost_shares(
   anchors? : SourceAnchors,
 ) -> ReadOnlyArray[(CostCulprit, Double)] {
   let memo = expr_node_cost_table(self, anchors)
-  let share_memo : Map[(PatternExpr, Bool), CostShares] = Map([])
-  let frames : Array[CostShareFrame] = [Eval(expr=self, delegate=true)]
+  let share_memo : Map[CostShareKey, CostShares] = Map([])
+  let frames : Array[CostShareFrame] = [Eval(expr=self, delegate=true, width~)]
   let results : Array[CostShares] = []
   let static_metric : ((NodeCost) -> Double)? = match metric {
     Depth => Some(cost => cost.depth.to_double())
     Magnitude => Some(cost => cost.magnitude.bound())
     Events | Work => None
   }
-  fn finish(expr : PatternExpr, delegate : Bool, raw : CostShares) -> Unit {
-    let has_frame = anchors.bind(a => a.frame_for(expr)) is Some(_)
+  // Shares depend on the width only where a slot is chosen. Depth and size are the same at
+  // every width.
+  let by_width : Map[PatternExpr, Bool] = self.fold_table((expr, eval) => {
+    match expr.kind {
+      Combine(Sequence(_) | Weighted(_)) => static_metric is None
+      // Without delegation it takes the whole cost of its target.
+      Reference(_, target, label=Some(_)) =>
+        target.is_delegatable_wrapper() && eval(target)
+      _ => {
+        let mut any = false
+        expr.each_child(child => any = any || eval(child))
+        any
+      }
+    }
+  })
+  fn eval_in(
+    child : PatternExpr,
+    delegate : Bool,
+    width : Double,
+    wrap : (NodeCost) -> NodeCost,
+  ) -> CostShareFrame {
+    let width = if by_width[child] {
+      width_in_child(metric, width, memo[child], wrap)
+    } else {
+      width
+    }
+    Eval(expr=child, delegate~, width~)
+  }
+
+  fn finish(key : CostShareKey, raw : CostShares) -> Unit {
+    let has_frame = anchors.bind(a => a.frame_for(key.expr)) is Some(_)
     let result = if has_frame { raw.layers(1) } else { raw }
-    share_memo[(expr, delegate)] = result
+    share_memo[key] = result
     results.push(result)
   }
   fn stack_branch_shares(
@@ -338,20 +434,20 @@ pub fn PatternExpr::cost_shares(
   }
   while frames.pop() is Some(frame) {
     match frame {
-      Eval(expr~, delegate~) => {
-        if share_memo.get((expr, delegate)) is Some(cached) {
+      Eval(expr~, delegate~, width~) => {
+        let width_step = if by_width[expr] { width_step(width) } else { 0 }
+        let key = CostShareKey::{ expr, delegate, width_step, }
+        if share_memo.get(key) is Some(cached) {
           results.push(cached)
           continue
         }
         match expr.kind {
           Play(_) | Chord(_, _) | Combine(Silence) =>
-            finish(expr, delegate, CostShares::empty())
+            finish(key, CostShares::empty())
           Reference(site, target, label=Some(_) as label) =>
             if delegate && target.is_delegatable_wrapper() {
-              frames.push(
-                Apply(expr~, delegate~, op=RefDelegate(site~, label~, target~)),
-              )
-              frames.push(Eval(expr=target, delegate=true))
+              frames.push(Apply(key~, op=RefDelegate(site~, label~, target~)))
+              frames.push(Eval(expr=target, delegate=true, width~))
             } else {
               let ref_cost = memo[target].layers(1)
               let resolved = if ref_cost.is_nonzero_for(metric) {
@@ -359,7 +455,7 @@ pub fn PatternExpr::cost_shares(
               } else {
                 CostShares::empty()
               }
-              finish(expr, delegate, resolved)
+              finish(key, resolved)
             }
           // An author cannot find what has no name, only what is in it.
           Reference(_, child, label=None)
@@ -374,63 +470,58 @@ pub fn PatternExpr::cost_shares(
             | Ply(child, _)
             | Degrade(child, _, _),
           ) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
-            frames.push(Eval(expr=child, delegate~))
+            let wrap = unary_wrapper_cost(expr)
+            frames.push(Apply(key~, op=WrapUnary(wrap)))
+            frames.push(eval_in(child, delegate, width, wrap))
           }
           Combine(Fast(child, _) | Slow(child, _)) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
-            frames.push(Eval(expr=child, delegate=false))
+            let wrap = unary_wrapper_cost(expr)
+            frames.push(Apply(key~, op=WrapUnary(wrap)))
+            frames.push(eval_in(child, false, width, wrap))
           }
           Combine(Shift(child, delta)) => {
-            frames.push(Apply(expr~, delegate~, op=WrapUnary))
+            let wrap = unary_wrapper_cost(expr)
+            frames.push(Apply(key~, op=WrapUnary(wrap)))
             frames.push(
-              Eval(expr=child, delegate=delegate && delta.is_integer()),
+              eval_in(child, delegate && delta.is_integer(), width, wrap),
             )
           }
           Combine(Euclid(child, rhythm)) =>
             if rhythm.is_silent() {
-              finish(expr, delegate, CostShares::empty())
+              finish(key, CostShares::empty())
             } else {
-              frames.push(Apply(expr~, delegate~, op=WrapUnary))
-              frames.push(Eval(expr=child, delegate~))
+              let wrap = unary_wrapper_cost(expr)
+              frames.push(Apply(key~, op=WrapUnary(wrap)))
+              frames.push(eval_in(child, delegate, width, wrap))
             }
           Jux(base, changed) => {
             let branches = jux_branch_costs(memo[base], memo[changed])
             match static_metric {
               None => {
                 frames.push(
-                  Apply(
-                    expr~,
-                    delegate~,
-                    op=JuxSum(shift_changed=branches.shift_changed),
-                  ),
+                  Apply(key~, op=JuxSum(shift_changed=branches.shift_changed)),
                 )
-                frames.push(Eval(expr=changed, delegate~))
-                frames.push(Eval(expr=base, delegate~))
+                frames.push(Eval(expr=changed, delegate~, width~))
+                frames.push(Eval(expr=base, delegate~, width~))
               }
               Some(score) =>
                 if score(branches.changed) > score(branches.base) {
                   frames.push(
-                    Apply(
-                      expr~,
-                      delegate~,
-                      op=JuxBranch(shift=branches.shift_changed),
-                    ),
+                    Apply(key~, op=JuxBranch(shift=branches.shift_changed)),
                   )
-                  frames.push(Eval(expr=changed, delegate~))
+                  frames.push(Eval(expr=changed, delegate~, width~))
                 } else {
-                  frames.push(
-                    Apply(expr~, delegate~, op=JuxBranch(shift=false)),
-                  )
-                  frames.push(Eval(expr=base, delegate~))
+                  frames.push(Apply(key~, op=JuxBranch(shift=false)))
+                  frames.push(Eval(expr=base, delegate~, width~))
                 }
             }
           }
           Combine(Every(base, changed, _)) => {
             let shift_changed = memo[base].has_buses && memo[changed].has_buses
-            frames.push(Apply(expr~, delegate~, op=EveryMax(shift_changed~)))
-            frames.push(Eval(expr=changed, delegate~))
-            frames.push(Eval(expr=base, delegate~))
+            let wrap = NodeCost::per_cycle
+            frames.push(Apply(key~, op=EveryMax(shift_changed~)))
+            frames.push(eval_in(changed, delegate, width, wrap))
+            frames.push(eval_in(base, delegate, width, wrap))
           }
           Combine(Sequence(children)) => {
             let count = children.length()
@@ -449,14 +540,14 @@ pub fn PatternExpr::cost_shares(
               Some(idx) => {
                 frames.push(
                   Apply(
-                    expr~,
-                    delegate~,
+                    key~,
                     op=Slot(total_weight~, weight=1.0, shift=shifts[idx]),
                   ),
                 )
-                frames.push(Eval(expr=children[idx], delegate~))
+                let wrap = cost => NodeCost::slot(total_weight, 1.0, cost)
+                frames.push(eval_in(children[idx], delegate, width, wrap))
               }
-              None => finish(expr, delegate, CostShares::empty())
+              None => finish(key, CostShares::empty())
             }
           }
           Combine(Weighted(slots)) => {
@@ -479,8 +570,7 @@ pub fn PatternExpr::cost_shares(
               Some(idx) => {
                 frames.push(
                   Apply(
-                    expr~,
-                    delegate~,
+                    key~,
                     op=Slot(
                       total_weight~,
                       weight=weights[idx].to_double(),
@@ -488,24 +578,24 @@ pub fn PatternExpr::cost_shares(
                     ),
                   ),
                 )
-                frames.push(Eval(expr=children[idx], delegate~))
+                let weight = weights[idx].to_double()
+                let wrap = cost => NodeCost::slot(total_weight, weight, cost)
+                frames.push(eval_in(children[idx], delegate, width, wrap))
               }
-              None => finish(expr, delegate, CostShares::empty())
+              None => finish(key, CostShares::empty())
             }
           }
           Combine(Stack([only])) => {
-            frames.push(Apply(expr~, delegate~, op=Identity))
-            frames.push(Eval(expr=only, delegate~))
+            frames.push(Apply(key~, op=Identity))
+            frames.push(Eval(expr=only, delegate~, width~))
           }
           Combine(Stack(children)) => {
             let shifts = expr_shift_flags(children[:], memo)
             match static_metric {
               None => {
-                frames.push(
-                  Apply(expr~, delegate~, op=StackSum(children~, shifts~)),
-                )
+                frames.push(Apply(key~, op=StackSum(children~, shifts~)))
                 for i = children.length() - 1; i >= 0; i = i - 1 {
-                  frames.push(Eval(expr=children[i], delegate~))
+                  frames.push(Eval(expr=children[i], delegate~, width~))
                 }
               }
               Some(score) =>
@@ -518,8 +608,7 @@ pub fn PatternExpr::cost_shares(
                   Some(idx) => {
                     frames.push(
                       Apply(
-                        expr~,
-                        delegate~,
+                        key~,
                         op=StackMax(
                           index=idx,
                           child=children[idx],
@@ -527,18 +616,19 @@ pub fn PatternExpr::cost_shares(
                         ),
                       ),
                     )
-                    frames.push(Eval(expr=children[idx], delegate~))
+                    frames.push(Eval(expr=children[idx], delegate~, width~))
                   }
-                  None => finish(expr, delegate, CostShares::empty())
+                  None => finish(key, CostShares::empty())
                 }
             }
           }
         }
       }
-      Apply(expr~, delegate~, op~) => {
+      Apply(key~, op~) => {
+        let { expr, .. } = key
         let raw = match op {
           Identity => results.unsafe_pop()
-          WrapUnary => apply_unary_share_wrapper(expr, results.unsafe_pop())
+          WrapUnary(wrap) => results.unsafe_pop().map_costs(wrap)
           Slot(total_weight~, weight~, shift~) =>
             results
             .unsafe_pop()
@@ -615,7 +705,7 @@ pub fn PatternExpr::cost_shares(
               },
             )
         }
-        finish(expr, delegate, raw)
+        finish(key, raw)
       }
     }
   }

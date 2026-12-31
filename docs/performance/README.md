@@ -6,6 +6,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 |---|---|
 | [Names read by a pattern](2026-12-31-names-read-by-a-pattern.md) | Cost of reading note names, chord names and identifiers with a regular expression in place of a loop, and the rejected `get_view`. |
 | [Sounds that nothing uses](2026-12-31-sounds-that-nothing-uses.md) | Cost of telling what is wrong in a sound before it is used (#806). |
+| [The heaviest slot at its speed](2026-12-31-the-heaviest-slot-at-its-speed.md) | How often a refusal names the wrong step, and what choosing by speed costs (#800). |
 | [Divide, max and min](2026-12-31-divide-max-min.md) | Cost of the three calculations, and what an average between samples would gain (#858). |
 | [Crush and rate](2026-12-30-crush-and-rate.md) | Wrong tones and cost of steps in level and in time (#841). |
 | [Warm and fold](2026-12-30-warm-and-fold.md) | Wrong tones, treble, tuning in loops and cost of the two curves that bend a wave (#841). |

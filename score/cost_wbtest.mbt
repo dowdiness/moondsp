@@ -198,7 +198,7 @@ test "cost_shares does not reuse delegated share_memo inside Fast" {
 }
 
 ///|
-test "cost_shares walks a shared pattern once per delegate mode, also inside Fast" {
+test "cost_shares walks a shared pattern once per delegate mode and width, also inside Fast" {
   let mut expr = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("shared"),
@@ -314,4 +314,231 @@ test "CostShares: one culprit in both branches of a choice spends the larger, in
     events(CostShares::merge([..small.entries, ..large.entries])),
     content="6",
   )
+}
+
+///|
+fn named(name : String, expr : PatternExpr) -> PatternExpr raise {
+  PatternExpr(
+    Reference(
+      @identity.PatternNodeId::from_string(name),
+      expr,
+      label=Some(name),
+    ),
+  )
+}
+
+///|
+/// The one name that `expr` blames, and for how much.
+fn blamed(
+  expr : PatternExpr,
+  metric : QueryCostMetric,
+  width : Double,
+) -> (String, Double) raise {
+  guard expr.cost_shares(metric, width)
+    is [(Reference(_, label=Some(name)), spent)] else {
+    fail("expected one name")
+  }
+  (name, spent)
+}
+
+///|
+test "the heaviest slot is that of the width at which a sequence is read" {
+  let bd = vm_play("bd")
+  let dense = named("dense", vm_seq(Array::make(8, bd)))
+  let chord = named(
+    "chord",
+    PatternExpr(
+      Chord(vm_test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
+    ),
+  )
+  let slots = [dense, chord]
+  let weighted = PatternExpr(
+    Combine(
+      Weighted(@pattern.WeightedSlots([ for slot in slots => (slot, 1) ])),
+    ),
+  )
+  let width = 2.0 / 45.0
+  for both in [vm_seq(slots), weighted] {
+    let fast = PatternExpr(Combine(Fast(both, vm_ts(512L, 1L))))
+    let slow = PatternExpr(Combine(Slow(both, vm_ts(512L, 1L))))
+    let shared = PatternExpr(Combine(Stack([both, fast])))
+    assert_eq(blamed(both, Events, width).0, "chord")
+    assert_eq(blamed(fast, Events, width).0, "dense")
+    assert_eq(blamed(both, Events, 512.0 * width).0, "dense")
+    assert_eq(blamed(slow, Events, 512.0 * width).0, "chord")
+    // The same sequence at two widths at once.
+    let names = shared
+      .cost_shares(Events, width)
+      .map(share => {
+        match share.0 {
+          Reference(_, label=Some(name)) => name
+          _ => "?"
+        }
+      })
+    assert_true(names.contains("dense") && names.contains("chord"))
+  }
+}
+
+///|
+/// A tree of slots and of what stands around them over named leaves, chosen by `raws`. Every
+/// leaf but `only` is silent, if that is given.
+fn slot_tree(raws : Array[Int32], only : Int32?) -> PatternExpr raise {
+  let items : Array[PatternExpr] = []
+  let mut leaves = 0
+  for raw in raws {
+    let k = raw / 32
+    let op = raw % 32
+    match items {
+      [.., _, _] if op < 10 => {
+        let b = items.unsafe_pop()
+        let a = items.unsafe_pop()
+        items.push(vm_seq([a, b]))
+        continue
+      }
+      [.., _] if op < 24 => {
+        let a = items.unsafe_pop()
+        let two = [vm_ts(2L, 1L), vm_ts(16L, 1L), vm_ts(64L, 1L)][k % 3]
+        let p = @pattern.Probability(0.5)
+        items.push(
+          PatternExpr(
+            match op {
+              10 | 11 => Combine(Fast(a, two))
+              12 | 13 => Combine(Slow(a, two))
+              14 | 15 =>
+                Combine(
+                  Scramble(
+                    a,
+                    @pattern.Scramble([4, 16, 64][k % 3], probability=p, seed=1),
+                  ),
+                )
+              16 | 17 => Combine(Ply(a, @pattern.PlyCount([2, 8, 64][k % 3])))
+              18 => Combine(Iter(a, @time.CycleCount(4)))
+              19 => Combine(Reverse(a))
+              20 | 21 =>
+                Slice(
+                  a,
+                  Combine(
+                    Sequence(ReadOnlyArray::makei(4, i => PatternTree::Leaf(i))),
+                  ),
+                  4,
+                )
+              22 => Combine(Shift(a, @time.Rational(1L, 2L)))
+              _ => Combine(Euclid(a, @rhythm.Rhythm::euclid(pulses=3, steps=8)))
+            },
+          ),
+        )
+        continue
+      }
+      _ => ()
+    }
+    let leaf = if only is Some(only) && only != leaves {
+      PatternExpr(Combine(Silence))
+    } else if k % 2 == 0 {
+      vm_seq(Array::make(k / 2 % 32 + 1, vm_play("bd")))
+    } else {
+      PatternExpr(
+        Chord(
+          vm_test_sound("ping"),
+          ReadOnlyArray::makei(k / 2 % 12 + 1, i => 60 + i),
+        ),
+      )
+    }
+    items.push(named("\{leaves}", leaf))
+    leaves += 1
+  }
+  vm_seq(items)
+}
+
+///|
+test "a blamed slot is near the heaviest, whatever stands around it" {
+  // The notes that the ends of a query cut are not counted as its width is, and work also
+  // grows with the notes that a part returns.
+  for each in [(QueryCostMetric::Events, 2.0), (Work, 8.0)] {
+    let (metric, near) = each
+    let mut state = 7
+    let next = () => {
+      state = state * 1103515245 + 12345
+      (state >> 3) & 0xFFFFFFF
+    }
+    for _ in 0..<1000 {
+      let raws = Array::makei(14, _ => next())
+      let width = [2.0 / 45.0, 0.5, 4.0][next() % 3]
+      let (name, _) = blamed(slot_tree(raws, None), metric, width)
+      let mut own = 0.0
+      let mut most = 0.0
+      for leaf in 0..<raws.length() {
+        let alone = slot_tree(raws, Some(leaf)).query_cost(width).metric(metric)
+        most = most.max(alone)
+        if "\{leaf}" == name {
+          own = alone
+        }
+      }
+      assert_true(own * near >= most, msg="\{name}: \{own} of \{most}")
+    }
+  }
+}
+
+///|
+test "the heaviest slot is found also where a cost is almost too large or small for a number" {
+  let dense = named("dense", vm_seq(Array::make(64, vm_play("bd"))))
+  let chord = named(
+    "chord",
+    PatternExpr(
+      Chord(vm_test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
+    ),
+  )
+  let both = vm_seq([dense, chord])
+  let repeated = (count : Int32, speed : @pattern.TimeScale, slow : Bool) => {
+    let mut expr = both
+    for _ in 0..<count {
+      expr = PatternExpr(
+        Combine(if slow { Slow(expr, speed) } else { Fast(expr, speed) }),
+      )
+    }
+    expr
+  }
+  let width = 2.0 / 45.0
+  let speed = vm_ts(1000L, 1L)
+  // About 10^165 notes, whose square is no number, and more than any number.
+  assert_eq(blamed(repeated(55, speed, false), Events, width).0, "dense")
+  assert_eq(blamed(repeated(110, speed, false), Events, width).0, "dense")
+  // So slow that the square of the notes in a cycle is 0. Seen for half of one cycle of the
+  // sequence and for a thousandth of it.
+  let slow = repeated(60, speed, true)
+  let mut cycle = 1.0
+  for _ in 0..<60 {
+    cycle *= 1000.0
+  }
+  assert_eq(blamed(slow, Events, 0.5 * cycle).0, "dense")
+  assert_eq(blamed(slow, Events, 0.001 * cycle).0, "chord")
+}
+
+///|
+test "a sequence that is read at two speeds blames what it does at each alone, or nearly" {
+  let ping = vm_test_sound("ping")
+  let chord = named(
+    "chord",
+    PatternExpr(Chord(ping, ReadOnlyArray::from_array([60, 64, 67, 71]))),
+  )
+  let dense = named("dense", vm_seq(Array::make(8, vm_play("bd"))))
+  let both = vm_seq([dense, chord])
+  let width = 2.0 / 45.0
+  for i in 0..<600 {
+    let speed = i / 3 + 1
+    let more = [vm_ts(5L, 4L), vm_ts(4L, 1L), vm_ts(64L, 1L)][i % 3]
+    let slower = PatternExpr(Combine(Fast(both, vm_ts(speed.to_int64(), 1L))))
+    let faster = PatternExpr(Combine(Fast(slower, more)))
+    let blamed = (expr : PatternExpr) => {
+      expr
+      .cost_shares(Events, width)
+      .iter()
+      .fold(init=0.0, (sum, share) => sum + share.1)
+    }
+    let together = blamed(vm_stack([slower, faster]))
+    let alone = blamed(slower) + blamed(faster)
+    assert_true(
+      together * 1.25 >= alone,
+      msg="\{speed}: \{together} of \{alone}",
+    )
+  }
 }
