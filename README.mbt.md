@@ -8,7 +8,7 @@ A text-first live music editor and deterministic DSP audio engine written in [Mo
 
 ![moondsp live editing preview](docs/assets/preview.gif)
 
-*[Watch demo with audio (MP4)](docs/assets/demo.mp4)*
+https://github.com/user-attachments/assets/a3e1d5c6-4e27-4280-960d-7516da79e524
 
 ---
 
