@@ -73,11 +73,11 @@ fn cents_error(measured_hz : Double, target_hz : Double) -> Double {
 }
 
 ///|
-test "Comb tunes within 2 cents across C2 to C6 at 48 kHz and 44.1 kHz" {
-  // C2, A2, C3, E3, A3, C4, A4, C5, G5, C6
+test "Comb tunes within 2 cents across E1 to C6 at 48 kHz and 44.1 kHz" {
+  // E1, C2, A2, C3, E3, A3, C4, A4, C5, G5, C6
   let pitches = [
-    65.4064, 110.0, 130.8128, 164.8138, 220.0, 261.6256, 440.0, 523.2511, 783.9909,
-    1046.5023,
+    41.2034, 65.4064, 110.0, 130.8128, 164.8138, 220.0, 261.6256, 440.0, 523.2511,
+    783.9909, 1046.5023,
   ]
   for sr in [48000.0, 44100.0] {
     for damp in [0.0, 0.5, 1.0] {
@@ -151,20 +151,12 @@ test "Comb stays finite and bounded under NaN, Inf, and extreme parameters" {
 }
 
 ///|
-test "Comb capacity at 48 kHz is compact (~1024 samples)" {
-  let sr = try! @dsp.SampleRate(48000.0)
-  let comb = @dsp.Comb(sr)
-  assert_true(comb.max_delay_samples() <= 1024)
-  assert_true(comb.max_delay_samples() >= 960)
-}
-
-///|
 test "Comb stays finite and strictly bounded under rapid pitch modulation" {
   let sr = try! @dsp.SampleRate(48000.0)
   let pairs : Array[(Float, Float)] = [
     (477.56, 480.0),
     (10643.0, 12000.0),
-    (50.0, 12000.0),
+    (20.0, 12000.0),
   ]
   for pair in pairs {
     let (p0, p1) = pair
@@ -195,8 +187,8 @@ test "Comb::is_silent stays false when pitch drops after excitation" {
   let y0 = comb.tick(1.0, pitch_hz=1000.0, decay_s=1.0, damp=0.0)
   assert_true(y0.abs() > 0.9)
   let mut max_echo : Float = 0.0
-  for i in 1..<1024 {
-    let y = comb.tick(0.0, pitch_hz=50.0, decay_s=1.0, damp=0.0)
+  for i in 1..<2500 {
+    let y = comb.tick(0.0, pitch_hz=20.0, decay_s=1.0, damp=0.0)
     if i == 64 {
       assert_false(comb.is_silent())
     }
@@ -204,6 +196,69 @@ test "Comb::is_silent stays false when pitch drops after excitation" {
       max_echo = y.abs()
     }
   }
-  assert_true(max_echo > 0.8)
+  assert_true(max_echo > 0.5)
   assert_false(comb.is_silent())
+}
+
+///|
+/// What an impulse is after one turn, from `first` samples on, without the gain.
+fn one_turn(
+  turn : Double,
+  damp : Float,
+  first : Int32,
+  count : Int32,
+) -> Array[Double] {
+  let comb = @dsp.Comb(try! @dsp.SampleRate(48000.0))
+  let pitch = 48000.0 / turn
+  let heard = Array::makei(first + count, i => {
+    comb
+    .tick(
+      if i == 0 {
+        1.0
+      } else {
+        0.0
+      },
+      pitch_hz=Float::from_double(pitch),
+      decay_s=2.0,
+      damp~,
+    )
+    .to_double() /
+    @dsp.Comb::loop_gain(pitch, 2.0)
+  })
+  heard[first:].to_owned()
+}
+
+///|
+fn assert_close(actual : Array[Double], expected : Array[Double]) -> Unit raise {
+  assert_eq(actual.length(), expected.length())
+  for i, value in actual {
+    assert_true((value - expected[i]).abs() < 1.0e-4)
+  }
+}
+
+///|
+test "a turn is an average of three samples around it" {
+  // A whole turn: the outer two share the variance.
+  assert_close(one_turn(100.0, 0.0, 98, 5), [0.0, 0.125, 0.75, 0.125, 0.0])
+  assert_close(one_turn(100.0, 1.0, 98, 5), [0.0, 0.25, 0.5, 0.25, 0.0])
+  // Half way between two: with no damping it is their average.
+  assert_close(one_turn(100.5, 0.0, 99, 4), [0.0, 0.5, 0.5, 0.0])
+  // A quarter before 100: the sides have 0.25 + 0.0625, and 0.25 more of it is before.
+  assert_close(one_turn(99.75, 0.0, 98, 5), [0.0, 0.28125, 0.6875, 0.03125, 0.0])
+}
+
+///|
+test "neighbouring notes lose the same in each turn" {
+  for damp in [(0.0 : Float), 0.5, 1.0] {
+    for tenth in 0..<10 {
+      let turn = 50.0 + tenth.to_double() / 10.0
+      let weights = one_turn(turn, damp, 48, 6)
+      let mut spread = 0.0
+      for i, weight in weights {
+        let away = 48.0 + i.to_double() - turn
+        spread += weight * away * away
+      }
+      assert_true((spread - 0.25 - 0.25 * damp.to_double()).abs() < 1.0e-4)
+    }
+  }
 }

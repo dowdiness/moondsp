@@ -1,28 +1,4 @@
 ///|
-test "fb_sine produces self-feedback FM and matches PatchBuilder::oscillator" {
-  let time = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
-    p.shape(gate=p.gate(Gate), decay=0.05)
-  }
-  plays_like(it("fb_sine(pitch, 0.4) * decay(0.05)"), p => {
-    p.oscillator(pitch(p), waveform=Sine, feedback=0.4) * time(p)
-  })
-  // Modulated feedback depth with an envelope.
-  plays_like(it("fb_sine(pitch, 0.5 * decay(0.05)) * decay(0.05)"), p => {
-    p.oscillator(pitch(p), waveform=Sine, feedback=time(p).gain(0.5)) * time(p)
-  })
-  // Written feedback of 0 matches plain sine to the last bit.
-  assert_eq(
-    note_of(it("fb_sine(pitch, 0) * decay(0.05)")),
-    note_of(it("sine(pitch) * decay(0.05)")),
-  )
-  // Positive feedback differs from plain sine.
-  assert_true(
-    note_of(it("fb_sine(pitch, 0.4) * decay(0.05)")) !=
-    note_of(it("sine(pitch) * decay(0.05)")),
-  )
-}
-
-///|
 test "comb resonator produces tuned plucked string and matches Signal::comb" {
   let pluck = (p : @moondsp.PatchBuilder[@moondsp.PatchControl]) => {
     p.noise(seed=1U).lowpass(cutoff_hz=4000.0) *
@@ -119,34 +95,8 @@ test "comb rings past short exciter and retires cleanly" {
 }
 
 ///|
-test "fb_sine and comb work end-to-end in scores" {
-  let text =
-    #|sound brass(pitch, fb = 0.35) {
-    #|  output 0.3 * fb_sine(pitch, fb) * decay(0.08);
-    #|}
-    #|sound pluck(pitch, ring = 0.4, damp = 0.4) {
-    #|  output 0.4 * (noise().lpf(4000) * decay(0.005)).comb(pitch, ring, damp);
-    #|}
-    #|bpm(240);
-    #|stack(
-    #|  note("c3 g3").s("brass").fb("0.2 0.5"),
-    #|  note("c4 e4 g4 c5").s("pluck")
-    #|)
-  let audio = render(text)
-  assert_true(audio.length() > 0)
-  let mut peak : Float = 0.0
-  for s in audio {
-    assert_true(s.is_finite())
-    peak = peak.max(s.abs())
-  }
-  assert_true(peak > 0.01)
-}
-
-///|
-test "out-of-range literals in fb_sine and comb are refused" {
-  assert_true(mistake(it("fb_sine(pitch, 1.5)")).contains("'feedback'"))
-  assert_true(mistake(it("fb_sine(pitch, -0.1)")).contains("'feedback'"))
-  assert_true(mistake(it("noise().comb(20, 1, 0.5)")).contains("'pitch'"))
+test "out-of-range numbers in comb are refused" {
+  assert_true(mistake(it("noise().comb(19, 1, 0.5)")).contains("'pitch'"))
   assert_true(mistake(it("noise().comb(pitch, 60, 0.5)")).contains("'decay'"))
   assert_true(mistake(it("noise().comb(pitch, -1, 0.5)")).contains("'decay'"))
   assert_true(mistake(it("noise().comb(pitch, 1, 1.5)")).contains("'damp'"))

@@ -29,13 +29,7 @@ pub(all) enum DspNode[I] {
   Constant(value~ : Double)
   Param(default~ : Double)
   /// An oscillator at the frequency, in Hz, that node `input` gives.
-  Oscillator(
-    input~ : I,
-    waveform~ : Waveform,
-    phase~ : I?,
-    feedback~ : I?,
-    pitch_mod~ : I?,
-  )
+  Oscillator(input~ : I, waveform~ : Waveform, phase~ : I?, pitch_mod~ : I?)
   Noise(seed~ : UInt32)
   ExternalInput(channels~ : Channels)
   Adsr(attack~ : Double, decay~ : Double, sustain~ : Double, release~ : Double)
@@ -104,19 +98,17 @@ pub impl[I : Eq] Eq for DspNode[I] with fn equal(self, other) {
     (Param(default~), Param(default=other_default)) =>
       same_value(default, other_default)
     (
-      Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~),
+      Oscillator(input~, waveform~, phase~, pitch_mod~),
       Oscillator(
         input=other_input,
         waveform=other_waveform,
         phase=other_phase,
-        feedback=other_feedback,
         pitch_mod=other_pitch_mod,
       ),
     ) =>
       input == other_input &&
       waveform == other_waveform &&
       phase == other_phase &&
-      feedback == other_feedback &&
       pitch_mod == other_pitch_mod
     (Noise(seed~), Noise(seed=other_seed)) => seed == other_seed
     (ExternalInput(channels~), ExternalInput(channels=other_channels)) =>
@@ -308,16 +300,13 @@ pub fn[I] DspNode::each_input(
     Vibrato(_) => ()
     SamplePlayer(pitch_mod=Some(mod), ..) => f(Input0, mod)
     SamplePlayer(pitch_mod=None, ..) => ()
-    Oscillator(input~, phase~, feedback~, pitch_mod~, ..) => {
+    Oscillator(input~, phase~, pitch_mod~, ..) => {
       f(Input0, input)
       if phase is Some(phase) {
         f(Input1, phase)
       }
       if pitch_mod is Some(mod) {
         f(Input2, mod)
-      }
-      if feedback is Some(fb) {
-        f(Input3, fb)
       }
     }
     Gain(input~, envelope=second, ..) => {
@@ -396,17 +385,10 @@ pub fn[A, B] map_node_inputs(node : DspNode[A], f : (A) -> B) -> DspNode[B] {
       let input = f(input)
       Filter(input~, mode~, cutoff=f(cutoff), q~)
     }
-    Oscillator(input~, waveform~, phase~, feedback~, pitch_mod~) => {
+    Oscillator(input~, waveform~, phase~, pitch_mod~) => {
       let input = f(input)
       let phase = phase.map(f)
-      let feedback = feedback.map(f)
-      Oscillator(
-        input~,
-        waveform~,
-        phase~,
-        feedback~,
-        pitch_mod=pitch_mod.map(f),
-      )
+      Oscillator(input~, waveform~, phase~, pitch_mod=pitch_mod.map(f))
     }
     Delay(input~, max_delay~, delay_time~, feedback~) =>
       Delay(input=f(input), max_delay~, delay_time~, feedback~)

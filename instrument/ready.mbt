@@ -12,7 +12,6 @@ priv struct Ready {
 fn ready(name : String) -> Ready? {
   match name {
     "sine" => Some(oscillator(Sine))
-    "fb_sine" => Some(feedback_oscillator(Sine))
     "saw" | "sawtooth" => Some(oscillator(Saw))
     "square" => Some(oscillator(Square))
     "tri" | "triangle" => Some(oscillator(Triangle))
@@ -77,45 +76,6 @@ fn oscillator(waveform : @moondsp.Waveform) -> Ready {
             inputs[0],
             waveform~,
             phase=inputs[1],
-            pitch_mod?,
-          )
-        },
-      )
-    },
-  }
-}
-
-///|
-fn feedback_oscillator(waveform : @moondsp.Waveform) -> Ready {
-  {
-    inputs: [need("pitch"), need("feedback"), usual("bend", 0.0)],
-    part: (builder, args) => {
-      builder.limit(
-        args[1],
-        "feedback",
-        0.0,
-        @dsp.MAX_OSC_FEEDBACK,
-        "from 0 to \{@dsp.MAX_OSC_FEEDBACK}",
-      )
-      let pitched = builder.has_pitch(args[0].value)
-      let has_fb = !(args[1].value is Fixed(0.0))
-      let has_bend = !(args[2].value is Fixed(0.0))
-      builder.push(
-        [args[0].value, args[1].value, args[2].value],
-        range=@dsp.Range::of_wave(),
-        (wires, inputs) => {
-          let pitch_mod = if pitched { Some(wires.vibrato()) } else { None }
-          let phase = if has_bend { Some(inputs[2]) } else { None }
-          let feedback : &@moondsp.SignalInput? = if has_fb {
-            Some(inputs[1])
-          } else {
-            None
-          }
-          wires.patch.oscillator(
-            inputs[0],
-            waveform~,
-            phase?,
-            feedback?,
             pitch_mod?,
           )
         },
