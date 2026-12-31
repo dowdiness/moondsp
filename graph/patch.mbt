@@ -238,30 +238,10 @@ pub impl[K] SignalInput for Signal[K] with fn to_signal_spec(self) {
 }
 
 ///|
-priv enum BuilderNodeSpec {
+priv enum BuilderNode {
+  Made(@model.DspNode[Int32])
+  /// The signal that a loop hears before it is made, and then what it is.
   ForwardRef(target~ : Int32?)
-  Constant(Double)
-  Param(Double)
-  Oscillator(Int32, Waveform, Int32?, Int32?)
-  Noise(UInt32)
-  ExternalInput(Channels)
-  Adsr(Double, Double, Double, Double)
-  SamplePlayer(Double, Double, Double, Double?, Double?, Double?, Int32?)
-  Vibrato(Double, Double)
-  Mix(Int32, Int32)
-  Calculate(Int32, @dsp.Calculation, Int32)
-  Gain(Int32, Double)
-  EnvelopeGain(Int32, Int32, Double)
-  Decay(Double)
-  Shape(Double, Double, Double, Double, Double, Bool)
-  Filter(Int32, FilterMode, Int32, Double)
-  Delay(Int32, Double, Double?, Double?)
-  Ago(Int32, Int32, Double)
-  Clip(Int32, Double)
-  Waveshape(Int32, @dsp.Curve, Int32)
-  SampleHold(Int32, Int32)
-  Pan(Int32, Double)
-  StereoMixdown(Int32)
 }
 
 ///|
@@ -277,8 +257,7 @@ priv enum PendingBinding[K] {
 /// node parameter bindings via `p.bind(...)`.
 struct PatchBuilder[K] {
   token : BuilderToken
-  nodes : Array[BuilderNodeSpec]
-  mut materialized_count : Int32
+  nodes : Array[BuilderNode]
   staged_binds : Array[StagedBind[K]]
   bindings : Array[PendingBinding[K]]
   mut error : PatchError?
@@ -386,21 +365,6 @@ fn[K] PatchBuilder::resolve_required_setting(
 }
 
 ///|
-fn[K] PatchBuilder::resolve_optional_setting(
-  self : PatchBuilder[K],
-  input : &SettingInput?,
-  fallback_default : Double,
-) -> (Double?, StagedBind[K]?) {
-  match input {
-    None => (None, None)
-    Some(setting) => {
-      let (value, staged) = self.resolve_setting(setting, fallback_default)
-      (Some(value), staged)
-    }
-  }
-}
-
-///|
 fn[K] PatchBuilder::attach_bind(
   self : PatchBuilder[K],
   id : Int32?,
@@ -413,10 +377,9 @@ fn[K] PatchBuilder::attach_bind(
 }
 
 ///|
-/// Number of materialized IR nodes added to this builder so far (excluding
-/// unresolved/resolved `ForwardRef` placeholders).
+/// How many graph nodes have been added so far.
 pub fn[K] PatchBuilder::node_count(self : PatchBuilder[K]) -> Int32 {
-  self.materialized_count
+  self.nodes.iter().filter(node => node is Made(_)).count()
 }
 
 ///|
@@ -450,30 +413,25 @@ fn[K] PatchBuilder::fail_stereo_signal(
 ///|
 fn[K] PatchBuilder::add_node(
   self : PatchBuilder[K],
-  spec : BuilderNodeSpec,
+  node : @model.DspNode[Int32],
 ) -> Signal[K] {
   let id = self.nodes.length()
-  self.nodes.push(spec)
-  self.materialized_count += 1
+  self.nodes.push(Made(node))
   { builder: self, id: Some(id), }
 }
 
 ///|
 fn[K] PatchBuilder::add_stereo_node(
   self : PatchBuilder[K],
-  spec : BuilderNodeSpec,
+  node : @model.DspNode[Int32],
 ) -> StereoSignal[K] {
   let id = self.nodes.length()
-  self.nodes.push(spec)
-  self.materialized_count += 1
+  self.nodes.push(Made(node))
   { builder: self, id: Some(id), }
 }
 
 ///|
-fn resolve_forward_target(
-  nodes : Array[BuilderNodeSpec],
-  start : Int32,
-) -> Int32? {
+fn resolve_forward_target(nodes : Array[BuilderNode], start : Int32) -> Int32? {
   let mut cur : Int32? = Some(start)
   let mut steps = 0
   while cur is Some(idx) && steps <= nodes.length() {
@@ -486,78 +444,6 @@ fn resolve_forward_target(
     }
   }
   None
-}
-
-///|
-fn materialize_indexed_node(
-  spec : BuilderNodeSpec,
-  dense : FixedArray[Int32],
-) -> @model.DspNode[Int32] {
-  match spec {
-    ForwardRef(_) => abort("ForwardRef should not be materialized")
-    Constant(value) => @model.DspNode::constant(value)
-    Param(default) => @model.DspNode::param(default)
-    Oscillator(freq_id, waveform, phase_id, pitch_mod_id) =>
-      @model.DspNode::oscillator(
-        dense[freq_id],
-        waveform,
-        phase?=phase_id.map(id => dense[id]),
-        pitch_mod?=pitch_mod_id.map(id => dense[id]),
-      )
-    Noise(seed) => @model.DspNode::noise(seed)
-    ExternalInput(channels) => @model.DspNode::external_input(channels~)
-    Adsr(attack, decay, sustain, release) =>
-      @model.DspNode::adsr(attack~, decay~, sustain~, release~)
-    SamplePlayer(number, pitch, speed, begin, end, loop_samples, pitch_mod) =>
-      @model.DspNode::sample_player(
-        number~,
-        pitch~,
-        speed~,
-        begin?,
-        end?,
-        loop_samples?,
-        pitch_mod?=pitch_mod.map(id => dense[id]),
-      )
-    Vibrato(rate, depth) => @model.DspNode::vibrato(rate~, depth~)
-    Mix(a, b) => @model.DspNode::mix(dense[a], dense[b])
-    Calculate(a, calculation, b) =>
-      @model.DspNode::calculate(dense[a], calculation, dense[b])
-    Gain(input, level) => @model.DspNode::gain(dense[input], level)
-    EnvelopeGain(input, env, level) =>
-      @model.DspNode::envelope_gain(
-        input=dense[input],
-        envelope=dense[env],
-        level~,
-      )
-    Decay(time) => @model.DspNode::decay(time~)
-    Shape(attack, hold, decay, sustain, release, ends_with_note) =>
-      @model.DspNode::shape(
-        attack~,
-        hold~,
-        decay~,
-        sustain~,
-        release~,
-        ends_with_note~,
-      )
-    Filter(input, mode, cutoff, q) =>
-      @model.DspNode::filter(
-        input=dense[input],
-        mode~,
-        cutoff=dense[cutoff],
-        q~,
-      )
-    Delay(input, max_delay, delay, feedback) =>
-      @model.DspNode::delay(input=dense[input], max_delay~, delay?, feedback?)
-    Ago(input, time, longest) =>
-      @model.DspNode::ago(input=dense[input], time=dense[time], longest~)
-    Clip(input, threshold) => @model.DspNode::clip(dense[input], threshold)
-    Waveshape(input, curve, amount) =>
-      @model.DspNode::waveshape(dense[input], curve, dense[amount])
-    SampleHold(input, rate) =>
-      @model.DspNode::sample_hold(dense[input], dense[rate])
-    Pan(input, position) => @model.DspNode::pan(dense[input], position)
-    StereoMixdown(input) => @model.DspNode::stereo_mixdown(dense[input])
-  }
 }
 
 ///|
@@ -590,17 +476,15 @@ fn[K : Eq] finalize_builder_patch(
     }
   }
   let ir_nodes : Array[@model.DspNode[Int32]] = Array(capacity=next_dense + 1)
-  for i in 0..<count {
-    if builder.nodes[i] is ForwardRef(_) {
-      continue
-    }
-    let ir_node = materialize_indexed_node(builder.nodes[i], dense)
+  for i, made in builder.nodes {
+    guard made is Made(node) else { continue }
+    let ir_node = @model.map_node_inputs(node, id => dense[id])
     if @model.invalid_param(ir_node) is Some((param, value)) {
       raise InvalidParamValue(node=dense[i], param~, value~)
     }
     ir_nodes.push(ir_node)
   }
-  ir_nodes.push(@model.DspNode::output(dense[out_raw]))
+  ir_nodes.push(@model.DspNode::Output(input=dense[out_raw]))
   let (raw_analyzed, positions) = @template.AnalyzedGraph::analyze(ir_nodes)
   let analyzed : AnalyzedGraph = { raw: raw_analyzed, }
   let indexed_bindings : Array[IndexedBinding[K]] = Array(
@@ -634,7 +518,6 @@ fn[K] PatchBuilder::PatchBuilder() -> PatchBuilder[K] {
   {
     token: { _nonce: 0, },
     nodes: [],
-    materialized_count: 0,
     staged_binds: [],
     bindings: [],
     error: None,
@@ -701,7 +584,7 @@ pub fn[K] PatchBuilder::constant(
   self : PatchBuilder[K],
   value : Double,
 ) -> Signal[K] {
-  self.add_node(Constant(value))
+  self.add_node(Constant(value~))
 }
 
 ///|
@@ -714,7 +597,7 @@ pub fn[K] PatchBuilder::param(
   unit~ : ControlUnit = Linear,
   scale~ : Double = 1.0,
 ) -> Signal[K] {
-  let signal = self.add_node(Param(default))
+  let signal = self.add_node(Param(default~))
   if signal.id is Some(id) {
     self.bindings.push(NodeParam(key, id, Value, unit, scale))
   }
@@ -805,7 +688,9 @@ pub fn[K] PatchBuilder::oscillator(
         _ => return self.fail_signal(CrossBuilderSignal)
       }
   }
-  self.add_node(Oscillator(freq_id, waveform, phase_id, pitch_mod_id))
+  self.add_node(
+    Oscillator(input=freq_id, waveform~, phase=phase_id, pitch_mod=pitch_mod_id),
+  )
 }
 
 ///|
@@ -858,19 +743,19 @@ pub fn[K] PatchBuilder::noise(
   self : PatchBuilder[K],
   seed~ : UInt32 = 1U,
 ) -> Signal[K] {
-  self.add_node(Noise(seed))
+  self.add_node(Noise(seed~))
 }
 
 ///|
 /// External mono audio input fed via `PatchRuntime::feed`.
 pub fn[K] PatchBuilder::input(self : PatchBuilder[K]) -> Signal[K] {
-  self.add_node(ExternalInput(Mono))
+  self.add_node(ExternalInput(channels=Mono))
 }
 
 ///|
 /// External stereo audio input fed via `PatchRuntime::feed`.
 pub fn[K] PatchBuilder::stereo_input(self : PatchBuilder[K]) -> StereoSignal[K] {
-  let id = self.add_node(ExternalInput(Stereo)).id
+  let id = self.add_node(ExternalInput(channels=Stereo)).id
   { builder: self, id, }
 }
 
@@ -891,7 +776,9 @@ pub fn[K] PatchBuilder::adsr(
   let (decay_v, decay_b) = self.resolve_setting(decay, 0.0)
   let (sustain_v, sustain_b) = self.resolve_setting(sustain, 1.0)
   let (release_v, release_b) = self.resolve_setting(release, 0.0)
-  let signal = self.add_node(Adsr(attack_v, decay_v, sustain_v, release_v))
+  let signal = self.add_node(
+    Adsr(attack=attack_v, decay=decay_v, sustain=sustain_v, release=release_v),
+  )
   if gate is Some(g) {
     self.attach_gate(signal.id, g)
   }
@@ -912,7 +799,7 @@ pub fn[K] PatchBuilder::decay(
   time~ : &SettingInput,
 ) -> Signal[K] {
   let (time_v, time_b) = self.resolve_required_setting(time, argument="time")
-  let signal = self.add_node(Decay(time_v))
+  let signal = self.add_node(Decay(time=time_v))
   if gate is Some(gate) {
     self.attach_gate(signal.id, gate)
   }
@@ -949,7 +836,7 @@ pub fn[K] PatchBuilder::shape(
   }
   let (release, release_b) = self.resolve_setting(release, @dsp.FOREVER)
   let signal = self.add_node(
-    Shape(attack, hold, decay, sustain, release, ends_with_note),
+    Shape(attack~, hold~, decay~, sustain~, release~, ends_with_note~),
   )
   if gate is Some(gate) {
     self.attach_gate(signal.id, gate)
@@ -984,17 +871,17 @@ pub fn[K] PatchBuilder::sample_player(
   number~ : &SettingInput = 0.0,
   pitch~ : &SettingInput = 60.0,
   speed~ : &SettingInput = 1.0,
-  begin? : &SettingInput,
-  end? : &SettingInput,
-  loop_samples? : &SettingInput,
+  begin~ : &SettingInput = 0.0,
+  end~ : &SettingInput = 1.0,
+  loop_samples~ : &SettingInput = 0.0,
   pitch_mod? : Signal[K],
 ) -> StereoSignal[K] {
   let (number_v, number_b) = self.resolve_setting(number, 0.0)
   let (pitch_v, pitch_b) = self.resolve_setting(pitch, 60.0)
   let (speed_v, speed_b) = self.resolve_setting(speed, 1.0)
-  let (begin_v, begin_b) = self.resolve_optional_setting(begin, 0.0)
-  let (end_v, end_b) = self.resolve_optional_setting(end, 1.0)
-  let (loop_v, loop_b) = self.resolve_optional_setting(loop_samples, 0.0)
+  let (begin_v, begin_b) = self.resolve_setting(begin, 0.0)
+  let (end_v, end_b) = self.resolve_setting(end, 1.0)
+  let (loop_v, loop_b) = self.resolve_setting(loop_samples, 0.0)
   let mod_id = match pitch_mod {
     None => None
     Some(sig) => {
@@ -1005,7 +892,15 @@ pub fn[K] PatchBuilder::sample_player(
     }
   }
   let signal = self.add_stereo_node(
-    SamplePlayer(number_v, pitch_v, speed_v, begin_v, end_v, loop_v, mod_id),
+    SamplePlayer(
+      number=number_v,
+      pitch=pitch_v,
+      speed=speed_v,
+      begin=begin_v,
+      end=end_v,
+      loop_samples=loop_v,
+      pitch_mod=mod_id,
+    ),
   )
   self.attach_bind(signal.id, Sample, number_b)
   self.attach_bind(signal.id, Pitch, pitch_b)
@@ -1026,7 +921,7 @@ pub fn[K] PatchBuilder::vibrato(
 ) -> Signal[K] {
   let (rate_v, rate_b) = self.resolve_setting(rate, @dsp.DEFAULT_VIBRATO_RATE)
   let (depth_v, depth_b) = self.resolve_setting(depth, 0.0)
-  let signal = self.add_node(Vibrato(rate_v, depth_v))
+  let signal = self.add_node(Vibrato(rate=rate_v, depth=depth_v))
   self.attach_bind(signal.id, VibratoRate, rate_b)
   self.attach_bind(signal.id, VibratoDepth, depth_b)
   signal
@@ -1040,7 +935,7 @@ pub impl[K] Add for Signal[K] with fn add(self, other) {
     other.id is Some(b) else {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(Mix(a, b))
+  self.builder.add_node(Mix(left=a, right=b))
 }
 
 ///|
@@ -1060,7 +955,7 @@ fn[K] Signal::calculate(
     other.id is Some(b) else {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(Calculate(a, calculation, b))
+  self.builder.add_node(Calculate(left=a, right=b, calculation~))
 }
 
 ///|
@@ -1104,7 +999,7 @@ pub impl[K] Sub for Signal[K] with fn sub(self, other) {
 pub fn[K] Signal::gain(self : Signal[K], level : &SettingInput) -> Signal[K] {
   guard self.id is Some(id) else { return self }
   let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
-  let out = self.builder.add_node(Gain(id, level_v))
+  let out = self.builder.add_node(Gain(input=id, envelope=None, amount=level_v))
   self.builder.attach_bind(out.id, Gain, level_b)
   out
 }
@@ -1135,7 +1030,7 @@ fn[K] PatchBuilder::envelope_gain(
     return None
   }
   let (level_v, level_b) = self.resolve_setting(level, 1.0)
-  let out = self.add_node(EnvelopeGain(a, e, level_v))
+  let out = self.add_node(Gain(input=a, envelope=Some(e), amount=level_v))
   self.attach_bind(out.id, Gain, level_b)
   out.id
 }
@@ -1164,7 +1059,7 @@ fn[K] PatchBuilder::filter(
     return None
   }
   let (q_v, q_b) = self.resolve_setting(q, 0.707)
-  let out = self.add_node(Filter(input, mode, cutoff, q_v))
+  let out = self.add_node(Filter(input~, mode~, cutoff~, q=q_v))
   self.attach_bind(out.id, Q, q_b)
   out.id
 }
@@ -1219,17 +1114,20 @@ pub fn[K] Signal::bandpass(
 pub fn[K] Signal::delay(
   self : Signal[K],
   max_delay_s~ : Double,
-  delay_s? : &SettingInput,
-  feedback? : &SettingInput,
+  delay_s~ : &SettingInput = max_delay_s,
+  feedback~ : &SettingInput = 0.0,
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
-  let (delay_v, delay_b) = self.builder.resolve_optional_setting(
-    delay_s, max_delay_s,
+  let (delay_v, delay_b) = self.builder.resolve_setting(delay_s, max_delay_s)
+  let (feedback_v, feedback_b) = self.builder.resolve_setting(feedback, 0.0)
+  let out = self.builder.add_node(
+    Delay(
+      input=id,
+      max_delay=max_delay_s,
+      delay_time=delay_v,
+      feedback=feedback_v,
+    ),
   )
-  let (feedback_v, feedback_b) = self.builder.resolve_optional_setting(
-    feedback, 0.0,
-  )
-  let out = self.builder.add_node(Delay(id, max_delay_s, delay_v, feedback_v))
   self.builder.attach_bind(out.id, Feedback, feedback_b)
   self.builder.attach_bind(out.id, DelayTime, delay_b)
   out
@@ -1253,7 +1151,7 @@ pub fn[K] Signal::ago(
   guard self.builder.moving_input(seconds, argument="seconds") is Some(time) else {
     return { ..self, id: None, }
   }
-  self.builder.add_node(Ago(id, time, longest_s))
+  self.builder.add_node(Ago(input=id, time~, longest=longest_s))
 }
 
 ///|
@@ -1265,7 +1163,7 @@ pub fn[K] Signal::clip(
 ) -> Signal[K] {
   guard self.id is Some(id) else { return self }
   let (threshold_v, threshold_b) = self.builder.resolve_setting(threshold, 1.0)
-  let out = self.builder.add_node(Clip(id, threshold_v))
+  let out = self.builder.add_node(Clip(input=id, threshold=threshold_v))
   self.builder.attach_bind(out.id, Threshold, threshold_b)
   out
 }
@@ -1280,7 +1178,7 @@ fn[K] Signal::waveshape(
   guard self.builder.moving_input(amount, argument="amount") is Some(amount) else {
     return { ..self, id: None, }
   }
-  self.builder.add_node(Waveshape(id, curve, amount))
+  self.builder.add_node(Waveshape(input=id, curve~, amount~))
 }
 
 ///|
@@ -1316,7 +1214,7 @@ pub fn[K] Signal::rate(self : Signal[K], hertz : &SignalInput) -> Signal[K] {
   guard self.builder.moving_input(hertz, argument="hertz") is Some(rate) else {
     return { ..self, id: None, }
   }
-  self.builder.add_node(SampleHold(id, rate))
+  self.builder.add_node(SampleHold(input=id, rate~))
 }
 
 ///|
@@ -1330,7 +1228,7 @@ pub fn[K] Signal::pan(
     return self.builder.fail_stereo_signal(CrossBuilderSignal)
   }
   let (position_v, position_b) = self.builder.resolve_setting(position, 0.0)
-  let out = self.builder.add_stereo_node(Pan(id, position_v))
+  let out = self.builder.add_stereo_node(Pan(input=id, position=position_v))
   self.builder.attach_bind(out.id, Position, position_b)
   out
 }
@@ -1387,7 +1285,7 @@ pub fn[K] StereoSignal::mixdown(self : StereoSignal[K]) -> Signal[K] {
   guard self.id is Some(id) else {
     return self.builder.fail_signal(CrossBuilderSignal)
   }
-  self.builder.add_node(StereoMixdown(id))
+  self.builder.add_node(StereoMixDown(input=id))
 }
 
 ///|
@@ -1398,7 +1296,7 @@ pub impl[K] Add for StereoSignal[K] with fn add(self, other) {
     other.id is Some(b) else {
     return self.builder.fail_stereo_signal(CrossBuilderSignal)
   }
-  self.builder.add_stereo_node(Mix(a, b))
+  self.builder.add_stereo_node(Mix(left=a, right=b))
 }
 
 ///|
@@ -1427,7 +1325,9 @@ pub fn[K] StereoSignal::gain(
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
   let (level_v, level_b) = self.builder.resolve_setting(level, 1.0)
-  let out = self.builder.add_stereo_node(Gain(id, level_v))
+  let out = self.builder.add_stereo_node(
+    Gain(input=id, envelope=None, amount=level_v),
+  )
   self.builder.attach_bind(out.id, Gain, level_b)
   out
 }
@@ -1482,18 +1382,19 @@ pub fn[K] StereoSignal::bandpass(
 pub fn[K] StereoSignal::delay(
   self : StereoSignal[K],
   max_delay_s~ : Double,
-  delay_s? : &SettingInput,
-  feedback? : &SettingInput,
+  delay_s~ : &SettingInput = max_delay_s,
+  feedback~ : &SettingInput = 0.0,
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
-  let (delay_v, delay_b) = self.builder.resolve_optional_setting(
-    delay_s, max_delay_s,
-  )
-  let (feedback_v, feedback_b) = self.builder.resolve_optional_setting(
-    feedback, 0.0,
-  )
+  let (delay_v, delay_b) = self.builder.resolve_setting(delay_s, max_delay_s)
+  let (feedback_v, feedback_b) = self.builder.resolve_setting(feedback, 0.0)
   let out = self.builder.add_stereo_node(
-    Delay(id, max_delay_s, delay_v, feedback_v),
+    Delay(
+      input=id,
+      max_delay=max_delay_s,
+      delay_time=delay_v,
+      feedback=feedback_v,
+    ),
   )
   self.builder.attach_bind(out.id, Feedback, feedback_b)
   self.builder.attach_bind(out.id, DelayTime, delay_b)
@@ -1509,7 +1410,7 @@ pub fn[K] StereoSignal::clip(
 ) -> StereoSignal[K] {
   guard self.id is Some(id) else { return self }
   let (threshold_v, threshold_b) = self.builder.resolve_setting(threshold, 1.0)
-  let out = self.builder.add_stereo_node(Clip(id, threshold_v))
+  let out = self.builder.add_stereo_node(Clip(input=id, threshold=threshold_v))
   self.builder.attach_bind(out.id, Threshold, threshold_b)
   out
 }
