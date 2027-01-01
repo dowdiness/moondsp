@@ -114,6 +114,7 @@ test "a mode that is tuned while it rings goes on without a jump" {
   let mut last = heard[3999]
   bank.set_step(0, ModeStep(hz=400.0, decay_seconds=2.0, rate))
   let mut crossings = 0
+  let mut peak = 0.0
   for _ in 0..<4800 {
     let next = bank.tick(0.0).to_double()
     // A sine of 400 Hz moves by 0.0524 in a sample at most.
@@ -122,7 +123,10 @@ test "a mode that is tuned while it rings goes on without a jump" {
       crossings += 1
     }
     last = next
+    peak = peak.max(next.abs())
   }
+  // It has fallen by 60 dB in 2 s, for the 4,000 samples before.
+  assert_true((peak - @math.pow(0.001, 4000.0 / 96000.0)).abs() < 0.01)
   // 400 Hz for a tenth of a second.
   assert_true((crossings - 40).abs() <= 1)
 }
@@ -131,6 +135,7 @@ test "a mode that is tuned while it rings goes on without a jump" {
 test "reset silences a bank, which is then as new, and leaves another alone" {
   let (bank, other) = (bell(), bell())
   bank.set_pickup(1, 0.3)
+  bank.set_strike(2, 0.2)
   let first = rung(bank, 800)
   ignore(rung(other, 800))
   let rest = rung(bell(), 1600)[800:].to_owned()
@@ -176,7 +181,7 @@ test "a mode outside its range is refused" {
   for hz in [0.0, -1.0, 24000.0, @double.not_a_number, @double.infinity] {
     assert_true(refused(hz, 1.0, 48000.0))
   }
-  for decay in [0.0, -1.0, 30.1, @double.not_a_number] {
+  for decay in [0.0, -1.0, 30.01, @double.not_a_number] {
     assert_true(refused(440.0, decay, 48000.0))
   }
   assert_false(refused(1.0, 30.0, 48000.0) || refused(23999.0, 1.0e-6, 48000.0))
@@ -194,12 +199,31 @@ test "a push that is not a number leaves a bank silent, not broken" {
     for _ in 0..<1000 {
       assert_true(bank.tick(Float::from_double(bad)).is_finite())
     }
-    bank.reset()
     for mode in 0..<3 {
       bank.set_strike(mode, 1.0)
     }
+    // It started again from silence by itself, or does so with the next sample.
+    ignore(bank.tick(0.0))
     assert_eq(rung(bank, 500), rung(bell(), 500))
   }
+}
+
+///|
+test "a weight that is not a number is ignored" {
+  let bank = bell()
+  for bad in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+    bank.set_strike(1, Float::from_double(bad))
+    bank.set_pickup(2, Float::from_double(bad))
+  }
+  assert_eq(rung(bank, 500), rung(bell(), 500))
+}
+
+///|
+test "a mode falls to silence, and does not stay at the smallest numbers" {
+  let bank = @dsp.ModalBank([ModeStep(hz=440.0, decay_seconds=0.01, rate)])
+  // 60 dB in 480 samples: 1.0e-45 after 7,200.
+  ignore(rung(bank, 8000))
+  assert_true(samples_of(bank, 100).all(x => x == 0.0))
 }
 
 ///|

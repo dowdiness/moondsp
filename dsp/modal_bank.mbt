@@ -10,8 +10,8 @@ struct ModeStep {
 
 ///|
 /// A mode that swings at `hz`, above 0 and below half the sample rate, and falls by 60 dB in
-/// `decay_seconds`, above 0 and at most 30. Raises `InvalidMode` outside of these, and at a
-/// sample rate so high that the mode would not fall in `Float`.
+/// `decay_seconds`, above 0 and at most 30. Raises `InvalidMode` outside of these, and where
+/// `Float` cannot hold the fall in one sample, which no audio rate comes near.
 pub fn ModeStep::ModeStep(
   hz~ : Double,
   decay_seconds~ : Double,
@@ -85,13 +85,16 @@ pub fn ModalBank::set_step(
 }
 
 ///|
-/// How much mode `index` takes of what goes in, by where the body is struck.
+/// How much mode `index` takes of what goes in, by where the body is struck. Ignores a weight
+/// that is not finite, as does `set_pickup`.
 pub fn ModalBank::set_strike(
   self : ModalBank,
   index : Int32,
   weight : Float,
 ) -> Unit {
-  self.strikes[index] = weight
+  if weight.is_finite() {
+    self.strikes[index] = weight
+  }
 }
 
 ///|
@@ -101,7 +104,9 @@ pub fn ModalBank::set_pickup(
   index : Int32,
   weight : Float,
 ) -> Unit {
-  self.pickups[index] = weight
+  if weight.is_finite() {
+    self.pickups[index] = weight
+  }
 }
 
 ///|
