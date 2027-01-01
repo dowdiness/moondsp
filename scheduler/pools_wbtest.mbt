@@ -146,3 +146,72 @@ test "a row has room for the sound with the most controls" {
   assert_eq(rows[3].serials[2], 5L)
   assert_eq(rows[3].serials[controls.length() + 6], 0L)
 }
+
+///|
+/// What is heard of a note that rings in a body, with `edit` made after its gate is closed,
+/// from there on. Another note starts 16 blocks later when `again`.
+fn rung(
+  edit : ArrayView[PoolSpec]?,
+  again~ : Bool,
+  block~ : Int32,
+) -> Array[Float] raise {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(8000.0),
+    block_size=block,
+  )
+  let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
+    sound("plate", 100.0, body=40.0),
+  ])
+  let output = ctx.make_stereo_buffer()
+  let heard = []
+  let hear = (samples : Int32) => {
+    for _ in 0..<(samples / block) {
+      ignore(scheduler.process(output=output.mut_view(end=block)))
+      for i in 0..<block {
+        heard.push(output.left[i])
+      }
+    }
+  }
+  let handle = play_note(scheduler.compiled.pools[0])
+  hear(1024)
+  ignore(scheduler.compiled.pools[0].voices.note_off(handle))
+  hear(128)
+  heard.clear()
+  if edit is Some(sounds) {
+    scheduler.prepare_pools(sounds).commit()
+  }
+  hear(128)
+  if again {
+    ignore(play_note(scheduler.compiled.pools[0]))
+  }
+  hear(1024)
+  heard
+}
+
+///|
+test "an edit of a sound, its body or its name leaves what rings as it was" {
+  for block in [64, 128] {
+    let unchanged = rung(None, again=false, block~)
+    assert_true(unchanged[:128].iter().any(x => x.abs() > 1.0e-4))
+    for
+      edit in [
+        sound("plate", 200.0, body=40.0), // another patch
+        sound("plate", 100.0, body=900.0), // another body
+        sound("plate", 100.0), // no body
+        sound("bell", 100.0, body=40.0), // another name
+      ] {
+      assert_eq(rung(Some([edit]), again=false, block~), unchanged)
+    }
+    // A later note sounds in the new body.
+    let edited = Some([sound("plate", 100.0, body=900.0)][:])
+    let later = rung(edited, again=true, block~)
+    let dull = rung(None, again=true, block~)
+    assert_eq(later[:128], unchanged[:128])
+    assert_true(
+      later[128:]
+      .iter()
+      .zip(dull[128:].iter())
+      .any(pair => (pair.0 - pair.1).abs() > 0.1),
+    )
+  }
+}
