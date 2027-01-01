@@ -28,8 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `--cycles` and `Cue::start_at` sound as the whole score does also where a section comes back after a short pause, and what
   an effect of it remembers is not silence, as in `signal * (1 - signal).ago(0.3)`. In the whole score it was still awake,
-  and in the range it started anew (#880). They then play the end of the section before the pause too. Any other range
-  starts where it did.
+  and in the range it started anew (#880). They then play the end of the section before the pause too, and so on if there
+  was a short pause before that one. Any other range starts where it did.
+- They also play enough before a range for a host's instrument whose voices ring in a shared body.
 
 ### The step of a note, in a render
 

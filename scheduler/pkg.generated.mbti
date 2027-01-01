@@ -184,6 +184,7 @@ pub(all) struct PoolSpec {
   voices : Int32
 }
 pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
+pub fn PoolSpec::finishes_after(Self, (@control.Control) -> (Double, Double)?) -> Double?
 pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 pub fn PoolSpec::tail(Self, (@control.Control) -> (Double, Double)?) -> Double?
 

@@ -248,6 +248,33 @@ test "a range after a short pause hears an effect that did not sleep in it" {
 }
 
 ///|
+test "a voice that is no longer heard keeps an effect awake in a short pause" {
+  // Each is silent soon after its note, but its voice stays for a shape that goes on or for
+  // what it remembers. `b` comes after 8 cycles of 0.25 s.
+  let cases = [
+    // Its tone falls for 4 s behind a release of 0.15 s.
+    ("", "epiano", 4),
+    ("", "epiano", 14),
+    (
+      "sound own(pitch) { let slow = attack(0.01).release(2); output 0.2 * saw(pitch).lpf(300 + 2000 * slow) * release(0); }",
+      "own", 6,
+    ),
+    (
+      "sound own(pitch) { let w = sine(pitch); output 0.2 * (w + 0.5 * w.ago(1.0)) * release(0); }",
+      "own", 3,
+    ),
+  ]
+  for each in cases {
+    let (sound, name, pause) = each
+    let text = "\{sound} sound x(signal) { output signal * (1 - signal).ago(0.3); } bpm(960); song(section(\"a\", 8, note(\"c3*8\").s(\"\{name}\").gate(0.5).gain(0.5).x()), section(\"b\", \{pause}, s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"))"
+    let back = 8L + pause.to_int64()
+    ignore(assert_sounds_as_in_whole(text, cycles((back, 1), (back + 1L, 1)))) catch {
+      error => fail("\{name} after \{pause}\n\{error}")
+    }
+  }
+}
+
+///|
 test "a lead goes back for a section that is over only if that can come back in time" {
   // A cycle is 0.25 s, so `a` is over at 2 s and comes back at 4.25 s, when `x` sleeps.
   let text = "sound one(pitch) { output sine(pitch) * release(0); } sound x(signal) { output signal * (1 - signal).ago(0.3); } bpm(960); song(section(\"a\", 8, note(\"c4*8\").s(\"one\").x()), section(\"b\", 9, note(\"c4*8\").s(\"one\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"))"

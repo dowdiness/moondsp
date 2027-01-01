@@ -56,12 +56,14 @@ fn Cue::start_for(
   let most = key => song.range_of(key).map_or(0.0, range => range.1)
   // The sounds.
   let mut notes = 0.0
+  // How long their voices can be in use, which plays on into their effects.
+  let mut voices = 0.0
   for number, spec in playback.sounds() {
     guard song_has_pool(song, number) else { continue }
-    guard spec.tail(key => song.range_of(key)) is Some(tail) else {
-      return (0L, [spec.name])
-    }
+    let given = key => song.range_of(key)
+    guard spec.tail(given) is Some(tail) else { return (0L, [spec.name]) }
     notes = notes.max(tail)
+    voices = voices.max(spec.finishes_after(given).unwrap_or(@double.infinity))
   }
   // The effects, each with a room and a delay before it like the ones that all share.
   apply_mix(player.bus, score.info, score.tempo)
@@ -70,8 +72,9 @@ fn Cue::start_for(
   let mut effects = 0.0
   let endless = []
   let tails : Array[Double] = []
-  // How long each goes on by itself, and those whose past is no silence.
-  let rings : Array[Double] = []
+  // How long each can stay awake once nothing plays into it, and those whose past is no
+  // silence.
+  let alone : Array[Double] = []
   let restless = []
   for i, effect in written {
     let { patch, plays_into, section, hears_room, delay, .. } = effect
@@ -88,12 +91,12 @@ fn Cue::start_for(
     let own = patch.forgets_after(given)
     let before = player.bus.sends_tail(room=hears_room, delay=delay is Some(_))
     tails.push(before + own.unwrap_or(0.0) + after)
-    rings.push(
+    alone.push(
       if effect.sounds_by_itself {
         // It fades out, however loud it is.
         0.0
       } else {
-        before + patch.tail(given).unwrap_or(@double.infinity)
+        before + patch.finishes_after(given).unwrap_or(@double.infinity)
       },
     )
     if own is None {
@@ -114,13 +117,15 @@ fn Cue::start_for(
   let sleepers = if restless.is_empty() {
     []
   } else {
-    let awake = seconds_awake(written, rings, notes)
+    let awake = seconds_awake(written, alone, voices)
     restless.map(i => {
       let samples = (seconds : Double) => (seconds * rate).ceil().to_int64()
       @scheduler.Sleeper::{
         section: written[i].section,
         awake: samples(awake[i]),
-        forgets: samples(notes + effects + written[i].past()) + block,
+        // What it knows is as old as what is heard of it, and whether it sleeps is as
+        // old as the time in which it falls asleep.
+        forgets: samples((notes + effects).max(awake[i])),
       }
     })
   }
@@ -156,24 +161,19 @@ fn song_has_pool(song : @song.Song, number : Int32) -> Bool {
 
 ///|
 /// For how many seconds at most each of `effects` can stay awake once its section is over and
-/// the notes of it too, which then ring for `notes`. `rings` is how long each goes on once
-/// nothing plays into it.
+/// the notes of it too, whose voices are then in use for `voices`. `alone` is how long each
+/// stays so once nothing plays into it.
 fn seconds_awake(
   effects : ReadOnlyArray[@scheduler.PlayableEffect],
-  rings : Array[Double],
-  notes : Double,
+  alone : Array[Double],
+  voices : Double,
 ) -> Array[Double] {
-  // A tail is over at -75 dB. What keeps one awake is -80 dB of full scale, and can have
-  // started louder than that.
-  let quieter = 1.5
-  let fed = FixedArray::make(effects.length(), notes * quieter)
+  let fed = FixedArray::make(effects.length(), voices)
   let awake = FixedArray::make(effects.length(), 0.0)
   // What plays into another one comes after it.
   for i in effects.length()>..0 {
-    let over = fed[i] + rings[i] * quieter
-    // It waits for as long as one ear remembers, and a little to fade and to decide.
-    let ear = effects[i].past() - effects[i].patch.past()
-    awake[i] = over + ear + 0.02
+    // A little to fade and to decide.
+    awake[i] = fed[i] + alone[i] + 0.02
     if effects[i].plays_into is Some(into) {
       fed[into] = fed[into].max(awake[i])
     }

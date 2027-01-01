@@ -213,6 +213,50 @@ pub fn rests_in_silence(
 }
 
 ///|
+/// How much longer than a fall by 75 dB it can take until a graph takes a signal for silence.
+/// That is at -80 dB of full scale, and the fall can have started up to 30 dB above that.
+const UNTIL_QUIET : Double = 1.5
+
+///|
+/// An upper bound of the seconds from the end of a note until a graph of `nodes` is finished,
+/// as `CompiledGraph::is_voice_finished` says, but for a block. `None` if nothing says that
+/// it ever is. A graph can be silent for long before: a shape can go on behind another one
+/// that is over, and what it remembers has its time to be heard. `values` is as for `tail`.
+pub fn finishes_after(
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Double? {
+  guard hear_all(Silent, nodes, values) is Some((output, all_heard)) else {
+    return None
+  }
+  let { end, rest, .. } = all_heard[output]
+  guard rest == 0.0 else { return None }
+  let mut over = end.max(0.0) * UNTIL_QUIET
+  let mut remembered = 0.0
+  for i, node in nodes {
+    if node is (Shape(_) | Adsr(_)) {
+      over = over.max(all_heard[i].end)
+    }
+    remembered += remembered_for(node)
+  }
+  if over < never {
+    Some(over + remembered)
+  } else {
+    None
+  }
+}
+
+///|
+/// How many seconds later something that `node` keeps can be heard for the first time.
+fn remembered_for(node : DspNode[Int32]) -> Double {
+  match node {
+    Ago(longest~, ..) => longest
+    Comb(_) => 1.0 / @dsp.COMB_MIN_PITCH_HZ
+    _ => 0.0
+  }
+}
+
+///|
 /// The seconds until the end of the output.
 fn seconds_until(
   wanted : End,

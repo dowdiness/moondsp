@@ -553,6 +553,35 @@ test "a patch rests in silence unless it keeps something else" {
 }
 
 ///|
+test "a patch is finished when all its shapes are, and when what it remembers could be heard" {
+  let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => {
+    p.shape(gate=p.gate(Gate("gate")), decay=time)
+  }
+  let finishes = (build : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl]) => {
+    @graph.Patch::build(build).finishes_after(_ => None)
+  }
+  // Half as long again as its tail, as it can be that loud.
+  assert_near(finishes(p => p.sine(440.0) * fall(p, 0.3)), 0.45)
+  // The tail is 0.3, but the other shape goes on.
+  assert_near(finishes(p => p.noise() * fall(p, 0.3) * fall(p, 2.0)), 2.0)
+  // A tail of 0.55, and then it waits for 0.25.
+  assert_near(
+    finishes(p => (p.sine(440.0) * fall(p, 0.3)).ago(0.1, longest_s=0.25)),
+    1.075,
+  )
+  // Silent after 0.3, but the second one never ends.
+  assert_eq(
+    finishes(p => {
+      p.sine(440.0) *
+      fall(p, 0.3) *
+      p.shape(gate=p.gate(Gate("gate")), attack=0.1)
+    }),
+    None,
+  )
+  assert_eq(finishes(p => p.sine(440.0)), None)
+}
+
+///|
 test "what sounds for ever can forget at once" {
   assert_near(forgets_after(p => p.input() + p.constant(0.1)), 0.0)
   assert_near(forgets_after(p => p.input().crush(4.0)), 0.0)

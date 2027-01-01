@@ -47,6 +47,22 @@ pub fn[K] Patch::rests_in_silence(
 }
 
 ///|
+/// An upper bound of the seconds from the end of a note until this patch is finished, but for
+/// a block, so that a voice of it is free and an effect of it sleeps. `None` if nothing in it
+/// says that it ever is. This can be long after the `tail`. `given` is as for `tail`.
+#internal(sound_bank)
+pub fn[K] Patch::finishes_after(
+  self : Patch[K],
+  given : (K) -> (Double, Double)?,
+) -> Double? {
+  @runtime.finishes_after(self.template.graph().raw().optimized_nodes(), (
+    at,
+    param,
+    own,
+  ) => self.bindings().values(at, param, own, given))
+}
+
+///|
 /// Whether it has a `PatchBuilder::shape`.
 #internal(sound_bank)
 pub fn[K] Patch::has_shapes(self : Patch[K]) -> Bool {
