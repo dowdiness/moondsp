@@ -1,7 +1,7 @@
 # Harmony vocabulary
 
 `harmony` names chords structurally: pitch classes, chord qualities, chords,
-keys and voicings. `pattern`'s chord notation (`Cmaj7`, `{60,64,67}`) parses
+keys, scales and voicings. `pattern`'s chord notation (`Cmaj7`, `{60,64,67}`) parses
 into the same qualities and voicings.
 
 ## Identity and voiced pitches are separate
@@ -68,6 +68,28 @@ test "chord buttons follow the key" {
     Some([62, 66, 69, 73]),
   )
   @debug.assert_eq({ ..buttons, octave: 9, }.press(0), None)
+}
+```
+
+## Pads that stay in a scale
+
+A `Scale` turns a row of pads into notes that cannot be wrong. Its degrees are
+those of a `Key`, 1 for the root, and go on into the octaves on both sides.
+`Scale::quantize` moves any other note to the nearest tone, the lower one when
+two are equally near. Neither allocates, so a pad's press may call them.
+
+```mbt check
+///|
+test "eight pads in A minor pentatonic" {
+  let scale : @harmony.Scale = MinorPentatonic
+  let a3 = @pitch.MidiNote(57)
+  let pads = [
+    for pad in Int32::until(0, 8) => scale.degree_to_midi(a3, pad + 1).number
+  ]
+  @debug.assert_eq(pads, [57, 60, 62, 64, 67, 69, 72, 74])
+  // A keyboard's B3 is not in the scale: C4 is a semitone away, A3 two.
+  let a = @harmony.PitchClass::of_note(a3)
+  @debug.assert_eq(scale.quantize(a, @pitch.MidiNote(59)).number, 60)
 }
 ```
 

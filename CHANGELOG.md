@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Scales for live instruments
+
+- `@harmony.Scale` names seven scales: major, natural minor, both pentatonics, dorian, mixolydian and lydian (#722).
+  `degree_to_midi(root, degree)` is the note of a pad: degree 1 is the root, 8 is an octave up in a scale of seven tones, and
+  0 is the tone below the root. `quantize(root, note)` is the nearest tone, the lower of two equally near.
+- Both always give a tone of the scale inside MIDI and allocate nothing, so a pad's press may call them.
+
 ### A clock's block is read through the block
 
 - **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or
