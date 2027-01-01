@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A text can have 65,536 characters, where it was 8,192 (#874). Sounds, comments and the score share them. What a score
   may cost is limited as before: notes at once, control reads, notation, compiled size, the steps of its sounds and their
   past.
+- A letter typed in a long song is checked in about a fifth of the time: 56 ms where it was 296 ms, for 49,000 characters
+  in the web editor.
+- Names of names, more than 512 inside each other, are refused. JavaScript could run out of its stack with them.
 
 ### The step of a note, in a render
 

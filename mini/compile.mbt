@@ -84,12 +84,12 @@ fn ScoreInfo::to_origin_table(self : ScoreInfo) -> @song.OriginTable {
   for def in self.sources.definitions() {
     let line = self.sources.names
       .get(def.name)
-      .map(at => TextPosition(self.sources.text, at).line)
+      .map(at => self.sources.lines.position(at).line)
     definitions[def.id.serial] = { name: def.name, line, }
   }
   for stack_id, stack_branches in self.sources.branches {
     for i, branch in stack_branches {
-      let position = TextPosition(self.sources.text, branch.span.start)
+      let position = self.sources.lines.position(branch.span.start)
       branches[{ stack_id: stack_id.0, branch_index: i + 1, }] = {
         line: position.line,
         column: position.column,

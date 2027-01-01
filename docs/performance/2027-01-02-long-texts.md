@@ -5,21 +5,25 @@ was raised (#874). Measured on `3f9703fa` with the change, on WSL2.
 
 ## One letter in the editor
 
-`moon bench --target wasm-gc mini/draft_edit_benchmark.mbt`: one number of a
-song is changed, and the whole text is read and checked again. Every 1,400
-characters are a section of eight layers, none like another, with a comment on
-each. All of these songs can be played.
+`moon bench --target js mini/draft_edit_benchmark.mbt`, the build that the web
+editor has, and the same with `wasm-gc`: one number of a song is changed, and the
+whole text is read and checked again. Every 1,400 characters are a section of
+eight layers, none like another, with a comment on each. All of these songs pass
+the checks of the editor, but only the first is small enough to be compiled and
+played: a song that plays and has a longer text has more comments or sounds.
 
-| Characters | Time for a change |
-|---:|---:|
-| 5,359 | 15.5 ms |
-| 11,812 | 30.1 ms |
-| 23,898 | 66.0 ms |
-| 49,244 | 156.4 ms |
+| Characters | JS, before | JS | wasm-gc, before | wasm-gc |
+|---:|---:|---:|---:|---:|
+| 5,359 | 29.3 ms | 6.1 ms | 13.3 ms | 3.4 ms |
+| 11,812 | 60.5 ms | 11.4 ms | 27.8 ms | 6.5 ms |
+| 23,898 | 127.6 ms | 24.3 ms | 59.0 ms | 14.1 ms |
+| 49,244 | 295.7 ms | 55.9 ms | 139.5 ms | 33.8 ms |
 
-The time grows with the music in a text, a little faster than its length.
-Comments and spaces cost almost nothing (below). A song as dense as the last one
-will be felt while typing; no text could be that long before.
+"Before" is `64849b68`. Two things took most of it. The line of every step of a
+pattern was found by counting from the start of the text, so the time grew with
+the square of the length; there is now one table of lines for a text. And every
+method was looked up again for each sound that there is, to see whether the sound
+has an input with that name.
 
 ## Texts made to be slow
 
@@ -37,5 +41,12 @@ The native release command line, from start to end, at about 8,000, 32,000 and
 | brackets, or a chain of methods (nesting) | 16 ms | 17 ms | 17 ms |
 | a sound with a long sum (steps of sounds) | 726 ms, played | 9 ms | 12 ms |
 
-In the web editor, a text of more than 30,000 characters plays and is changed while it plays, in Chromium and Firefox
-(`web/live/tests/written-sounds.spec.ts`). Most of that text is comments. Not measured: how long the editor takes to draw.
+The same kinds of text in the JS build, for one letter at about 65,000
+characters: `(a+a)+(a+a)+…` is the slowest, 0.7 s, then a `let` after each `let`,
+0.2 to 0.4 s. All others take 0.3 s or less. A name of a name of a name … is
+refused when 512 are inside each other. It was not refused before, and JavaScript
+gave up at about 1,500 with "Maximum call stack size exceeded".
+
+In the web editor, a text of more than 30,000 characters plays and is changed
+while it plays, in Chromium and Firefox (`web/live/tests/written-sounds.spec.ts`).
+Most of that text is comments. Not measured: how long the editor takes to draw.

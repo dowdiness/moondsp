@@ -200,8 +200,13 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
 ///|
 test "bounded play source rejects source size and recursive depth before parsing" {
   let window = calibrated_window()
-  let oversized = "note(\"60\")" + " ".repeat(MAX_SOURCE_LENGTH)
-  assert_true(parse_play_source(oversized, query_window=window) is Err(_))
+  let score = "note(\"60\")"
+  let longest = score + " ".repeat(65536 - score.length())
+  assert_true(parse_play_source(longest, query_window=window) is Ok(_))
+  assert_true(
+    parse_play_source(longest + " ", query_window=window)
+    is Err(OverLimit(Budget(_))),
+  )
   let nested = Array::make(40, "(").join("") +
     "note(\"60\")" +
     Array::make(40, ")").join("")

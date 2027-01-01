@@ -42,7 +42,7 @@ fn MiniSources::build_step_node(
           "\{branches.length()} patterns together"
         _ => excerpt(self.text[start:written.end])
       }
-      let pos = TextPosition(self.text, start)
+      let pos = self.lines.position(start)
       Some({
         position: { at: pos.at, line: pos.line, column: pos.column, },
         code,

@@ -335,3 +335,17 @@ test "a wrong number in a sound that nothing uses is a mistake, until it is put 
   assert_true(change(draft, "decay(9999)", "decay(1)").diagnostic() is None)
   assert_eq(identities(draft), before)
 }
+
+///|
+test "a text that is too long is refused before its sounds are read" {
+  // Its first character is a mistake in a sound.
+  let text = "sound (" + "x".repeat(65536)
+  try
+    @text.read(text, @presets.standard(), @palette.Catalog::standard())
+  catch {
+    OverLimit(Budget({ budget: TextLength, .. })) => ()
+    problem => fail(problem.message())
+  } noraise {
+    _ => fail("read")
+  }
+}
