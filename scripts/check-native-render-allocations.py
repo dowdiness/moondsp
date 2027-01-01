@@ -254,11 +254,16 @@ REFERENCE_COUNTS = {
 
 PLAYER = "scripts/player_allocations"
 PLAYER_ROOT = "6player6Player15process_2einner"
+# What a pool calls for each voice if the host observes them. Another function makes it, and
+# before the render, so that nothing in a render names it.
+VOICE_OBSERVER = "16PatternScheduler11tap__voicesC"
 PLAYER_INDIRECT = (
     # These report to the host if it asked for it. What it does then is its own matter.
-    "9VoicePool15process_2einner",
     "16PatternScheduler8dispatch",
     "10FollowFeed5value",
+    "16PatternScheduler11tap__voicesC",
+    # This reports to the scheduler, see `VOICE_OBSERVER`.
+    "9VoicePool15process_2einner",
     # These ask a function of the scheduler for a value or for yes or no.
     "9VoicePool15stage__note__on",
     "9VoicePool16note__on_2einner",
@@ -290,6 +295,8 @@ C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
 DEFINITION = re.compile(r"^(?:static )?[A-Za-z_][\w\s*]*?\b(_M0\w+)\([^;{]*?\)\s*\{", re.M)
 CALL = re.compile(r"\b(\w+)\s*\(")
 CLOSURE = re.compile(r"&(\w+)\$closure\b")
+# A function that is given as it is, as in `any(Pool::sounds)`, has a name of its own for that.
+GIVEN = re.compile(r"\b(_M0\w+)\s*=\s*\([^()]*\)\s*&(\w+)\$closure\.data;")
 # Only a literal printed immediately before a terminal panic is outside playback.
 MESSAGE_BEFORE_PANIC = re.compile(
     r"moonbit_eprintln\(\(moonbit_string_t\)moonbit_string_literal_\d+\.data\);\s*(?=moonbit_panic\(\);)"
@@ -406,9 +413,19 @@ def player():
     roots = [name for name in functions if name.endswith(PLAYER_ROOT)]
     if len(roots) != 1:
         sys.exit(f"{PLAYER}: missing or ambiguous Player::process")
+    # `tap_voices` has one function inside the other, and the inner one is the observer. The
+    # outer one makes it, which shows in its body.
+    observers = [
+        name for name, body in functions.items()
+        if VOICE_OBSERVER in name and VOICE_OBSERVER not in body
+    ]
+    if len(observers) != 1:
+        sys.exit(f"{PLAYER}: missing or ambiguous observer of the voices")
+    roots += observers
+    given = {name: target for name, target in GIVEN.findall(source) if target in functions}
     return audit(functions, dict(ALIAS.findall(source)), roots,
                  NON_ALLOCATING | REFERENCE_COUNTS, "Player::process",
-                 indirect=PLAYER_INDIRECT, trusted=PLAYER_TRUSTED, required=PLAYER_REACHES)
+                 messages=False, given=given, indirect=PLAYER_INDIRECT, trusted=PLAYER_TRUSTED, required=PLAYER_REACHES)
 
 
 def reachable(functions, roots):
@@ -425,10 +442,11 @@ def reachable(functions, roots):
     return seen
 
 
-def audit(functions, aliases, roots, allowed, label, indirect=(), trusted=(), required=()):
+def audit(functions, aliases, roots, allowed, label, given={}, messages=True, indirect=(), trusted=(), required=()):
     """Whether nothing that `roots` reach can allocate. The functions of `indirect` may call
-    one that they are given: those that the program itself gives are followed from where it
-    names them. What only a `trusted` pair of caller and callee reaches is not."""
+    one that they are given: one that the program names in a function that is reached is
+    followed from there, by itself or by its name in `given`. Without `messages`, a literal
+    that is printed before a panic does not count. What only a `trusted` pair of caller and callee reaches is not."""
     seen = set()
     pending = list(roots)
     offending = []
@@ -437,8 +455,11 @@ def audit(functions, aliases, roots, allowed, label, indirect=(), trusted=(), re
         if name in seen:
             continue
         seen.add(name)
-        body = MESSAGE_BEFORE_PANIC.sub("", functions[name])
+        body = functions[name]
+        if not messages:
+            body = MESSAGE_BEFORE_PANIC.sub("", body)
         pending.extend(each for each in CLOSURE.findall(body) if each in functions)
+        pending.extend(given[each] for each in re.findall(r"\w+_2eclo\w*", body) if each in given)
         if any(each in name for each in indirect):
             body = body.replace("->code(", "->")
         if "->code" in body or re.search(r"\(\*\w+\)\s*\(", body):
@@ -468,11 +489,12 @@ def score_kernel(path):
     if len(roots) != 1:
         sys.exit("missing or ambiguous native score probe")
     if not audit(functions, dict(ALIAS.findall(source)), roots,
-                 NON_ALLOCATING | REFERENCE_COUNTS, "score kernel"):
+                 NON_ALLOCATING | REFERENCE_COUNTS, "score kernel", messages=False):
         sys.exit(1)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--score-kernel":
         score_kernel(sys.argv[2])
-    main()
+    else:
+        main()

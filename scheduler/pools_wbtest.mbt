@@ -146,3 +146,27 @@ test "a row has room for the sound with the most controls" {
   assert_eq(rows[3].serials[2], 5L)
   assert_eq(rows[3].serials[controls.length() + 6], 0L)
 }
+
+///|
+test "a sound with another patch is asked again what its notes need to know" {
+  let ctx = @moondsp.DspContext(
+    sample_rate=@moondsp.SampleRate(8000.0),
+    block_size=64,
+  )
+  let plain = sound("a", 100.0)
+  let quiet = {
+    ..plain,
+    patch: @moondsp.Patch::build(patch => {
+      patch.oscillator(100.0, waveform=Saw) *
+      patch.param(@control.Control::Gain, default=0.25)
+    }),
+  }
+  let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
+    plain,
+  ])
+  let gain = () => scheduler.compiled.pools[0].layout.defaults.gain
+  scheduler.prepare_pools([quiet]).commit()
+  assert_true(gain().unwrap_or(1.0) == 0.25)
+  scheduler.prepare_pools([plain]).commit()
+  assert_true(gain().unwrap_or(1.0) == 1.0)
+}

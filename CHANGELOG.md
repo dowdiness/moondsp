@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Held notes, in a render
 
 - A note with `.hold`, or with `.decay` and no `.sustain`, allocated on the audio thread when it started. Its sound is now
-  asked before (#749). The native check of a render covers `Player::process` whole: every path of it through the score, the
-  voices, the effects and the mix.
+  asked before (#749). So did a player whose clock came to its end.
+- The native check of a render covers `Player::process`: the score, the voices, the effects and the mix, and what reports
+  the voices to the host.
 
 ### The step of a note, in a render
 

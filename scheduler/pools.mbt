@@ -20,9 +20,18 @@ pub(all) struct PoolSpec {
 }
 
 ///|
+/// The controls of an envelope, without its hold.
+let shape_parts : ReadOnlyArray[@control.Control] = [
+  Attack,
+  Decay,
+  Sustain,
+  Release,
+]
+
+///|
 /// Whether a score shapes its notes by the parts of one envelope.
 fn PoolSpec::takes_shape(self : PoolSpec) -> Bool {
-  self.patch.takes_shape(hold=Hold, parts=[Attack, Decay, Sustain, Release])
+  self.patch.takes_shape(hold=Hold, parts=shape_parts)
 }
 
 ///|
@@ -160,13 +169,7 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
     }
   }
   let keys = spec.keys()
-  let parts : ReadOnlyArray[@control.Control] = [
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-  ]
-  let takes_hold = parts.all(part => {
+  let takes_hold = shape_parts.all(part => {
     spec.patch.bindings().bindings(part) is Some(_)
   })
   {
