@@ -100,6 +100,12 @@ test "a control moves a ringing tail and leaves its modes alone" {
     assert_true(energy(before[EDIT:]) > 1.0e-4)
     assert_eq(moved[:EDIT], before[:EDIT])
     assert_eq(moved[EDIT:].to_owned(), before[EDIT:].map(x => x * 0.5))
+    // A later strike has the new value too.
+    let twice = struck(plate([440.0, 1230.0]), block~, again=true)
+    let after = struck(plate([440.0, 1230.0]), block~, again=true, edit=runtime => {
+      ignore(runtime.set("pickup", 0.5))
+    })
+    assert_eq(after[EDIT:].to_owned(), twice[EDIT:].map(x => x * 0.5))
   }
 }
 
@@ -132,6 +138,20 @@ test "a swap ends a ringing tail, also when the modes and the names stay" {
       assert_eq(faded[EDIT + 256:].to_owned(), cut[EDIT + 256:].to_owned())
     }
   }
+}
+
+///|
+test "after a swap a control goes by the name in the first patch, until it is bound again" {
+  let renamed = plate([440.0], pickup="output")
+  ignore(
+    struck(plate([440.0]), edit=runtime => {
+      runtime.swap(renamed)
+      runtime.process()
+      assert_true(runtime.set("pickup", 0.5) is UnknownKey)
+      assert_true(runtime.set("output", 0.5) is UnknownKey)
+      assert_true(runtime.rebind(renamed).set("output", 0.5) is Applied)
+    }),
+  )
 }
 
 ///|

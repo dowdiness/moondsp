@@ -1116,9 +1116,9 @@ Current semantics:
 
 - `swap(replacement, crossfade_samples?)` compiles `replacement` against the
   runtime's context and channel count, and stages it for the next `process()`
-  call, raising `PatchSwapError`: `Compile(PatchCompileError)` (including
-  `WrongChannels` when channel counts differ) or `NegativeCrossfade` for a
-  negative crossfade.
+  call, raising `PatchSwapError`: `RecompileRejected(PatchCompileError)` (including
+  `WrongChannels` when channel counts differ), `NegativeCrossfade` for a
+  negative crossfade, or `PendingSwap` while another swap is under way.
 - replacement patches must match the active runtime's compile-time sample rate,
   block capacity, and output channel count.
 - `process()` runs only the active graph when no swap is pending (`is_switching()`
@@ -1160,8 +1160,7 @@ Current limits and browser proofs:
 #### What an edit does to a sound that still rings
 
 `graph/graph_ringing_tail_test.mbt`, `voice/shared_body_tail_test.mbt` and
-`scheduler/pools_wbtest.mbt` hold these, in blocks of 64
-and 128 samples:
+`scheduler/pools_wbtest.mbt` hold these:
 
 | Edit | The tail | Later notes |
 |---|---|---|
@@ -1172,7 +1171,8 @@ and 128 samples:
 | Another patch, body or name for a sound of a playing score | goes on unchanged, to its end | with the new sound |
 
 A swap treats all replacements alike: one more mode, one less, another name, or the very same
-patch. To keep what rings, as a live edit does, play the old runtime to its end beside the new
+patch. Controls keep the names of the first patch: one that only the replacement names is an
+`UnknownKey`, until `PatchRuntime::rebind(replacement)`. To keep what rings, as a live edit does, play the old runtime to its end beside the new
 one. `PatternScheduler` does so for up to 64 sounds.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
