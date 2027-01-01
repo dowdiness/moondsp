@@ -90,7 +90,7 @@ test "a call that sets several things is one step" {
   let steps = info.sources
     .step_root(None)
     .unwrap()
-    .steps(EventsPerBlock, 1.0, @score.QueryCosts())
+    .steps(QueryWork, 1.0, @score.QueryCosts())
   assert_eq(steps.map(step => step.code), [
     "s(\"bd\")", ".lpf(800, 1)", ".hpf(100, 1)",
   ])

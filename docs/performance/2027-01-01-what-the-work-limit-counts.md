@@ -43,14 +43,14 @@ The limits were lifted in a copy of the sources for what they refuse: `PLAYBACK_
 | 95 layers | 111 | 158 | 120 | pattern work |
 | 117 layers | 122 | 179 | 135 | pattern work |
 | 244 notes begin in each block | 1,304 | 1,924 | 1,531 | |
-| The same after 29 `.rev()` | 1,513 | 2,189 | 1,684 | pattern steps |
+| The same after 29 `.rev()` | 1,513 | 2,189 | 1,684 | pattern work, and pattern steps |
 | 203 lookups, 0 or 1 note | 36 | 54 | 39 | |
 | 2,003 lookups, 1 note | 142 | 183 | 167 | notes at once |
 | 20,003 lookups, 10 notes | 959 | 1,239 | 1,251 | notes at once |
 | 200,003 lookups, 100 notes | 8,295 | 10,971 | 11,095 | notes at once |
 
 Without its notes, reading was timed by itself in Node 24, at 1000 bpm, for about 30 scores with each kind of transform that the other limits let through.
-A visit, which is a lookup or a step, took 10 to 63 ns, the most in the shipped songs. One score was outside that, with 105 ns: 244 notes and hardly a visit beside them, so it is the notes that cost. In the table a lookup of a rest takes 41 to 61 ns and a step 22 to 37 ns.
+A visit, which is a lookup or a step, took 10 to 63 ns, the most in the shipped songs. One score was outside that, with 105 ns: 244 notes and hardly a visit beside them, so it is the notes that cost. In the table a lookup of a rest takes 41 to 68 ns and a step 22 to 37 ns.
 In the slowest browser a lookup takes 1.3 times as long as in Chromium. At 80 ns, 3,500 of each are 0.56 ms, 21% of a block.
 
 A note that begins takes 5 to 8 µs, with what it sounds: 256 of them are 50 to 76% of a block. That limit came with `c6277496`
@@ -73,7 +73,7 @@ it is the limit of 256 notes that is near what Firefox can do.
 
 - The engine's program, given the same texts without the editor, played and refused the same ones as the command without the count.
 - No score was refused for lookups or steps. The highest that was accepted had 31% of the lookups and 78% of the steps.
-- Six lines of `note("40 43 47 50")` with `.off`, `.superimpose` and `.jux` are refused today (122%). Without the count, nine are accepted and ten are not (notes at once).
+- Five lines of `note("40 43 47 50")` with `.off`, `.superimpose` and `.jux` are refused today (101%). Without the count, nine are accepted and ten are not (notes at once).
 - `let b = a + a; …`, 40 times, is refused without the count as with it.
 - This was not tried without the count of notes from the text. That count stays needed, because it refuses a score before it is compiled, and names the line.
 
@@ -95,6 +95,17 @@ Measured on 2027-01-02, after the change and after #895, which does not touch th
 
 Before that the editor reads the edit, checks the limits and draws the signals. In Node 24, 50 edits, two runs: 5.8 and 5.9 ms with four such lines, 9.9 ms with eight
 (at most 14.6), and 53 ms with "long" (at most 74).
+
+The count also stood in front of the drawing of signals, which has a limit of its own, but a high one. Of texts made to be costly, in the editor's JavaScript in Node 24:
+
+| Doubled by `a + a` | Curves | Time for each edit | Size |
+|---|---:|---:|---:|
+| `note("~")` with 24 signals, 256 times | 6,144 | 2.6 s | 11.2 MB |
+| `note("60").slow(64)` with 24 signals, 64 times | 1,536 | 0.65 s | 2.8 MB |
+| `note("60")` with 6 signals, 16 times | 96 | 37 ms | 0.2 MB |
+
+That time is spent in a worker, not in the one that plays, but the editor knows later what an edit did. The first two were refused, so they took this only once, when the
+text was opened. Nothing limits the curves yet.
 
 Unconfirmed: whether a plugin, which renders in the host's callback, can afford the same.
 

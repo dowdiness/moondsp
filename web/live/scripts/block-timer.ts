@@ -11,15 +11,15 @@ self.onmessage = ({ data }: MessageEvent<{ module: WebAssembly.Module; text: str
   if (refusal) return postMessage({ refused: refusal.message });
   const render = (milliseconds: number) => {
     const start = performance.now();
-    let blocks = 0, longest = 0, now = start;
+    let blocks = 0, longestOfSixteen = 0, now = start;
     while (now - start < milliseconds) {
       for (let i = 0; i < BLOCKS_AT_A_TIME; i++) program.process();
       blocks += BLOCKS_AT_A_TIME;
       const then = now;
       now = performance.now();
-      longest = Math.max(longest, (now - then) / BLOCKS_AT_A_TIME);
+      longestOfSixteen = Math.max(longestOfSixteen, (now - then) / BLOCKS_AT_A_TIME);
     }
-    return { mean: (now - start) / blocks, longest };
+    return { mean: (now - start) / blocks, longestOfSixteen };
   };
   render(300);
   postMessage(render(data.milliseconds));

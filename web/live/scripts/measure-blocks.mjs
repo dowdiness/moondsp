@@ -57,9 +57,9 @@ try {
     // With an empty cache: WebKit refuses a worker that the server answers with 304, which has no headers.
     const page = await browser.newPage();
     await page.goto(`${server.resolvedUrls.local[0]}favicon.svg`);
-    const { refused, mean, longest } = await page.evaluate(time, { text: source, milliseconds: Number(milliseconds) });
+    const { refused, mean, longestOfSixteen } = await page.evaluate(time, { text: source, milliseconds: Number(milliseconds) });
     console.log(JSON.stringify({ browser: name, text, ...(refused ? { refused } : {
-      microseconds: Math.round(1000 * mean), ofBlock: `${(100 * mean / BLOCK_MS).toFixed(1)}%`, longest: Math.round(1000 * longest),
+      microseconds: Math.round(1000 * mean), ofBlock: `${(100 * mean / BLOCK_MS).toFixed(1)}%`, longestOfSixteen: Math.round(1000 * longestOfSixteen),
     }) }));
     await page.close();
   }

@@ -578,28 +578,15 @@ test "many layers are judged by the notes that a block meets" {
 
 ///|
 test "going through the same notes again and again is limited" {
-  let source = "note(\"60\").fast(22000)" + ".rev()".repeat(29)
-  guard live(source) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  let reversed = times => {
+    live("note(\"60\").fast(22000)" + ".rev()".repeat(times))
+  }
+  assert_true(reversed(12) is Accepted(_))
+  guard reversed(13) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected too many steps")
   }
   assert_eq(detail.budget, QueryPasses)
-}
-
-///|
-test "a pattern that doubles again and again is refused by its text" {
-  let doubled = leaf => {
-    let lets = Array::makei(14, i => "let a\{i + 1} = a\{i} + a\{i};")
-    live("let a0 = \{leaf};\n\{lets.join("\n")}\na14")
-  }
-  guard doubled("note(\"60\")")
-    is Refused(Unready(OverLimit(Budget(detail)), _)) else {
-    fail("expected too many notes at once")
-  }
-  assert_eq(detail.budget, EventsPerBlock)
-  assert_true(
-    doubled("silence()")
-    is Refused(Unready(OverLimit(Exhausted(Construction, _)), _)),
-  )
+  assert_eq(detail.limit, 3500.0)
 }
 
 ///|

@@ -20,6 +20,23 @@ fn admit(draft : Draft) -> Array[@song.Spending] raise {
 }
 
 ///|
+test "a score that is not checked as text may still look up only so much in a block" {
+  // 1,000 steps in each cycle, and 2/45 of a cycle in a block.
+  let song = times => {
+    PlaybackInput::text("note(\"60\{" ~".repeat(999)}\").fast(\{times})").to_song()
+  }
+  ignore(song(36).compile(request()))
+  let over = try song(90).compile(request()) catch {
+    @song.SongProblem::OverLimit(Budget(over)) => over
+    error => raise error
+  } noraise {
+    _ => fail("expected a refusal")
+  }
+  assert_eq(over.budget, QueryCalls)
+  assert_eq(over.limit, 3500.0)
+}
+
+///|
 /// What the source spends, or `None` when it is refused.
 fn spendings_of(text : String) -> Array[@song.Spending]? raise {
   let spendings = admit(Draft(text)) catch {
