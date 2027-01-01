@@ -90,6 +90,32 @@ pub fn encode_name(name : String) -> String {
 }
 
 ///|
+/// The name that `encode_name` encoded, or `encoded` itself where no name encodes to it.
+pub fn decode_name(encoded : String) -> String {
+  let name = StringBuilder()
+  // Codes stand between two dots, so every second piece is one.
+  let mut is_code = false
+  for piece in encoded.split(".") {
+    if is_code {
+      let code = @string.parse_int(piece, radix=16) catch {
+        _ => return encoded
+      }
+      guard code is (0..<=0xFFFF) else { return encoded }
+      name.write_char(code.unsafe_to_char())
+    } else {
+      name.write_view(piece)
+    }
+    is_code = !is_code
+  }
+  let name = name.to_string()
+  if encode_name(name) == encoded {
+    name
+  } else {
+    encoded
+  }
+}
+
+///|
 fn validate_id_value(value : String) -> String raise StableIdError {
   guard !value.is_empty() else { raise EmptyId }
   for index in 0..<value.length() {

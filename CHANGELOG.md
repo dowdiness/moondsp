@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - While a song plays, the playback details of the web editor say which cycle each part is in, as in `verse: cycle 5`. That is
   the number for `.loopCycle(...)` in its section. `Player::playing_parts` and four exports of the browser package give it
-  (#726).
+  (#726). `@identity.decode_name` gives back a name that `encode_name` encoded.
 
 ### A clock's block is read through the block
 

@@ -29,7 +29,7 @@ let playing_parts : Ref[Array[@player.PlayingPart]] = Ref([])
 
 ///|
 /// Find the parts of the song that play at the next unrendered sample, and give their number.
-/// The exports below read them, as they are written in the song.
+/// The exports below read them, as they are written in the song, and give 0 past the last.
 #export_name("player_parts")
 pub fn player_parts() -> Int32 {
   playing_parts.val = playback_host.state
@@ -42,19 +42,22 @@ pub fn player_parts() -> Int32 {
 /// The cycle that a part is in, from 0.
 #export_name("player_part_cycle")
 pub fn player_part_cycle(index : Int32) -> Double {
-  playing_parts.val[index].cycle.to_double()
+  playing_parts.val.get(index).map_or(0.0, part => part.cycle.to_double())
 }
 
 ///|
 #export_name("player_part_id_length")
 pub fn player_part_id_length(index : Int32) -> Int32 {
-  playing_parts.val[index].id.length()
+  playing_parts.val.get(index).map_or(0, part => part.id.length())
 }
 
 ///|
 #export_name("player_part_id_char")
 pub fn player_part_id_char(index : Int32, at : Int32) -> Int32 {
-  playing_parts.val[index].id[at].to_int()
+  playing_parts.val
+  .get(index)
+  .bind(part => part.id.get(at))
+  .map_or(0, unit => unit.to_int())
 }
 
 ///|

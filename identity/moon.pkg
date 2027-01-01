@@ -1,4 +1,8 @@
 import {
+  "moonbitlang/core/string",
+}
+
+import {
   "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck" @cqc,
 } for "test"

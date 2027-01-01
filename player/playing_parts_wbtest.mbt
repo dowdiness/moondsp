@@ -20,6 +20,9 @@ test "a part tells the cycle that it is in, from 0" {
   let song = "song(bpm(1000), section(\"a\", 8, note(\"60\")), section(\"b\", 6, note(\"62\")), part(\"p\", \"a\"), part(\"verse-2\", \"b\"))"
   let cue = tracked(player, song)
   assert_eq(parts_of(player), [])
+  cue.replace()
+  assert_eq(player.state(), Ready)
+  assert_eq(parts_of(player), [])
   cue.start()
   assert_eq(parts_of(player), ["p 0"])
   play_to(player, 7.99)
@@ -63,6 +66,8 @@ test "a later pass of a song that repeats counts as the first, at any tempo" {
     "song(bpm(\{bpm}), section(\"a\", 5/2, note(\"60\")), section(\"b\", 2, note(\"62\")), part(\"p\", \"a\"), part(\"q\", \"b\")).repeat()"
   }
   tracked(player, song(1000)).start()
+  play_to(player, 4.5)
+  assert_eq(parts_of(player), ["p 0"])
   // A pass has 4.5 cycles, so this is 4.2 in the third.
   play_to(player, 13.2)
   assert_eq(parts_of(player), ["q 1"])
@@ -99,4 +104,16 @@ test "the cycle that is told is the one that loopCycle repeats" {
   tracked(player, song("\{melody}.loopCycle(\{cycle})")).start()
   play_to(player, 9.1)
   assert_eq(pitches[pitches.length() - 1], heard_last)
+}
+
+///|
+test "a part is told as the song writes it" {
+  let player = test_player(block_size=128)
+  for name in ["verse 2", "v.1", "café", "サビ", "🎹", "a.e9.b"] {
+    tracked(
+      player,
+      "song(bpm(1000), section(\"a\", 1, note(\"60\")), part(\"\{name}\", \"a\"))",
+    ).start()
+    assert_eq(parts_of(player), ["\{name} 0"])
+  }
 }

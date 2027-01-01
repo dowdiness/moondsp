@@ -966,7 +966,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 | `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
 | `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
 | `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
-| `player_parts()` | Finds the parts of the song that play at that position and returns how many. `player_part_cycle(i)` is the zero-based cycle that a part's section is in, as `loopCycle` counts, and `player_part_id_length(i)` and `player_part_id_char(i, at)` spell its ID. None between parts, before the start, after the end and in a pattern. It allocates |
+| `player_parts()` | Finds the parts of the song that play at that position and returns how many. `player_part_cycle(i)` is the zero-based cycle that a part's section is in, as `loopCycle` counts, and `player_part_id_length(i)` and `player_part_id_char(i, at)` spell its ID as the song writes it; past the last part they return 0. None between parts, before the start, after the end and in a pattern. It allocates |
 | `player_rejected_count()` | Notes dropped since the last transport reset because an onset value was out of range or its voice pool could not play it. Pause and Ended retain the count. Starting a new run or stopping clears it. |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
