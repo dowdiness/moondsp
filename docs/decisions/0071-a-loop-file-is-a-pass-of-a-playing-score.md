@@ -35,10 +35,14 @@ scores:
 
 ## Impact
 
+- Only a score that repeats has a loop.
+- Two passes of a score can differ slightly. The file is one of them.
 - The score is played a second time.
 - With a ring of over a minute, settling stops after a minute, and the command warns that the
   join may not be exact.
 
 ## Open
 
-- Unconfirmed: how the joins sound. Measurements are recorded, and no listening is.
+- Unconfirmed: which six scores were measured, and against what. The numbers are known only from
+  the removed ADR-0057.
+- Unconfirmed: how the joins sound. No listening is recorded.

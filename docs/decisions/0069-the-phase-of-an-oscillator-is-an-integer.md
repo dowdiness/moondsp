@@ -26,7 +26,8 @@ oscillator does not move the phase at all ([record](../performance/float-study/R
 ## Impact
 
 - Adding steps loses nothing.
-- A frequency is rounded to a multiple of 11.2 µHz at 48 kHz. An oscillator below that stands still.
+- A frequency is cut down to a multiple of 11.2 µHz at 48 kHz, so an oscillator is up to that
+  much slow. One below it stands still.
 - A frequency that is read back can differ a little from the one that was given.
 
 ## Open

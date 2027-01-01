@@ -41,6 +41,6 @@ of notes that sound already, so each piece could be matched to its voice. That f
 
 ## Open
 
-- Unconfirmed: the time that reading takes in a browser. It was measured in a native prototype
-  only, at about 41 ns for a block.
+- Unconfirmed: the time that reading takes today, and in a browser. Only a native prototype of
+  October 2026 was measured, at about 41 ns for reading one function.
 - Left out of this decision: a control whose change starts anew with each note.

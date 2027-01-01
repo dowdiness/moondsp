@@ -31,8 +31,8 @@ the others. This had two faults:
 ## Impact
 
 - The same score takes 2.7 seconds ([record](../performance/2026-12-24-layers-in-one-performance.md)).
-- A level includes ducking and stolen voices. It does not include the room, the delay or the
-  master, and the report says so.
+- A level includes ducking and stolen voices. It does not include the sounds after a phrase,
+  such as `.echo(0.3)`, the room, the delay or the master. The report says so.
 - A quiet voice in a loud body that an instrument shares measures quieter than it sounds.
 
 ## Open

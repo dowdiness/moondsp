@@ -375,6 +375,8 @@ fn SampleStore::scalar_length(
 ///|
 /// Protect contiguous space for an entry's first load without publishing PCM.
 /// The initial waveform may be shorter (e.g. resampling rounds down).
+/// Where there is no room for a stereo recording, do not store it in mono instead: what its
+/// sides have with opposite signs would be silent.
 pub fn SampleStore::reserve(
   self : SampleStore,
   layout~ : PcmLayout,

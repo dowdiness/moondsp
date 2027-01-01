@@ -1,6 +1,6 @@
 ///|
 /// Every time transform maps outer time to child time piecewise
-/// as `a·t + b`. `tm_reference` writes those maps on their own,
+/// as `a·t + b`. `tm_reference` writes those maps down again,
 /// independently of the code under test, and the tests below check random
 /// chains of transforms against it, for event queries and for bus signals
 /// alike.

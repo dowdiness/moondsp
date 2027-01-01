@@ -1,5 +1,6 @@
 ///|
 /// Public ADSR stage names for diagnostics and tests.
+/// They have no payload: changing one in a tick would then allocate on Wasm-GC.
 #derive(Eq)
 pub enum EnvStage {
   Idle
