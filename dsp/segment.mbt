@@ -1,6 +1,6 @@
 ///|
 /// A straight line from `from` to `end` over `ticks` ticks of `step`, counted
-/// down (ADR-0044 decision 4). A tick plays `end − left·step` for the ticks
+/// down. A tick plays `end − left·step` for the ticks
 /// still `left` after it: nothing accumulates, the last tick is `end`
 /// exactly, and the values are monotone, because a rounded product and a
 /// rounded difference are monotone in `left`. The line is not biased toward

@@ -39,7 +39,7 @@ test "property: a slow LFO tracks elapsed time in either direction within a unit
     }
     let travel = freq * frames.to_double() / hz
     // Every step, the first included, plays up to one unit (2⁻³² turn)
-    // short of the turns asked for (ADR-0044 decision 1).
+    // short of the turns asked for.
     let error = (osc.phase() - start - travel).abs()
     assert_true(error <= (frames + 1).to_double() * 0x1.0p-32)
   })

@@ -1,5 +1,6 @@
 ///|
 /// Thin wrapper around `FixedArray[Float]` for DSP block processing.
+/// `Float` and not `Double`: ADR-0068.
 struct AudioBuffer {
   data : FixedArray[Float]
 }

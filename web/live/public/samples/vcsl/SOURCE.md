@@ -1,7 +1,7 @@
 # Built-in bank recordings
 
 These nine files are the recorded samples of moondsp's built-in sample bank
-(`@sound.Sample`, ADR-0026). Each name gives the instrument and the measured
+(`@palette.Sample`). Each name gives the instrument and the measured
 root pitch, which is the pitch `s("name")` plays. `s` stands for a sharp, so
 `fs5` is F#5.
 

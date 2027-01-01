@@ -7,8 +7,8 @@
 ///   push, zero environment copying, zero scratch slots).
 /// - All controls (`SetControl`, `FollowSignal`, and `ModulateControl`) are
 ///   recorded in exact outer-to-inner nesting order in a unified `ControlLayer`
-///   trail and evaluated at each event's `part.start`, preserving ADR-0019 and
-///   ADR-0024 nesting and multi-bus multiplication semantics.
+///   trail and evaluated at each event's `part.start`. They nest and multiply
+///   as control buses do.
 /// - Zero-cost newtype IDs (`InstructionId`, `SoundId`, `ControlSlot`, `BusId`,
 ///   `AtomId`, `AnchorId`, `RetriggerId`, `ControlMask`), `#valtype` `Affine` /
 ///   `TrailRange` / `TrailMarks`, and labeled `Instruction` payloads make every

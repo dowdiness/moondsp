@@ -1,5 +1,5 @@
 ///|
-/// codec/wav — a pure MoonBit WAV decoder and encoder for offline use (ADR-0036).
+/// codec/wav — a pure MoonBit WAV decoder and encoder for offline use.
 ///
 /// `decode` reads RIFF and RIFX files in six sample formats; `encode` writes RIFF.
 /// Samples are interleaved, finite Doubles with nominal full scale ±1. The

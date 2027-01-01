@@ -12,7 +12,7 @@ export type PlayerSnapshot = Readonly<{
 }>;
 /**
  * The player's refusal of a command: `restart-required` when only Restart can
- * play the submitted song (ADR-0033), `rejected` for anything else.
+ * play the submitted song, `rejected` for anything else.
  */
 export type Refusal = Readonly<{ kind: "rejected" | "restart-required"; message: string }>;
 export type PlayerReceipt = Readonly<{ id: number }> & (Readonly<{ kind: "accepted" }> | Refusal);

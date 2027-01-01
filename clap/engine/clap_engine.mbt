@@ -91,7 +91,7 @@ struct ClapSynth {
   mut last_frame_count : Int32
   /// Each host parameter's value, indexed by parameter id. The voice
   /// parameters are buses: every sounding voice follows them, including its
-  /// release tail (ADR-0019 Decision 1). Master gain scales the output.
+  /// release tail. Master gain scales the output.
   params : FixedArray[Double]
   /// The controls of the next note, over `params`.
   note : ClapNote

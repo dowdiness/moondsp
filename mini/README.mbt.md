@@ -176,7 +176,7 @@ identities of its parts. Later edits leave that input intact.
 On success, `info` describes the tempo, loop or song layout, part outline,
 warnings, layers and effects, and `spendings` says how much the text spends of
 each budget that decided it. A song's identities follow its declared
-part IDs and section names (ADR-0032). `PlaybackInput::compile_program()`
+part IDs and section names. `PlaybackInput::compile_program()`
 produces a `@score.ScoreProgram` for inspecting or querying a tracked pattern
 or song via `@score.ScoreVM`.
 
@@ -188,7 +188,7 @@ bucket count, source failure or failed time query.
 
 `PlaybackInput::text(text)` is the input a Draft with no history would
 prepare, for a caller that keeps no Draft: its events carry origins local to
-that text, which no other Draft can locate (ADR-0040).
+that text, which no other Draft can locate.
 
 `identities()` gives the numbers of an input, and `PlaybackInput::identified(text, identities, catalog~)`
 makes the same input from them in another instance of the program. The two belong

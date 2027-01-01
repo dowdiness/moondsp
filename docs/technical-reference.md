@@ -178,7 +178,7 @@ phase += freq / sample_rate
 if phase >= 1.0: phase -= 1.0
 ```
 
-`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn (ADR-0044). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Triangle, and Saw away from its edge, round once to `Float`, within 2⁻²⁵, and Square between its edges is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN.
+`dsp`'s `Oscillator` holds its phase as Q0.32, a `UInt` fraction of a turn that wraps by overflow, and `PhaseStep` as a two's-complement `Int` in [−½, ½) turn ([ADR-0069](decisions/0069-the-phase-of-an-oscillator-is-an-integer.md)). A step is `freq / sample_rate` truncated toward zero to whole units of 2⁻³² turn, then folded: within one unit, `sample_rate / 2³²` Hz (11.2 µHz at 48 kHz), of the turns asked for, up to one unit slow below half a turn, and zero under one unit. `PhaseStep::from_hz(freq_hz, sample_rate)` prepares it in `Double`; `PhaseStep::from_float_turns` converts a `Float` on the audio path, where NaN or an infinity is a zero step. The sine is `trig`'s `sine_of_q32`, a binary32 polynomial within 2.1e-7 of `sin`; Triangle, and Saw away from its edge, round once to `Float`, within 2⁻²⁵, and Square between its edges is exact. A phase offset (`tick_waveform_offset`) converts to Q0.32 as a step does and is read, never stored; a non-finite offset makes that sample NaN.
 
 The waveform is a function of `phase ∈ [0, 1)`, here with sharp edges:
 
@@ -277,7 +277,7 @@ Linear ADSR with four stages:
 Graph `Adsr` stage times are authored in **seconds**. `StageTime` converts
 each time to a whole number of samples, `⌈seconds · sample_rate⌉`, and
 refuses one that is not finite, is negative, or is longer than 2³¹ − 1
-samples at the rate. `@dsp.Adsr` runs in `Float` (ADR-0044 decision 4). Each
+samples at the rate. `@dsp.Adsr` runs in `Float` ([ADR-0068](decisions/0068-audio-is-calculated-in-float.md)). Each
 moving stage is a straight line counted down to its end:
 
 ```
@@ -348,8 +348,8 @@ because its comb/allpass read model is different.
 
 ### 2.5 Parameter Smoothing and Ramps
 
-Prevent clicks/pops when parameters change abruptly (ADR-0044 decisions 4
-and 5). `StepSmoother` glides a `PhaseStep` one-pole toward its target. Its
+Prevent clicks/pops when parameters change abruptly.
+`StepSmoother` glides a `PhaseStep` one-pole toward its target. Its
 step is an exact Q0.32 integer; each sample moves it by the share of the
 distance plus a carried fraction, truncated to whole units, so it is
 monotone, never stalls and ends on its target. Its time constant is a parsed
@@ -443,8 +443,7 @@ Executable form (interpreter loop or generated code)
 In the concrete library API, the pipeline is
 `Patch[K] → PatchRuntime(patch, context, channels?) → PatchRuntime[K]`, with
 `AnalyzedGraph` maintained internally behind `graph/internal/` as the
-compilation exchange boundary. See ADR-0010 and ADR-0043 for
-the boundary contract, `docs/external-dsl-lowering.md` for the external
+compilation exchange boundary. See `docs/external-dsl-lowering.md` for the external
 DSL lowering contract, `docs/mini-graph-authoring-boundary.md` for Mini
 `ControlMap` integration with graph templates, and
 `docs/editor-audio-preview-handoff.md` for editor-facing preview ownership and
@@ -630,8 +629,7 @@ The current repository already implements:
   `WrongChannels` when the output has another count; a mono host can require
   this once, when it prepares the patch. A `Patch[K]` pairs the typed
   authoring graph with its validated control bindings and internal `AnalyzedGraph`
-  IR; an uncontrolled patch has type `Patch[Unit]` and compiles directly. See
-  ADR-0010, ADR-0014, and ADR-0043 for the boundary and diagnostic contracts.
+  IR; an uncontrolled patch has type `Patch[Unit]` and compiles directly.
 - Internal analysis (`graph/internal/`) captures the authoring graph, static rate
   classification (`Constant` / `ControlRate` / `AudioRate`), the optimizer's map
   from authoring nodes to optimized nodes, and the optimized node array; patches of
@@ -675,9 +673,9 @@ Current graph node support:
 - `Delay`
 - `Gain`
 - `Mix`
-- `Calculate`: `a * b`, `a / b`, `a.max(b)` and `a.min(b)` of two signals, exact at each sample. A divisor nearer to 0 than 0.001 counts as 0.001 on its side (ADR-0063)
+- `Calculate`: `a * b`, `a / b`, `a.max(b)` and `a.min(b)` of two signals, exact at each sample. A divisor nearer to 0 than 0.001 counts as 0.001 on its side
 - `Clip`
-- `Waveshape`: `warm`, `fold` and `crush` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample (ADR-0061)
+- `Waveshape`: `warm`, `fold` and `crush` take their amount as a filter takes its cutoff, a number, a bound parameter or a `Signal[K]`, read every sample. It runs as a `@dsp.Waveshaper`, which gives the average of its curve since the last sample
 - `SampleHold`: `rate` takes its rate the same way. It runs as a `@dsp.SampleHold`, whose moments fall between samples. A rate outside 0.1 Hz to the sample rate counts as the nearest end
 - `Pan`
 - `StereoMixDown`
@@ -793,7 +791,7 @@ Current settable-parameter matrix:
 | `Constant` | `Value` | Finite values only |
 | `Oscillator` | none | The frequency is an input: a bound one is the `Value` of its `Param` node |
 | `Noise` | none | No runtime seed update yet |
-| `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end (ADR-0026). The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
+| `SamplePlayer` | `Sample`, `Pitch`, `Speed`, `Begin`, `End` | Sample number, MIDI pitch, speed, begin, end. The number is a whole number from 0; begin and end lie in `[0, 1]`; pitch and speed are finite. The player reads the number, begin and end when it starts a waveform, after a reset or when the number changes; pitch and speed apply while it plays |
 | `Adsr` | `Attack`, `Decay`, `Sustain`, `Release` | Attack seconds, decay seconds, sustain level, release seconds. Times must be finite, nonnegative and at most 2³¹ − 1 samples at the compile-time sample rate (rounded up to whole samples); sustain is in `[0, 1]`. Parameter changes preserve the level and go on at the new lengths for the share of the stage left (a sustain level that leaves a decay nothing to cover is taken at once); note-on applies settings before opening the gate. |
 | `Shape` | `Attack`, `Hold`, `Decay`, `Sustain`, `Release` | `Attack` and `Sustain` as in `Adsr`. The other times are in seconds, finite and nonnegative. From 86400 on, or with more than 2³¹ − 1 samples, such a time never ends, which means that the shape does not have that part. A change keeps the level, and a time that has passed counts |
 | `Filter` | `Q` | From 0.0001 to 1000. The cutoff is an input: a bound one is the `Value` of its `Param` node, finite and in no other range |
@@ -985,7 +983,6 @@ Current semantics:
   use balance: at center both gains are 1; moving toward either side attenuates
   only the opposite side linearly to zero. Mono recordings keep equal-power
   pan (about 0.707 per side at center) through mono-preserving stages.
-  See [ADR-0046](decisions/0046-stereo-samples.md).
 - The mono `shape_voice` and stereo sampler strip bind Mini `lpf` and `hpf`
   controls to each filter's cutoff and optional second arguments
   (`lpf_resonance`, `hpf_resonance`) to its `Q` (default `0.707`), alongside the
@@ -1357,7 +1354,7 @@ Minimum set needed for a useful synthesizer:
 ### Browser Player ownership and source updates
 
 In the live editor the Player runs in a worker, ahead of the audio callback
-([ADR-0059](decisions/0059-the-engine-renders-ahead-in-a-worker.md)). It owns Current song, transport, routed material versions,
+([ADR-0072](decisions/0072-the-live-editor-renders-ahead-in-a-worker.md)). It owns Current song, transport, routed material versions,
 voices, output buffers, and the shared room. Clients submit source or transport
 intent; they do not sequence public preparation tokens or mutate route state.
 The resource owner still manages AudioContext creation and shutdown separately.
@@ -1512,7 +1509,7 @@ a performance can continue before calling the loader for a replacement.
 A failed request preserves the previous performance and the original
 host error. Resume only checks the selected slots.
 
-The [playback clock](decisions/0047-exact-playback-clocks.md) stores a floor
+The playback clock stores a floor
 cycle and reduced phase. A rate changes both. `every` reads the cycle at
 its own position in the transform tree. `degradeBy` reads the local whole
 onset. The compiler checks each path against the transport tick grid and
@@ -1528,7 +1525,7 @@ transport's own finite range can still fault the player with
 endpoints to MoonBit code. If a required time cannot be represented, a
 query raises `QueryError::TimeOverflow` and leaves the caller's output
 prefix intact. A successful empty result means a rest.
-[One-shot recordings](decisions/0048-recording-music.md) (`@render.audio`) of Mini text and
+One-shot recordings (`@render.audio`) of Mini text and
 MoonBit music share the unified `Player` / `PatternScheduler` engine. Mini bounds the work for the selected
 tempo and the largest interval the recording queries. Section work is
 limited to the portion before the cut, including the final partial block.

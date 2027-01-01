@@ -1,5 +1,5 @@
 ///|
-/// The sample store of the browser host (ADR-0026 Decision 6): 64 sample
+/// The sample store of the browser host: 64 sample
 /// numbers, waveforms up to 30 s at 48 kHz, and 32 MiB of samples in all.
 const SAMPLE_ENTRIES : Int32 = @palette.SAMPLE_ENTRIES
 
@@ -107,7 +107,7 @@ pub fn sample_reserve(entry : Int32, frames : Int32, channels : Int32) -> Int32 
 /// Begin loading `frames` mono or stereo frames into sample number
 /// `entry`, whose root is its `root`, which `s("…")`
 /// plays it at. Returns 0, or what refused it: 1 the sample number, 2 the length or width, 3 the
-/// store's memory (ADR-0026 Decision 6), 4 no store yet.
+/// store's memory, 4 no store yet.
 #export_name("sample_load_begin")
 pub fn sample_load_begin(
   entry : Int32,

@@ -39,7 +39,7 @@ the template's bindings.
 
 Each Mini event is a `ScoreEvent` (package `score`). Its `note` is a sound at a
 pitch, and the sound selects the template. `note("C4")` plays the default
-instrument, and `s("bd")` plays the kick at its root pitch (ADR-0050).
+instrument, and `s("bd")` plays the kick at its root pitch.
 Selection is done on the control side; a missing template is a control-side
 diagnostic, and nothing is parsed, lowered, or compiled on the audio callback. A note's `pitch` is a MIDI note
 number; the browser host binds it as the `note` key with `unit=MidiToHz` to

@@ -18,16 +18,16 @@ Use this file as a router. Read the documents for the surface you are changing; 
 | Change | Primary references |
 |---|---|
 | Authoring or live coding | [`guides/live-coding-cookbook.md`](guides/live-coding-cookbook.md), [`mini-notation.md`](mini-notation.md), [`pattern-algebra.md`](pattern-algebra.md) |
-| Sounds written in a score | [`sound-notation.md`](sound-notation.md) and [ADR-0056](decisions/0056-sounds-are-written-as-mini-is.md) |
-| Graph runtime-control | [`technical-reference.md`](technical-reference.md), [`external-dsl-lowering.md`](external-dsl-lowering.md), and the applicable graph ADR |
-| Editor, Song, Update, identity, or playback-origin semantics | [`../CONTEXT.md`](../CONTEXT.md) and the applicable Song/playback ADR |
+| Sounds written in a score | [`sound-notation.md`](sound-notation.md) |
+| Graph runtime-control | [`technical-reference.md`](technical-reference.md) and [`external-dsl-lowering.md`](external-dsl-lowering.md) |
+| Editor, Song, Update, identity, or playback-origin semantics | [`../CONTEXT.md`](../CONTEXT.md) |
 | Browser ABI or AudioWorklet lifecycle | [`browser-api-contract.md`](browser-api-contract.md) and the relevant browser example |
 | Mini notation crossing into DSP graphs | [`mini-graph-authoring-boundary.md`](mini-graph-authoring-boundary.md) and [`external-dsl-lowering.md`](external-dsl-lowering.md) |
 | WAV or FLAC file codec | [`audio-codec.md`](audio-codec.md) and the tests under `codec/wav/` and `codec/flac/` |
 | Offline rendering | [`audio-codec.md`](audio-codec.md#rendering-a-score-to-a-file-render), `render/render_test.mbt`, and `browser/browser_render_test.mbt` |
 | Native CLAP or C ABI | [`clap-plugin-guide.md`](clap-plugin-guide.md) and relevant records in [`development/`](development/) |
 | Performance or allocation claim | The [retained performance findings](performance/README.md) and, for hard-real-time claims, [`development/`](development/) |
-| Why an architectural choice exists | The applicable record in [`decisions/`](decisions/README.md) |
+| Why one of the few choices that are hard to go back on was made | [`decisions/`](decisions/README.md) |
 | Historical reconstruction | [`archive/`](archive/) only when historical context is explicitly requested |
 
 ## Guides & Language
@@ -53,7 +53,7 @@ For a browser instrument, start with the [basic synth guide](../examples/basic-s
 - **[`engine-architecture.md`](engine-architecture.md)** — **Engine Architecture & Technical Details**: platform targets, core DSP/pattern engine internals, package map, memory/performance guarantees, and development commands.
 - **[`technical-reference.md`](technical-reference.md)** — **Authoritative** reference for graph runtime-control behavior: node types, parameters, compilation, and rendering. Update it first when that contract changes; code remains the implementation source of truth.
 - **[`blueprint.md`](blueprint.md)** — Architectural vision, design principles, and multi-target roadmap.
-- **[`decisions/`](decisions/README.md)** — Architecture Decision Records capturing why key architectural choices were made.
+- **[`decisions/`](decisions/README.md)** — the few decisions that are hard to go back on, each with the facts it rested on.
 - **[`external-dsl-lowering.md`](external-dsl-lowering.md)** — Contract for external editors and DSLs lowering graphs into a named `Patch`.
 - **[`editor-audio-preview-handoff.md`](editor-audio-preview-handoff.md)** — State machine and ownership contract for live graph staging and parameter preview.
 

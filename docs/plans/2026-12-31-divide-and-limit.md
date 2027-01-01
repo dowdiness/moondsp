@@ -66,7 +66,7 @@ change for this. Whether it should refuse `note("-1")` is a question of its own.
 
 ## Exact, and not averaged
 
-`.warm` and `.fold` are averaged between two samples ([ADR-0061](../decisions/0061-a-bent-wave-is-averaged-between-samples.md)).
+`.warm` and `.fold` are averaged between two samples (ADR-0061).
 A limit has such an average as well. Measured on a sine at 48 kHz, wrong tones against right ones:
 
 | | clip, driven 1.5 times | clip, driven 8 times | rectify |

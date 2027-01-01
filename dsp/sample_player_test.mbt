@@ -420,7 +420,7 @@ test "a sample number with no waveform plays silence" {
     None,
   )
   // Unregistered, past the entries, and a context's default store: each
-  // plays as a sample not loaded yet (ADR-0026 Decision 5).
+  // plays as a sample not loaded yet.
   for number in [3.0, 4.0, 2147483647.0] {
     let played = sample_test_play(@dsp.SamplePlayer(store), 4, number~)
     assert_eq(played, [0.0, 0.0, 0.0, 0.0])

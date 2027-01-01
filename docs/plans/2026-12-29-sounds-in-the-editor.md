@@ -2,7 +2,7 @@
 
 - **Status:** Built
 - **Date:** 2026-12-29
-- **Builds on:** [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md),
+- **Builds on:** ADR-0056,
   [Sounds after a phrase](2026-12-28-sounds-after-a-phrase.md)
 - **Issue:** [#805](https://github.com/dowdiness/moondsp/issues/805)
 
@@ -260,7 +260,7 @@ as `IncompatibleCatalog`, as now.
 - While a sound has a mistake, nobody knows where the score begins. So it is not read, and all that is known of it moves with the edits. When the mistake is gone, everything in it is what it was, and
   the notes that play can be found in the text all the time. A text that is too long is not read either, and it is the same with it.
 - The first letters of a new sound, up to its bracket, are no sound yet. Right above the score they are a mistake in the score, as any other word there. Its notes are still found, but
-  not those that it names with `let`: what is wrong could have changed the name ([ADR-0018](../decisions/0018-playback-visualization-origin-truth.md)).
+  not those that it names with `let`: what is wrong could have changed the name (ADR-0018).
 - Whoever writes a new sound above others begins with one letter, which is no sound. Braces tell that a sound stands below it: no score has any. So that is a mistake above the score, and the names of the others stay.
 - A mistake in a sound has a position in the whole text. It is shown there like one in the score.
 - An edit in the sounds does not touch the identities in the score, and one in the score does not touch the sounds.

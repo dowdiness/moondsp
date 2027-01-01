@@ -1,5 +1,5 @@
 ///|
-/// Seam contract for the one canonical authoring->runtime crossing, ADR-0010.
+/// Seam contract for the one canonical authoring->runtime crossing.
 ///
 /// `Patch::build` analyzes once and the resulting `Patch` is reusable and
 /// immutable: optimization runs once per patch, and the same value can be

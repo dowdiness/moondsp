@@ -23,7 +23,7 @@ At 48 kHz the clock then performs one transition.
 3. Commit `(q + rate × (1 + bump) / 48000, bump × 0.9999, c)` once.
 
 For the sine alone, reduce `8p` to one turn before calling the scalar
-[ADR-0027 kernel](../decisions/0027-scalar-trig-leaf.md). The decay still
+ADR-0027 kernel. The decay still
 uses the full cell phase p. See the [Wasm-GC measurement](../performance/2026-12-18-clock-replay.md).
 
 At 8 cells/s, reset followed by push advances by 16/48000. Reversing

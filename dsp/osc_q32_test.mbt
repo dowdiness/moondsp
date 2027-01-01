@@ -1,4 +1,4 @@
-// Q0.32 phase, step and readout criteria (ADR-0044 decisions 1 to 3).
+// Q0.32 phase, step and readout criteria.
 
 ///|
 const Q32_RATE : Double = 48000.0

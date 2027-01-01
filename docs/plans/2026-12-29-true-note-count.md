@@ -2,7 +2,7 @@
 
 - **Status:** Built
 - **Date:** 2026-12-29
-- **Refines:** [ADR-0039](../decisions/0039-pattern-documents-carry-their-query-cost.md)
+- **Refines:** ADR-0039
 - **Issue:** [#827](https://github.com/dowdiness/moondsp/issues/827)
 
 ## The problem

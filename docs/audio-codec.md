@@ -2,7 +2,7 @@
 
 `codec/wav` gives moondsp a pure MoonBit WAV reader and writer, and `codec/flac` a FLAC reader,
 with no FFI; both build for js / wasm-gc / native. Both are offline only: the audio path must
-not call them, because they allocate their results (ADR-0036, ADR-0041).
+not call them, because they allocate their results.
 
 | Package | Responsibility | Dependencies |
 |---|---|---|

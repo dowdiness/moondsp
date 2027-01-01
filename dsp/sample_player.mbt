@@ -77,7 +77,7 @@ priv enum PlaybackPhase {
 }
 
 ///|
-/// Plays one waveform of a `SampleStore` (ADR-0026).
+/// Plays one waveform of a `SampleStore`.
 ///
 /// The player takes its waveform from the store the first time it renders
 /// after a reset, or when its sample number changes, and keeps it: a waveform

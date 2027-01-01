@@ -1,4 +1,4 @@
-// The names a score writes, one closed enum per position (ADR-0023). Each
+// The names a score writes, one closed enum per position. Each
 // `all()` is the only expression that constructs its enum's cases, so a case
 // missing from it fails `moon check --deny-warn` as an unused constructor;
 // `parse_vocab` reads a name only through `all()`.
@@ -219,7 +219,7 @@ priv enum TransformMethod {
   Delay
   Duck
   Param
-  /// `begin`, `end` and `speed`, which slice and pace samples (ADR-0026).
+  /// `begin`, `end` and `speed`, which slice and pace samples.
   Begin
   End
   Speed
@@ -715,7 +715,7 @@ pub impl ToJson for SoundTerm with fn to_json(self) {
 }
 
 ///|
-/// Every name a score writes outside the notation in strings (ADR-0023).
+/// Every name a score writes outside the notation in strings.
 pub struct Vocabulary {
   sounds : Array[SoundTerm]
   /// What a note plays without `.s`.

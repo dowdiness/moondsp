@@ -225,15 +225,14 @@ pub impl Hash for PatchControl with fn hash_combine(self, hasher) {
 }
 
 ///|
-/// A control the engine applies to a voice in a sound bank (ADR-0020 Decision 1,
-/// ADR-0049). The set of built-ins is closed: text names a control only where
-/// it enters, in Mini's method names. Instrument-local parameters always carry
-/// the bank slot number of their owning instrument.
+/// A control the engine applies to a voice in a sound bank. The set of built-ins is
+/// closed: text names a control only where it enters, in Mini's method names.
+/// Instrument-local parameters always carry the bank slot number of their owning
+/// instrument.
 #derive(Eq, Debug)
 pub(all) enum Control {
   /// MIDI note number. The scheduler sets it from a note's pitch at note-on;
-  /// scores choose what to play with `@palette.Sound`, never with a control
-  /// (ADR-0022).
+  /// scores choose what to play with `@palette.Sound`, never with a control.
   Note
   Gain
   Pan
@@ -256,7 +255,7 @@ pub(all) enum Control {
   /// Seconds.
   Hold
   /// Where a sample starts, as a fraction of its waveform (0–1). Fixed at
-  /// onset (ADR-0026 Decision 4).
+  /// onset.
   Begin
   /// Where a sample stops, as a fraction of its waveform (0–1). Fixed at
   /// onset.
@@ -269,7 +268,7 @@ pub(all) enum Control {
   LoopCycles
   /// The number of the sample a sampler voice plays. Like `Note`, the
   /// scheduler sets it from the event's sound at note-on and no score method
-  /// names it (ADR-0026 Decision 1).
+  /// names it.
   SampleNumber
   /// Whether a note's envelopes are open: 1 opens them and 0 closes them.
   /// The voice sets it at note-on and note-off; no score method names it.
@@ -468,7 +467,7 @@ pub fn Control::all() -> ReadOnlyArray[Control] {
 }
 
 ///|
-/// How nested occurrences of one control combine (ADR-0019, decision 8).
+/// How nested occurrences of one control combine.
 #derive(Eq, Debug)
 pub(all) enum Nesting {
   /// The outer value replaces the inner one.
@@ -589,11 +588,11 @@ pub fn Control::is_encoded_about_sound(code : Int32) -> Bool {
 
 ///|
 /// Whether a sounding voice keeps following this control when its value
-/// varies (ADR-0026 Decision 4); the only place that states it. A control
+/// varies; the only place that states it. A control
 /// that does not follow keeps its onset value: moving where a sample starts
 /// or stops, or which sample plays, would jump within or between waveforms;
 /// the gate and the velocity belong to the note, not to a score value. An envelope
-/// is the shape of one note, which is chosen when it starts (ADR-0056 Decision 5).
+/// is the shape of one note, which is chosen when it starts.
 pub fn Control::follows(self : Control) -> Bool {
   match self {
     Begin

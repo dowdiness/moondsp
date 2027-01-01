@@ -1,5 +1,6 @@
 // The sound on its way from the engine, which renders ahead in a worker, to the audio
-// callback, which only copies. See "The ring" in docs/plans/2026-12-29-sounds-in-the-editor.md.
+// callback, which only copies. Why: ADR-0072. See also
+// "The ring" in docs/plans/2026-12-29-sounds-in-the-editor.md.
 //
 // Frames are counted from the first that the engine renders, in 32 bits, and are compared
 // by their difference. A new run goes on counting where the last one ended that could be heard.

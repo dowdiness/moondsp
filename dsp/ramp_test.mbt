@@ -1,4 +1,4 @@
-// Ramp criteria (ADR-0044 decision 4): a ramp of N samples lands exactly on
+// Ramp criteria: a ramp of N samples lands exactly on
 // its target on sample N, never moves away from it, never leaves the interval
 // between its start and target, also after retargeting, and stays within
 // `(2·max(|start|, |end|) + 3·|span|)·2⁻²⁴` of the exact line.

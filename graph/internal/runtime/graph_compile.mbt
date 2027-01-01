@@ -151,8 +151,8 @@ pub fn CompiledGraph::has_feedback_edges(self : CompiledGraph) -> Bool {
 /// output with another channel count is rejected; omitted, the output's
 /// channel count is inferred.
 ///
-/// Accepts a `AnalyzedGraph` (the runtime exchange boundary per
-/// ADR-0010). Produce the input via `AnalyzedGraph::analyze(entries)`,
+/// Accepts a `AnalyzedGraph` (the runtime exchange
+/// boundary). Produce the input via `AnalyzedGraph::analyze(entries)`,
 /// which positions a document's named nodes.
 ///
 /// `is_set` says of an optimized node whether a host can change a value of it. With

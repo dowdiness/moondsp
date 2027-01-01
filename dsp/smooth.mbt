@@ -1,8 +1,8 @@
 ///|
 /// A one-pole time constant at a sample rate, checked once: the share of the
 /// remaining distance a glide covers each sample,
-/// `1 − exp(−1 / (seconds · sample_rate))`, from 2⁻²⁴ to 1 (ADR-0044
-/// decision 5). 0 seconds moves in one sample.
+/// `1 − exp(−1 / (seconds · sample_rate))`, from 2⁻²⁴ to 1.
+/// 0 seconds moves in one sample.
 #valtype
 pub struct SmoothingTime {
   /// The share of the remaining distance covered each sample.
@@ -56,7 +56,7 @@ fn smoothing_time(seconds : Double, sample_rate : SampleRate) -> SmoothingTime? 
 }
 
 ///|
-/// A one-pole glide between phase steps (ADR-0044 decision 5). The step is
+/// A one-pole glide between phase steps. The step is
 /// an exact Q0.32 integer; each sample moves it by the share of its distance
 /// to the target plus the carried fraction, truncated to whole units, and
 /// carries what is left. A sample rounds the distance (beyond 2²⁴ units),

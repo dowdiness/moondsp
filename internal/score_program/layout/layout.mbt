@@ -248,7 +248,7 @@ pub fn section_words(
 ///|
 /// Letters as a score has them: how many, and then four in a word, the first one highest.
 /// So comparing the words orders names by length and then by letters. The names of Mini
-/// have only letters that fit (ADR-0032).
+/// have only letters that fit.
 pub fn name_words(name : String) -> Array[Int32] {
   let words = [name.length()]
   for i = 0; i < name.length(); i = i + 4 {

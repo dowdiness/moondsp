@@ -6,8 +6,6 @@
 # This is intentionally explicit: MoonBit package manifests and generated public
 # interfaces are the enforceable boundary. Additions to the package graph or
 # public facade update this script.
-#
-# See docs/decisions/0015-graph-internal-boundaries-and-maintainability.md.
 
 set -euo pipefail
 
@@ -97,12 +95,12 @@ check_manifest() {
 }
 
 # Public package dependency rules. These reflect the current layered package
-# architecture plus the facade exceptions documented in ADR-0001 and ADR-0015.
-# `control` is the closed control vocabulary (ADR-0020): a leaf that pattern,
+# architecture.
+# `control` is the closed control vocabulary: a leaf that pattern,
 # Mini, voice, and scheduler share; graph stays generic over its keys.
 # `palette` holds sound vocabulary without pattern machinery; `score`
 # builds events with controls using those sound types.
-# `trig` is allocation-free scalar trigonometry (ADR-0027): a leaf below both
+# `trig` is allocation-free scalar trigonometry: a leaf below both
 # dsp and Mini, so Mini's signals share the kernel without the DSP layers.
 # `harmony` is pure musical vocabulary (pitch classes, chords, keys, voicings):
 # below pattern, so chord notation and structural callers share it.
@@ -116,11 +114,11 @@ check_manifest "dsp/moon.pkg" '^(dowdiness/moondsp/(pitch|trig))$'
 check_manifest "identity/moon.pkg" '^$'
 check_manifest "harmony/moon.pkg" '^(dowdiness/moondsp/pitch)$'
 check_manifest "codec/wav/moon.pkg" '^$'
-# The fixture generator for codec/wav's ffmpeg tests (ADR-0036) imports no
+# The fixture generator for codec/wav's ffmpeg tests imports no
 # moondsp package, so its expected values do not come from the code under test.
 check_manifest "scripts/gen_wav_fixtures/moon.pkg" '^$'
 check_manifest "codec/flac/moon.pkg" '^$'
-# Likewise the generator of codec/flac's reference-encoder tests (ADR-0041).
+# Likewise the generator of codec/flac's reference-encoder tests.
 check_manifest "scripts/gen_flac_fixtures/moon.pkg" '^$'
 check_manifest "control/value/moon.pkg" '^$'
 check_manifest "control/moon.pkg" '^(dowdiness/moondsp/control/value)$'
@@ -180,7 +178,7 @@ check_manifest "transport/moon.pkg" '^dowdiness/moondsp/(internal/clock_grid|met
 check_manifest "step_score/moon.pkg" '^(dowdiness/moondsp/(meter|palette|time))$' '^(dowdiness/moondsp/(meter|palette|time|transport))$'
 check_manifest "step_score/mini/moon.pkg" '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time))$' '^(dowdiness/moondsp/(control|meter|mini|palette|pattern|song|step_score|time|transport))$'
 check_manifest "scheduler/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/port|internal/score_program/(session|read)|meter|palette|pattern|time|transport|voice))$' '^(dowdiness/moondsp|dowdiness/moondsp/(control|graph|identity|internal/port|internal/score_program/(session|read)|meter|palette|pattern|rhythm|time|transport|voice))$'
-# The platform-free player (ADR-0029): prepares, accepts and renders scores for
+# The platform-free player: prepares, accepts and renders scores for
 # the browser host and offline renderers. It knows no browser or CLAP detail.
 # `identity` names the source atom of each signal value it reports.
 check_manifest "internal/master/moon.pkg" '^dowdiness/moondsp$'
@@ -195,9 +193,9 @@ check_manifest \
   "player/moon.pkg" \
   '^(dowdiness/moondsp|dowdiness/moondsp/(internal/cuts|internal/master|internal/port|internal/score_program/session/local|meter|palette|pattern|scheduler|song|sound_bank|time|transport))$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(identity|internal/cuts|internal/master|internal/port|internal/score_program/session/local|meter|mini|palette|pattern|scheduler|score|song|sound_bank|time|timeline|transport))$'
-# ADR-0045: presets owns default store limits and installs PCM. Only the offline asset adapter decodes recordings.
+# presets owns default store limits and installs PCM. Only the offline asset adapter decodes recordings.
 check_manifest "presets/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|palette|sound_bank))$'
-# Sounds written above a score (ADR-0053, ADR-0056). It gives the sound bank
+# Sounds written above a score. It gives the sound bank
 # patches, and names `control` for the range of a resonance, `palette` for
 # the inputs that a score sets, `dsp` for a time without an end, and `pitch`
 # for the note number of a pitch in hertz. Mini and player are not in
@@ -211,7 +209,7 @@ check_manifest \
   "instrument/text/moon.pkg" \
   '^dowdiness/moondsp/(instrument|mini|palette|sound_bank)$' \
   '^(dowdiness/moondsp|dowdiness/moondsp/(instrument|mini|palette|pattern|presets|sound_bank|time))$'
-# Any recording as PCM at the rate of its host, and the manifest of a project (ADR-0045).
+# Any recording as PCM at the rate of its host, and the manifest of a project.
 # The channel choice belongs to the catalog. The decoder imports the
 # vocabulary, keeping the catalog and manifest independent of the codecs.
 check_manifest "codec/pcm/moon.pkg" '^dowdiness/moondsp/(codec/(flac|wav)|dsp|palette)$' '^(dowdiness/moondsp|dowdiness/moondsp/(codec/(flac|wav)|dsp|palette|presets))$'
@@ -259,7 +257,7 @@ check_manifest "scripts/float_study/sapling_stub/dsp/moon.pkg" '^$'
 check_manifest "scripts/float_study/sapling_stub/strike_voice/moon.pkg" '^$'
 check_manifest "scripts/player_allocations/moon.pkg" '^(dowdiness/moondsp|dowdiness/moondsp/(identity|instrument|mini|pattern|player|presets|score|sound_bank))$'
 check_manifest "cli/main/moon.pkg" '^(dowdiness/moondsp-cli)$'
-# It reads the range of `--cycles` as a `Span` (ADR-0060).
+# It reads the range of `--cycles` as a `Span`.
 check_manifest "cli/moon.pkg" '^(dowdiness/moondsp-cli/(check|render)|dowdiness/moondsp/(palette|presets/recordings|sample_files|time))$'
 check_manifest "presets/recordings/moon.pkg" '^$'
 check_manifest \
@@ -278,7 +276,7 @@ check_manifest \
   "graph/internal/runtime/moon.pkg" \
   '^(dowdiness/moondsp/(dsp|graph/vocab|graph/internal/(model|template)))$' \
   '^(dowdiness/moondsp/(dsp|pitch|graph/vocab|graph/internal/(model|template)))$'
-# The hot-swap crossfade computes its equal-power gains per sample with trig (ADR-0027).
+# The hot-swap crossfade computes its equal-power gains per sample with trig.
 check_manifest "graph/internal/staging/moon.pkg" '^(dowdiness/moondsp/(dsp|trig|graph/vocab|graph/internal/(model|template|runtime)))$'
 
 # Scheduler and browser internals are intentionally looser for now than the
@@ -304,7 +302,7 @@ while IFS= read -r manifest; do
   fi
 done < <(find . \( -path './.*' -o -name _build -o -name .mooncakes -o -name node_modules \) -prune -o -name moon.pkg -print)
 
-# ADR-0036, ADR-0041, ADR-0045: codecs, sample preparation and rendering are
+# Codecs, sample preparation and rendering are
 # offline only. No audio-path package may import them in production code, even
 # if one of the allowlists above is later widened; their tests may.
 while IFS= read -r manifest; do
@@ -322,7 +320,7 @@ while IFS= read -r manifest; do
 done < <(find dsp graph voice scheduler transport engine sound_bank player presets browser clap \
   -path browser/authoring -prune -o -name moon.pkg -print)
 
-# ADR-0048. Where a performance ends is said when it starts, so no public function
+# Where a performance ends is said when it starts, so no public function
 # ends the one that a caller plays. The cursor of a recording stays internal too.
 for api in render/pkg.generated.mbti player/pkg.generated.mbti scheduler/pkg.generated.mbti; do
   while IFS= read -r line; do
@@ -391,7 +389,7 @@ if [[ ${#violations[@]} -gt 0 ]]; then
   printf '  %s\n' "${violations[@]}"
   echo ""
   echo "Either remove the dependency/public-surface leak or update this script"
-  echo "together with the ADR/design rationale that makes the edge intentional."
+  echo "together with the reason that makes the edge intentional."
   exit 1
 fi
 

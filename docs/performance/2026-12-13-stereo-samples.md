@@ -1,6 +1,6 @@
 # Stereo sample playback, 2026-12-13
 
-[ADR-0046](../decisions/0046-stereo-samples.md) keeps one cursor per voice.
+ADR-0046 keeps one cursor per voice.
 The sampler pays for a second graph lane even when playing mono. In this
 probe the one-voice mono median was 1.3% above `1eac3524` on Native and
 5.6% below it on Wasm. Stereo cost 76% more than mono on Native and 41%

@@ -1,9 +1,7 @@
 # External DSL lowering contract
 
 This guide defines the public boundary for editors, text DSLs, or graph DSLs
-that generate MoonDsp graphs. It complements ADR-0010 (the internal
-`AnalyzedGraph` runtime boundary), ADR-0014 (authoring equality and typed
-compile diagnostics), the Mini/graph bridge contract in
+that generate MoonDsp graphs. It complements the Mini/graph bridge contract in
 `docs/mini-graph-authoring-boundary.md`, and the editor preview handoff in
 `docs/editor-audio-preview-handoff.md`.
 

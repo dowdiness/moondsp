@@ -1,5 +1,5 @@
 ///|
-/// Pure algebraic upper bounds on pattern query cost (ADR-0039):
+/// Pure algebraic upper bounds on pattern query cost:
 /// - `WidthBound`: quadratic/linear width bound `q·w² + d·w + r` with `+` (sum)
 ///   and `|` (pointwise max).
 /// - `TimeGeom`: time-map geometry transforms shared by `NodeCost` and
@@ -9,7 +9,7 @@
 ///   consumed by playback admission and onset-budget checks.
 
 ///|
-/// What one query of a score's pattern may cost (ADR-0039): an upper bound on
+/// What one query of a score's pattern may cost: an upper bound on
 /// the query calls and returned events it counts, the events it returns, how
 /// deep its calls nest, and how large its exact times grow.
 #internal(score_compilation)
@@ -414,7 +414,7 @@ fn TimeGeom::transform_magnitude(
 
 ///|
 /// What a time-mapped query costs, given what one query of each child costs in
-/// the child's own cycles (ADR-0039).
+/// the child's own cycles.
 fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
   let mut depth = 0
   let mut child_magnitude = TimeMagnitude::unit()

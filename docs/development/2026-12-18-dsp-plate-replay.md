@@ -39,7 +39,7 @@ reading B by mistake, which the six-strike score alone cannot expose.
 
 ## Why the fifth contact moves
 
-Following [ADR-0042](../decisions/0042-float-dsp-signals.md), Float I/O rounds
+Following ADR-0042, Float I/O rounds
 impulses, plate outputs and each mix addition. Its weights, coefficients and
 recurrence stay Double. RoundedCS additionally rounds only the scaled c,s
 to Float and widens them back. AllFloat uses Float weights and arithmetic

@@ -1,5 +1,5 @@
 ///|
-/// The limit a registration exceeded (ADR-0026 Decision 6).
+/// The limit a registration exceeded.
 #derive(Eq, Debug)
 pub(all) enum SampleLimit {
   /// The sample number is outside the store or unavailable for reservation.
@@ -97,7 +97,7 @@ priv struct SampleTransaction {
 
 ///|
 /// Recorded waveforms by sample number, at the engine's sample rate, as 32-bit
-/// floats (ADR-0026). Only `make_room` allocates after the store
+/// floats. Only `make_room` allocates after the store
 /// is made: registering copies into its memory, and the renderer only reads it.
 ///
 /// `register` accepts complete non-empty mono or stereo recordings. For chunked
@@ -111,7 +111,7 @@ priv struct SampleTransaction {
 /// 2. Any block owned by an in-progress write transaction.
 /// 3. Every active reader marked inside `scan`'s callback.
 ///
-/// **Shared-store ownership (ADR-0026)**: when two or more players, graphs, or
+/// **Shared-store ownership**: when two or more players, graphs, or
 /// voice pools share a `SampleStore`, the single host that owns the store must
 /// call `mark_samples` on **all** of them inside the **same** `scan` call
 /// before beginning a registration. Each block also carries a reuse
@@ -233,7 +233,7 @@ pub fn SampleStore::scalar_capacity(self : SampleStore) -> ScalarCount {
 
 ///|
 /// Whether `entry` has a committed waveform, so a host can report the samples
-/// a score plays that are still loading (ADR-0026 Decision 5).
+/// a score plays that are still loading.
 pub fn SampleStore::has(self : SampleStore, id~ : Int32) -> Bool {
   id >= 0 && id < self.entries() && self.slot_kind[id] is Published
 }

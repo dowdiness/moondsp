@@ -45,7 +45,6 @@ fn parse_stream_head(
       u5be(bits),
       u36be(total),
       u64be(_), // an MD5 of the decoded samples, which decode does not check
-      // (ADR-0041)
       u64be(_),
       .. rest,
     ] => {

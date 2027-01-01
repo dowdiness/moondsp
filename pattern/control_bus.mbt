@@ -1,5 +1,5 @@
 ///|
-/// Automatic control buses (ADR-0019).
+/// Automatic control buses (ADR-0067).
 ///
 /// A sounding voice follows a control by reading a `ControlBus` in root time
 /// (with every enclosing time transform applied), rather than re-matching

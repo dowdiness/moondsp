@@ -8,7 +8,7 @@ The `dowdiness/moondsp-browser` package has two reviewed public surfaces:
   `link.wasm-gc.exports` in [`browser/moon.pkg`](../browser/moon.pkg).
 
 Use this guide when writing host code or reviewing browser API PRs. Keep
-architecture rationale in ADRs, and keep graph runtime-control behavior in
+the few decisions that others build on in [`decisions/`](decisions/README.md), and keep graph runtime-control behavior in
 [`technical-reference.md`](technical-reference.md).
 
 For a new application, choose the public entry point rather than the raw ABI:
@@ -863,8 +863,7 @@ Local loads supply a positive request `id` and get one
 `{type: "sample-receipt", name, id, refusal}`. Only a null refusal means
 the store committed. A nonempty reason leaves the previous recording in
 place. Live shows Prepared for page PCM before startup and Loaded after a
-matching commit. Closing a graph retires its receipts. See
-[ADR-0045](decisions/0045-project-samples.md).
+matching commit. Closing a graph retires its receipts.
 
 Each browser graph variant owns mutable global slot state. The supported call
 sequence is:
@@ -1061,8 +1060,7 @@ CodeMirror effects do not edit source, history, selection, or scroll; the
 existing focused notation receives highlight classes without rebuilding geometry.
 
 These are observer-specific guarantees. Existing pattern queries allocate;
-they and the complete audio engine are not certified allocation-free. See
-[ADR-0018](decisions/0018-playback-visualization-origin-truth.md) and the
+they and the complete audio engine are not certified allocation-free. See the
 [measurement record](development/2026-10-03-musical-experience.md#actual-onset-linkage--2026-10-04)
 for evidence and timing limits.
 
@@ -1235,8 +1233,8 @@ Refusals, including a required Restart, apply to the score as a whole.
 
 The main-thread `authoring.control_nesting()` export returns a JSON
 object string mapping every control's text name (`"gain"`, `"lpf"`,
-`"lpf_resonance"`, ...) to its nesting rule, `"multiply"` or `"override"`
-(ADR-0020 Decision 5). A later modifier for an `"override"` control replaces
+`"lpf_resonance"`, ...) to its nesting rule, `"multiply"` or `"override"`.
+A later modifier for an `"override"` control replaces
 an earlier one; a `"multiply"` control scales it. The live editor marks inline
 knobs as overridden from this table only; `web/live/scripts/sync-assets.mjs`
 reads it at build time into `src/generated/control-nesting.js`, so the editor
@@ -1363,7 +1361,7 @@ scheduler playback host.
 | `GraphEngine` | `web/graph-processor.js` | The processor |
 
 The engine of the live editor is not in the audio callback, because making a new sound or a
-long echo takes longer than a block lasts. [ADR-0059](decisions/0059-the-engine-renders-ahead-in-a-worker.md)
+long echo takes longer than a block lasts. [ADR-0072](decisions/0072-the-live-editor-renders-ahead-in-a-worker.md)
 has the reasons.
 
 ```text

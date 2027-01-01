@@ -1,4 +1,4 @@
-// The built-in sample bank's recordings (ADR-0026), served as 48 kHz
+// The built-in sample bank's recordings, served as 48 kHz
 // FLAC files under /samples/vcsl/ (see SOURCE.md there), which
 // `decodeAudioData` decodes and resamples to the context's rate. Which samples
 // are recorded vs generated is defined once in MoonBit (`@score.Sample::source`).

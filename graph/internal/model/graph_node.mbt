@@ -80,7 +80,8 @@ pub(all) enum DspNode[I] {
 
 ///|
 /// Authoring-structural Double equality for graph nodes: NaN equals NaN, so
-/// every node equals itself, and +0.0 equals -0.0.
+/// every node equals itself, and +0.0 equals -0.0. An editor would otherwise take
+/// a graph with a NaN for changed each time.
 fn same_value(left : Double, right : Double) -> Bool {
   if left.is_nan() && right.is_nan() {
     true

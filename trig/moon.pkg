@@ -1,5 +1,6 @@
 // Allocation-free scalar trigonometry for the audio thread and for signals
-// sampled there (ADR-0027). A leaf: it imports no moondsp package.
+// sampled there. A leaf: it imports no moondsp package.
+// `sin` of core allocates on wasm-gc.
 import {
   "moonbitlang/core/math",
 }

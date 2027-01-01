@@ -9,7 +9,7 @@
 - Keep CLAP C ABI details in `clap/plugin/`, primitive handles in `clap/host/`, synth state in `clap/engine/`, and reusable DSP below them.
 - Do not let CLAP host/plugin details leak into graph, voice, pattern, scheduler, or browser packages.
 - Never call the CLAP prototype DAW-ready without stable bridge symbols, a real host/DAW load, and an audio-thread allocation audit.
-- `Patch[K]` (named `Node`s + validated `Binding`s) is the public authoring/runtime blueprint; `AnalyzedGraph` is maintained internally behind `graph/internal/` as the compilation exchange boundary. Nodes are addressed by name everywhere outside analysis and compile. See ADR-0010, ADR-0043, and `scripts/check-public-boundary.sh` when changing this boundary.
+- `Patch[K]` (named `Node`s + validated `Binding`s) is the public authoring/runtime blueprint; `AnalyzedGraph` is maintained internally behind `graph/internal/` as the compilation exchange boundary. Nodes are addressed by name everywhere outside analysis and compile. See `scripts/check-public-boundary.sh` when changing this boundary.
 - Code is the implementation source of truth. `docs/technical-reference.md` is authoritative for the documented graph runtime-control contract.
 
 ## Working policy
@@ -47,12 +47,13 @@ scripts/smoke-clap-prototype.sh
 | Task | Read or run |
 |---|---|
 | Writing or reviewing MoonBit | `docs/moonbit-base.md` |
-| Graph runtime-control | `docs/technical-reference.md` and the applicable graph ADR |
-| Editor, Song, Update, identity, or playback-origin semantics | `CONTEXT.md` and the applicable ADR |
+| Graph runtime-control | `docs/technical-reference.md` |
+| Editor, Song, Update, identity, or playback-origin semantics | `CONTEXT.md` |
 | Browser ABI or AudioWorklet lifecycle | `docs/browser-api-contract.md` |
 | Mini notation or DSL lowering | `docs/mini-notation.md` and the applicable boundary document |
 | CLAP/native ABI | `docs/clap-plugin-guide.md` and relevant `docs/development/` evidence |
-| Architecture rationale | `docs/decisions/`; use `docs/archive/` only for explicit historical work |
+| Changing how audio is calculated, how voices follow controls, where the live engine runs, or how layers and loops are rendered | The record about it in `docs/decisions/`. Its README says when a new one is needed, which is seldom |
+| Other rationale | The comment beside the code, or the PR; use `docs/archive/` only for explicit historical work |
 | Package/API discovery | `moon ide outline <path>`; use `scripts/package-overview.sh` only for broad package work |
 | Task prompt authoring | `TASK_TEMPLATE.md` |
 

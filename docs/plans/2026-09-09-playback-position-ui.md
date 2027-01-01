@@ -3,7 +3,7 @@
 Status: historical implementation plan. Origin-preserving compilation, Mini
 Draft, browser adapters, playback status, and Pattern/Song onset highlighting
 are implemented. The current contract is
-[ADR-0018](../decisions/0018-playback-visualization-origin-truth.md):
+ADR-0018:
 highlights now hold until the next onset. Earlier pulse-expiry assumptions and
 future-work descriptions below are retained as planning history, not current behavior.
 
@@ -23,7 +23,7 @@ source, because each material transitions at its own boundary. Conversely, a
 syntax or evaluation error in the draft score must never lead the UI to claim
 that rejected edits are currently playing.
 
-[ADR-0018](../decisions/0018-playback-visualization-origin-truth.md) defines the
+ADR-0018 defines the
 proposed contract for status reporting and pattern-onset source highlighting.
 Under its source-identity model, unchanged tokens can continue highlighting
 during partial material transitions or in the presence of unrelated syntax

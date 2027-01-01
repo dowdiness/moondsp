@@ -66,7 +66,7 @@ pub fn[C] SectionOccurrence::end(self : SectionOccurrence[C]) -> @time.Rational 
 ///|
 /// An arrangement of sections over song time, from cycle 0 to `duration`.
 ///
-/// `Song` is generic over the section content `C` (ADR-0021); only
+/// It is generic over the section content `C`; only
 /// compilation via `Timeline::compile` looks inside it.
 struct Timeline[C] {
   occurrences : Array[SectionOccurrence[C]]

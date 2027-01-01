@@ -58,7 +58,7 @@ test "Patch::build supports param, gate, and ControlStatus" {
 }
 
 ///|
-test "Patch::build supports multi-target scaled bindings (ADR-0038)" {
+test "Patch::build supports multi-target scaled bindings" {
   let context = @dsp.DspContext(
     sample_rate=@dsp.SampleRate(48000.0),
     block_size=8,

@@ -1,7 +1,7 @@
 # Warm and fold
 
 `.warm(amount)` and `.fold(amount)` average their curve between two samples
-([ADR-0061](../decisions/0061-a-bent-wave-is-averaged-between-samples.md), #841).
+(ADR-0061, #841).
 
 `moondsp`, one held `sine(pitch)`, 48 kHz, 16-bit files. Wrong tones are all below 16 kHz that is at no multiple of the pitch, against
 what is. About −81 dB is the file itself, as the unbent sine shows:

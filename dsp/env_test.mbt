@@ -1,4 +1,4 @@
-// Adsr's contract (ADR-0044 decision 4): a whole stage takes its length in
+// Adsr's contract: a whole stage takes its length in
 // samples and ends on its exact level (1, sustain, 0); levels within a stage
 // are monotone and move toward its end; a stage with nothing to cover takes
 // no sample; a stage started or changed partway starts from the present

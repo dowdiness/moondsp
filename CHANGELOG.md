@@ -368,7 +368,7 @@ Sound and timing are as before
   `set_patch`. `Patch` has `Eq`. `Patch::check` and `VoicePool::check` refuse what a
   `PatchRuntime` and a `VoicePool` would.
 - The live editor renders in a worker, 60 ms ahead of what is heard, and the audio callback
-  only copies ([ADR-0059](docs/decisions/0059-the-engine-renders-ahead-in-a-worker.md)). If the computer is too slow, the music waits,
+  only copies (ADR-0059). If the computer is too slow, the music waits,
   no note is lost, and the page says how often it broke off.
 - `Cue::words` and `Player::cue_from_words` pass a compiled score from one instance of a
   program to another as numbers.
@@ -383,7 +383,7 @@ Sound and timing are as before
 ### One command
 
 - **Breaking:** `moondsp <score>` replaces `check` and `render` (#743,
-  [ADR-0057](docs/decisions/0057-one-command-plays-a-score.md)). It says whether
+  ADR-0057). It says whether
   the score can be played live, then plays it and says how it sounds, layers
   included. Without a score, it shows examples and every sound a score can name.
 - **Breaking:** `-o song.wav` and `-o notes.jsonl` replace `--out` and `--events`.
@@ -392,7 +392,7 @@ Sound and timing are as before
 - `--loop` writes one pass of a score that repeats, with what rings into it, so
   that it can be played over and over.
 - `--compare old.mini` also says what a change did to the sound (#810,
-  [ADR-0062](docs/decisions/0062-two-versions-are-compared-as-they-play.md)): how much louder each edited
+  ADR-0062): how much louder each edited
   line is and where, its other notes, and what it does to the lines that were not edited. The old version may be
   `-`, as from `git show`.
 - `Cue::with_tempo` gives the same cue at another tempo. In `mini`, `ScoreLayer::code` and
@@ -401,7 +401,7 @@ Sound and timing are as before
 - The report measures the brightness and the sends of a layer only in the parts that use it, as it does the level.
   A spectrum starts anew where a part starts or ends, so brightness figures of songs change (#810).
 - `--cycles 16..32` measures and writes only these cycles, as they sound in the whole
-  score (#745, [ADR-0060](docs/decisions/0060-a-range-is-measured-in-the-whole-score.md)).
+  score (#745, ADR-0060).
   For it, `Patch::tail` says how long a patch sounds after its note, and
   `Cue::start_at` plays a cue from a later sample on, as if from the beginning.
 - A section with an echo that plays again is no longer turned down at its beginning.
@@ -418,7 +418,7 @@ Sound and timing are as before
   which is the calls that the author may mean, or all calls or sounds that can
   stand there.
 - Without a score, `moondsp` also says what a score can say
-  ([ADR-0058](docs/decisions/0058-the-command-teaches-the-score.md)), how long each
+  (ADR-0058), how long each
   recording is, and which part of it is loud. The report says the last two of the
   samples that the score plays (#697, #818).
 - The tables of the syntax reference, which Live shows as its help, are made from
@@ -527,7 +527,7 @@ Sound and timing are as before
 
 - `moondsp check` and `render` report in sentences, with tables for what is worth
   comparing (#742,
-  [ADR-0054](docs/decisions/0054-one-report-to-read.md)).
+  ADR-0054).
 - An accepted score says how near it is to each playback limit, what spends the
   most of the nearest one, in which cycles, and how to make room.
 - Levels, brightness and notes per second leave out the ring. The peak and the
@@ -675,7 +675,7 @@ Sound and timing are as before
 ### Write sounds above a score
 
 - A score can define its own sounds ([guide](docs/sound-notation.md),
-  [ADR-0056](docs/decisions/0056-sounds-are-written-as-mini-is.md)). `moondsp check`
+  ADR-0056). `moondsp check`
   and `moondsp render` read them, and the score plays them by name and uses their
   inputs:
 
@@ -836,7 +836,7 @@ Sound and timing are as before
 ### Added
 
 - `s("…")` plays any sound by its name, at its root pitch
-  ([ADR-0050](docs/decisions/0050-every-sound-has-a-root-pitch.md)). A host
+  (ADR-0050). A host
   instrument no longer needs a note that does nothing: `s("bd tick*2")` instead
   of `note("c4*2").s("tick")`, which still works. `s("bass")` plays C2, a sample
   its recorded pitch, and other instruments C4 or the `root` given to
@@ -1034,7 +1034,7 @@ Sound and timing are as before
 ### Changed
 
 - **A declared control belongs to one instrument
-  ([ADR-0049](docs/decisions/0049-declared-controls-belong-to-an-instrument.md)):**
+  (ADR-0049):**
   - Fixed `.param` values reaching another instrument whose control had the same
     number, without a range check. `.s("plate").param("hardness", 0.9).s("bell")`
     no longer changes the bell.
@@ -3771,7 +3771,7 @@ a `dsp` package visibility tightening:
    `Array[DspNode]` remains the *authoring* exchange type; `CompiledTemplate`
    is the *runtime* exchange type, produced by the single canonical crossing
    `CompiledTemplate::analyze`. See
-   [ADR-0010](docs/decisions/0010-compiled-template-runtime-boundary.md) for
+   ADR-0010 for
    the contract and `scripts/check-public-boundary.sh` for enforcement.
 2. **Runtime graph control API is now `Result`-typed.** Across all six
    `Compiled*` wrapper types in the graph package and the

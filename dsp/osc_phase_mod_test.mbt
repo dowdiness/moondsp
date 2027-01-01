@@ -13,7 +13,7 @@ test "the phase offset moves the read position and wraps" {
       phase_offset_turns=offset,
     )
   }
-  // The binary32 sine is within 2.1e-7 of sin (ADR-0044 decision 2).
+  // The binary32 sine is within 2.1e-7 of sin.
   assert_true((read(0.25) - 1.0).abs() < 3.0e-7)
   assert_true((read(-0.25) + 1.0).abs() < 3.0e-7)
   assert_true(

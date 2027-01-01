@@ -159,7 +159,7 @@ pub struct DspContext {
 ///|
 /// Create a DSP context. `block_size` must not be negative; 0 processes
 /// nothing. Graphs compiled with it read recorded waveforms from `samples`,
-/// which defaults to a store with no entries (ADR-0026 Decision 2).
+/// which defaults to a store with no entries.
 pub fn DspContext::DspContext(
   sample_rate~ : SampleRate,
   block_size~ : Int32,
