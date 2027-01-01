@@ -220,7 +220,10 @@ fn Rendering::sound_lines(self : Rendering) -> Array[String] {
   let { peak, clipped, .. } = self.whole
   guard dbfs(peak) is Some(db) else { return ["There is no sound."] }
   let clipping = if clipped == 0 { " and never clips" } else { "" }
-  let lines = ["The sound peaks at \{fixed(db, 1)} dB\{clipping}."]
+  let lines = [
+    "The sound peaks at \{fixed(db, 1)} dB\{clipping}.",
+    Loudness(self.whole.samples).to_text(),
+  ]
   let late = [
     for section in self.sections if section.stats.starts_late() => {
       "\{section.part_text()} (\{seconds_text(section.stats.level.leading_silence)})"
@@ -234,6 +237,22 @@ fn Rendering::sound_lines(self : Rendering) -> Array[String] {
     )
   }
   lines
+}
+
+///|
+fn Loudness::to_text(self : Loudness) -> String {
+  let peak = match self.true_peak {
+    Some(peak) => "\{fixed(peak, 1)} dBTP"
+    None => "silent"
+  }
+  match (self.integrated, self.range) {
+    (Some(loudness), Some(range)) =>
+      "Its loudness is \{fixed(loudness, 1)} LUFS, with a range of \{fixed(range, 1)} LU and a true peak of \{peak}."
+    (Some(loudness), None) =>
+      "Its loudness is \{fixed(loudness, 1)} LUFS, with a true peak of \{peak}. It is too short for a range."
+    (None, _) =>
+      "It is too short or too quiet for a loudness, with a true peak of \{peak}."
+  }
 }
 
 ///|
@@ -375,6 +394,11 @@ pub fn Rendering::to_lines(self : Rendering) -> Array[String] {
     lines.push("")
   }
   lines.push("Levels are average (RMS) dB, where 0 is full scale.")
+  if dbfs(self.whole.peak) is Some(_) {
+    lines.push(
+      "Loudness is of all that was played, before --normalize, by ITU-R BS.1770 and EBU Tech 3342.",
+    )
+  }
   if !self.layers.is_empty() {
     let place = if self.sections.is_empty() {
       ""

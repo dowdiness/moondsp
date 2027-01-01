@@ -109,6 +109,7 @@ It can be played live. The nearest limit is pattern work, at 29% (1046 of 3500),
 
 Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
+Its loudness is -34.0 LUFS, with a range of 5.4 LU and a true peak of -15.1 dBTP.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
 whole song   0..40  -37.3  -15.1     3918 Hz      8.0
@@ -131,6 +132,7 @@ Line  Layer     Level  Brightness  Notes/s  Room  Delay  Plays in
   11  beat      -39.4     2294 Hz      2.1     -      -  p3, p4, p5
 
 Levels are average (RMS) dB, where 0 is full scale.
+Loudness is of all that was played, before --normalize, by ITU-R BS.1770 and EBU Tech 3342.
 Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
 
@@ -158,6 +160,7 @@ It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycle
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
+Its loudness is -30.6 LUFS, with a range of 0.4 LU and a true peak of -14.3 dBTP.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
 whole song    0..2  -34.5  -14.3     1200 Hz      1.5
@@ -169,6 +172,7 @@ Line  Layer  Level  Brightness  Notes/s  Room  Delay  Plays in
    2  keys   -34.6      923 Hz      1.0  0.30      -  p2
 
 Levels are average (RMS) dB, where 0 is full scale.
+Loudness is of all that was played, before --normalize, by ITU-R BS.1770 and EBU Tech 3342.
 Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
 
@@ -188,6 +192,7 @@ It can be played live. The nearest limit is nesting, at 10% (7 of 64).
 
 Played once, it lasts 2.0 s.
 The sound peaks at -9.2 dB and never clips.
+Its loudness is -23.3 LUFS, with a true peak of -9.2 dBTP. It is too short for a range.
 
 Part           Cycles  Level  Peak  Brightness  Notes/s
 whole pattern    0..1  -28.2  -9.2     1746 Hz      1.0
@@ -196,12 +201,15 @@ Line  Layer                     Level  Brightness  Notes/s  Room  Delay
    1  s("bd ~ sd ~").gain(1.5)  -28.2     1746 Hz      1.0     -      -
 
 Levels are average (RMS) dB, where 0 is full scale.
+Loudness is of all that was played, before --normalize, by ITU-R BS.1770 and EBU Tech 3342.
 Layers are measured before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
 ```
 
 The averages, the brightness and the notes per second cover the cycles in the
-table, without the ring. The peak in the text above it covers the whole sound.
+table, without the ring. The peak and the loudness in the text above it
+cover the whole sound. Loudness is what a listener and a streaming service go by: two songs with the same
+LUFS are about as loud. The true peak can be above the peak, as it also counts the wave between two samples.
 A part's row holds everything heard during it, including notes of overlapping
 parts and the decay of earlier ones. A part is named by its display name, with
 its `part_id` in brackets when that is another.
@@ -568,6 +576,7 @@ whole score, so its row is the same.
 $ echo 'let hat = s("hh*4"); song(bpm(480), section("a", 8, note("c3 ~ e3 ~").s("pad").release(2).slow(2)), section("b", 4, hat.room(0.5)), part("p", "a"), part("q", "b"))' > "$TMPDIR/range.mini"; moondsp "$TMPDIR/range.mini" | grep '^q ' > "$TMPDIR/row"; moondsp "$TMPDIR/range.mini" --cycles 8..12 | tee "$TMPDIR/range" | grep '^q ' | cmp - "$TMPDIR/row"; sed -n '/^Cycles/,/^   1/p' "$TMPDIR/range"
 Cycles 8..12 last 2.0 s, and sound as they do in the whole score. All before them was played too, for what still sounds in them.
 The sound peaks at -12.4 dB and never clips.
+Its loudness is -26.0 LUFS, with a true peak of -12.2 dBTP. It is too short for a range.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
 all played   8..12  -31.8  -12.4     9981 Hz      8.0
@@ -681,12 +690,14 @@ Warning at 1:40: gain 9 is above unity (1) and may clip
 Played once, it lasts 1.0 s.
 Warning: the sound goes 6.1 dB above full scale in p, in 2544 samples. Lower the gains.
 The sound peaks at 6.1 dB.
+Its loudness is -6.3 LUFS, with a true peak of 6.1 dBTP. It is too short for a range.
 Part        Cycles  Level   Peak  Brightness  Notes/s
 whole song    0..2  -11.4    6.1     1465 Hz      2.0
 p  a          0..1   -8.4    6.1      123 Hz      2.0
 q  b          1..2  -38.7  -13.1    11469 Hz      2.0
 Line  Layer   Level  Brightness  Notes/s  Room  Delay  Plays in
 Levels are average (RMS) dB, where 0 is full scale.
+Loudness is of all that was played, before --normalize, by ITU-R BS.1770 and EBU Tech 3342.
 Layers are measured only while their parts play, before room, delay and master.
 A layer includes any lets it uses, so layers can overlap.
 (rest) is what sounds outside every let.

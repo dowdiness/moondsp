@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### How loud a song is
+
+- The report of `moondsp song.mini` gives the loudness of all that was played in LUFS, its range in LU and its true peak in
+  dBTP, as a streaming service measures them (ITU-R BS.1770, EBU Tech 3342). They are of the sound before `--normalize`.
+  A sound too short or too quiet for one of them says so (#596).
+
 ### A clock's block is read through the block
 
 - **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or
