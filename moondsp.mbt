@@ -23,6 +23,8 @@ pub using @dsp {
   type Oscillator,
   type PulseWidth,
   type Noise,
+  type ModalBank,
+  type ModeStep,
   type SamplePlayer,
   type PcmLayout,
   type Pcm,

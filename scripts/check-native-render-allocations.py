@@ -55,6 +55,7 @@ TYPES = (
     ("3dsp", "10SampleHold", ("10SampleHold10SampleHold",)),
     ("3dsp", "4Comb", ("4Comb4Comb",)),
     ("3dsp", "3Lfo", ("3Lfo3Lfo", "3Lfo11Lfo_2einner")),
+    ("3dsp", "9ModalBank", ("9ModalBank9ModalBank",)),
     (
         "3dsp",
         "10MonoReverb",
@@ -196,6 +197,7 @@ REQUIRED_BY_TYPE = (
     ("3dsp", "10SampleHold", ("tick",)),
     ("3dsp", "4Comb", ("tick",)),
     ("3dsp", "3Lfo", ("tick", "fill", "reset")),
+    ("3dsp", "9ModalBank", ("tick", "process__in__place", "reset")),
     ("3dsp", "10MonoReverb", ("tick", "process__in__place", "reset")),
     ("3dsp", "11Calculation", ("run",)),
     ("3dsp", "12LoopLoudness", ("limit",)),

@@ -56,6 +56,8 @@ pub suberror DspValueError {
   InvalidMakeupGainDb(Double)
   /// Not finite, not positive, or exceeds the supported dynamics time range.
   InvalidDynamicsTime(Double)
+  /// The frequency and the decay of a mode, one of them out of its range.
+  InvalidMode(Double, Double)
 }
 
 ///|
@@ -118,6 +120,9 @@ pub impl Show for DspValueError with fn output(self, logger) {
       logger <+ "compressor ratio \{ratio} is outside 1 to 20"
     InvalidMakeupGainDb(db) =>
       logger <+ "makeup gain \{db} dB is outside 0 to 12 dB"
+    InvalidMode(hz, seconds) =>
+      logger <+
+        "a mode cannot have \{hz} Hz and a decay of \{seconds} s at this sample rate"
     InvalidDynamicsTime(seconds) =>
       logger <+
         "dynamics time \{seconds} s is not finite, not positive, or exceeds range"

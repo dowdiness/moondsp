@@ -83,6 +83,7 @@ pub suberror DspValueError {
   InvalidCompressorRatio(Double)
   InvalidMakeupGainDb(Double)
   InvalidDynamicsTime(Double)
+  InvalidMode(Double, Double)
 }
 pub impl Show for DspValueError
 
@@ -323,6 +324,19 @@ pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db?
 pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
+
+type ModalBank
+pub fn ModalBank::ModalBank(ArrayView[ModeStep]) -> Self
+pub fn ModalBank::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn ModalBank::reset(Self) -> Unit
+pub fn ModalBank::set_pickup(Self, Int32, Float) -> Unit
+pub fn ModalBank::set_step(Self, Int32, ModeStep) -> Unit
+pub fn ModalBank::set_strike(Self, Int32, Float) -> Unit
+pub fn ModalBank::tick(Self, Float) -> Float
+
+#derive(Eq, @debug.Debug)
+type ModeStep
+pub fn ModeStep::ModeStep(hz~ : Double, decay_seconds~ : Double, SampleRate) -> Self raise DspValueError
 
 type MonoReverb
 pub fn MonoReverb::MonoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
