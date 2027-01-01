@@ -192,7 +192,7 @@ It can be played live. The nearest limit is nesting, at 10% (7 of 64).
 
 Played once, it lasts 2.0 s.
 The sound peaks at -9.2 dB and never clips.
-Its loudness is -23.3 LUFS, with a true peak of -9.2 dBTP. It is too short for a range.
+Its loudness is -23.3 LUFS, with a true peak of -9.2 dBTP. It is too short or too quiet for a range.
 
 Part           Cycles  Level  Peak  Brightness  Notes/s
 whole pattern    0..1  -28.2  -9.2     1746 Hz      1.0
@@ -576,7 +576,7 @@ whole score, so its row is the same.
 $ echo 'let hat = s("hh*4"); song(bpm(480), section("a", 8, note("c3 ~ e3 ~").s("pad").release(2).slow(2)), section("b", 4, hat.room(0.5)), part("p", "a"), part("q", "b"))' > "$TMPDIR/range.mini"; moondsp "$TMPDIR/range.mini" | grep '^q ' > "$TMPDIR/row"; moondsp "$TMPDIR/range.mini" --cycles 8..12 | tee "$TMPDIR/range" | grep '^q ' | cmp - "$TMPDIR/row"; sed -n '/^Cycles/,/^   1/p' "$TMPDIR/range"
 Cycles 8..12 last 2.0 s, and sound as they do in the whole score. All before them was played too, for what still sounds in them.
 The sound peaks at -12.4 dB and never clips.
-Its loudness is -26.0 LUFS, with a true peak of -12.2 dBTP. It is too short for a range.
+Its loudness is -26.0 LUFS, with a true peak of -12.2 dBTP. It is too short or too quiet for a range.
 
 Part        Cycles  Level   Peak  Brightness  Notes/s
 all played   8..12  -31.8  -12.4     9981 Hz      8.0
@@ -690,7 +690,7 @@ Warning at 1:40: gain 9 is above unity (1) and may clip
 Played once, it lasts 1.0 s.
 Warning: the sound goes 6.1 dB above full scale in p, in 2544 samples. Lower the gains.
 The sound peaks at 6.1 dB.
-Its loudness is -6.3 LUFS, with a true peak of 6.1 dBTP. It is too short for a range.
+Its loudness is -6.3 LUFS, with a true peak of 6.1 dBTP. It is too short or too quiet for a range.
 Part        Cycles  Level   Peak  Brightness  Notes/s
 whole song    0..2  -11.4    6.1     1465 Hz      2.0
 p  a          0..1   -8.4    6.1      123 Hz      2.0

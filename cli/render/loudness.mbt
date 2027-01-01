@@ -1,13 +1,13 @@
 ///|
-/// How loud a sound is to a listener, by ITU-R BS.1770-4 and EBU Tech 3342. Each is `None`
-/// where there is too little sound to say.
+/// How loud a sound is to a listener, by ITU-R BS.1770-4 and EBU Tech 3342. The first two are
+/// `None` where there is too little sound to say.
 priv struct Loudness {
   /// Over all of it but what is much quieter than the rest, in LUFS.
   integrated : Double?
   /// From its quiet to its loud passages, in LU.
   range : Double?
-  /// The peak of the wave that the samples stand for, in dB: it can lie between two.
-  true_peak : Double?
+  /// The greatest amplitude of the wave that the samples stand for: it can lie between two.
+  true_peak : Double
 }
 
 ///|
@@ -24,7 +24,7 @@ fn Loudness::Loudness(stereo : ArrayView[Float]) -> Loudness {
   {
     integrated: integrated(hops),
     range: loudness_range(hops),
-    true_peak: dbfs(true_peak(stereo)),
+    true_peak: true_peak(stereo),
   }
 }
 
@@ -164,23 +164,21 @@ let between_samples : FixedArray[FixedArray[Double]] = FixedArray::makei(
 )
 
 ///|
-/// The greatest amplitude at the samples and at the points between them.
+/// The greatest amplitude at the samples and at the points between them. There is silence
+/// before and after them.
 fn true_peak(stereo : ArrayView[Float]) -> Double {
   let frames = stereo.length() / 2
-  let mut peak = 0.0
+  let mut peak = stereo
+    .iter()
+    .fold(init=0.0, (peak, sample) => peak.max(sample.to_double().abs()))
   for channel in 0..<2 {
-    // With silence before and after it.
-    let wave = FixedArray::make(frames + 2 * REACH, 0.0)
-    for frame in 0..<frames {
-      let sample = stereo[frame * 2 + channel].to_double()
-      wave[REACH + frame] = sample
-      peak = peak.max(sample.abs())
-    }
     for weights in between_samples {
-      for first in 1..<=frames {
+      // Between `frame - 1` and `frame`.
+      for frame in 0..<=frames {
+        let first = frame - REACH
         let mut sum = 0.0
-        for i in 0..<(2 * REACH) {
-          sum += weights[i] * wave[first + i]
+        for i in (-first).max(0)..<(frames - first).min(2 * REACH) {
+          sum += weights[i] * stereo[(first + i) * 2 + channel].to_double()
         }
         peak = peak.max(sum.abs())
       }

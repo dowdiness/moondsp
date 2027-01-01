@@ -241,15 +241,12 @@ fn Rendering::sound_lines(self : Rendering) -> Array[String] {
 
 ///|
 fn Loudness::to_text(self : Loudness) -> String {
-  let peak = match self.true_peak {
-    Some(peak) => "\{fixed(peak, 1)} dBTP"
-    None => "silent"
-  }
+  let peak = "\{fixed(amplitude_in_db(self.true_peak), 1)} dBTP"
   match (self.integrated, self.range) {
     (Some(loudness), Some(range)) =>
       "Its loudness is \{fixed(loudness, 1)} LUFS, with a range of \{fixed(range, 1)} LU and a true peak of \{peak}."
     (Some(loudness), None) =>
-      "Its loudness is \{fixed(loudness, 1)} LUFS, with a true peak of \{peak}. It is too short for a range."
+      "Its loudness is \{fixed(loudness, 1)} LUFS, with a true peak of \{peak}. It is too short or too quiet for a range."
     (None, _) =>
       "It is too short or too quiet for a loudness, with a true peak of \{peak}."
   }
