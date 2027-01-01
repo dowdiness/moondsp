@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Clock::advance` ends the open block once it has moved time.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
 
+### Held notes, in a render
+
+- A note with `.hold`, or with `.decay` and no `.sustain`, allocated on the audio thread when it started. Its sound is now
+  asked before (#749). The native check of a render covers `Player::process` whole: every path of it through the score, the
+  voices, the effects and the mix.
+
 ### The step of a note, in a render
 
 - `PhaseStep::from_midi(note, rate)` calls no `pow` and allocates nothing, so a voice can ask for the step of a note that

@@ -27,14 +27,6 @@ fn Mixer::Mixer(ctx : @moondsp.DspContext) -> Mixer {
 }
 
 ///|
-fn pool_supports_hold(pool : @moondsp.VoicePool[@control.Control]) -> Bool {
-  pool.bindings(Attack) is Some(_) &&
-  pool.bindings(Decay) is Some(_) &&
-  pool.bindings(Sustain) is Some(_) &&
-  pool.bindings(Release) is Some(_)
-}
-
-///|
 fn samples_per_cycle(bpm : Double, sample_rate_hz : Double) -> Double {
   240.0 / bpm * sample_rate_hz
 }
