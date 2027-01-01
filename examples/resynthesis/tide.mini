@@ -1,0 +1,2 @@
+bpm(96);
+chord("Bbmaj9 Am7 Dm9 Fmaj9 Bbmaj9 Am7 Gm9 C13").range("C3 E5").spacing("drop2").voiceLead("common").slow(8).s("piano_c4").gain(0.19).room(0.24)
