@@ -25,6 +25,12 @@ test "the first echo of a mono reverb comes after its shortest line" {
     .map(size => 1.0 / (1.0 - @math.pow(0.001, 2.0 * size / 22050.0 / 1.2)))
     .fold(init=0.0, (sum, x) => sum + x)
   assert_true((heard[558] - 0.25 / energy.sqrt()).abs() < 1.0e-6)
+  // Damping does not touch the first echo, only what goes round again.
+  let damped = impulse_response(
+    @dsp.MonoReverb(@dsp.SampleRate(22050.0), damping=0.8),
+    600,
+  )
+  assert_eq(damped[558], heard[558])
 }
 
 ///|
@@ -113,6 +119,8 @@ test "damping takes the high tones first, as much at each rate" {
 test "a mono reverb after reset is as new, and a block is sample after sample" {
   let reverb = @dsp.MonoReverb(@dsp.SampleRate(22050.0))
   let first = impulse_response(reverb, 3000)
+  // Also just after the first echo, when the lowpass still holds it.
+  ignore(impulse_response(reverb, 560))
   reverb.reset()
   assert_eq(impulse_response(reverb, 3000), first)
   reverb.reset()
@@ -123,38 +131,67 @@ test "a mono reverb after reset is as new, and a block is sample after sample" {
 }
 
 ///|
-test "what is not a number leaves a mono reverb silent, not broken" {
-  let worst = Float::from_double(3.4e38)
-  for
-    bad in [
-      Float::from_double(@double.not_a_number),
-      Float::from_double(@double.infinity),
-      worst,
-    ] {
-    let reverb = @dsp.MonoReverb(
-      @dsp.SampleRate(22050.0),
-      decay_seconds=20.0,
-      damping=0.0,
+test "a sample that is not a number counts as silence, and the reverb rings on" {
+  for bad in [@double.not_a_number, @double.infinity, @double.neg_infinity] {
+    let (reverb, silent) = (
+      @dsp.MonoReverb(@dsp.SampleRate(22050.0)),
+      @dsp.MonoReverb(@dsp.SampleRate(22050.0)),
     )
-    let first = impulse_response(reverb, 2000)
-    for _ in 0..<5000 {
-      assert_true(reverb.tick(bad).is_finite())
+    assert_eq(impulse_response(reverb, 700), impulse_response(silent, 700))
+    for _ in 0..<2000 {
+      assert_eq(reverb.tick(Float::from_double(bad)), silent.tick(0.0))
     }
-    for _ in 0..<5000 {
-      assert_true(reverb.tick(0.0).is_finite())
-    }
-    reverb.reset()
-    assert_eq(impulse_response(reverb, 2000), first)
   }
 }
 
 ///|
+test "a reverb that is too loud for a number starts again from silence by itself" {
+  let reverb = @dsp.MonoReverb(
+    @dsp.SampleRate(22050.0),
+    decay_seconds=20.0,
+    damping=0.0,
+  )
+  // The first echo comes after 558 samples. So that many are exactly 0 at the start, and again
+  // after the sum was no number any more.
+  let zeros = []
+  let mut run = 0
+  for _ in 0..<20000 {
+    let heard = reverb.tick(Float::from_double(3.4e38))
+    assert_true(heard.is_finite())
+    if heard == 0.0 {
+      run += 1
+    } else {
+      if run > 100 {
+        zeros.push(run)
+      }
+      run = 0
+    }
+  }
+  assert_eq(zeros[0], 558)
+  // The sample that led to it is heard as 0 too.
+  assert_eq(zeros[1], 559)
+}
+
+///|
 test "a mono reverb ends in exact silence" {
-  let reverb = @dsp.MonoReverb(@dsp.SampleRate(22050.0), decay_seconds=0.2)
-  ignore(impulse_response(reverb, 22050 * 3))
+  // 60 dB in 3 s are 500 dB in 25 s, less than a `Float` can hold.
+  let reverb = @dsp.MonoReverb(@dsp.SampleRate(22050.0), decay_seconds=3.0)
+  ignore(impulse_response(reverb, 22050 * 25))
   for _ in 0..<2000 {
     assert_true(reverb.tick(0.0) == 0.0)
   }
+}
+
+///|
+test "without a decay and a damping, a mono reverb has 1.2 s and 0.35" {
+  let rate = @dsp.SampleRate(22050.0)
+  assert_eq(
+    impulse_response(@dsp.MonoReverb(rate), 3000),
+    impulse_response(
+      @dsp.MonoReverb(rate, decay_seconds=1.2, damping=0.35),
+      3000,
+    ),
+  )
 }
 
 ///|
@@ -173,6 +210,8 @@ test "a mono reverb refuses a decay, a damping and a rate out of range" {
   for damping in [-0.1, 0.96, @double.not_a_number] {
     assert_true(refused(22050.0, 1.0, damping))
   }
-  assert_true(refused(1.0e8, 1.0, 0.3))
+  // The longest line, 1617 samples at 44,100 Hz, has 1,048,576 at 28.6 MHz.
+  assert_true(refused(2.87e7, 1.0, 0.3))
+  assert_false(refused(2.85e7, 1.0, 0.3))
   assert_false(refused(22050.0, 0.2, 0.0) || refused(22050.0, 20.0, 0.95))
 }

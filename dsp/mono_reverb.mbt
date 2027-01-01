@@ -6,6 +6,9 @@ let mono_comb_tunings : ReadOnlyArray[Int32] = [1116, 1277, 1422, 1617]
 let mono_allpass_tunings : ReadOnlyArray[Int32] = [556, 225]
 
 ///|
+const MONO_DEFAULT_DECAY_SECONDS : Double = 1.2
+
+///|
 /// What an allpass line sends back.
 const MONO_ALLPASS_GAIN : Float = 0.5
 
@@ -55,7 +58,8 @@ priv struct MonoComb {
 /// at 22,050 Hz. Only the reverb comes out.
 ///
 /// Noise comes out about as loud as it goes in, whatever the decay, and quieter with damping.
-/// It sounds alike at each sample rate. `StereoReverb` is denser and has two ears.
+/// A steady low tone can come out much louder: 17 dB with a decay of 1.2 s, 29 dB with 20 s. It
+/// sounds alike at each sample rate. `StereoReverb` is denser and has two ears.
 struct MonoReverb {
   combs : FixedArray[MonoComb]
   allpasses : FixedArray[ReverbLine]
@@ -70,7 +74,7 @@ struct MonoReverb {
 /// sample rate that needs more raises `InvalidSampleRate`.
 pub fn MonoReverb::MonoReverb(
   sample_rate : SampleRate,
-  decay_seconds~ : Double = 1.2,
+  decay_seconds~ : Double = MONO_DEFAULT_DECAY_SECONDS,
   damping~ : Double = REVERB_DEFAULT_DAMPING,
 ) -> MonoReverb raise DspValueError {
   check_room(decay_seconds, damping)
@@ -121,11 +125,11 @@ pub fn MonoReverb::reset(self : MonoReverb) -> Unit {
 }
 
 ///|
-/// One sample of the reverb alone. If the sample or what it leads to is not finite, this gives
-/// 0 and starts again from silence.
+/// One sample of the reverb alone. A sample that is not finite counts as 0. If a sample is so
+/// loud that the sum is not finite, this gives 0 and starts again from silence.
 pub fn MonoReverb::tick(self : MonoReverb, sample : Float) -> Float {
   let { combs, allpasses, damping, gain, } = self
-  let input = sample * gain
+  let input = if sample.is_finite() { sample * gain } else { 0.0 }
   let mut wet : Float = 0.0
   for comb in combs {
     let heard = comb.line.oldest()
@@ -139,7 +143,7 @@ pub fn MonoReverb::tick(self : MonoReverb, sample : Float) -> Float {
     line.push(kept)
     wet = heard - MONO_ALLPASS_GAIN * kept
   }
-  guard sample.is_finite() && wet.is_finite() else {
+  guard wet.is_finite() else {
     self.reset()
     return 0.0
   }
