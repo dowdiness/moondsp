@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Long texts](2027-01-02-long-texts.md) | Time for a typed letter and for texts made to be slow, up to 65,536 characters (#874). |
 | [`ScoreReader` in place of `ScoreVM`](2027-01-01-score-reader.md) | Cost of reading a score without a player, for notation, captures and a phrase (#892). |
 | [Strings](2026-12-31-strings.md) | Tuning, decay and cost of `.comb` beside a loop, the cost of a vibrato in the pitch itself, and the rejected `fb_sine` (#842). |
 | [Names read by a pattern](2026-12-31-names-read-by-a-pattern.md) | Cost of reading note names, chord names and identifiers with a regular expression in place of a loop, and the rejected `get_view`. |

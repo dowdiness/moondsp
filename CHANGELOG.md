@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Clock::advance` ends the open block once it has moved time.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
 
+### Longer texts
+
+- A text can have 65,536 characters, where it was 8,192 (#874). Sounds, comments and the score share them. What a score
+  may cost is limited as before: notes at once, control reads, notation, compiled size, the steps of its sounds and their
+  past.
+
 ### The step of a note, in a render
 
 - `PhaseStep::from_midi(note, rate)` calls no `pow` and allocates nothing, so a voice can ask for the step of a note that

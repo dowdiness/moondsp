@@ -104,8 +104,8 @@ It can be played live. The nearest limit is pattern work, at 29% (1046 of 3500),
     mbira in bloom (line 4)  3%
     beat in bloom (line 11)  3%
     beat in chops (line 11)  3%
-  Other limits: nesting 28%, notes at once 17%, text 16%, note copies 13%, compiled size 12%.
-  Under 10%: pattern lookups, pattern steps, notation, parts, control reads, time precision.
+  Other limits: nesting 28%, notes at once 17%, note copies 13%, compiled size 12%.
+  Under 10%: pattern lookups, pattern steps, notation, parts, control reads, text, time precision.
 
 Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
@@ -154,7 +154,7 @@ A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
   The largest share comes from keys in b (line 2).
-  Under 10%: pattern work, text, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, notation, control reads, time precision.
+  Under 10%: pattern work, notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, notation, text, control reads, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
@@ -184,7 +184,7 @@ A pattern at 120 bpm that repeats every cycle.
 Warning at 1:16: gain 1.5 is above unity (1) and may clip
 
 It can be played live. The nearest limit is nesting, at 10% (7 of 64).
-  Under 10%: compiled size, notes at once, pattern work, note copies, text, pattern lookups, notation, pattern steps, control reads, time precision, parts.
+  Under 10%: compiled size, notes at once, pattern work, note copies, pattern lookups, notation, pattern steps, text, control reads, time precision, parts.
 
 Played once, it lasts 2.0 s.
 The sound peaks at -9.2 dB and never clips.
@@ -468,8 +468,8 @@ $ printf 'let g = s("hh*64").ply(12).fast(4).fast(8);\n$: g\n$: s("bd*4")\n' | m
 ```
 
 ```mooncram
-$ python3 -c "print('s(\"bd\")' + ' ' * 9000)" | moondsp -
--: the score is over the limit for text (9008 of 8192, 109%)
+$ python3 -c "print('s(\"bd\")' + ' ' * 66000)" | moondsp -
+-: the score is over the limit for text (66008 of 65536, 100%)
   To make room, shorten the source.
 [2]
 ```

@@ -1473,7 +1473,7 @@ wraps. Each query uses only the most recently accepted program.
 
 | Admission resource | Limit |
 |---|---|
-| Source text | 8,192 UTF-16 code units |
+| Source text | 65,536 UTF-16 code units |
 | Lexical and notation nesting | 32 levels; each notation modifier is one level |
 | Query call depth | 64 nested calls |
 | Euclidean rhythm | 128 steps |
