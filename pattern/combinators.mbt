@@ -4,18 +4,35 @@ pub fn[A] sequence(pats : Array[Pat[A]]) -> Pat[A] {
   if n == 0 {
     return Pat::silence()
   }
-  mapped(TimeMap::sequence(n), pats)
+  Pat::mapped(TimeMap::sequence(n), pats)
 }
 
 ///|
-/// What `map` makes of `pats`, one for each of its slots.
-fn[A] mapped(map : TimeMap, pats : Array[Pat[A]]) -> Pat[A] {
-  let pats = pats.copy()
+/// What `map` makes of its `children`. `entered` changes each value on the way from the clock
+/// of its child.
+#internal(score_compilation)
+pub fn[A] Pat::mapped(
+  map : TimeMap,
+  children : Array[Pat[A]],
+  entered~ : (A, Way) -> A = (value, _) => value,
+) -> Pat[A] {
+  if map.is_silent() {
+    return Pat::silence()
+  }
+  if map.is_identity() {
+    return children[0]
+  }
+  let children = children.copy()
+  let is_silent = children.all(child => child.shape is Silence)
   make_pat(
-    (arc, out) => map.query_into(pats, arc, out),
-    map.period_of(pats.iter().map(pat => pat.period)),
-    Query,
-    repeat=map.repeat_of(pats.iter().map(pat => pat.repeat)),
+    (arc, out) => if !is_silent { map.query_into(children, arc, out, entered) },
+    map.period_of(children.iter().map(child => child.period)),
+    if is_silent {
+      Silence
+    } else {
+      Query
+    },
+    repeat=map.repeat_of(children.iter().map(child => child.repeat)),
   )
 }
 
@@ -23,14 +40,7 @@ fn[A] mapped(map : TimeMap, pats : Array[Pat[A]]) -> Pat[A] {
 /// Sequence patterns whose weights determine their cycle shares.
 /// In cycle c each child plays its own cycle c over its entire slot.
 pub fn[A] sequence_weighted(slots : WeightedSlots[Pat[A]]) -> Pat[A] {
-  mapped(TimeMap::weighted(slots.weights), slots.members)
-}
-
-///|
-/// Patterns in turn, each for so many of its own cycles.
-#internal(score_compilation)
-pub fn[A] in_turn(turns : Turns[Pat[A]]) -> Pat[A] {
-  mapped(TimeMap::turns(turns), turns.parts.iter().collect())
+  Pat::mapped(TimeMap::weighted(slots.weights), slots.members)
 }
 
 ///|
@@ -175,16 +185,18 @@ pub fn[A] Pat::ply(self : Pat[A], count : PlyCount) -> Pat[A] {
 /// Play `self` on the steps of `rhythm` that sound; the others are silent.
 /// Each step occupies `1/steps` of the cycle.
 pub fn[A] Pat::euclid(self : Pat[A], rhythm : @rhythm.Rhythm) -> Pat[A] {
-  guard !rhythm.is_silent() else { return Pat::silence() }
-  sequence(
-    Array::makei(rhythm.steps(), i => {
-      if rhythm[i] {
-        self
-      } else {
-        Pat::silence()
-      }
-    }),
-  )
+  self.through(TimeMap::euclid(rhythm))
+}
+
+///|
+/// Whether a drop with this probability leaves the event that starts at `onset`.
+fn Probability::spares(
+  self : Probability,
+  onset : @time.Rational,
+  seed~ : Int32,
+) -> Bool {
+  @random.draw_pair_u53(seed~, first=onset.numerator, second=onset.denominator) >=
+  self.u53_threshold()
 }
 
 ///|
@@ -202,8 +214,6 @@ pub fn[A] Pat::degrade_by(
   seed~ : Int32 = 42,
 ) -> Pat[A] {
   guard !(self.shape is Silence) else { return self }
-  let prob = p.value
-  let threshold = (prob * 9007199254740992.0).ceil().to_uint64()
   let inner = self
   make_pat(
     (arc, out) => {
@@ -216,12 +226,7 @@ pub fn[A] Pat::degrade_by(
           Some(w) => w.start
           None => ev.part.start
         }
-        if @random.draw_pair_u53(
-            seed~,
-            first=key.numerator,
-            second=key.denominator,
-          ) >=
-          threshold {
+        if p.spares(key, seed~) {
           if write != i {
             out[write] = ev
           }
@@ -232,11 +237,7 @@ pub fn[A] Pat::degrade_by(
     },
     self.period,
     Query,
-    repeat=if prob == 0.0 || prob == 1.0 {
-      self.repeat
-    } else {
-      self.repeat.varying()
-    },
+    repeat=if p.is_certain() { self.repeat } else { self.repeat.varying() },
   )
 }
 
@@ -247,40 +248,7 @@ pub fn[A] every(
   f : (Pat[A]) -> Pat[A],
   pat : Pat[A],
 ) -> Pat[A] {
-  let transformed = f(pat)
-  if pat.shape is Silence && transformed.shape is Silence {
-    return pat
-  }
-  let n64 = n.count.to_int64()
-  make_pat(
-    (arc, out) => {
-      let mut cycle = arc.start.floor()
-      while arc.end > @time.Rational::from_int64(cycle) {
-        let next_cycle = cycle + 1L
-        let cycle_arc = @time.Span(
-          @time.Rational(cycle, 1L),
-          @time.Rational(next_cycle, 1L),
-        )
-        if cycle_arc.overlap(arc) is Some(piece) {
-          // Double-mod to handle negative cycle numbers correctly
-          let rem = (cycle % n64 + n64) % n64
-          if rem == 0L {
-            transformed.query_into(piece, out)
-          } else {
-            pat.query_into(piece, out)
-          }
-        }
-        cycle = next_cycle
-      }
-    },
-    pat.period,
-    Query,
-    repeat=if n.count == 1 {
-      Repeat::every(Period::one()) & transformed.repeat
-    } else {
-      Repeat::every(Period::whole(n)) & pat.repeat & transformed.repeat
-    },
-  )
+  Pat::mapped(TimeMap::every(n), [pat, f(pat)])
 }
 
 ///|

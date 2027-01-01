@@ -168,24 +168,9 @@ pub fn[A] Pat::query(
 }
 
 ///|
-/// `self` on the clock of `map`. A silent pattern stays silent and takes the
-/// mapped period.
-fn[A] Pat::through(
-  self : Pat[A],
-  map : TimeMap,
-  repeat~ : Repeat = map.repeat(self.repeat),
-) -> Pat[A] {
-  let period = map.period(self.period)
-  if self.shape is Silence {
-    return make_pat(self.append, period, Silence, repeat~)
-  }
-  let inner = [self]
-  make_pat(
-    (arc, out) => map.query_into(inner, arc, out),
-    period,
-    Query,
-    repeat~,
-  )
+/// `self` on the clock of `map`.
+fn[A] Pat::through(self : Pat[A], map : TimeMap) -> Pat[A] {
+  Pat::mapped(map, [self])
 }
 
 ///|
@@ -202,8 +187,7 @@ pub fn[A] Pat::slow(self : Pat[A], scale : TimeScale) -> Pat[A] {
 
 ///|
 pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
-  guard !(self.shape is Silence) else { return self }
-  self.through(MirrorCycles)
+  self.through(TimeMap::mirrored())
 }
 
 ///|
@@ -211,19 +195,13 @@ pub fn[A] Pat::rev(self : Pat[A]) -> Pat[A] {
 /// through all `n` shifts over `n` cycles. On each cycle `c`, outer time
 /// `t ∈ [c, c + 1)` queries inner time `t + (c mod n) / n`.
 pub fn[A] Pat::iter(self : Pat[A], cycles : @time.CycleCount) -> Pat[A] {
-  guard TimeMap::rotate(cycles) is Some(map) && !(self.shape is Silence) else {
-    return self
-  }
-  self.through(map)
+  self.through(TimeMap::rotated(cycles))
 }
 
 ///|
 /// Shift `self` later by `delta` cycles (`child_t = t - delta`).
 /// A negative `delta` shifts earlier; `0` returns `self` unchanged.
 pub fn[A] Pat::late(self : Pat[A], delta : @time.Rational) -> Pat[A] {
-  if delta.is_zero() {
-    return self
-  }
   self.through(TimeMap::shifted(delta))
 }
 
@@ -240,17 +218,12 @@ pub fn[A] Pat::early(
 /// Repeat the contiguous cycle window `[start, start + cycles)` of `self`.
 /// On output cycle `c`, queries child cycle `start + (c mod cycles)`.
 pub fn[A] Pat::loop_cycle(self : Pat[A], span : @time.CycleLoop) -> Pat[A] {
-  self.through(LoopCycles(span))
+  self.through(TimeMap::looped(span))
 }
 
 ///|
 /// Rearrange `scramble.slots` equal subdivisions of each cycle at random,
 /// jumping each slot with `scramble.probability` driven by `scramble.seed`.
 pub fn[A] Pat::scramble(self : Pat[A], scramble : Scramble) -> Pat[A] {
-  let repeat = if scramble.is_identity() {
-    self.repeat
-  } else {
-    self.repeat.varying()
-  }
-  self.through(ScrambleSlots(scramble), repeat~)
+  self.through(TimeMap::scrambled(scramble))
 }

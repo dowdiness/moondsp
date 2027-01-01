@@ -18,7 +18,10 @@ import {
 pub(all) suberror ScoreQueryError {
   Compile(VmCompileError)
   Query(VmQueryError)
+  TimeOverflow
+  TooLarge
 }
+pub impl Show for ScoreQueryError
 
 pub(all) suberror UnknownSound {
   UnknownSound(String)
@@ -266,6 +269,12 @@ pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool) -> Self raise VmCompileError
 pub fn ScoreProgram::compile_song_anchored(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
+
+type ScoreReader
+pub fn ScoreReader::ScoreReader(Pattern) -> Self
+pub fn ScoreReader::events(Self, during? : @time.Span) -> Array[EvaluatedEvent] raise ScoreQueryError
+pub fn ScoreReader::of_expr(PatternExpr, anchors? : SourceAnchors) -> Self
+pub fn ScoreReader::of_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self
 
 type ScoreVM
 pub fn ScoreVM::ScoreVM() -> Self

@@ -615,6 +615,36 @@ pub fn PlaybackInput::compile_program(
 }
 
 ///|
+/// The events that this frozen input plays, without asking what a player could afford.
+pub fn PlaybackInput::reader(
+  self : PlaybackInput,
+) -> @score.ScoreReader raise SourceProblem {
+  let source = self.parse()
+  let { anchors, construction, info, .. } = source
+  match source.body() {
+    Pattern(expr) => {
+      check_expr_compilable(expr, info.sources, anchors?)
+      construction.require_compilable()
+      @score.ScoreReader::of_expr(expr, anchors?)
+    }
+    Arrangement(song, repeat) => {
+      let sections = []
+      for part in song.occurrences() {
+        let { start, end, } = part.span
+        for layer in part.section.layers() {
+          let root = layer.content
+          check_expr_compilable(root, info.sources, anchors?)
+          sections.push(@score.SongSection::from_expr(start~, end~, root~))
+        }
+      }
+      construction.require_compilable()
+      let duration = song.duration()
+      @score.ScoreReader::of_song(sections, duration~, repeat~, anchors?)
+    }
+  }
+}
+
+///|
 fn PlaybackInput::parse(
   self : PlaybackInput,
 ) -> ParsedSource raise SourceProblem {

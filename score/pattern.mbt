@@ -516,14 +516,6 @@ let first_cycle : @time.Span = @time.Span(
 )
 
 ///|
-/// Error raised when compiling or querying a score via `events()`.
-#derive(Eq, Debug)
-pub(all) suberror ScoreQueryError {
-  Compile(VmCompileError)
-  Query(VmQueryError)
-}
-
-///|
 /// Read the first cycle, or a chosen span, with each control sampled
 /// at the event's onset. For repeated queries over the same pattern,
 /// compile once with `Pattern::compile()` and reuse a `ScoreVM`.

@@ -80,6 +80,12 @@ pub fn Probability::one() -> Probability {
 }
 
 ///|
+/// Whether it is 0 or 1, and so needs no draw.
+pub fn Probability::is_certain(self : Probability) -> Bool {
+  self.value == 0.0 || self.value == 1.0
+}
+
+///|
 /// 53-bit threshold in `[0, 2^53]` for deterministic `@random` gate checks.
 pub fn Probability::u53_threshold(self : Probability) -> UInt64 {
   @random.u53_threshold(self.value)

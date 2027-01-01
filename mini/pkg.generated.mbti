@@ -198,6 +198,7 @@ pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceP
 pub fn PlaybackInput::identified(String, ArrayView[Int64], catalog? : @palette.Catalog) -> Self raise SourceProblem
 pub fn PlaybackInput::identities(Self) -> Array[Int64]
 pub fn PlaybackInput::info(Self) -> ScoreInfo raise SourceProblem
+pub fn PlaybackInput::reader(Self) -> @score.ScoreReader raise SourceProblem
 pub fn PlaybackInput::text(String, catalog? : @palette.Catalog) -> Self raise DraftEditError
 pub fn PlaybackInput::to_song(Self) -> @song.Song raise SourceProblem
 

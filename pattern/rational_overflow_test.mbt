@@ -102,7 +102,7 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
   let ramp = @pattern.ControlSignal::continuous(t => t.to_double())
   let rev_bus = @pattern.ControlBus(
     key=LowpassCutoff,
-    signal=ramp.reverse(),
+    signal=ramp.through(@pattern.TimeMap::mirrored()),
     source~,
   )
   let rev_trace = @pattern.ControlBus::traces_for([rev_bus], source)[0]
@@ -121,7 +121,9 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
 
   let seq_bus = @pattern.ControlBus(
     key=LowpassCutoff,
-    signal=@pattern.ControlSignal::sequence([ramp, ramp]),
+    signal=@pattern.ControlSignal::mapped(@pattern.TimeMap::sequence(2), [
+      ramp, ramp,
+    ]),
     source~,
   )
   let trace = @pattern.ControlBus::traces_for([seq_bus], source)[0]
@@ -133,7 +135,9 @@ test "ControlTrace distinguishes an impossible reflection from a valid late slot
 ///|
 test "a scaled control stays bound across the #569 window" {
   let source = @pattern.ControlSignal::continuous(_ => 440.0)
-  let fast = source.fast(scale(9999997L, 10000000L))
+  let fast = source.through(
+    @pattern.TimeMap::scaled(scale(9999997L, 10000000L)),
+  )
   for block in [7686688L, 7686689L, 7686690L] {
     let start = block * 128L
     let t = @time.Rational(start * 120001L, 11520000000L)
@@ -195,13 +199,19 @@ test "the first moment of all has no side before it, whatever takes turns there"
     @pattern.ControlBus::traces_for([bus], source)[0]
   }
   let every = trace(
-    @pattern.ControlSignal::every(@time.CycleCount(3), one, two),
+    @pattern.ControlSignal::mapped(
+      @pattern.TimeMap::every(@time.CycleCount(3)),
+      [one, two],
+    ),
   )
   let before = Ok(every.value_before(first)) catch { e => Err(e) }
   assert_true(before is Err(TimeOverflow))
   let turns = trace(
-    @pattern.ControlSignal::in_turn(
-      @pattern.Turns([(one, @time.CycleCount(2)), (two, @time.CycleCount(1))]),
+    @pattern.ControlSignal::mapped(
+      @pattern.TimeMap::turns(
+        @pattern.Turns([(one, @time.CycleCount(2)), (two, @time.CycleCount(1))]),
+      ),
+      [one, two],
     ),
   )
   let at = Ok(turns.value_at(first)) catch { e => Err(e) }

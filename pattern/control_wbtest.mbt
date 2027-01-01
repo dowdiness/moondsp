@@ -49,16 +49,19 @@ test "BusSignal::eval guards Int64 overflow and cancels before multiplying" {
       ])
       let big_scale = TimeScale(@time.Rational(s1, 1L))
       let extra_scale = TimeScale(@time.Rational(s2, 1L))
-      let provider = g_seq
-        .through(TimeMap::scaled(big_scale.inverse()))
-        .through(TimeMap::scaled(big_scale.inverse()))
-        .through(TimeMap::scaled(extra_scale.inverse()))
+      let through = (signal : BusSignal, scale : TimeScale) => {
+        BusSignal::Mapped(TimeMap::scaled(scale.inverse()), [signal])
+      }
+      let provider = through(
+        through(through(g_seq, big_scale), big_scale),
+        extra_scale,
+      )
       let result = Ok(provider.eval(@time.Rational(1L, 2L), After)) catch {
         e => Err(e)
       }
       assert_true(result is Err(TimeOverflow))
       let identity_sig = BusSignal::Continuous(t => t.to_double(), None)
-      let scaled = identity_sig.through(TimeMap::scaled(big_scale.inverse()))
+      let scaled = through(identity_sig, big_scale)
       assert_eq(scaled.eval(@time.Rational(s1, 1L), After).get(), Some(1.0))
       true
     },
@@ -71,14 +74,14 @@ test "ControlTrace::change_end clamps negative one-shot endings to zero" {
   let shifted = ControlSignal::once(
     t => t.to_double(),
     duration=@time.Rational::from_int(1),
-  ).shift(@time.Rational::from_int(-2))
+  ).through(TimeMap::shifted(@time.Rational::from_int(-2)))
   let trace = ControlTrace(shifted.signal)
   assert_eq(trace.change_end(), Some(@time.Rational::zero()))
 
   let positive = ControlSignal::once(
     t => t.to_double(),
     duration=@time.Rational::from_int(2),
-  ).shift(@time.Rational::from_int(1))
+  ).through(TimeMap::shifted(@time.Rational::from_int(1)))
   assert_eq(
     ControlTrace(positive.signal).change_end(),
     Some(@time.Rational::from_int(3)),

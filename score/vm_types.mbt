@@ -562,45 +562,6 @@ pub fn SignalBus::sample_at(
 }
 
 ///|
-/// Reference provenance entry recorded for `PatternExprKind::Reference`.
-#derive(Eq, Debug)
-pub struct ReferenceAnchor {
-  node_id : @identity.PatternNodeId
-  label : String?
-  binding : ReferenceBinding?
-}
-
-///|
-/// A single section placement for `ScoreProgram::compile_song`.
-pub struct SongSection {
-  start : @time.Rational
-  end : @time.Rational
-  rate : @pattern.TimeScale
-  priv root : PatternExpr
-}
-
-///|
-pub fn SongSection::SongSection(
-  start~ : @time.Rational,
-  end~ : @time.Rational,
-  rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
-  pattern~ : Pattern,
-) -> SongSection {
-  { start, end, rate, root: pattern.expr(), }
-}
-
-///|
-#internal(score_compilation)
-pub fn SongSection::from_expr(
-  start~ : @time.Rational,
-  end~ : @time.Rational,
-  rate~ : @pattern.TimeScale = @pattern.TimeScale::unit(),
-  root~ : PatternExpr,
-) -> SongSection {
-  { start, end, rate, root, }
-}
-
-///|
 #valtype
 priv struct CompiledSection {
   start : @time.Rational
@@ -905,19 +866,6 @@ pub fn BufferedEvent::reference(
   let anchor = self.buffer.references[self.index * MAX_VM_REFERENCE_DEPTH +
     index]
   program.references[anchor.0]
-}
-
-///|
-/// Materialized event returned by `BufferedEvent::to_event` / `ScoreVM::events`.
-#derive(Eq, Debug)
-pub struct EvaluatedEvent {
-  whole : @time.Span
-  part : @time.Span
-  value : ScoreEvent
-  bound_controls : Array[@control.Control]
-  reversed : Bool
-  atom : @identity.SourceAtomId?
-  references : Array[ReferenceAnchor]
 }
 
 ///|
