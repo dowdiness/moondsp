@@ -5,11 +5,11 @@ fn cost_tuple(c : QueryCost) -> (Double, Double, Int32, Double) {
 
 ///|
 test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across combinators" {
-  let bd = vm_play("bd")
-  let sd = vm_play("sd", pitch=64.0)
-  let hh = vm_play("hh", pitch=72.0)
+  let bd = test_play("bd")
+  let sd = test_play("sd", pitch=64.0)
+  let hh = test_play("hh", pitch=72.0)
   let chord = PatternExpr(
-    Chord(vm_test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67])),
+    Chord(test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67])),
   )
   let silence = PatternExpr(Combine(Silence))
 
@@ -24,20 +24,20 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
   let chord_cost = chord.query_cost(1.0)
   assert_eq(chord_cost.events, bd_cost.events * 3.0)
 
-  let seq = vm_seq([bd, sd, silence, hh])
+  let seq = test_seq([bd, sd, silence, hh])
   let seq_cost = seq.query_cost(1.0)
   assert_true(seq_cost.events >= 3.0)
 
-  let fast_e = PatternExpr(Combine(Fast(bd, vm_ts(2L, 1L))))
+  let fast_e = PatternExpr(Combine(Fast(bd, test_scale(2L, 1L))))
   assert_eq(fast_e.query_cost(1.0).events, bd.query_cost(2.0).events)
-  let slow_e = PatternExpr(Combine(Slow(bd, vm_ts(2L, 1L))))
+  let slow_e = PatternExpr(Combine(Slow(bd, test_scale(2L, 1L))))
   assert_eq(slow_e.query_cost(2.0).events, bd.query_cost(1.0).events)
 
   let ply_e = PatternExpr(Combine(Ply(bd, @pattern.PlyCount(3))))
   // Three times as many in the cycle, and still two that its ends may cut.
   assert_eq(ply_e.query_cost(1.0).events, 3.0 + 2.0)
 
-  let stacked = vm_stack([bd, chord])
+  let stacked = test_stack([bd, chord])
   assert_eq(stacked.query_cost(1.0).events, bd_cost.events + chord_cost.events)
   let shares = stacked.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(shares.length(), 2)
@@ -46,7 +46,7 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
 
   let ref_id = @identity.PatternNodeId::from_string("cost_ref_a")
   let ref_a = PatternExpr(Reference(ref_id, chord, label=Some("a")))
-  let mix = vm_stack([ref_a, bd])
+  let mix = test_stack([ref_a, bd])
   let ref_shares = mix.cost_shares(QueryCostMetric::Events, 1.0)
   assert_eq(ref_shares.length(), 2)
   assert_true(ref_shares[0].0 is CostCulprit::Reference(_, label=Some("a")))
@@ -54,7 +54,7 @@ test "PatternExpr::query_cost and cost_shares satisfy algebraic bounds across co
 
 ///|
 test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr, voices, and controls" {
-  let bd = vm_play("bd")
+  let bd = test_play("bd")
   let ref_id = @identity.PatternNodeId::from_string("single_stack_ref")
   let wrapped_expr = PatternExpr(Combine(Stack([bd])))
   let ref_node = PatternExpr(Reference(ref_id, bd, label=Some("a")))
@@ -92,11 +92,11 @@ test "PatternExpr::query_cost and cost_shares fold single-element Stack in expr,
 
 ///|
 test "query_cost and cost_shares handle deep anonymous chains iteratively" {
-  let mut deep = vm_play("bd")
+  let mut deep = test_play("bd")
   for _ in 0..<1500 {
     deep = PatternExpr(Combine(Reverse(deep)))
   }
-  let stacked = PatternExpr(Combine(Stack([deep, vm_play("sd")])))
+  let stacked = PatternExpr(Combine(Stack([deep, test_play("sd")])))
   let cost = stacked.query_cost(1.0)
   assert_true(cost.depth > 1500)
   let shares = stacked.cost_shares(Depth, 1.0)
@@ -106,7 +106,7 @@ test "query_cost and cost_shares handle deep anonymous chains iteratively" {
 
 ///|
 test "cost_shares distinguishes base and changed branches in Every and Jux" {
-  let bd = vm_play("bd")
+  let bd = test_play("bd")
   let ref_a = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("branch_a"),
@@ -155,14 +155,14 @@ test "cost_shares distinguishes base and changed branches in Every and Jux" {
 
 ///|
 test "cost_shares does not reuse delegated share_memo inside Fast" {
-  let bd = vm_play("bd")
+  let bd = test_play("bd")
   let ref_x = PatternExpr(
     Reference(@identity.PatternNodeId::from_string("x"), bd, label=Some("x")),
   )
   let ref_y = PatternExpr(
     Reference(@identity.PatternNodeId::from_string("y"), bd, label=Some("y")),
   )
-  let inner_stack = vm_stack([ref_x, ref_y])
+  let inner_stack = test_stack([ref_x, ref_y])
   let ref_a = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("a"),
@@ -177,7 +177,7 @@ test "cost_shares does not reuse delegated share_memo inside Fast" {
   // Second branch evaluates the same `ref_a` under `Fast(4)` with
   // delegate=false, which must attribute directly to `a` rather than reusing
   // the cached delegate=true entry.
-  let mix = vm_stack([ref_a, fast_a])
+  let mix = test_stack([ref_a, fast_a])
   let shares = mix.cost_shares(Events, 1.0)
   assert_eq(shares.length(), 3)
   let mut has_x = false
@@ -202,7 +202,7 @@ test "cost_shares walks a shared pattern once per delegate mode and width, also 
   let mut expr = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("shared"),
-      vm_play("bd"),
+      test_play("bd"),
       label=Some("shared"),
     ),
   )
@@ -212,7 +212,7 @@ test "cost_shares walks a shared pattern once per delegate mode and width, also 
       Combine(
         Every(
           expr,
-          PatternExpr(Combine(Fast(expr, vm_ts(2L, 1L)))),
+          PatternExpr(Combine(Fast(expr, test_scale(2L, 1L)))),
           @time.CycleCount(2),
         ),
       ),
@@ -232,7 +232,7 @@ test "cost_shares handles 24 distinct Fast factors inside Every in linear time" 
   let mut expr = PatternExpr(
     Reference(
       @identity.PatternNodeId::from_string("shared_primes"),
-      vm_play("bd"),
+      test_play("bd"),
       label=Some("shared_primes"),
     ),
   )
@@ -241,7 +241,7 @@ test "cost_shares handles 24 distinct Fast factors inside Every in linear time" 
       Combine(
         Every(
           expr,
-          PatternExpr(Combine(Fast(expr, vm_ts(p, 1L)))),
+          PatternExpr(Combine(Fast(expr, test_scale(p, 1L)))),
           @time.CycleCount(2),
         ),
       ),
@@ -256,7 +256,7 @@ test "cost_shares handles 24 distinct Fast factors inside Every in linear time" 
 ///|
 test "cost_shares avoids quadratic expansion on shared Stack inside Sequence" {
   let n = 512
-  let x = vm_play("bd")
+  let x = test_play("bd")
   let layer = PatternExpr(Combine(Stack(ReadOnlyArray::makei(n, _ => x))))
   let expr = PatternExpr(Combine(Sequence(ReadOnlyArray::makei(n, _ => layer))))
   let shares = expr.cost_shares(Events, 2.0 / 45.0)
@@ -266,7 +266,9 @@ test "cost_shares avoids quadratic expansion on shared Stack inside Sequence" {
 ///|
 test "a reference without a name hands on the shares of what is in it" {
   let node = @identity.PatternNodeId::from_string
-  let named = PatternExpr(Reference(node("a"), vm_play("bd"), label=Some("a")))
+  let named = PatternExpr(
+    Reference(node("a"), test_play("bd"), label=Some("a")),
+  )
   let effect = PatternExpr(Reference(node("after:echo"), named, label=None))
   for metric in [QueryCostMetric::Events, Work, Depth] {
     guard effect.cost_shares(metric, 1.0) is [(culprit, spent)] else {
@@ -285,9 +287,9 @@ test "a reference without a name hands on the shares of what is in it" {
 
 ///|
 test "costs that share a table are those of each expression alone" {
-  let bd = vm_play("bd")
-  let fast = PatternExpr(Combine(Fast(bd, vm_ts(3L, 1L))))
-  let both = vm_stack([bd, fast])
+  let bd = test_play("bd")
+  let fast = PatternExpr(Combine(Fast(bd, test_scale(3L, 1L))))
+  let both = test_stack([bd, fast])
   let costs = QueryCosts()
   for expr in [fast, both, bd, both] {
     assert_eq(cost_tuple(costs.of(expr, 0.5)), cost_tuple(expr.query_cost(0.5)))
@@ -343,12 +345,12 @@ fn blamed(
 
 ///|
 test "the heaviest slot is that of the width at which a sequence is read" {
-  let bd = vm_play("bd")
-  let dense = named("dense", vm_seq(Array::make(8, bd)))
+  let bd = test_play("bd")
+  let dense = named("dense", test_seq(Array::make(8, bd)))
   let chord = named(
     "chord",
     PatternExpr(
-      Chord(vm_test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
+      Chord(test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
     ),
   )
   let slots = [dense, chord]
@@ -358,9 +360,9 @@ test "the heaviest slot is that of the width at which a sequence is read" {
     ),
   )
   let width = 2.0 / 45.0
-  for both in [vm_seq(slots), weighted] {
-    let fast = PatternExpr(Combine(Fast(both, vm_ts(512L, 1L))))
-    let slow = PatternExpr(Combine(Slow(both, vm_ts(512L, 1L))))
+  for both in [test_seq(slots), weighted] {
+    let fast = PatternExpr(Combine(Fast(both, test_scale(512L, 1L))))
+    let slow = PatternExpr(Combine(Slow(both, test_scale(512L, 1L))))
     let shared = PatternExpr(Combine(Stack([both, fast])))
     assert_eq(blamed(both, Events, width).0, "chord")
     assert_eq(blamed(fast, Events, width).0, "dense")
@@ -392,12 +394,13 @@ fn slot_tree(raws : Array[Int32], only : Int32?) -> PatternExpr raise {
       [.., _, _] if op < 10 => {
         let b = items.unsafe_pop()
         let a = items.unsafe_pop()
-        items.push(vm_seq([a, b]))
+        items.push(test_seq([a, b]))
         continue
       }
       [.., _] if op < 24 => {
         let a = items.unsafe_pop()
-        let two = [vm_ts(2L, 1L), vm_ts(16L, 1L), vm_ts(64L, 1L)][k % 3]
+        let two = [test_scale(2L, 1L), test_scale(16L, 1L), test_scale(64L, 1L)][k %
+          3]
         let p = @pattern.Probability(0.5)
         items.push(
           PatternExpr(
@@ -438,11 +441,11 @@ fn slot_tree(raws : Array[Int32], only : Int32?) -> PatternExpr raise {
     let leaf = if only is Some(only) && only != leaves {
       PatternExpr(Combine(Silence))
     } else if k % 2 == 0 {
-      vm_seq(Array::make(k / 2 % 32 + 1, vm_play("bd")))
+      test_seq(Array::make(k / 2 % 32 + 1, test_play("bd")))
     } else {
       PatternExpr(
         Chord(
-          vm_test_sound("ping"),
+          test_sound("ping"),
           ReadOnlyArray::makei(k / 2 % 12 + 1, i => 60 + i),
         ),
       )
@@ -450,7 +453,7 @@ fn slot_tree(raws : Array[Int32], only : Int32?) -> PatternExpr raise {
     items.push(named("\{leaves}", leaf))
     leaves += 1
   }
-  vm_seq(items)
+  test_seq(items)
 }
 
 ///|
@@ -484,14 +487,14 @@ test "a blamed slot is near the heaviest, whatever stands around it" {
 
 ///|
 test "the heaviest slot is found also where a cost is almost too large or small for a number" {
-  let dense = named("dense", vm_seq(Array::make(64, vm_play("bd"))))
+  let dense = named("dense", test_seq(Array::make(64, test_play("bd"))))
   let chord = named(
     "chord",
     PatternExpr(
-      Chord(vm_test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
+      Chord(test_sound("ping"), ReadOnlyArray::from_array([60, 64, 67, 71])),
     ),
   )
-  let both = vm_seq([dense, chord])
+  let both = test_seq([dense, chord])
   let repeated = (count : Int32, speed : @pattern.TimeScale, slow : Bool) => {
     let mut expr = both
     for _ in 0..<count {
@@ -502,7 +505,7 @@ test "the heaviest slot is found also where a cost is almost too large or small 
     expr
   }
   let width = 2.0 / 45.0
-  let speed = vm_ts(1000L, 1L)
+  let speed = test_scale(1000L, 1L)
   // About 10^165 notes, whose square is no number, and more than any number.
   assert_eq(blamed(repeated(55, speed, false), Events, width).0, "dense")
   assert_eq(blamed(repeated(110, speed, false), Events, width).0, "dense")
@@ -519,18 +522,21 @@ test "the heaviest slot is found also where a cost is almost too large or small 
 
 ///|
 test "a sequence that is read at two speeds blames what it does at each alone, or nearly" {
-  let ping = vm_test_sound("ping")
+  let ping = test_sound("ping")
   let chord = named(
     "chord",
     PatternExpr(Chord(ping, ReadOnlyArray::from_array([60, 64, 67, 71]))),
   )
-  let dense = named("dense", vm_seq(Array::make(8, vm_play("bd"))))
-  let both = vm_seq([dense, chord])
+  let dense = named("dense", test_seq(Array::make(8, test_play("bd"))))
+  let both = test_seq([dense, chord])
   let width = 2.0 / 45.0
   for i in 0..<600 {
     let speed = i / 3 + 1
-    let more = [vm_ts(5L, 4L), vm_ts(4L, 1L), vm_ts(64L, 1L)][i % 3]
-    let slower = PatternExpr(Combine(Fast(both, vm_ts(speed.to_int64(), 1L))))
+    let more = [test_scale(5L, 4L), test_scale(4L, 1L), test_scale(64L, 1L)][i %
+      3]
+    let slower = PatternExpr(
+      Combine(Fast(both, test_scale(speed.to_int64(), 1L))),
+    )
     let faster = PatternExpr(Combine(Fast(slower, more)))
     let blamed = (expr : PatternExpr) => {
       expr
@@ -538,7 +544,7 @@ test "a sequence that is read at two speeds blames what it does at each alone, o
       .iter()
       .fold(init=0.0, (sum, share) => sum + share.1)
     }
-    let together = blamed(vm_stack([slower, faster]))
+    let together = blamed(test_stack([slower, faster]))
     let alone = blamed(slower) + blamed(faster)
     assert_true(
       together * 1.25 >= alone,

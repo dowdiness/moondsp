@@ -11,12 +11,11 @@ test "compiled score and pattern evaluation agree on timing, onsets, sounds, and
   ]
   for text in cases {
     let score = finish_score(PlaybackInput::text(text))
-    let prog = parse(text).compile()
-    let vm = @score.ScoreVM()
+    let prog = @score.ScoreReader(parse(text))
     for c in 0..<8 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
-      let expected = vm.events(prog, during=@time.Span(lo, hi))
+      let expected = prog.events(during=@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@build.note_count(q), expected.length(), msg="\{text} @ c=\{c}")
       for i in 0..<expected.length() {
@@ -73,11 +72,10 @@ test "song section with scramble uses section local time in both pattern and com
     #|  part("p2", "b")
     #|)
   let score = finish_score(PlaybackInput::text(source))
-  let section_b = parse("note(\"C4 E4 G4 A4\").scramble(4)").compile()
+  let section_b = @score.ScoreReader(parse("note(\"C4 E4 G4 A4\").scramble(4)"))
   let q = @build.query_buffer()
   // Section b starts at song cycle 3, using local cycles 0..3 for its scramble RNG.
-  let expected = @score.ScoreVM().events(
-    section_b,
+  let expected = section_b.events(
     during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(3)),
   )
   query_window(
@@ -126,11 +124,10 @@ test "property: compiled score matches pattern evaluation across random scramble
       let text = "note(\"C4 E4 G4 A4\").scramble(\{tc.slots}, \{p}, \{tc.seed})"
       let ok = try {
         let score = finish_score(PlaybackInput::text(text))
-        let prog = parse(text).compile()
-        let vm = @score.ScoreVM()
+        let prog = @score.ScoreReader(parse(text))
         let lo = @time.Rational::from_int(tc.cycle)
         let hi = @time.Rational::from_int(tc.cycle + 1)
-        let expected = vm.events(prog, during=@time.Span(lo, hi))
+        let expected = prog.events(during=@time.Span(lo, hi))
         query_window(q, score, 0, 0, lo, hi)
         if @build.note_count(q) != expected.length() {
           false

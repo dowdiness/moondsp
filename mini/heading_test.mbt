@@ -35,7 +35,7 @@ test "a score names what stands above it, also when it is frozen" {
   // Those are not names that were given.
   assert_true(draft.catalog().find("zing") is None)
   guard draft.playback_input() is Ok(input) else { fail("no score") }
-  let events = query_program(input.compile_program(), draft_arc())
+  let events = query_program(input.reader(), draft_arc())
   assert_eq(events.length(), 1)
   assert_true(locate_event(draft, events[0]) is Located({ start: 16, .. }, _))
   // Names that come from elsewhere are given to what reads them.

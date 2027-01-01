@@ -91,7 +91,7 @@ test "each_heard_sample_at: reports earliest audible offset across voices and mu
 }
 
 ///|
-test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
+test "each_heard_sample: sound upper bound against the events over 8 cycles" {
   let catalog = @palette.Catalog::standard()
   let samples = [
     catalog.find("bd").unwrap(),
@@ -138,16 +138,15 @@ test "each_heard_sample: sound upper bound against ScoreVM over 8 cycles" {
       ),
     ),
   )
-  let prog = ScoreProgram::compile_expr(overlay)
-  let vm = ScoreVM()
-  let events = vm.events(prog, during=span_cycles(0, 8))
+  let prog = ScoreReader::of_expr(overlay)
+  let events = prog.events(during=span_cycles(0, 8))
   let required = collect_heard_names(overlay)
   for ev in events {
     let sound = ev.value.note.sound
     if sound.kind is Sample {
       assert_true(
         required.contains(sound.name()),
-        msg="ScoreVM played \{sound.name()} not in each_heard_sample",
+        msg="the score played \{sound.name()} not in each_heard_sample",
       )
     }
   }

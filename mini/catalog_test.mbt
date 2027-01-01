@@ -111,7 +111,7 @@ test "song bindings and section notation share the text input catalog" {
   let catalog = rain_catalog()
   let text = "let fx = s(\"rain_1\"); song(section(\"a\",1,fx + note(\"A4\").s(\"rain_1\")),part(\"p\",\"a\"))"
   ignore(@mini.parse_song(text, catalog~))
-  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  let prog = @mini.PlaybackInput::text(text, catalog~).reader()
   inspect(
     snapshot_sound_names(query_program(prog, cycle_span(0, 1))),
     content="rain_1:53 rain_1:69",
@@ -123,7 +123,7 @@ test "song origins survive catalog extension but a different tuning cannot repla
   let text = "let fx = s(\"bd\"); song(section(\"a\",1,fx),part(\"p\",\"a\"))"
   let draft = @mini.Draft(text)
   let input = draft.playback_input().unwrap()
-  let prog = input.compile_program()
+  let prog = input.reader()
   let origin = TestOrigin::from_event(query_program(prog, cycle_span(0, 1))[0])
   let state = draft.extend_catalog(rain_catalog()).unwrap()
   assert_true(origin.locate_in(draft) is Located(_, [_]))
@@ -290,7 +290,7 @@ test "a dropped hit is dropped wherever the score is read" {
 test "song sections play an instrument by name" {
   let catalog = host_catalog()
   let text = "let hat = s(\"tick*2\"); song(section(\"a\",1,hat + s(\"bd\")),part(\"p\",\"a\"))"
-  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  let prog = @mini.PlaybackInput::text(text, catalog~).reader()
   let names = snapshot_sound_names(query_program(prog, cycle_span(0, 1)))
   assert_eq(names.split(" ").filter(n => n == "tick:60").count(), 2)
 }

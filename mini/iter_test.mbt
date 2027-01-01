@@ -13,7 +13,7 @@ fn iter_sound_name(value : @score.ScoreEvent) -> String {
 
 ///|
 fn iter_sixteenths(
-  prog : @score.ScoreProgram,
+  prog : @score.ScoreReader,
   cycle : Int32,
 ) -> Array[(String, Int32)] raise {
   let sixteen = @time.Rational::from_int(16)
@@ -208,7 +208,7 @@ test ".iter(n) cycle origin follows song sections, repeats, and Live edits" {
   // Song with a 2-cycle section A and a 2-cycle section B that both use iter(4),
   // played as A then B then A (repeated).
   let song_src = "song(section(\"a\", 2, s(\"bd sd cp hh\").iter(4)), section(\"b\", 2, s(\"bd sd cp hh\").iter(4)), part(\"p1\", \"a\"), part(\"p2\", \"b\"), part(\"p3\", \"a\"))"
-  let song_prog = @mini.PlaybackInput::text(song_src).compile_program()
+  let song_prog = @mini.PlaybackInput::text(song_src).reader()
   // Section A starts at song cycle 0 -> local cycle 0 (bd first), local cycle 1 (sd first).
   // Section B starts at song cycle 2 -> local cycle 0 (resets to bd first).
   // Second occurrence of A starts at song cycle 4 -> local cycle 0 (resets to bd first).

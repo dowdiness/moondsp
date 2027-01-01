@@ -606,15 +606,6 @@ pub fn PlaybackInput::identified(
 }
 
 ///|
-/// Compile this frozen input into a `ScoreProgram` for `ScoreVM` inspection
-/// without asking what a player could afford.
-pub fn PlaybackInput::compile_program(
-  self : PlaybackInput,
-) -> @score.ScoreProgram raise SourceProblem {
-  self.parse().compile_program()
-}
-
-///|
 /// The events that this frozen input plays, without asking what a player could afford.
 pub fn PlaybackInput::reader(
   self : PlaybackInput,
@@ -649,51 +640,6 @@ fn PlaybackInput::parse(
   self : PlaybackInput,
 ) -> ParsedSource raise SourceProblem {
   parse_source(self.input, origins=self.sources, catalog=self.catalog)
-}
-
-///|
-fn ParsedSource::compile_program(
-  self : ParsedSource,
-) -> @score.ScoreProgram raise SourceProblem {
-  let anchors = self.anchors
-  match self.body() {
-    Pattern(expr) => {
-      check_expr_compilable(expr, self.info.sources, anchors?)
-      self.construction.require_compilable()
-      @score.ScoreProgram::compile_expr(expr, anchors?) catch {
-        error => raise OverLimit(VmBudget(error))
-      }
-    }
-    Arrangement(song, repeat) => {
-      for part in song.occurrences() {
-        for layer in part.section.layers() {
-          check_expr_compilable(layer.content, self.info.sources, anchors?)
-        }
-      }
-      self.construction.require_compilable()
-      let sections : Array[@score.SongSection] = []
-      for part in song.occurrences() {
-        let span = part.span
-        for layer in part.section.layers() {
-          sections.push(
-            @score.SongSection::from_expr(
-              start=span.start,
-              end=span.end,
-              root=layer.content,
-            ),
-          )
-        }
-      }
-      @score.ScoreProgram::compile_song_anchored(
-        sections[:],
-        duration=song.duration(),
-        repeat~,
-        anchors?,
-      ) catch {
-        error => raise OverLimit(VmBudget(error))
-      }
-    }
-  }
 }
 
 ///|

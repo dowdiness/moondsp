@@ -1,5 +1,5 @@
 ///|
-/// Each source plays; inspection through `ScoreVM` must return what the player
+/// Each source plays; inspection through `ScoreReader` must return what the player
 /// returns.
 fn check_programs(sources : Array[String]) -> Unit raise {
   let mut wrong = ""

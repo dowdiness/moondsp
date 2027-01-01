@@ -81,6 +81,7 @@ pub fn Probability::one() -> Probability {
 
 ///|
 /// Whether it is 0 or 1, and so needs no draw.
+#internal(score_compilation)
 pub fn Probability::is_certain(self : Probability) -> Bool {
   self.value == 0.0 || self.value == 1.0
 }

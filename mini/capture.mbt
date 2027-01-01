@@ -69,14 +69,11 @@ pub fn capture_pattern(
   } catch {
     problem => raise InvalidSource(problem)
   }
-  let program = @score.ScoreProgram::compile_expr(expr) catch {
-    error => raise InvalidSource(OverLimit(VmBudget(error)))
-  }
   let arc = @time.Span(@time.Rational::from_int(0), span)
-  let events = @score.ScoreVM().events(program, during=arc) catch {
+  let events = @score.ScoreReader::of_expr(expr).events(during=arc) catch {
     TimeOverflow => raise QueryFailed(@pattern.QueryError::TimeOverflow)
-    BudgetExceeded =>
-      raise InvalidSource(Internal("score VM capture event budget exceeded"))
+    TooLarge =>
+      raise InvalidSource(Internal("a capture passed the limits of a reader"))
   }
   let onsets : Array[CapturedOnset] = []
   for event in events {

@@ -181,74 +181,56 @@ pub fn[C] Timeline::repeat(self : Timeline[C]) -> RepeatingTimeline[C] {
 }
 
 ///|
-fn compile_timeline_program(
-  song : Timeline[@score.Pattern],
+fn Timeline::read(
+  self : Timeline[@score.Pattern],
   repeat~ : Bool,
-) -> @score.ScoreProgram raise @score.VmCompileError {
-  let sections : Array[@score.SongSection] = []
-  for occurrence in song.occurrences {
-    let section = occurrence.section
-    let rate = section.rate
-    for layer in section.layers {
+) -> @score.ScoreReader {
+  let sections = []
+  for occurrence in self.occurrences {
+    let { start, end, } = occurrence.span
+    let { rate, layers, .. } = occurrence.section
+    for layer in layers {
       sections.push(
-        @score.SongSection(
-          start=occurrence.span.start,
-          end=occurrence.span.end,
-          rate~,
-          pattern=layer.content,
-        ),
+        @score.SongSection(start~, end~, rate~, pattern=layer.content),
       )
     }
   }
-  @score.ScoreProgram::compile_song(sections, duration=song.duration, repeat~)
+  @score.ScoreReader::of_song(sections, duration=self.duration, repeat~)
 }
 
 ///|
-/// Compile this song arrangement into a single flat `ScoreProgram` for `ScoreVM`.
-pub fn Timeline::compile(
-  self : Timeline[@score.Pattern],
-) -> @score.ScoreProgram raise @score.VmCompileError {
-  compile_timeline_program(self, repeat=false)
+/// Make this arrangement ready to be read as often as wanted.
+pub fn Timeline::reader(self : Timeline[@score.Pattern]) -> @score.ScoreReader {
+  self.read(repeat=false)
 }
 
 ///|
-/// Compile this repeating song arrangement into a single flat `ScoreProgram` for `ScoreVM`.
-pub fn RepeatingTimeline::compile(
+/// Make this repeating arrangement ready to be read as often as wanted.
+pub fn RepeatingTimeline::reader(
   self : RepeatingTimeline[@score.Pattern],
-) -> @score.ScoreProgram raise @score.VmCompileError {
-  let RepeatingTimeline(timeline) = self
-  compile_timeline_program(timeline, repeat=true)
+) -> @score.ScoreReader {
+  self.0.read(repeat=true)
 }
 
 ///|
 /// Read the full song, or a chosen span, with each control sampled at the
-/// event's onset. For repeated queries, compile once with `Timeline::compile()`
-/// and reuse a `ScoreVM`.
+/// start of the event's visible part. For repeated queries, keep a `reader()`.
 pub fn Timeline::events(
   self : Timeline[@score.Pattern],
-  during? : @time.Span,
+  during~ : @time.Span = @time.Span(@time.Rational::zero(), self.duration),
 ) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError {
-  let span = during.unwrap_or(
-    @time.Span(@time.Rational::from_int(0), self.duration),
-  )
-  let program = self.compile() catch { err => raise Compile(err) }
-  @score.ScoreVM().events(program, during=span) catch {
-    err => raise Query(err)
-  }
+  self.reader().events(during~)
 }
 
 ///|
 /// Read events from this repeating song over `during`, with each control
-/// sampled at the event's onset. For repeated queries, compile once with
-/// `RepeatingTimeline::compile()` and reuse a `ScoreVM`.
+/// sampled at the start of the event's visible part. For repeated queries,
+/// keep a `reader()`.
 pub fn RepeatingTimeline::events(
   self : RepeatingTimeline[@score.Pattern],
   during~ : @time.Span,
 ) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError {
-  let program = self.compile() catch { err => raise Compile(err) }
-  @score.ScoreVM().events(program, during~) catch {
-    err => raise Query(err)
-  }
+  self.reader().events(during~)
 }
 
 ///|

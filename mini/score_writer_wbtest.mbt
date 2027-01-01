@@ -305,16 +305,14 @@ test "fixed control and single-value control pattern emit identical image, seed,
     pattern_nodes[pattern_root.0].content,
     fixed_nodes[fixed_root.0].content,
   )
-  let fixed_events = @score.ScoreVM().events(
-    @score.ScoreProgram::compile_expr(
-      fixed_tracked.score.graph.nodes[fixed_root.0],
-    ),
+  let fixed_events = @score.ScoreReader::of_expr(
+    fixed_tracked.score.graph.nodes[fixed_root.0],
+  ).events(
     during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
-  let pattern_events = @score.ScoreVM().events(
-    @score.ScoreProgram::compile_expr(
-      pattern_tracked.score.graph.nodes[pattern_root.0],
-    ),
+  let pattern_events = @score.ScoreReader::of_expr(
+    pattern_tracked.score.graph.nodes[pattern_root.0],
+  ).events(
     during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(fixed_events.length(), 2)
@@ -323,7 +321,7 @@ test "fixed control and single-value control pattern emit identical image, seed,
 }
 
 ///|
-test "reversed ControlPattern variants match ScoreVM in compiled score (#797)" {
+test "reversed ControlPattern variants match the reader in a compiled score (#797)" {
   let q = @build.query_buffer()
   let reader = @build.control_reader()
   let during = @time.Span(

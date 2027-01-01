@@ -8,8 +8,8 @@ fn wire_test_input(text : String) -> @mini.PlaybackInput raise {
 }
 
 ///|
-fn wire_test_program(input : @mini.PlaybackInput) -> @score.ScoreProgram raise {
-  input.compile_program()
+fn wire_test_program(input : @mini.PlaybackInput) -> @score.ScoreReader raise {
+  input.reader()
 }
 
 ///|

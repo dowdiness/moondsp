@@ -72,12 +72,11 @@ test "compiled score and pattern evaluation agree on timing, onsets, and control
   for text in cases {
     let input = PlaybackInput::text(text)
     let score = finish_score(input)
-    let prog = parse(text).compile()
-    let vm = @score.ScoreVM()
+    let prog = @score.ScoreReader(parse(text))
     for c in 0..<4 {
       let lo = @time.Rational::from_int(c)
       let hi = @time.Rational::from_int(c + 1)
-      let expected = vm.events(prog, during=@time.Span(lo, hi))
+      let expected = prog.events(during=@time.Span(lo, hi))
       query_window(q, score, 0, 0, lo, hi)
       assert_eq(@build.note_count(q), expected.length(), msg="\{text} @ \{c}")
       for i in 0..<expected.length() {

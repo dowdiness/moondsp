@@ -33,12 +33,11 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
   let left = @score.sequence([up, down])
   let right = @score.sequence([down, up])
   let layered = left + right
-  let layered_prog = layered.compile()
-  let vm = @score.ScoreVM()
+  let layered_prog = @score.ScoreReader(layered)
   let eps = @time.Rational(1L, 10000L)
   for i in 0..<2 {
     let at = @time.Rational(1L + i.to_int64() * 4L, 8L)
-    let evs = vm.events(layered_prog, during=@time.Span(at, at + eps))
+    let evs = layered_prog.events(during=@time.Span(at, at + eps))
     assert_eq(evs.length(), 2)
     let first = evs[0].value.controls.get(Gain).unwrap()
     let second = evs[1].value.controls.get(Gain).unwrap()
@@ -46,11 +45,11 @@ test "each layer keeps its own evolving controls across sequence and reverse" {
     assert_eq(second, 1.0 - first)
   }
   let twice = @pattern.TimeScale(@time.Rational::from_int(2))
-  let fast_prog = up.fast(twice).compile()
-  let slow_prog = up.slow(twice).compile()
+  let fast_prog = @score.ScoreReader(up.fast(twice))
+  let slow_prog = @score.ScoreReader(up.slow(twice))
   let at = @time.Rational(1L, 4L)
-  let fast_ev = vm.events(fast_prog, during=@time.Span(at, at + eps))[0]
-  let slow_ev = vm.events(slow_prog, during=@time.Span(at, at + eps))[0]
+  let fast_ev = fast_prog.events(during=@time.Span(at, at + eps))[0]
+  let slow_ev = slow_prog.events(during=@time.Span(at, at + eps))[0]
   assert_eq(fast_ev.value.controls.get(Gain), Some(0.5))
   assert_eq(slow_ev.value.controls.get(Gain), Some(0.125))
 }

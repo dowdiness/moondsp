@@ -79,7 +79,7 @@ test "plus works in song sections" {
 }
 
 ///|
-fn overlay_draft_program(source : String) -> @score.ScoreProgram raise {
+fn overlay_draft_program(source : String) -> @score.ScoreReader raise {
   draft_program(@mini.Draft(source))
 }
 
@@ -243,7 +243,7 @@ test "multiline song mode is never treated as an implicit pattern stack" {
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 104.0)
-  ignore(prepared.compile_program())
+  ignore(prepared.reader())
   // A trailing pattern line after song(...) must still be rejected.
   let trailing = source + "\ns(\"sd\")"
   assert_true(@mini.Draft(trailing).playback_input() is Err(_))

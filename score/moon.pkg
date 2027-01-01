@@ -3,7 +3,6 @@ import {
   "dowdiness/moondsp/identity",
   "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/pattern",
-  "dowdiness/moondsp/random",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/palette",
   "dowdiness/moondsp/time",

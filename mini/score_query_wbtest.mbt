@@ -148,7 +148,7 @@ fn check_window(
   q : @build.ScoreQuery,
   score : CompiledScore,
   part : Int32,
-  program : @score.ScoreProgram,
+  program : @score.ScoreReader,
   lo : @time.Rational,
   hi : @time.Rational,
 ) -> Unit raise {
@@ -202,8 +202,7 @@ fn check_window(
       })
     }
   }
-  let vm = @score.ScoreVM()
-  let expected_events = vm.events(program, during=@time.Span(lo, hi))
+  let expected_events = program.events(during=@time.Span(lo, hi))
   let expected_rows : Array[QueryRowSnapshot] = []
   for item in expected_events {
     let refs : Array[(Int64, Int64, Int64)] = []
@@ -259,7 +258,7 @@ fn check_program(text : String) -> CompiledScore raise {
   let w = @layout.ScoreImage(score.words)
   fn check(
     i : Int32,
-    prog : @score.ScoreProgram,
+    prog : @score.ScoreReader,
     rate : @time.Rational,
   ) -> Unit raise {
     for
@@ -273,16 +272,13 @@ fn check_program(text : String) -> CompiledScore raise {
   let parsed = parse_source(text, origins=input.sources, catalog=input.catalog)
   match parsed.body() {
     Pattern(expr) => {
-      let prog = @score.ScoreProgram::compile_expr(
-        expr,
-        anchors?=parsed.anchors,
-      )
+      let prog = @score.ScoreReader::of_expr(expr, anchors?=parsed.anchors)
       check(0, prog, one_cycle)
     }
     Arrangement(song, _) =>
       for i, occ in song.occurrences() {
         let section = occ.section
-        let prog = @score.ScoreProgram::compile_expr(
+        let prog = @score.ScoreReader::of_expr(
           section.layers()[0].content,
           anchors?=parsed.anchors,
         )
@@ -328,7 +324,7 @@ test "rotation and subdivision preserve whole events across arbitrary cuts" {
         "let x=note(\"C4@3 D4\");x.slow(2).iter(\{n}).ply(\{m}).rev()",
       )
       let s = finish_score(input)
-      let prog = input.compile_program()
+      let prog = input.reader()
       let span = s.window.span
       let cut = lo + span * @time.Rational(v.3.to_int64() + 1L, 257L)
       check_window(q, s, 0, prog, lo, lo + span)
@@ -352,7 +348,7 @@ test "backward subdivision preserves simultaneous rows, references and point sel
       "s(\"piano_c4\").ply(3).rev().slice(8,\"0 2 3\")",
     ] {
     let input = PlaybackInput::text(text)
-    let prog = input.compile_program()
+    let prog = input.reader()
     let score = finish_score(input, window~)
     for lo in [@time.Rational(0L, 1L), @time.Rational(1L, 7L)] {
       check_window(q, score, 0, prog, lo, lo + one_cycle)
@@ -374,7 +370,7 @@ test "partitioned windows at 3x preserve integer draws and 120 exact subdivision
   let notes = Array::makei(120, i => "\{30+i%60}?").join(" ")
   let input = PlaybackInput::text("note(\"\{notes}\").fast(3).gain(saw)")
   let score = finish_score(input)
-  let prog = input.compile_program()
+  let prog = input.reader()
   let q = @build.query_buffer()
   @qc.quick_check_fn_error(
     fn(data : (UInt32, Byte, Byte)) raise {

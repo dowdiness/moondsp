@@ -1,5 +1,5 @@
 ///|
-/// Content-addressed seed computation for `ScoreVM` compilation (`vm_compile.mbt`)
+/// Content-addressed seed computation for `ScoreReader` and the compiler of a player,
 /// so `Degrade` RNG streams are deterministic and stable across structural edits.
 
 ///|

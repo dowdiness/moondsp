@@ -50,7 +50,7 @@ surface:
 | **Text Parsing** | `parse`, `parse_song` | Parse text into a `@score.Pattern` or a `@timeline.Timeline[@score.Pattern]` |
 | **Documents** | `parse_doc` | Parse a document for structural editing |
 | **Live Authoring** | `Draft`, `DraftVersion`, `EditTransaction`, `TextEdit` | `Draft(...)`, `state`, `edit`, `reset`, `playback_input`, `check_playback_within`, `locate_origin` |
-| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `compile_program`, `identities`, `identified`; a tracked pattern or song |
+| **Frozen Playback Input** | `PlaybackInput`, `Playable`, `ScoreInfo` | `PlaybackInput::text`, `reader`, `identities`, `identified`; a tracked pattern or song |
 | **Programmatic Doc Building** | `MiniDocBuilder` | `MiniDocBuilder`, `sound_atom`, `note_atom`, `sequence`, `fast`, `degrade`, `control`, `every`, `jux` |
 | **Song & Utilities** | `@timeline.Timeline[C]` | `bpm`, `duration`, `occurrences`, `repeat` |
 
@@ -176,9 +176,9 @@ identities of its parts. Later edits leave that input intact.
 On success, `info` describes the tempo, loop or song layout, part outline,
 warnings, layers and effects, and `spendings` says how much the text spends of
 each budget that decided it. A song's identities follow its declared
-part IDs and section names. `PlaybackInput::compile_program()`
-produces a `@score.ScoreProgram` for inspecting or querying a tracked pattern
-or song via `@score.ScoreVM`.
+part IDs and section names. `PlaybackInput::reader()`
+gives a `@score.ScoreReader`, whose `events(during=span)` are those of a tracked
+pattern or song.
 
 [`Player::compile(input)`](../player/README.mbt.md) binds the score to the player's sample rate, block
 window, catalog and voice patches. It returns a `Cue` or raises

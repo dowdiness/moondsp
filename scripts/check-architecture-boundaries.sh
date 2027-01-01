@@ -144,8 +144,8 @@ check_manifest \
   '^(dowdiness/moondsp/(control|identity|internal/clock_grid|internal/query_metrics|random|rhythm|time))$'
 check_manifest "palette/moon.pkg" '^(dowdiness/moondsp/(control|pitch))$'
 # `score` imports leaf `rhythm` for `PatternExprKind::Euclid` and leaf `identity`
-# so `PatternExpr` compiles and evaluates via `ScoreVM` without `mini`.
-check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|internal/clock_grid|palette|pattern|random|rhythm|time))$' '' '^(dowdiness/moondsp/internal/query_metrics)$'
+# so `PatternExpr` is read by `ScoreReader` without `mini`.
+check_manifest "score/moon.pkg" '^(dowdiness/moondsp/(control|identity|internal/clock_grid|palette|pattern|rhythm|time))$' '' '^(dowdiness/moondsp/internal/query_metrics)$'
 check_manifest \
   "timeline/moon.pkg" \
   '^(dowdiness/moondsp/(identity|pattern|score|time))$' \

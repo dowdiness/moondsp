@@ -48,6 +48,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The published package has the library only, in 3.1 MB and not 12.2 MB. The command line, the browser and CLAP programs, the
   guides and the examples are in the repository, to which the READMEs link.
 
+### One way to read a score
+
+- **Breaking:** `@score.ScoreReader(pattern).events(during=span)` takes the place of `ScoreVM` and `ScoreProgram`, which are gone with
+  `EventBuffer`, `BufferedEvent`, `SignalBus`, `Pattern::compile`, `Timeline::compile` and `@mini.PlaybackInput::compile_program`.
+  `Timeline::reader`, `RepeatingTimeline::reader` and `PlaybackInput::reader` make one. The events are the same. Where `.ply` repeats
+  a body of several notes, they come in another order (#892).
+- **Breaking:** `@score.ScoreQueryError` is `TimeOverflow` or `TooLarge`, in place of `VmCompileError` and `VmQueryError`.
+  Making a reader cannot fail. There is no limit on references, voices or layers of controls any more: one call refuses a score
+  that is nested too deep, that plays more than 65,536 events, or that could take too much work. About 170 layers of an operation
+  are fine, and ten of `.struct` or `.slice`, for which the work is estimated high. `ScoreVM`
+  read more than thirty of those.
+
 ### Patterns in turn
 
 - `cat(a, b)` plays patterns in turn, one cycle each, and `cat(3, beat, fill)` three cycles of the first and one of the second.
@@ -62,7 +74,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other steps than before.
 - **Breaking:** `@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT`, `InvalidWeightedSlots::TotalWeightExceeded` and `WeightedSlots::then` are
   gone. `WeightedSlots::of(first, rest)` takes all slots at once.
-- **Breaking:** `@score.VmCompileError` has a `ClockDepthExceeded`: `ScoreProgram` takes at most 128 changes of time in one another.
 
 ### One error for a score that does not compile
 
@@ -512,7 +523,7 @@ Sound and timing are as before
   `pattern/control_bus.mbt`, `pattern/query_cost.mbt`, `pattern/control.mbt`,
   and `pattern/repeat.mbt`). Renamed `Pat::entry_period` to `Pat::period`.
   Score compilation and evaluation live exclusively in `score` (`PatternExpr` /
-  `ScoreProgram` / `ScoreVM`).
+  `ScoreReader`).
 - Replaced `ControlMap`-specific `continuous(key, f, period?)` with polymorphic
   `Pat::continuous(f, period?)`, and normalized `ControlSignal::continuous` and
   `Pat::from_query` to accept an optional `period? : Period` parameter.
@@ -580,8 +591,7 @@ Sound and timing are as before
   `PatternSnapshot` lowering APIs (`@score.PatternExpr::to_doc`,
   `PatternExpr::to_doc_with_seed`, `PatternExpr::to_snapshot`,
   `PatternTree::to_doc`, and `@score.ScoreDocCompiler`). Use
-  `@score.ScoreProgram::compile` / `ScoreProgram::compile_expr` and
-  `@score.ScoreVM` instead.
+  `@score.ScoreReader` instead.
 - **Breaking:** Removed `@song.Song::entries`, `@song.Song::entries_from`,
   `@song.SongEntry[O]`, and `@song.SongEventOrigin`. Use `@song.Song::compile`
   and `@song.Song::events` instead.
@@ -590,24 +600,16 @@ Sound and timing are as before
 - `@pattern.continuous` now accepts an optional `period? : Period` parameter
   for declaring periodic continuous controls directly on `Pat[ControlMap]`.
 
-### ScoreVM inspection and origin lookup
+### Inspection and origin lookup
 
 - **Breaking:** `@mini.PlaybackInput::lower()` and `@mini.CompiledMaterial[O]`
-  are removed; use `@mini.PlaybackInput::compile_program()` to compile a frozen
-  pattern or song directly into a `@score.ScoreProgram` for `@score.ScoreVM`
-  inspection.
+  are removed; use `@mini.PlaybackInput::reader()` to read the events of a
+  frozen pattern or song.
 - **Breaking:** `@mini.Draft::locate_origin` now takes a `@score.EvaluatedEvent`
   instead of `@pattern.EventOrigin`, returning `Unavailable(Untracked)` when an
   event carries no source atom identity.
 - `@score.ReferenceBinding::{definition, reference, binding}` are now public
   getters matching the public `EvaluatedEvent.references` API.
-- `@mini.SourceLimit::VmBudget(@score.VmCompileError)` reports VM compile-time
-  capacity limits as `OverLimit` instead of `Internal`, and `ScoreVM` stack and
-  nesting limits are raised to 64 nesting levels and 2048 eval frames.
-- Fixed `ScoreVM` evaluation of `Slice` with `Ply`, nested `Slice` point
-  queries (including `degradeBy` / `.s()` over `ply` or inner `slice`), and
-  `Slice` body controls under non-linear time transforms (`scramble`, `rev`,
-  `iter`, `every`, `loop_cycle`).
 
 ### Eighteen new instruments
 

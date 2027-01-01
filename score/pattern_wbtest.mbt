@@ -89,8 +89,8 @@ test "SourceAnchors propagates atom, signal, and binding without altering Conten
   )
   anchors.attach_signal(modulated, signal_atom)
 
-  let prog = ScoreProgram::compile_expr(modulated, anchors~)
-  let events = ScoreVM().events(prog, during=span_cycles(0, 1))
+  let prog = ScoreReader::of_expr(modulated, anchors~)
+  let events = prog.events(during=span_cycles(0, 1))
   assert_eq(events.length(), 3)
   for ev in events {
     assert_eq(ev.atom, Some(atom))
@@ -133,9 +133,7 @@ test "Degrade p>=1 silences all events and duplicate Control nodes preserve both
     Combine(Degrade(hit, @pattern.Probability::Probability(1.0), None)),
   )
   assert_eq(
-    ScoreVM()
-    .events(ScoreProgram::compile_expr(degraded), during=span_cycles(0, 1))
-    .length(),
+    ScoreReader::of_expr(degraded).events(during=span_cycles(0, 1)).length(),
     0,
   )
 
@@ -145,9 +143,7 @@ test "Degrade p>=1 silences all events and duplicate Control nodes preserve both
     Combine(Stack(ReadOnlyArray::from_array([left, right]))),
   )
   assert_eq(
-    ScoreVM()
-    .events(ScoreProgram::compile_expr(stacked), during=span_cycles(0, 1))
-    .length(),
+    ScoreReader::of_expr(stacked).events(during=span_cycles(0, 1)).length(),
     2,
   )
 }
@@ -180,16 +176,19 @@ test "ControlValue accepts Double, Int32, and ControlPattern with eager constant
   assert_eq(events[1].value.controls.get(Gain), Some(0.75))
 
   // Generic Pattern::control works for any common control and LFO signal,
-  // and .slow/.fast folds directly into Signal.rate for the fast FollowSignal bus.
-  let lfo = sine(low=200.0, high=2000.0).slow(2)
+  // and .slow makes the saw take two cycles: cycle 0 starts at its low end and
+  // cycle 1 in its middle.
+  let lfo = saw(low=200.0, high=2000.0).slow(2)
   let filtered = base.control(LowpassCutoff, lfo)
-  let program = filtered.compile()
-  assert_eq(program.buses.length(), 1)
-  assert_eq(program.buses[0].rate.factor, @time.Rational(1L, 2L))
+  assert_eq(
+    filtered
+    .events(during=span_cycles(0, 2))
+    .map(event => event.value.controls.get(LowpassCutoff)),
+    [Some(200.0), Some(1100.0)],
+  )
 
-  // Control on rest() compiles directly to silence with 0 buses
+  // A control on rest() has no note to go to.
   let silent_ctrl = rest().gain(cosine(low=0.1, high=0.9).fast(2))
-  assert_eq(silent_ctrl.compile().buses.length(), 0)
   assert_eq(silent_ctrl.events(during=span_cycles(0, 1)).length(), 0)
 }
 
@@ -212,7 +211,7 @@ test "ControlValue validates fixed values, step sequences, and both signal endpo
 
   // Inverted range (low > high) is allowed when both endpoints are valid
   let inverted = base.pan(ramp(low=1.0, high=-1.0))
-  assert_eq(inverted.compile().buses.length(), 1)
+  assert_eq(inverted.events()[0].value.controls.get(Pan), Some(1.0))
 
   let bad_signal_high = Ok(base.room(triangle(low=0.5, high=2.0))) catch {
     e => Err(e)
@@ -242,24 +241,4 @@ test "ControlPattern supports default signal ranges, ArrayView slices, and names
   let fixed : FixedArray[Double] = [0.5, 0.5]
   let from_fixed = base.gain(steps(fixed))
   assert_eq(from_fixed.expr().seed(), base.gain(0.5).expr().seed())
-}
-
-///|
-test "Retrigger without slice does not charge Begin/End control depth in ScoreVM" {
-  let mut struct_expr = note(60.0).expr()
-  let mut slice_expr = note(60.0).expr()
-  let pulse_tree : PatternTree[Unit] = Leaf(())
-  let slice_tree : PatternTree[Int32] = Leaf(0)
-  for _ in 0..<33 {
-    struct_expr = PatternExpr(Retrigger(struct_expr, Struct(pulse_tree)))
-    slice_expr = PatternExpr(Retrigger(slice_expr, Slice(slice_tree, 4)))
-  }
-  let struct_prog = ScoreProgram::compile(struct_expr)
-  assert_true(struct_prog.instructions.length() > 0)
-  let slice_result : Result[ScoreProgram, VmCompileError] = Ok(
-    ScoreProgram::compile(slice_expr),
-  ) catch {
-    err => Err(err)
-  }
-  assert_true(slice_result is Err(ControlDepthExceeded(66)))
 }

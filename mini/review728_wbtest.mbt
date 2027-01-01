@@ -260,7 +260,7 @@ test "728 recheck P1 duplicate pure-silence structures compile and match" {
       Ok(input) => input
       Err(diag) => fail("unexpected error for \{source}: \{diag.problem}")
     }
-    ignore(input.compile_program())
+    ignore(input.reader())
     check_key_edit(source, source)
     check_match(source, source, true)
   }

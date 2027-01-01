@@ -2,8 +2,7 @@
 test "live entry shifts ramps only; shared aliases preserve their own clocks" {
   let text = "let a=note(\"60\").fadeOut(4).pan(saw.slow(3));stack(a.fast(2),a.rev(),a.slow(2)).gain(0.5)"
   let score = finish_score(PlaybackInput::text(text))
-  let program = PlaybackInput::text(text).compile_program()
-  let vm = @score.ScoreVM()
+  let program = PlaybackInput::text(text).reader()
   let eps = @time.Rational(1L, 1000000L)
   let image = @layout.ScoreImage(score.words)
   let routes = @build.ScoreTables(image).part(0).route
@@ -30,7 +29,7 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
       let t = delay + dt
       let pos_t = @build.position(t.numerator, t.denominator)
       let pos_dt = @build.position(dt.numerator, dt.denominator)
-      let vm_events = vm.events(program, during=@time.Span(dt, dt + eps))
+      let vm_events = program.events(during=@time.Span(dt, dt + eps))
       guard vm_events.length() == 3 else { return false }
       for i in 0..<3 {
         // Gain includes fadeOut(4): live entry at `delay` shifts the ramp by `delay`.

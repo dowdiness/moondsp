@@ -194,7 +194,6 @@ pub struct Playable {
 }
 
 type PlaybackInput
-pub fn PlaybackInput::compile_program(Self) -> @score.ScoreProgram raise SourceProblem
 pub fn PlaybackInput::identified(String, ArrayView[Int64], catalog? : @palette.Catalog) -> Self raise SourceProblem
 pub fn PlaybackInput::identities(Self) -> Array[Int64]
 pub fn PlaybackInput::info(Self) -> ScoreInfo raise SourceProblem
@@ -272,7 +271,6 @@ pub(all) enum SourceLimit {
   EntryPeriod
   EuclideanSteps
   NotationNodes
-  VmBudget(@score.VmCompileError)
 }
 
 #derive(Eq, @debug.Debug)

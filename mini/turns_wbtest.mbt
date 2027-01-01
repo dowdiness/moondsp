@@ -16,7 +16,7 @@ test "damaged turns keep the words read before the damage" {
 test "turns nested too deep are refused, by the score's limits or the reader's" {
   let problem = (levels : Int32) => {
     let notation = "<60 ".repeat(levels) + "61" + ">".repeat(levels)
-    try PlaybackInput::text("note(\"\{notation}\")").compile_program() catch {
+    try PlaybackInput::text("note(\"\{notation}\")").reader() catch {
       problem => Some(problem)
     } noraise {
       _ => None

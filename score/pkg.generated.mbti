@@ -16,8 +16,6 @@ import {
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror ScoreQueryError {
-  Compile(VmCompileError)
-  Query(VmQueryError)
   TimeOverflow
   TooLarge
 }
@@ -28,40 +26,7 @@ pub(all) suberror UnknownSound {
 }
 pub impl Show for UnknownSound
 
-#derive(Eq, @debug.Debug)
-pub(all) suberror VmCompileError {
-  ControlLimitExceeded(Int32)
-  DegradeDepthExceeded(Int32)
-  VoiceDepthExceeded(Int32)
-  ControlDepthExceeded(Int32)
-  ReferenceDepthExceeded(Int32)
-  StackDepthExceeded(Int32)
-  ClockDepthExceeded(Int32)
-}
-pub impl Show for VmCompileError
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror VmQueryError {
-  TimeOverflow
-  BudgetExceeded
-}
-pub impl Show for VmQueryError
-
 // Types and methods
-type BufferedEvent
-pub fn BufferedEvent::atom(Self, ScoreProgram) -> @identity.SourceAtomId?
-pub fn BufferedEvent::control_count(Self) -> Int32
-pub fn BufferedEvent::control_key(Self, ScoreProgram, Int32) -> @control.Control
-pub fn BufferedEvent::control_value(Self, Int32) -> Double
-pub fn BufferedEvent::is_reversed(Self) -> Bool
-pub fn BufferedEvent::part(Self) -> @time.Span
-pub fn BufferedEvent::pitch(Self) -> Double
-pub fn BufferedEvent::reference(Self, ScoreProgram, Int32) -> ReferenceAnchor
-pub fn BufferedEvent::reference_count(Self) -> Int32
-pub fn BufferedEvent::sound(Self, ScoreProgram) -> @palette.Sound
-pub fn BufferedEvent::to_event(Self, ScoreProgram) -> EvaluatedEvent
-pub fn BufferedEvent::whole(Self) -> @time.Span
-
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
@@ -108,16 +73,7 @@ pub struct EvaluatedEvent {
   references : Array[ReferenceAnchor]
 }
 
-type EventBuffer
-pub fn EventBuffer::EventBuffer(capacity? : Int32) -> Self
-#alias("_[_]")
-pub fn EventBuffer::at(Self, Int32) -> BufferedEvent
-pub fn EventBuffer::capacity(Self) -> Int32
-pub fn EventBuffer::is_truncated(Self) -> Bool
-pub fn EventBuffer::length(Self) -> Int32
-
 type Pattern
-pub fn Pattern::compile(Self) -> ScoreProgram raise VmCompileError
 pub fn[V : ControlValue] Pattern::control(Self, @control.Control, V) -> Self raise @pattern.InvalidControl
 pub fn[V : ControlValue] Pattern::delay(Self, V) -> Self raise @pattern.InvalidControl
 pub fn[V : ControlValue] Pattern::duck(Self, V) -> Self raise @pattern.InvalidControl
@@ -259,35 +215,11 @@ pub(all) struct ScoreEvent {
 }
 pub fn ScoreEvent::ScoreEvent(@palette.Note) -> Self
 
-pub struct ScoreProgram {
-  buses : ReadOnlyArray[SignalBus]
-  instruction_count : Int32
-  static_cost_per_cycle : Int64
-  // private fields
-}
-pub fn ScoreProgram::compile(Pattern) -> Self raise VmCompileError
-pub fn ScoreProgram::compile_expr(PatternExpr, anchors? : SourceAnchors) -> Self raise VmCompileError
-pub fn ScoreProgram::compile_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool) -> Self raise VmCompileError
-pub fn ScoreProgram::compile_song_anchored(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self raise VmCompileError
-
 type ScoreReader
 pub fn ScoreReader::ScoreReader(Pattern) -> Self
 pub fn ScoreReader::events(Self, during? : @time.Span) -> Array[EvaluatedEvent] raise ScoreQueryError
 pub fn ScoreReader::of_expr(PatternExpr, anchors? : SourceAnchors) -> Self
 pub fn ScoreReader::of_song(ArrayView[SongSection], duration~ : @time.Rational, repeat? : Bool, anchors? : SourceAnchors) -> Self
-
-type ScoreVM
-pub fn ScoreVM::ScoreVM() -> Self
-pub fn ScoreVM::events(Self, ScoreProgram, during? : @time.Span) -> Array[EvaluatedEvent] raise VmQueryError
-pub fn ScoreVM::query(Self, ScoreProgram, during~ : @time.Span, into~ : EventBuffer) -> Unit raise VmQueryError
-
-pub struct SignalBus {
-  shape : SignalShape
-  low : Double
-  high : Double
-  rate : @pattern.TimeScale
-}
-pub fn SignalBus::sample_at(Self, @time.Rational, before? : Bool) -> Double raise VmQueryError
 
 pub(all) enum SignalShape {
   Ramp

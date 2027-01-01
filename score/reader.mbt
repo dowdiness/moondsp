@@ -16,8 +16,6 @@ const READ_DEPTH_LIMIT : Int32 = 512
 ///|
 #derive(Eq, Debug)
 pub(all) suberror ScoreQueryError {
-  Compile(VmCompileError)
-  Query(VmQueryError)
   /// An exact time does not fit its numbers.
   TimeOverflow
   /// The score is nested too deep, or plays too much in the span that is asked for.
@@ -27,8 +25,6 @@ pub(all) suberror ScoreQueryError {
 ///|
 pub impl Show for ScoreQueryError with fn output(self, logger) {
   match self {
-    Compile(error) => logger.write_object(error)
-    Query(error) => logger.write_object(error)
     TimeOverflow =>
       logger.write_string("the score exceeds the exact time range")
     TooLarge =>
@@ -363,7 +359,8 @@ pub fn SongSection::from_expr(
 
 ///|
 priv struct ReaderPart {
-  notes : @pattern.Pat[PlayedNote]
+  /// None where one moment is too much to read already: such notes are not even made.
+  notes : @pattern.Pat[PlayedNote]?
   cost : NodeCost
   start : @time.Rational
   end : @time.Rational
@@ -417,13 +414,11 @@ pub fn ScoreReader::of_song(
 ///|
 fn NoteMaker::part(self : NoteMaker, section : SongSection) -> ReaderPart {
   let { start, end, rate, root, } = section
-  {
-    notes: self.make(root),
-    cost: expr_node_cost_table(root, self.anchors, table=self.costs)[root],
-    start,
-    end,
-    rate,
-  }
+  let cost = expr_node_cost_table(root, self.anchors, table=self.costs)[root]
+  let { work, depth, .. } = cost.to_query_cost(0.0, from_cycle_start=true)
+  let is_readable = work <= READ_WORK_LIMIT && depth <= READ_DEPTH_LIMIT
+  let notes = if is_readable { Some(self.make(root)) } else { None }
+  { notes, cost, start, end, rate, }
 }
 
 ///|
@@ -453,16 +448,16 @@ fn ReaderPart::read_into(
   budget : ReadBudget,
   into : Array[EvaluatedEvent],
 ) -> Unit raise ScoreQueryError {
+  guard self.notes is Some(notes) else { raise TooLarge }
   try {
     let placement = @pattern.Placement(origin~, rate=self.rate)
     let own = placement.to_local_time(during)
-    let { work, depth, .. } = self.cost.to_query_cost(
+    let { work, .. } = self.cost.to_query_cost(
       own.end.to_double() - own.start.to_double(),
       from_cycle_start=own.start.is_integer(),
     )
     budget.spend(work~, events=0.0)
-    guard depth <= READ_DEPTH_LIMIT else { raise TooLarge }
-    let events = self.notes.query(own)
+    let events = notes.query(own)
     budget.spend(work=0.0, events=events.length().to_double())
     for event in events {
       // All notes come from `Pat::pure`, which gives each of them a whole.
@@ -476,7 +471,7 @@ fn ReaderPart::read_into(
     }
   } catch {
     TooLarge => raise TooLarge
-    _ => raise ScoreQueryError::TimeOverflow
+    _ => raise TimeOverflow
   }
 }
 
@@ -499,7 +494,7 @@ pub fn ScoreReader::events(
     try
       (during.start.div_checked(duration), during.end.div_checked(duration))
     catch {
-      _ => raise ScoreQueryError::TimeOverflow
+      _ => raise TimeOverflow
     } noraise {
       (start, end) => (start.floor(), end.floor())
     }
@@ -507,7 +502,7 @@ pub fn ScoreReader::events(
     (0L, 0L)
   }
   for pass in first..<=last {
-    budget.spend(work=1.0, events=0.0)
+    budget.spend(work=1.0 + self.parts.length().to_double(), events=0.0)
     try {
       let origin = duration.mul_checked(@time.Rational::from_int64(pass))
       let song = @time.Span(origin, origin.add_checked(duration))
@@ -521,7 +516,7 @@ pub fn ScoreReader::events(
       }
     } catch {
       TooLarge => raise TooLarge
-      _ => raise ScoreQueryError::TimeOverflow
+      _ => raise TimeOverflow
     }
   }
   events

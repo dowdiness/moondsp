@@ -218,17 +218,15 @@ fn query_projected_events(
   span : Int32,
   rests_only~ : Bool,
 ) -> Array[Json] raise SourceProblem {
-  let program = @score.ScoreProgram::compile_expr(expr, anchors~) catch {
-    error => raise OverLimit(VmBudget(error))
-  }
+  let reader = @score.ScoreReader::of_expr(expr, anchors~)
   let arc = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(span),
   )
-  let queried = @score.ScoreVM().events(program, during=arc) catch {
+  let queried = reader.events(during=arc) catch {
     TimeOverflow =>
       raise Mistake(0, "notation projection exceeds the exact time range")
-    BudgetExceeded =>
+    TooLarge =>
       raise Mistake(
         0,
         "notation projection exceeds \{NOTATION_PROJECTION_EVENT_LIMIT} emitted events",
@@ -272,7 +270,7 @@ fn query_projected_events(
 
 ///|
 /// Parse notation once and project its source tree, timed events, and (for
-/// `note` notation) timed rests directly via `PatternExpr` + `ScoreVM`.
+/// `note` notation) timed rests directly via `ScoreReader`.
 pub fn project_notation(
   kind : String,
   content : String,

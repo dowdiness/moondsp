@@ -90,15 +90,6 @@ TYPES = (
             "8Rational8to__repr",
         ),
     ),
-    (
-        "5score",
-        "7ScoreVM",
-        (
-            "7ScoreVM7ScoreVM",
-            "7ScoreVM6events",
-        ),
-    ),
-    ("5score", "9SignalBus", ()),
 )
 METHODS = (
     "next__block",
@@ -224,8 +215,6 @@ REQUIRED_BY_TYPE = (
     ),
     # `Span::{length, shift}` are inlined into `probe_rational`,
     # which is itself audited below.
-    ("5score", "7ScoreVM", ("query",)),
-    ("5score", "9SignalBus", ("sample__at",)),
 )
 
 NON_ALLOCATING = {

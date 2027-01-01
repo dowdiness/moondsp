@@ -253,7 +253,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     catalog~,
   )
   let unknown_msg = try {
-    ignore(unknown_input.compile_program())
+    ignore(unknown_input.reader())
     ""
   } catch {
     err => "\{err}"
@@ -267,7 +267,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     catalog~,
   )
   let oor_lit_msg = try {
-    ignore(oor_literal.compile_program())
+    ignore(oor_literal.reader())
     ""
   } catch {
     err => "\{err}"
@@ -280,7 +280,7 @@ test "#650 check 5: compile diagnostics, lookup errors, foreign handles, atomic 
     catalog~,
   )
   let oor_pat_failed = try {
-    ignore(oor_pattern.compile_program())
+    ignore(oor_pattern.reader())
     false
   } catch {
     _ => true

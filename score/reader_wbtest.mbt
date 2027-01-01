@@ -1,423 +1,367 @@
 ///|
-/// Makes random scores. Equal seeds make equal ones.
-priv struct ScoreDice {
-  mut state : UInt64
-  /// What an expression can be used twice from.
-  made : Array[PatternExpr]
-  /// How often each operation came.
-  seen : Map[String, Int32]
+fn over(from : (Int64, Int64), until : (Int64, Int64)) -> @time.Span {
+  @time.Span(@time.Rational(from.0, from.1), @time.Rational(until.0, until.1))
 }
 
 ///|
-fn ScoreDice::below(self : ScoreDice, n : Int32) -> Int32 {
-  let mut x = self.state
-  x = x ^ (x << 13)
-  x = x ^ (x >> 7)
-  x = x ^ (x << 17)
-  self.state = x
-  ((x >> 11) % n.to_uint64()).to_int()
+fn combined(structure : PatternStructure[PatternExpr]) -> PatternExpr {
+  PatternExpr(Combine(structure))
 }
 
 ///|
-fn[T] ScoreDice::pick(self : ScoreDice, items : ArrayView[T]) -> T {
-  items[self.below(items.length())]
+fn reversed(expr : PatternExpr) -> PatternExpr {
+  combined(Reverse(expr))
 }
 
 ///|
-fn ScoreDice::fraction(self : ScoreDice) -> @time.Rational {
-  let (n, d) = self.pick(
-    [(1L, 2L), (2L, 1L), (3L, 2L), (2L, 3L), (4L, 1L), (1L, 3L), (5L, 4L)][:],
-  )
-  @time.Rational(n, d)
-}
-
-///|
-fn[L] PatternTree::text(self : PatternTree[L], leaf : (L) -> String) -> String {
-  self.fold(combine=structure_text, leaf~)
-}
-
-///|
-fn structure_text(structure : PatternStructure[String]) -> String {
-  let parts = []
-  structure.each_child(child => parts.push(child))
-  let inner = parts.join(", ")
-  match structure {
-    Silence => "~"
-    Sequence(_) => "seq(\{inner})"
-    Stack(_) => "stack(\{inner})"
-    Weighted(slots) =>
-      "weighted[\{slots.weights().map(w => "\{w}").join(",")}](\{inner})"
-    Turns(turns) => "cat[\{turns.lengths()}](\{inner})"
-    Reverse(_) => "rev(\{inner})"
-    Fast(_, scale) => "fast[\{scale.factor}](\{inner})"
-    Slow(_, scale) => "slow[\{scale.factor}](\{inner})"
-    Shift(_, delta) => "late[\{delta}](\{inner})"
-    Iter(_, cycles) => "iter[\{cycles.count}](\{inner})"
-    LoopCycle(_, span) => "loop[\{span.start},\{span.cycles.count}](\{inner})"
-    Scramble(_, s) =>
-      "scramble[\{s.slots},\{s.probability.value},\{s.seed}](\{inner})"
-    Ply(_, count) => "ply[\{count.value}](\{inner})"
-    Euclid(_, rhythm) => "euclid[\{rhythm}](\{inner})"
-    Degrade(_, p, step) => "drop[\{p.value},\{step is Some(_)}](\{inner})"
-    Every(_, _, cycles) => "every[\{cycles.count}](\{inner})"
-  }
-}
-
-///|
-fn PatternExpr::text(self : PatternExpr) -> String {
-  match self.kind {
-    Combine(structure) => structure_text(structure.map(PatternExpr::text))
-    Play(note) => "\{note.sound.name()}:\{note.pitch}"
-    Chord(_, notes) => "chord[\{notes.iter().map(n => "\{n}").join(",")}]"
-    Reference(id, child, ..) => "\{id.0}=(\{child.text()})"
-    Jux(base, changed) => "jux(\{base.text()}, \{changed.text()})"
-    Instruments(base, voices) =>
-      "voices(\{base.text()}, \{voices.text(s => s.name())})"
-    Retrigger(base, Struct(rhythm)) =>
-      "struct(\{base.text()}, \{rhythm.text(_ => "x")})"
-    Retrigger(base, Slice(indices, n)) =>
-      "slice[\{n}](\{base.text()}, \{indices.text(i => "\{i}")})"
-    Control(base, control, values) => {
-      let values = values.text(input => {
-        match input {
-          Value(value) => "\{value}"
-          Signal(shape, low~, high~, rate~) =>
-            "\{shape.name()}[\{low},\{high},\{rate.factor}]"
-        }
-      })
-      "\{control.name()}(\{base.text()}, \{values})"
-    }
-  }
-}
-
-///|
-/// One of the operations on time, over children from `child`.
-fn[N] ScoreDice::structure(
-  self : ScoreDice,
-  child : () -> N raise,
-) -> PatternStructure[N] raise {
-  let children = (most : Int32) => {
-    ReadOnlyArray::makei(1 + self.below(most), _ => child())
-  }
-  let probability = @pattern.Probability(self.pick([0.25, 0.5, 0.75, 0.0, 1.0]))
-  let cycles = @time.CycleCount(1 + self.below(4))
-  let (name, structure) : (String, PatternStructure[N]) = match self.below(18) {
-    0 => ("silence", Silence)
-    1 | 2 => ("sequence", Sequence(children(4)))
-    3 => ("stack", Stack(children(3)))
-    4 =>
-      (
-        "weighted",
-        Weighted(
-          @pattern.WeightedSlots(
-            Array::makei(1 + self.below(3), _ => (child(), 1 + self.below(3))),
-          ),
-        ),
-      )
-    5 =>
-      (
-        "turns",
-        Turns(
-          @pattern.Turns(
-            Array::makei(1 + self.below(3), _ => {
-              (child(), @time.CycleCount(1 + self.below(3)))
-            }),
-          ),
-        ),
-      )
-    6 | 7 => ("reverse", Reverse(child()))
-    8 => ("fast", Fast(child(), @pattern.TimeScale(self.fraction())))
-    9 => ("slow", Slow(child(), @pattern.TimeScale(self.fraction())))
-    10 => {
-      let delta = self.pick([(1L, 4L), (-1L, 3L), (5L, 2L), (0L, 1L)])
-      ("shift", Shift(child(), @time.Rational(delta.0, delta.1)))
-    }
-    11 => ("iter", Iter(child(), cycles))
-    12 => ("loop", LoopCycle(child(), @time.CycleLoop(self.below(3), cycles~)))
-    13 =>
-      (
-        "scramble",
-        Scramble(
-          child(),
-          @pattern.Scramble(1 + self.below(4), probability~, seed=self.below(5)),
-        ),
-      )
-    14 => ("ply", Ply(child(), @pattern.PlyCount(1 + self.below(3))))
-    15 => {
-      let rhythm = @rhythm.Rhythm::euclid(
-        pulses=self.below(4),
-        steps=3 + self.below(3),
-      )
-      ("euclid", Euclid(child(), rhythm))
-    }
-    16 => {
-      let step = if self.below(2) == 0 { None } else { Some(self.below(3)) }
-      ("degrade", Degrade(child(), probability, step))
-    }
-    _ => ("every", Every(child(), child(), cycles))
-  }
-  self.seen[name] = self.seen.get(name).unwrap_or(0) + 1
-  structure
-}
-
-///|
-fn[L] ScoreDice::tree(
-  self : ScoreDice,
-  depth : Int32,
-  leaf : () -> L raise,
-) -> PatternTree[L] raise {
-  if depth == 0 || self.below(3) == 0 {
-    Leaf(leaf())
-  } else {
-    Combine(self.structure(() => self.tree(depth - 1, leaf)))
-  }
-}
-
-///|
-fn ScoreDice::sound(self : ScoreDice) -> @palette.Sound {
-  vm_test_sound(self.pick(["bd", "sd", "hh", "cp", "ping"]))
-}
-
-///|
-fn ScoreDice::expr(self : ScoreDice, depth : Int32) -> PatternExpr raise {
-  if depth == 0 {
-    return PatternExpr(
-      if self.below(5) == 0 {
-        Chord(
-          self.sound(),
-          ReadOnlyArray::makei(self.below(4), i => 60 + 4 * i),
-        )
-      } else {
-        Play(
-          @palette.Note(self.sound(), pitch=(40 + self.below(40)).to_double()),
-        )
-      },
-    )
-  }
-  if !self.made.is_empty() && self.below(12) == 0 {
-    return self.pick(self.made)
-  }
-  let child = () => self.expr(depth - 1)
-  let (name, kind) : (String, PatternExprKind) = match self.below(16) {
-    0 => {
-      let site = @identity.PatternNodeId::from_string("n\{self.below(100)}")
-      ("reference", Reference(site, child(), label=None))
-    }
-    1 => ("jux", Jux(child(), child()))
-    2 => ("instruments", Instruments(child(), self.tree(2, () => self.sound())))
-    3 => ("struct", Retrigger(child(), Struct(self.tree(2, () => ()))))
-    4 =>
-      ("slice", Retrigger(child(), Slice(self.tree(2, () => self.below(4)), 4)))
-    5 | 6 | 7 => {
-      let key = self.pick(
-        ([Gain, Gain, Pan, Begin, LowpassCutoff] : Array[@control.Control]),
-      )
-      let value = () => 0.1 + self.below(9).to_double() / 10.0
-      let values = self.tree(2, () => {
-        if self.below(2) == 0 {
-          Value(value())
-        } else {
-          Signal(
-            self.pick(SignalShape::all()),
-            low=value(),
-            high=value(),
-            rate=@pattern.TimeScale(
-              if self.below(2) == 0 {
-                @time.Rational::one()
-              } else {
-                self.fraction()
-              },
-            ),
-          )
-        }
-      })
-      ("control", Control(child(), Common(key), values))
-    }
-    _ => ("combine", Combine(self.structure(child)))
-  }
-  self.seen[name] = self.seen.get(name).unwrap_or(0) + 1
-  let expr = PatternExpr(kind)
-  self.made.push(expr)
-  expr
-}
-
-///|
-/// An event as text, without the order of its controls.
-fn event_text(event : EvaluatedEvent) -> String {
-  let { whole, part, value, bound_controls, reversed, atom, references, } = event
-  let controls = value.controls.entries().iter().collect()
-  controls.sort_by_key(entry => entry.0.encode())
-  bound_controls.sort_by_key(key => key.encode())
-  let controls = controls.map(entry => "\{entry.0.name()}=\{entry.1}").join(" ")
-  let bound = bound_controls.map(key => key.name()).join(" ")
-  let under = references.map(anchor => anchor.node_id.0).join(">")
-  "\{whole.start}..\{whole.end} [\{part.start}..\{part.end}] \{value.note.sound.name()} \{value.note.pitch} {\{controls}} {\{bound}} \{if reversed { "rev" } else { "" }} \{atom.map_or(0L, id => id.serial)} \{under}"
-}
-
-///|
-/// Whether `ScoreVM` may give the events of this score in an order of its own. It divides the
-/// notes of `.ply` last of all, so what strikes or reverses them inside comes in another order.
-fn has_own_order(expr : PatternExpr) -> Bool {
-  let mut has_ply = false
-  let mut has_other = false
-  for node in expr.children_first() {
-    match node.kind {
-      Combine(Ply(_)) => has_ply = true
-      Combine(Reverse(_)) | Retrigger(_, _) => has_other = true
-      _ => ()
-    }
-  }
-  has_ply && has_other
-}
-
-///|
-/// A control whose values are mostly operations on time, read by many notes and in a clock
-/// that can run backwards.
-fn ScoreDice::control_expr(self : ScoreDice) -> PatternExpr raise {
-  let note = PatternExpr(Play(@palette.Note(self.sound(), pitch=60.0)))
-  let notes = PatternExpr(
-    Combine(Fast(note, @pattern.TimeScale(@time.Rational(7L, 2L)))),
-  )
-  let values = self.tree(2, () => Value(self.below(100).to_double() / 100.0))
-  let plied = PatternTree::Combine(
-    Ply(values, @pattern.PlyCount(2 + self.below(3))),
-  )
-  let dropped = PatternTree::Combine(
-    Degrade(plied, @pattern.Probability(0.5), None),
-  )
-  let values = if self.below(2) == 0 {
-    dropped
-  } else {
-    Combine(self.structure(() => dropped))
-  }
-  PatternExpr(
-    Combine(
-      self.structure(() => PatternExpr(Control(notes, Common(Gain), values))),
-    ),
+fn gains(values : Array[Double]) -> PatternTree[ControlInput] {
+  Combine(
+    Sequence(ReadOnlyArray::from_array(values.map(value => Leaf(Value(value))))),
   )
 }
 
 ///|
-/// What came out of comparing scores.
-priv struct Compared {
-  mut windows : Int32
-  mut events : Int32
-  /// Windows with the same events in another order.
-  mut reordered : Int32
-}
-
-///|
-fn Compared::score(
-  self : Compared,
+fn gained(
   expr : PatternExpr,
-  name~ : String,
-) -> Unit raise {
+  values : PatternTree[ControlInput],
+) -> PatternExpr {
+  PatternExpr(Control(expr, Common(Gain), values))
+}
+
+///|
+/// The gain of each event, in order.
+fn gains_read(
+  expr : PatternExpr,
+  during : @time.Span,
+) -> Array[Double?] raise ScoreQueryError {
+  ScoreReader::of_expr(expr)
+  .events(during~)
+  .map(event => event.value.controls.get(Gain))
+}
+
+///|
+test "an event tells its atom, its references, and its place in a song" {
+  let epoch = @identity.SourceEpoch(1L)
+  let atom = @identity.SourceAtomId(epoch, 10L)
+  let binding = ReferenceBinding(
+    definition_id=DefinitionId(epoch, 40L),
+    reference=ReferenceId(epoch, 50L),
+    binding=ReferenceBindingId(epoch, 60L),
+  )
+  let chord = PatternExpr(Chord(@palette.default_sound, [60, 64, 67]))
+  let site = @identity.PatternNodeId::from_string("ref:lead:0")
+  let named = PatternExpr(Reference(site, chord, label=Some("lead")))
   let anchors = SourceAnchors()
-  for i, node in expr.children_first() {
-    anchors.attach_atom(
-      node,
-      @identity.SourceAtomId(@identity.SourceEpoch(1L), i.to_int64() + 1L),
-    )
+  anchors.attach_atom(chord, atom)
+  anchors.attach_binding(named, binding)
+  let events = ScoreReader::of_expr(reversed(named), anchors~).events()
+  assert_eq(events.map(event => event.value.note.pitch), [60.0, 64.0, 67.0])
+  for event in events {
+    assert_eq(event.atom, Some(atom))
+    assert_eq(event.references, [
+      { node_id: site, label: Some("lead"), binding: Some(binding), },
+    ])
+    assert_true(event.reversed)
   }
-  let program = ScoreProgram::compile_expr(expr, anchors~)
-  let reader = ScoreReader::of_expr(expr, anchors~)
-  let vm = ScoreVM()
-  for
-    window in [
-      (0L, 1L, 4L, 1L),
-      (1L, 3L, 5L, 7L),
-      (-5L, 2L, -1L, 4L),
-      (4001L, 4L, 1002L, 1L),
-    ] {
-    let (a, b, c, d) = window
-    let during = @time.Span(@time.Rational(a, b), @time.Rational(c, d))
-    let old = vm.events(program, during~).map(event_text)
-    let new = reader.events(during~).map(event_text)
-    if old != new && has_own_order(expr) {
-      self.reordered += 1
-      old.sort()
-      new.sort()
-    }
-    assert_eq(
-      new.join("\n"),
-      old.join("\n"),
-      msg="\{name}, \{during.start}..\{during.end}: \{expr.text()}",
-    )
-    self.windows += 1
-    self.events += new.length()
-  }
+
+  let song = ScoreReader::of_song(
+    [
+      SongSection::from_expr(
+        start=@time.Rational::zero(),
+        end=@time.Rational::from_int(2),
+        root=test_play("bd"),
+      ),
+      SongSection::from_expr(
+        start=@time.Rational::from_int(2),
+        end=@time.Rational::from_int(4),
+        rate=test_scale(2L, 1L),
+        root=test_seq([test_play("sd"), test_play("hh")]),
+      ),
+    ],
+    duration=@time.Rational::from_int(4),
+    repeat=true,
+  )
+  let events = song.events(during=span_cycles(0, 6))
+  // Two notes, then two cycles at twice the rate of two notes each, then two notes again.
+  assert_eq(events.length(), 12)
+  assert_eq(events[2].whole, over((2L, 1L), (9L, 4L)))
+  assert_eq(events[10].whole, span_cycles(4, 5))
+  assert_eq(events[11].whole, span_cycles(5, 6))
 }
 
 ///|
-fn ScoreDice::seeded(seed : Int32) -> ScoreDice {
-  { state: seed.to_uint64() * 0x9E3779B97F4A7C15UL, made: [], seen: Map([]), }
+test "a control is read where the visible part of an event starts" {
+  let half = gained(test_play("bd"), gains([0.25, 0.5]))
+  assert_eq(gains_read(half, span_cycles(0, 1)), [Some(0.25)])
+  assert_eq(gains_read(half, over((5L, 8L), (1L, 1L))), [Some(0.5)])
+  // Mirrored, the steps come from the end, and each holds from its own start on.
+  let mirrored = reversed(half)
+  assert_eq(gains_read(mirrored, span_cycles(0, 1)), [Some(0.5)])
+  assert_eq(gains_read(mirrored, over((1L, 2L), (1L, 1L))), [Some(0.25)])
+  // An inner gain multiplies the outer one.
+  let twice = gained(half, gains([0.5]))
+  assert_eq(gains_read(twice, span_cycles(0, 1)), [Some(0.125)])
 }
 
 ///|
-test "events are those of ScoreVM for random scores" {
-  let compared = { windows: 0, events: 0, reordered: 0, }
-  let seen : Map[String, Int32] = Map([])
-  for seed in 1..<=3000 {
-    let dice = { ..ScoreDice::seeded(seed), seen, }
-    compared.score(dice.expr(1 + seed % 5), name="seed \{seed}")
+test "a step plays as if it were alone, also after the step has ended" {
+  // The first of four steps has the value 0.25 in its first half and 0.5 in the second. What
+  // is struck holds after that step: what played alone would go on at the speed of a step, with
+  // its second cycle from 1/4 on and its fourth from 3/4 on.
+  let step = gained(test_play("bd"), gains([0.25, 0.5]))
+  let silence = combined(Silence)
+  let body = test_seq([step, silence, silence, silence])
+  let struck = PatternExpr(Retrigger(body, Struct(Leaf(()))))
+  let all = ScoreReader::of_expr(struck).events()
+  assert_eq(all.map(event => event.whole), [span_cycles(0, 1)])
+  assert_eq(gains_read(struck, span_cycles(0, 1)), [Some(0.25)])
+  assert_eq(gains_read(struck, over((1L, 8L), (1L, 1L))), [Some(0.5)])
+  assert_eq(gains_read(struck, over((3L, 4L), (1L, 1L))), [Some(0.25)])
+  assert_eq(gains_read(struck, over((7L, 8L), (1L, 1L))), [Some(0.5)])
+}
+
+///|
+test "a slice sets where the sample begins and ends" {
+  let sliced = PatternExpr(
+    Retrigger(test_play("bd"), Slice(Combine(Sequence([Leaf(3), Leaf(0)])), 4)),
+  )
+  let cut = (expr : PatternExpr) => {
+    ScoreReader::of_expr(expr)
+    .events()
+    .map(event => {
+      (event.value.controls.get(Begin), event.value.controls.get(End))
+    })
   }
-  // Every operation comes often, and most of the windows have events.
-  inspect(seen.length(), content="23")
-  assert_true(seen.values().all(count => count > 500))
-  inspect(
-    "\{compared.windows} \{compared.events} \{compared.reordered}",
-    content="12000 66600 21",
+  assert_eq(cut(sliced), [(Some(0.75), Some(1.0)), (Some(0.0), Some(0.25))])
+  let begun = expr => {
+    PatternExpr(Control(expr, Common(Begin), Leaf(Value(0.5))))
+  }
+  // What is set around a slice replaces its own, which replaces what is set inside.
+  assert_eq(cut(begun(sliced)), [
+    (Some(0.5), Some(1.0)),
+    (Some(0.5), Some(0.25)),
+  ])
+  let inside = PatternExpr(Retrigger(begun(test_play("bd")), Slice(Leaf(3), 4)))
+  assert_eq(cut(inside), [(Some(0.75), Some(1.0))])
+}
+
+///|
+test "a struck note goes the way of its rhythm" {
+  let directions = (body, rhythm) => {
+    ScoreReader::of_expr(PatternExpr(Retrigger(body, Struct(rhythm))))
+    .events()
+    .map(event => event.reversed)
+  }
+  let bd = test_play("bd")
+  let pulse = PatternTree::Leaf(())
+  assert_eq(directions(reversed(bd), pulse), [false])
+  assert_eq(directions(bd, Combine(Reverse(pulse))), [true])
+  assert_eq(
+    ScoreReader::of_expr(reversed(reversed(bd))).events()[0].reversed,
+    false,
   )
 }
 
 ///|
-test "events are those of ScoreVM where the steps of a control are dropped" {
-  let compared = { windows: 0, events: 0, reordered: 0, }
-  for seed in 1..<=1000 {
-    let dice = ScoreDice::seeded(seed)
-    compared.score(dice.control_expr(), name="seed \{seed}")
-  }
-  inspect(
-    "\{compared.windows} \{compared.events} \{compared.reordered}",
-    content=(
-      #|4000 43252 0
+test "jux puts the plain pattern left and the changed one right" {
+  let bd = test_play("bd")
+  let events = ScoreReader::of_expr(PatternExpr(Jux(bd, reversed(bd)))).events()
+  assert_eq(
+    events.map(event => (event.value.controls.get(Pan), event.reversed)),
+    [(Some(-1.0), false), (Some(1.0), true)],
+  )
+}
+
+///|
+test "a shared part, fast notes and long ways are read" {
+  let line = test_seq(["bd", "sd", "hh", "cp"].map(name => test_play(name)))
+  let fast = combined(Fast(line, test_scale(32L, 1L)))
+  assert_eq(
+    ScoreReader::of_expr(fast).events(during=span_cycles(0, 8)).length(),
+    1024,
+  )
+  let mut long = PatternExpr(
+    Retrigger(
+      test_stack(Array::make(64, gained(test_play("bd"), gains([0.5, 0.8])))),
+      Struct(Leaf(())),
     ),
   )
+  for _ in 0..<127 {
+    long = reversed(long)
+  }
+  assert_eq(gains_read(long, span_cycles(0, 1)), Array::make(64, Some(0.8)))
 }
 
 ///|
-test "events are those of ScoreVM for random songs" {
-  let mut events = 0
-  for seed in 1..<=300 {
-    let dice = ScoreDice::seeded(seed)
-    let mut at = @time.Rational::zero()
-    let sections = []
-    for _ in 0..<(1 + dice.below(4)) {
-      let start = at
-      let end = start + dice.fraction()
-      let rate = @pattern.TimeScale(dice.fraction())
-      sections.push(
-        SongSection::from_expr(start~, end~, rate~, root=dice.expr(3)),
-      )
-      // Some start before the one before them ends, and some after a gap.
-      at = at + dice.fraction()
-    }
-    let repeat = dice.below(2) == 0
-    let program = ScoreProgram::compile_song(sections, duration=at, repeat~)
-    let reader = ScoreReader::of_song(sections, duration=at, repeat~)
-    for
-      during in [
-        @time.Span(@time.Rational(0L, 1L), @time.Rational(9L, 1L)),
-        @time.Span(@time.Rational(-7L, 3L), @time.Rational(12L, 5L)),
-      ] {
-      let old = ScoreVM().events(program, during~).map(event_text)
-      let new = reader.events(during~).map(event_text)
-      // An order of its own is for random scores to tell.
-      old.sort()
-      new.sort()
-      assert_eq(new.join("\n"), old.join("\n"), msg="seed \{seed}")
-      events += new.length()
-    }
+fn refused(expr : PatternExpr) -> ScoreQueryError? {
+  try ScoreReader::of_expr(expr).events(during=span_cycles(0, 1)) catch {
+    error => Some(error)
+  } noraise {
+    _ => None
   }
-  assert_true(events > 3000, msg="\{events}")
+}
+
+///|
+test "a score that is nested too deep ends in an error" {
+  let mut deep = test_play("bd")
+  for _ in 0..<10000 {
+    deep = reversed(deep)
+  }
+  assert_eq(refused(deep), Some(TooLarge))
+  let mut control = PatternTree::Leaf(Value(0.5))
+  let mut rhythm = PatternTree::Leaf(())
+  let mut voices = PatternTree::Leaf(test_sound("sd"))
+  for _ in 0..<2000 {
+    control = Combine(Reverse(control))
+    rhythm = Combine(Reverse(rhythm))
+    voices = Combine(Reverse(voices))
+  }
+  let bd = test_play("bd")
+  assert_eq(refused(gained(bd, control)), Some(TooLarge))
+  assert_eq(refused(PatternExpr(Retrigger(bd, Struct(rhythm)))), Some(TooLarge))
+  assert_eq(refused(PatternExpr(Instruments(bd, voices))), Some(TooLarge))
+}
+
+///|
+test "a score that plays too much ends in an error" {
+  let bd = test_play("bd")
+  let fast = (speed : Int64) => combined(Fast(bd, test_scale(speed, 1L)))
+  assert_eq(refused(fast(65536L)), None)
+  assert_eq(refused(fast(65537L)), Some(TooLarge))
+  assert_eq(refused(fast(1L << 40)), Some(TooLarge))
+  // Nothing plays, but there are 2^40 cycles to look at.
+  let dropped = combined(Degrade(bd, @pattern.Probability::one(), None))
+  let empty = combined(Fast(dropped, test_scale(1L << 40, 1L)))
+  assert_eq(refused(empty), Some(TooLarge))
+}
+
+///|
+test "many notes from few parts end in an error" {
+  // 2^40 notes at one time, from 40 parts.
+  let mut doubled = test_play("bd")
+  for _ in 0..<40 {
+    doubled = test_stack([doubled, doubled])
+  }
+  assert_eq(refused(doubled), Some(TooLarge))
+}
+
+///|
+test "a short song over a long time ends in an error" {
+  let length = @time.Rational(1L, 1000000L)
+  let song = ScoreReader::of_song(
+    [
+      SongSection::from_expr(
+        start=@time.Rational::zero(),
+        end=length,
+        root=test_play("bd"),
+      ),
+    ],
+    duration=length,
+    repeat=true,
+  )
+  let problem = Ok(song.events(during=span_cycles(0, 1000))) catch {
+    error => Err(error)
+  }
+  assert_true(problem is Err(TooLarge))
+}
+
+///|
+test "a score of any depth is read or refused" {
+  let bd = test_play("bd")
+  let cycles = @time.CycleCount(2)
+  let once = @pattern.PlyCount(1)
+  let steps = PatternTree::Combine(
+    Sequence([Leaf(Value(1.0)), Leaf(Value(1.0))]),
+  )
+  let layers : Array[(PatternExpr) -> PatternExpr] = [
+    reversed,
+    expr => gained(expr, steps),
+    expr => combined(Every(expr, bd, cycles)),
+    expr => PatternExpr(Retrigger(expr, Struct(Leaf(())))),
+    expr => PatternExpr(Jux(expr, combined(Silence))),
+    expr => {
+      PatternExpr(Instruments(expr, Combine(Reverse(Leaf(test_sound("sd"))))))
+    },
+    expr => combined(Ply(expr, once)),
+  ]
+  for layer in layers {
+    // Every score on the way is read, until one is refused.
+    let refused_at = for depth in 0..<600; expr = layer(bd) {
+      if refused(expr) is Some(problem) {
+        assert_eq(problem, TooLarge)
+        break depth
+      }
+      continue layer(expr)
+    } nobreak {
+      600
+    }
+    assert_true(refused_at < 600)
+  }
+}
+
+///|
+test "the steps of a control are repeated and dropped as notes are" {
+  // Each cycle has the steps 0.25, 0.25, 0.5, 0.5, a quarter each, and half of them are
+  // dropped.
+  let steps = PatternTree::Combine(
+    Degrade(
+      Combine(Ply(gains([0.25, 0.5]), @pattern.PlyCount(2))),
+      @pattern.Probability(0.5),
+      Some(3),
+    ),
+  )
+  let window = span_cycles(-2, 6)
+  let kept = steps.play(
+    leaf=input => if input is Value(value) { value } else { -1.0 },
+    seed=input => seed_control_input(Common(Gain), input),
+  )
+  let values : Array[Double?] = Array::make(32, None)
+  for event in kept.query(window) {
+    let quarter = event.part.start * @time.Rational::from_int(4)
+    values[quarter.floor().to_int() + 8] = Some(event.value)
+  }
+  assert_true(values[0:16].contains(None) && values[0:16].contains(Some(0.5)))
+  let expr = gained(combined(Fast(test_play("bd"), test_scale(4L, 1L))), steps)
+  assert_eq(gains_read(expr, window), values)
+  // Mirrored, a note starts where a step ends, and has the value of that step.
+  let mirrored = ScoreReader::of_expr(reversed(expr)).events(during=window)
+  mirrored.sort_by_key(event => event.whole.start)
+  assert_eq(
+    mirrored.map(event => event.value.controls.get(Gain)),
+    Array::makei(32, i => values[i / 4 * 4 + 3 - i % 4]),
+  )
+}
+
+///|
+test "a control of a pattern that plays by turns is silent in the turn of the other" {
+  let by_turns = combined(
+    Every(
+      gained(test_play("bd"), gains([0.25])),
+      gained(test_play("sd"), gains([0.5])),
+      @time.CycleCount(2),
+    ),
+  )
+  let long = PatternTree::Combine(Slow(Leaf(()), test_scale(2L, 1L)))
+  let struck = PatternExpr(Retrigger(by_turns, Struct(long)))
+  assert_eq(gains_read(struck, span_cycles(0, 2)), [Some(0.5)])
+  // The same note, read in the cycle in which the other pattern plays.
+  assert_eq(gains_read(struck, span_cycles(1, 2)), [None])
+}
+
+///|
+test "a signal is dropped by whole cycles, at any speed" {
+  let saw = PatternTree::Leaf(
+    ControlInput::Signal(Saw, low=0.5, high=1.0, rate=test_scale(2L, 1L)),
+  )
+  let expr = gained(
+    combined(Fast(test_play("bd"), test_scale(4L, 1L))),
+    Combine(Degrade(saw, @pattern.Probability(0.5), Some(3))),
+  )
+  let values = gains_read(expr, span_cycles(-4, 12))
+  // Two saws in each cycle that is kept.
+  let kept : Array[Double?] = [Some(0.5), Some(0.75), Some(0.5), Some(0.75)]
+  let dropped : Array[Double?] = [None, None, None, None]
+  let cycles = values.chunks(4)
+  assert_true(cycles.all(cycle => cycle == kept || cycle == dropped))
+  assert_true(cycles.contains(kept) && cycles.contains(dropped))
 }
