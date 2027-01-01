@@ -1,7 +1,7 @@
 ///|
 /// What a player does to a `Cell`.
 enum Operation {
-  /// Run the clock at twice its rate, and fall back within about 10,000 frames.
+  /// Run the clock at twice its rate, and fall back: a third of it is left after 11,000 frames.
   Push
   /// How far the loudness of the cell hurries its own clock.
   Hurry(Double)

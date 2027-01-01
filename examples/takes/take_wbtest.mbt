@@ -30,7 +30,7 @@ test "a cell starts every 6,000 frames, and sooner after a push" {
     assert_true((hit - 6_000 * (i + 1)).abs() <= 1)
   }
   // A push is worth 1/6,000 of a cell for each of 1 + 0.9999 + 0.9999² + … frames: after n
-  // frames n/6,000 + (1 − 0.9999ⁿ) × 10,000/6,000, which passes 1 in frame 3,385 or so.
+  // frames n/6,000 + (1 − 0.9999ⁿ) × 10,000/6,000, which passes 1 in frame 3,236 or so.
   let pushed = take([(0, Push)], frames=24_000)
   let first = pushed.hits[0].to_double()
   let cells = (n : Double) => {
@@ -77,15 +77,20 @@ test "watching a take does not change it" {
 
 ///|
 test "a cell that hurries its own clock follows the recurrence" {
-  let hurried = take([(0, Hurry(4.0))], frames=20_000)
+  let hurried = take([(0, Hurry(4.0)), (9_000, Push)], frames=20_000)
+  let mut bump = 0.0
   let mut clock = 0.0
   let mut power = 0.0
   for at in 0..<20_000 {
+    if at == 9_000 {
+      bump = 1.0
+    }
     let p = clock - clock.floor()
     let x = 0.5 * @math.sin(16.0 * @math.PI * p) * @math.exp(-8.0 * p)
     assert_true((hurried.samples[at].to_double() - x).abs() < 1.0e-6)
     power = power + (x * x - power) / 384.0
-    clock = clock + (1.0 + 4.0 * power.sqrt()) / 6_000.0
+    clock = clock + (1.0 + bump + 4.0 * power.sqrt()) / 6_000.0
+    bump = bump * 0.9999
   }
   assert_true(hurried.hits[0] < take([], frames=20_000).hits[0])
 }

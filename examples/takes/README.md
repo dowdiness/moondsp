@@ -16,9 +16,9 @@ hurry: differs from the steady take from frame 2 on, by 0.6318933069705963 at mo
 
 Each take is 16 seconds from a new instrument. It gives two files:
 
-- a WAV file of the samples as they are, in 32-bit float, with no fade and no change of gain;
-- a JSON file with the toolchain, the sample rate, the initial values, every operation and every start of a cell at
-  its frame, and the clock and the level once in 480 frames.
+- a WAV file of the samples as they are, in one channel of 32-bit float, with no fade and no change of gain;
+- a JSON file with the toolchain, the sample rate, the initial values, every operation and every later cell at its
+  first frame, and the clock and the level once in 480 frames.
 
 ## What an instrument supplies
 
@@ -26,5 +26,8 @@ Each take is 16 seconds from a new instrument. It gives two files:
 [`take.mbt`](take.mbt) plays it in blocks, cuts a block at each operation and compares two takes. It names `Cell`. For
 another instrument, put its `operate` and `tick` there, and say in `Take::render` what a hit is.
 
+This is one instrument, so nothing of it is shared yet: which parts a second one needs would show what to share.
+
 `moon test --target native examples/takes` replays a take in blocks of 1, 64, 128, 480 and uneven lengths, and with and
-without the trace. All samples are the same, and native and Wasm write the same files.
+without the trace. All samples are the same, also between native and Wasm. Only the level in
+the trace differs there, in its last digit.

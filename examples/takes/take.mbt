@@ -10,7 +10,7 @@ struct Take {
   samples : Array[Float]
   /// The operations that were made, each with the frame it came before.
   applied : Score
-  /// The first frame of each new cell.
+  /// The first frame of each cell after the first.
   hits : Array[Int32]
   mut cell : Double
 }
