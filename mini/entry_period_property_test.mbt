@@ -59,7 +59,7 @@ let entry_period_stack_transforms : Array[String] = [
 ]
 
 ///|
-fn entry_period_transformed_stack(ops : Array[Int32]) -> String {
+fn entry_period_stack(ops : Array[Int32]) -> String {
   let codes = ops[:ops.length().min(4)].map(raw => raw & 0x7fffffff)
   let layer_codes = if codes.is_empty() { [0] } else { codes }
   let layers = layer_codes.map(code => {
@@ -74,29 +74,70 @@ fn entry_period_transformed_stack(ops : Array[Int32]) -> String {
     }
     "\{atom}.slow(\{divisor})"
   })
-  let transform_index = codes.get(0).unwrap_or(0) /
-    7 %
-    entry_period_stack_transforms.length()
-  let transform = entry_period_stack_transforms[transform_index]
-  "stack(\{layers.join(", ")})\{transform}"
+  "stack(\{layers.join(", ")})"
+}
+
+///|
+/// Whether the editor says that `source` can loop, and whether it compiles.
+fn admitted_and_played(
+  source : String,
+  window : @pattern.QueryWindow,
+) -> (Bool, Bool) raise {
+  let admitted = @mini.Draft(source).check_playback_within(window) is Ok(_)
+  let plays = try {
+    let song = @mini.PlaybackInput::text(source).to_song()
+    let _ = song.compile(@compiled.Request(hz=48000, window~, pools=[]))
+    true
+  } catch {
+    _ => false
+  }
+  (admitted, plays)
 }
 
 ///|
 test "the editor and playback compiler agree on transformed stacks and silent layers" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
-  @qc.quick_check_fn_error(
-    fn(ops : Array[Int32]) raise {
-      let source = entry_period_transformed_stack(ops)
-      let admitted = @mini.Draft(source).check_playback_within(window) is Ok(_)
-      let plays = try {
-        let song = @mini.PlaybackInput::text(source).to_song()
-        let _ = song.compile(@compiled.Request(hz=48000, window~, pools=[]))
-        true
-      } catch {
-        _ => false
-      }
-      admitted == plays
-    },
-    max_success=200,
-  )
+  for transform in entry_period_stack_transforms {
+    @qc.quick_check_fn_error(
+      fn(ops : Array[Int32]) raise {
+        let (admitted, plays) = admitted_and_played(
+          "\{entry_period_stack(ops)}\{transform}",
+          window,
+        )
+        admitted == plays
+      },
+      max_success=40,
+    )
+  }
+}
+
+///|
+/// Both take what an operation does to a period from one place, so they can be wrong
+/// together. A period is at most 1024 cycles.
+test "what each operation does to a period" {
+  let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
+  for
+    (loops, source) in [
+      (true, ".slow(512).slow(2)"),
+      // 1536
+      (false, ".slow(512).slow(3)"),
+      // 3072 / 3
+      (true, ".slow(1024).slow(3).fast(3)"),
+      // 1536
+      (false, ".slow(1024).slow(3).fast(2)"),
+      // The least number that 255 and 4 both divide is 1020, and for 299 and 4 it is 1196.
+      (true, ".slow(255).every(4, rev())"),
+      (true, ".slow(255).iter(4)"),
+      (false, ".slow(299).iter(4)"),
+      // Two cycles, whatever it repeats.
+      (true, ".slow(3000).loopCycle(0, 2)"),
+      (true, ".slow(1024).rev()"),
+      (false, ".slow(1025).rev()"),
+    ] {
+    @debug.assert_eq(
+      admitted_and_played("s(\"bd\")\{source}", window),
+      (loops, loops),
+      msg=source,
+    )
+  }
 }
