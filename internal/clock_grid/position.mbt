@@ -330,7 +330,7 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
-/// The cycles from `earlier` to this one, or 0.0 before it.
+/// The cycles from `earlier` to this one, or 0.0 before it, as near as a `Double` is.
 pub fn Position::since(self : Position, earlier : Position) -> Double {
   guard self.cycle >= earlier.cycle else { return 0.0 }
   // `UInt64` holds the distance of any two cycles.

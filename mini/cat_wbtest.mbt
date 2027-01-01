@@ -238,8 +238,7 @@ fn ascending(gains : Iter[Double?]) -> Array[Double?] {
 
 ///|
 /// The gains of the notes in the first `cycles` as they are captured, in the order of time,
-/// after a check that the player gives the same ones in each cycle. It gives them in the
-/// order of the text.
+/// after a check that the player gives the same ones in each cycle.
 fn captured_and_played(text : String, cycles : Int32) -> Array[Double?] raise {
   let score = finish_score(PlaybackInput::text(text))
   let program = PlaybackInput::text(text).compile_program()

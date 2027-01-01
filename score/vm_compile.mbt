@@ -744,8 +744,8 @@ fn ScoreCompiler::verify_and_cost(
         let voice_budget = verify(voices)
         {
           ..child_budget,
+          // A voice is asked for on a clock of its own, not on that of the note.
           voices: child_budget.voices + 1,
-          clocks: child_budget.clocks.max(voice_budget.clocks),
           stack: child_budget.stack + voice_budget.stack,
         }
       }

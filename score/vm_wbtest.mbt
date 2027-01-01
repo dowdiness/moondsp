@@ -321,3 +321,19 @@ test "ScoreVM: the longest way to a clock fits for as many notes as can match" {
   }
   assert_true(problem is Err(ClockDepthExceeded(129)))
 }
+
+///|
+test "the clocks of an instrument do not add to those around the notes" {
+  let depth = MAX_VM_CLOCK_DEPTH
+  let mut voices = PatternTree::Leaf(vm_test_sound("cp"))
+  for _ in 0..<depth {
+    voices = Combine(Reverse(voices))
+  }
+  let mut expr = PatternExpr(Instruments(vm_play("bd"), voices))
+  for _ in 0..<depth {
+    expr = PatternExpr(Combine(Reverse(expr)))
+  }
+  let program = ScoreProgram::compile_expr(expr)
+  let events = ScoreVM().events(program, during=span_cycles(0, 1))
+  assert_eq(events.length(), 1)
+}
