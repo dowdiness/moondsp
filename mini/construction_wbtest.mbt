@@ -123,7 +123,7 @@ test "nested branch addresses stay linear in binding chain depth" {
       let unused = defs + "let x=\{name}\{chain};silence()"
       ignore(parse(unused))
       let (expr, _) = parse_test_expr(defs + name + chain)
-      ignore(@score.ScoreProgram::compile_expr(expr))
+      ignore(@score.ScoreReader::of_expr(expr).events())
       true
     },
     max_success=30,

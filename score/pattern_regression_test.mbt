@@ -5,12 +5,12 @@ test "shared DAG compile() memoizes nodes without exponential re-compilation" {
   for _ in 0..<15 {
     phrase = @score.sequence([phrase, phrase])
   }
-  let program = phrase.compile()
+  let program = @score.ScoreReader(phrase)
   let first_step = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational(1L, 32768L),
   )
-  let events = @score.ScoreVM().events(program, during=first_step)
+  let events = program.events(during=first_step)
   assert_eq(events.length(), 1)
   assert_eq(events[0].value.note.pitch, 60.0)
 }

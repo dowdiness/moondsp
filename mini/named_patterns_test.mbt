@@ -133,7 +133,7 @@ test "named document events retain distinct references and their shared definiti
     Ok(input) => input
     Err(diag) => fail(diag.problem.to_string())
   }
-  let program = input.compile_program()
+  let program = input.reader()
   let events = query_program(program, song_span(0L, 1L, 3L, 1L))
   @debug.assert_eq(events.length(), 2)
   let o0 = TestOrigin::from_event(events[0])
@@ -266,7 +266,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       )
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
       let pattern_problem : @mini.SourceProblem? = try
-        pattern_input.compile_program()
+        pattern_input.reader()
       catch {
         problem => Some(problem)
       } noraise {
@@ -274,9 +274,7 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       }
       assert_true(pattern_problem is Some(OverLimit(Budget(_))))
       let song_input = @mini.PlaybackInput::text(song_source)
-      let song_problem : @mini.SourceProblem? = try
-        song_input.compile_program()
-      catch {
+      let song_problem : @mini.SourceProblem? = try song_input.reader() catch {
         problem => Some(problem)
       } noraise {
         _ => None

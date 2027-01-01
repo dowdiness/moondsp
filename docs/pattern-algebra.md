@@ -87,9 +87,9 @@ These are separate contracts:
   own their member slots independently of their definition's content IDs.
   Anonymous silence has no playback entry; material silence retains a
   placeholder for playback transitions.
-- `score`'s `PatternExpr` retains the authored score tree and compiles directly
-  to `ScoreProgram` / `ScoreVM` without an intermediate `PatternDoc` snapshot
-  layer in `pattern`.
+- `score`'s `PatternExpr` retains the authored score tree. `ScoreReader` folds it
+  into a `Pat` of notes, and the player's compiler folds it into tables. What each
+  operation does to time is in `pattern`'s `TimeMap`, for events and controls alike.
 
 ### Mini-notation consequences
 

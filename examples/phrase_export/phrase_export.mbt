@@ -18,9 +18,7 @@ pub fn sample_phrase() -> @score.Pattern raise {
   let e4 = @pitch.MidiNote::parse("E4").unwrap().number.to_double()
   let g4 = @pitch.MidiNote::parse("G4").unwrap().number.to_double()
 
-  let bass = @score.Pattern::play(@palette.bass)
-    .gain(0.8)
-    .pan(-0.2)
+  let bass = @score.Pattern::play(@palette.bass).gain(0.8).pan(-0.2)
   let lead = @score.Pattern::sequence([
       @score.Pattern::play(@palette.pluck, pitch=c4),
       @score.Pattern::rest(),
@@ -44,13 +42,12 @@ pub fn export_phrase(
   let tempo = @meter.Tempo(bpm)
   let rate = @meter.SampleRate(sample_rate_hz)
   let grid = @meter.TickGrid(rate)
-  let program = sample_phrase().compile()
-  let vm = @score.ScoreVM()
+  let reader = @score.ScoreReader(sample_phrase())
   let window = @time.Span(
     @time.Rational::zero(),
     @time.Rational::from_int(cycles),
   )
-  let events = vm.events(program, during=window)
+  let events = reader.events(during=window)
   let out : Array[TimedNote] = []
   for ev in events {
     let tick = grid.endpoint_tick(

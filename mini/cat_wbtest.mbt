@@ -241,13 +241,12 @@ fn ascending(gains : Iter[Double?]) -> Array[Double?] {
 /// after a check that the player gives the same ones in each cycle.
 fn captured_and_played(text : String, cycles : Int32) -> Array[Double?] raise {
   let score = finish_score(PlaybackInput::text(text))
-  let program = PlaybackInput::text(text).compile_program()
-  let vm = @score.ScoreVM()
+  let program = PlaybackInput::text(text).reader()
   let all = []
   for cycle in 0L..<cycles.to_int64() {
     let start = @time.Rational::from_int64(cycle)
     let span = @time.Span(start, start + @time.Rational::one())
-    let events = vm.events(program, during=span)
+    let events = program.events(during=span)
     events.sort_by_key(event => event.part.start)
     let captured = events.map(event => event.value.controls.get(Gain))
     let played = ascending(gains_in(score, cycle).iter())
@@ -326,14 +325,13 @@ test "the graph of a fade in a part shows what is played" {
 test "a fade in a step goes forward when the steps are mirrored" {
   let gains = (pattern : @score.Pattern) => {
     let (score, _) = compile_prepared_to_score(@song.from_pattern(pattern))
-    let program = pattern.compile()
-    let vm = @score.ScoreVM()
+    let reader = @score.ScoreReader(pattern)
     Array::makei(3, cycle => {
       let cycle = cycle.to_int64()
       let start = @time.Rational::from_int64(cycle)
       let span = @time.Span(start, start + @time.Rational::one())
-      let captured = vm
-        .events(program, during=span)
+      let captured = reader
+        .events(during=span)
         .map(event => event.value.controls.get(Gain))
       let played = gains_in(score, cycle)
       let sorted = (gains : Array[Double?]) => {

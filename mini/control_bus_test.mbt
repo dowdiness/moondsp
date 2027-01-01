@@ -12,14 +12,15 @@ fn bus_first_onset(
   end : @time.Rational,
   times : Array[@time.Rational],
 ) -> (Double?, Array[Double]) raise {
-  let prog = (@mini.parse(source) catch {
-    problem => abort(problem.to_string())
-  }).compile()
-  let vm = @score.ScoreVM()
-  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), end))[0]
+  let prog = @score.ScoreReader(
+    @mini.parse(source) catch {
+      problem => abort(problem.to_string())
+    },
+  )
+  let onset = prog.events(during=@time.Span(bus_r(0L, 1L), end))[0]
   let eps = bus_r(1L, 10000L)
   let values = times.map(t => {
-    vm.events(prog, during=@time.Span(t, t + eps))[0].value.controls
+    prog.events(during=@time.Span(t, t + eps))[0].value.controls
     .get(key)
     .unwrap()
   })
@@ -128,15 +129,14 @@ test "onset values under rev do not depend on the query length" {
 
 ///|
 test "held voice follows a stretched sweep through its bus" {
-  let prog = @mini.parse("note(\"60\").gain(saw).slow(2)").compile()
-  let vm = @score.ScoreVM()
+  let prog = @score.ScoreReader(@mini.parse("note(\"60\").gain(saw).slow(2)"))
   let step = bus_r(1L, 4L)
   let eps = bus_r(1L, 10000L)
   let values = []
   let mut t = bus_r(0L, 1L)
   // The voice holds for [0, 2); after slow(2) the ramp reads t / 2.
   while t < bus_r(2L, 1L) {
-    let ev = vm.events(prog, during=@time.Span(t, t + eps))[0]
+    let ev = prog.events(during=@time.Span(t, t + eps))[0]
     values.push(ev.value.controls.get(Gain).unwrap())
     t = t + step
   }
@@ -150,11 +150,10 @@ fn mini_control_at(
   key : @control.Control,
   at : @time.Rational,
 ) -> (Double?, Double) raise {
-  let prog = @mini.parse(source).compile()
-  let vm = @score.ScoreVM()
-  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
+  let prog = @score.ScoreReader(@mini.parse(source))
+  let onset = prog.events(during=@time.Span(bus_r(0L, 1L), bus_r(1L, 64L)))[0]
   let eps = bus_r(1L, 10000L)
-  let at_val = vm.events(prog, during=@time.Span(at, at + eps))[0].value.controls
+  let at_val = prog.events(during=@time.Span(at, at + eps))[0].value.controls
     .get(key)
     .unwrap()
   (onset.value.controls.get(key), at_val)
@@ -284,7 +283,7 @@ test "step argument spelling does not change identity or degrade drops" {
       Ok(input) => input
       Err(diag) => fail(diag.problem.to_string())
     }
-    let prog = input.compile_program()
+    let prog = input.reader()
     query_program(prog, @time.Span(bus_r(0L, 1L), bus_r(8L, 1L))).map(event => {
       event.part.start
     })
@@ -306,14 +305,13 @@ test "step argument spelling does not change identity or degrade drops" {
 
 ///|
 test "a voice follows only the keys whose bus varies" {
-  let prog = @mini.parse("note(\"60\").lpf(1200).gain(saw)").compile()
-  let vm = @score.ScoreVM()
-  let onset = vm.events(prog, during=@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
+  let prog = @score.ScoreReader(@mini.parse("note(\"60\").lpf(1200).gain(saw)"))
+  let onset = prog.events(during=@time.Span(bus_r(0L, 1L), bus_r(1L, 4L)))[0]
   @debug.assert_eq(onset.bound_controls, [LowpassCutoff, Gain])
   @debug.assert_eq(onset.value.controls.get(LowpassCutoff), Some(1200.0))
   @debug.assert_eq(onset.value.controls.get(Gain), Some(0.0))
   @debug.assert_eq(onset.value.controls.get(Pan), None)
-  let mid = vm.events(prog, during=@time.Span(bus_r(1L, 2L), bus_r(3L, 4L)))[0]
+  let mid = prog.events(during=@time.Span(bus_r(1L, 2L), bus_r(3L, 4L)))[0]
   @debug.assert_eq(mid.value.controls.get(LowpassCutoff), Some(1200.0))
   @debug.assert_eq(mid.value.controls.get(Gain), Some(0.5))
 }

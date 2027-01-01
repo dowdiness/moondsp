@@ -58,8 +58,6 @@ priv enum BusSignal {
   /// Each piece of the map reads its child (one per slot) at the mapped
   /// time; a silent slot's child is `Absent`.
   Mapped(TimeMap, Array[BusSignal])
-  /// `(n, plain, transformed)`: cycles ≡ 0 mod n read `transformed`.
-  Every(@time.CycleCount, BusSignal, BusSignal)
   /// The last child with a value wins, like the merge fold.
   Stack(Array[BusSignal])
   /// The product where both have a value, else whichever has one: nested
@@ -79,12 +77,6 @@ fn BusSignal::eval(
 }
 
 ///|
-/// Nothing comes before it, so it has no cycle on that side.
-let first_position : @clock_grid.Position = position(
-  @time.Rational::from_int64(-9223372036854775808L),
-)
-
-///|
 /// A branch owns only its transformed clocks, so `moment` is as it was.
 fn BusSignal::eval_at(
   self : BusSignal,
@@ -98,21 +90,14 @@ fn BusSignal::eval_at(
       @control.ControlValue(f(signal_time(time, side)))
     }
     Once(f, _) => @control.ControlValue(f(signal_time(moment.progress, After)))
-    Mapped(_) | Every(_) if moment.side is Before &&
-      moment.time.is_at(first_position) => raise TimeOverflow
     Mapped(map, children) => {
-      let slot = map.slot_at(moment.time, moment.side)
+      let slot = map.slot_in(moment)
+      guard map.child_index(slot) is Some(index) else {
+        return @control.ControlValue::absent()
+      }
       let entered = moment.copy()
       map.enter(entered, slot)
-      children[map.child_index(slot)].eval_at(entered)
-    }
-    Every(n, plain, transformed) => {
-      let child = if moment.cycle() % n.count.to_int64() == 0L {
-        transformed
-      } else {
-        plain
-      }
-      child.eval_at(moment)
+      children[index].eval_at(entered)
     }
     Stack(children) => {
       for i = children.length() - 1; i >= 0; i = i - 1 {
@@ -137,8 +122,6 @@ fn BusSignal::repeat(self : BusSignal) -> Repeat {
     Once(_, end) => { settles: end.map_or(Never, e => At(e)), then: Steady, }
     Mapped(map, children) =>
       map.repeat_of(children.iter().map(child => child.repeat()))
-    Every(n, plain, transformed) =>
-      Repeat::every(Period::whole(n)) & plain.repeat() & transformed.repeat()
     Stack(children) => Repeat::all(children.iter().map(c => c.repeat()))
     Product(inner, outer) => inner.repeat() & outer.repeat()
   }
@@ -225,30 +208,6 @@ fn BusSignal::of_value(value : Double) -> BusSignal {
 }
 
 ///|
-/// This signal through a time map.
-fn BusSignal::through(self : BusSignal, map : TimeMap) -> BusSignal {
-  Mapped(map, [self])
-}
-
-///|
-fn euclid_slots(rhythm : @rhythm.Rhythm, hit : BusSignal) -> BusSignal {
-  guard !rhythm.is_silent() else { return Absent }
-  Mapped(
-    TimeMap::sequence(rhythm.steps()),
-    Array::makei(rhythm.steps(), i => if rhythm[i] { hit } else { Absent }),
-  )
-}
-
-///|
-fn slot_signals(
-  count : Int32,
-  index : Int32,
-  hit : BusSignal,
-) -> Array[BusSignal] {
-  Array::makei(count, i => if i == index { hit } else { Absent })
-}
-
-///|
 /// Opaque handle to a `BusSignal` for `score` compilation without exposing
 /// `pattern`'s internal `TimeMap` representation.
 #valtype
@@ -288,118 +247,49 @@ pub fn ControlSignal::once(
 }
 
 ///|
+/// What `map` makes of its `children`.
 #internal(score_compilation)
-pub fn ControlSignal::fast(
-  self : ControlSignal,
-  scale : TimeScale,
-) -> ControlSignal {
-  { signal: self.signal.through(TimeMap::scaled(scale)), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::slow(
-  self : ControlSignal,
-  scale : TimeScale,
-) -> ControlSignal {
-  { signal: self.signal.through(TimeMap::scaled(scale.inverse())), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::reverse(self : ControlSignal) -> ControlSignal {
-  { signal: self.signal.through(MirrorCycles), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::iter(
-  self : ControlSignal,
-  cycles : @time.CycleCount,
-) -> ControlSignal {
-  match TimeMap::rotate(cycles) {
-    Some(map) => { signal: self.signal.through(map), }
-    None => self
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::shift(
-  self : ControlSignal,
-  delta : @time.Rational,
-) -> ControlSignal {
-  if delta.is_zero() {
-    self
-  } else {
-    { signal: self.signal.through(TimeMap::shifted(delta)), }
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::loop_cycle(
-  self : ControlSignal,
-  span : @time.CycleLoop,
-) -> ControlSignal {
-  { signal: self.signal.through(LoopCycles(span)), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::scramble(
-  self : ControlSignal,
-  scramble : Scramble,
-) -> ControlSignal {
-  { signal: self.signal.through(ScrambleSlots(scramble)), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::euclid(
-  self : ControlSignal,
-  rhythm : @rhythm.Rhythm,
-) -> ControlSignal {
-  { signal: euclid_slots(rhythm, self.signal), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::every(
-  cycles : @time.CycleCount,
-  plain : ControlSignal,
-  transformed : ControlSignal,
-) -> ControlSignal {
-  { signal: Every(cycles, plain.signal, transformed.signal), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::sequence(
-  children : ArrayView[ControlSignal],
-) -> ControlSignal {
-  {
-    signal: Mapped(
-      TimeMap::sequence(children.length()),
-      Array::makei(children.length(), i => children[i].signal),
-    ),
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::weighted(
+pub fn ControlSignal::mapped(
+  map : TimeMap,
   children : Array[ControlSignal],
-  weights : Array[Int32],
 ) -> ControlSignal {
-  { signal: Mapped(TimeMap::weighted(weights), children.map(c => c.signal)), }
+  if map.is_silent() {
+    ControlSignal::absent()
+  } else if map.is_identity() {
+    children[0]
+  } else {
+    { signal: Mapped(map, children.map(child => child.signal)), }
+  }
 }
 
 ///|
+/// This signal on the clock of `map`.
 #internal(score_compilation)
-pub fn ControlSignal::in_turn(turns : Turns[ControlSignal]) -> ControlSignal {
-  let signals = turns.parts.iter().map(part => part.signal).collect()
-  { signal: Mapped(TimeMap::turns(turns), signals), }
+pub fn ControlSignal::through(
+  self : ControlSignal,
+  map : TimeMap,
+) -> ControlSignal {
+  ControlSignal::mapped(map, [self])
+}
+
+///|
+/// This signal where the child `index` of `map` plays. In the others there is none.
+#internal(score_compilation)
+pub fn ControlSignal::of_child(
+  self : ControlSignal,
+  map : TimeMap,
+  index : Int32,
+) -> ControlSignal {
+  ControlSignal::mapped(
+    map,
+    Array::makei(map.child_count(), i => {
+      if i == index {
+        self
+      } else {
+        ControlSignal::absent()
+      }
+    }),
+  )
 }
 
 ///|
@@ -408,52 +298,6 @@ pub fn ControlSignal::stack(
   children : ArrayView[ControlSignal],
 ) -> ControlSignal {
   { signal: Stack(Array::makei(children.length(), i => children[i].signal)), }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::sequence_slot(
-  count : Int32,
-  index : Int32,
-  signal : ControlSignal,
-) -> ControlSignal {
-  {
-    signal: Mapped(
-      TimeMap::sequence(count),
-      slot_signals(count, index, signal.signal),
-    ),
-  }
-}
-
-///|
-#internal(score_compilation)
-pub fn ControlSignal::weighted_slot(
-  weights : Array[Int32],
-  index : Int32,
-  signal : ControlSignal,
-) -> ControlSignal {
-  {
-    signal: Mapped(
-      TimeMap::weighted(weights),
-      slot_signals(weights.length(), index, signal.signal),
-    ),
-  }
-}
-
-///|
-/// `signal` for the turns of the part `index`.
-#internal(score_compilation)
-pub fn[A] ControlSignal::one_turn(
-  turns : Turns[A],
-  index : Int32,
-  signal : ControlSignal,
-) -> ControlSignal {
-  {
-    signal: Mapped(
-      TimeMap::turns(turns),
-      slot_signals(turns.parts.length(), index, signal.signal),
-    ),
-  }
 }
 
 ///|
@@ -520,17 +364,6 @@ pub fn ControlBus::traces_for(
 }
 
 ///|
-/// Combine an outer control signal over `self` using `nesting`.
-#internal(score_compilation)
-pub fn ControlSignal::nest(
-  self : ControlSignal,
-  nesting : @control.Nesting,
-  outer : ControlSignal,
-) -> ControlSignal {
-  { signal: nested_signal(nesting, self.signal, outer.signal), }
-}
-
-///|
 /// Evaluate this control signal at `time`.
 #internal(score_compilation)
 pub fn ControlSignal::value_at(
@@ -538,6 +371,16 @@ pub fn ControlSignal::value_at(
   time : @time.Rational,
 ) -> @control.ControlValue raise QueryError {
   self.signal.eval(time, After)
+}
+
+///|
+/// Read this control signal at `moment`, which stays as it is.
+#internal(score_compilation)
+pub fn ControlSignal::read_at(
+  self : ControlSignal,
+  moment : @clock_grid.Moment,
+) -> @control.ControlValue raise QueryError {
+  self.signal.eval_at(moment)
 }
 
 ///|

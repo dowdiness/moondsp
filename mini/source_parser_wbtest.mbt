@@ -102,12 +102,8 @@ test "bounded play source preserves ordinary musical output" {
   let source = "let beat = note(\"60 64\"); beat.fast(2)"
   let bounded = parse_play_source(source, query_window=calibrated_window()).unwrap()
   guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
-  let program = @score.ScoreProgram::compile_expr(
-    expr,
-    anchors?=bounded.anchors,
-  )
-  let events = @score.ScoreVM().events(
-    program,
+  let program = @score.ScoreReader::of_expr(expr, anchors?=bounded.anchors)
+  let events = program.events(
     during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(events.length(), 4)
@@ -264,15 +260,14 @@ test "a player source lowers to the same material tracked and untracked" {
     guard parse_play_source(text) is Ok({ body: Pattern(expr), anchors, .. }) else {
       fail("expected a pattern: \{text}")
     }
-    let tracked = @score.ScoreProgram::compile_expr(expr, anchors?)
-    let untracked = @score.ScoreProgram::compile_expr(expr)
+    let tracked = @score.ScoreReader::of_expr(expr, anchors?)
+    let untracked = @score.ScoreReader::of_expr(expr)
     let span = @time.Span(
       @time.Rational::from_int(0),
       @time.Rational::from_int(4),
     )
-    let vm = @score.ScoreVM()
-    let exact = vm.events(tracked, during=span)
-    let general = vm.events(untracked, during=span)
+    let exact = tracked.events(during=span)
+    let general = untracked.events(during=span)
     let audible = (event : @score.EvaluatedEvent) => {
       (event.whole, event.part, event.value.controls.entries())
     }
@@ -362,17 +357,16 @@ test "parse_source shares let definitions across arrangement sections with intac
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  let prog_a = @score.ScoreProgram::compile_expr(
+  let prog_a = @score.ScoreReader::of_expr(
     sections[0][0].content,
     anchors?=parsed.anchors,
   )
-  let prog_b = @score.ScoreProgram::compile_expr(
+  let prog_b = @score.ScoreReader::of_expr(
     sections[1][0].content,
     anchors?=parsed.anchors,
   )
-  let vm = @score.ScoreVM()
-  let events_a = vm.events(prog_a, during=cycle)
-  let events_b = vm.events(prog_b, during=cycle)
+  let events_a = prog_a.events(during=cycle)
+  let events_b = prog_b.events(during=cycle)
   assert_eq(events_a.length(), 1)
   assert_eq(events_b.length(), 2)
   assert_eq(events_a[0].atom, events_b[0].atom)

@@ -2,7 +2,8 @@
 /// One mapping for both event intervals and control samples.
 /// A segment is expressed relative to its cycle, so neither reflection nor
 /// subdivision needs an absolute offset proportional to the cycle number.
-priv enum TimeMap {
+#internal(score_compilation)
+enum TimeMap {
   /// Child time = (t − origin) × rate.
   Affine(Placement)
   /// One segment per cycle c: child time = `2c + 1 − t` (`rev`).
@@ -13,6 +14,11 @@ priv enum TimeMap {
   LoopCycles(@time.CycleLoop)
   /// One segment per slot k of each cycle c: child time = `t + (target - k) / n` (`scramble`).
   ScrambleSlots(Scramble)
+  /// Two children that play the same cycles of one clock: the second in the cycles c with
+  /// `c mod n = 0`, the first in the others (`every`).
+  Every(@time.CycleCount)
+  /// One segment per step that sounds, each like a slot of `Slots`, all for one child.
+  Euclid(@rhythm.Rhythm)
   /// One segment per slot k of each cycle c, for child k. `bounds` holds the
   /// n + 1 cumulative slot weights; slot k of cycle c shows its child's
   /// cycle c, `[c, c + 1)`.
@@ -23,42 +29,91 @@ priv enum TimeMap {
 }
 
 ///|
+/// Changes nothing.
+let same_time : TimeMap = Affine(Placement())
+
+///|
 /// `fast(scale)`.
-fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
+#internal(score_compilation)
+pub fn TimeMap::scaled(scale : TimeScale) -> TimeMap {
   Affine(Placement(rate=scale))
 }
 
 ///|
 /// `late(delta)`: events appear `delta` cycles later (`child_t = t - delta`).
-fn TimeMap::shifted(delta : @time.Rational) -> TimeMap {
+#internal(score_compilation)
+pub fn TimeMap::shifted(delta : @time.Rational) -> TimeMap {
   Affine(Placement(origin=delta, rate=TimeScale::unit()))
 }
 
 ///|
-/// `iter(cycles)`, or `None` when `cycles == 1` (identity).
-fn TimeMap::rotate(cycles : @time.CycleCount) -> TimeMap? {
+/// `rev`.
+#internal(score_compilation)
+pub fn TimeMap::mirrored() -> TimeMap {
+  MirrorCycles
+}
+
+///|
+/// `iter(cycles)`.
+#internal(score_compilation)
+pub fn TimeMap::rotated(cycles : @time.CycleCount) -> TimeMap {
   if cycles.count == 1 {
-    None
+    same_time
   } else {
-    Some(RotateCycles(cycles))
+    RotateCycles(cycles)
   }
 }
 
 ///|
+/// `loop_cycle(span)`.
+#internal(score_compilation)
+pub fn TimeMap::looped(span : @time.CycleLoop) -> TimeMap {
+  LoopCycles(span)
+}
+
+///|
+/// `scramble(scramble)`.
+#internal(score_compilation)
+pub fn TimeMap::scrambled(scramble : Scramble) -> TimeMap {
+  if scramble.is_identity() {
+    same_time
+  } else {
+    ScrambleSlots(scramble)
+  }
+}
+
+///|
+/// `every(cycles, ...)`.
+#internal(score_compilation)
+pub fn TimeMap::every(cycles : @time.CycleCount) -> TimeMap {
+  Every(cycles)
+}
+
+///|
+/// `euclid(rhythm)`.
+#internal(score_compilation)
+pub fn TimeMap::euclid(rhythm : @rhythm.Rhythm) -> TimeMap {
+  Euclid(rhythm)
+}
+
+///|
 /// `n` equal slots.
-fn TimeMap::sequence(n : Int32) -> TimeMap {
+#internal(score_compilation)
+pub fn TimeMap::sequence(n : Int32) -> TimeMap {
   Slots(Array::makei(n + 1, i => i.to_int64()))
 }
 
 ///|
 /// One slot per weight, as wide as its share of the total.
-fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
+#internal(score_compilation)
+pub fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
   Slots(bounds_of(weights))
 }
 
 ///|
 /// One turn for each part.
-fn[A] TimeMap::turns(turns : Turns[A]) -> TimeMap {
+#internal(score_compilation)
+pub fn[A] TimeMap::turns(turns : Turns[A]) -> TimeMap {
   Turns(bounds_of(turns.cycles.iter().map(cycles => cycles.count).collect()))
 }
 
@@ -139,17 +194,67 @@ fn TimeMap::slot_at(
     }
     ScrambleSlots(scramble) =>
       @clock_grid.uniform_slot_index(t, scramble.slots, side)
-    _ => 0
+    Euclid(rhythm) => @clock_grid.uniform_slot_index(t, rhythm.steps(), side)
+    Every(cycles) => {
+      let n = cycles.count.to_int64()
+      if @clock_grid.rotation(t.cycle_at(side), n) == 0L {
+        1
+      } else {
+        0
+      }
+    }
+    Affine(_) | MirrorCycles | RotateCycles(_) | LoopCycles(_) => 0
   }
 }
 
 ///|
-/// Index into `children` for `slot`. `Slots` and `Turns` select `slot`;
-/// all single-child maps (including `ScrambleSlots`) select child `0`.
-fn TimeMap::child_index(self : TimeMap, slot : Int32) -> Int32 {
+/// The index of the child that plays in `slot`, if one does.
+fn TimeMap::child_index(self : TimeMap, slot : Int32) -> Int32? {
   match self {
-    Slots(_) | Turns(_) => slot
-    _ => 0
+    Slots(_) | Turns(_) | Every(_) => Some(slot)
+    Euclid(rhythm) => if rhythm[slot] { Some(0) } else { None }
+    Affine(_)
+    | MirrorCycles
+    | RotateCycles(_)
+    | LoopCycles(_)
+    | ScrambleSlots(_) => Some(0)
+  }
+}
+
+///|
+fn TimeMap::child_count(self : TimeMap) -> Int32 {
+  match self {
+    Slots(bounds) | Turns(bounds) => bounds.length() - 1
+    Every(_) => 2
+    _ => 1
+  }
+}
+
+///|
+fn TimeMap::is_identity(self : TimeMap) -> Bool {
+  self is Affine(at) && at.is_identity()
+}
+
+///|
+/// Whether no child ever plays.
+fn TimeMap::is_silent(self : TimeMap) -> Bool {
+  self is Euclid(rhythm) && rhythm.is_silent()
+}
+
+///|
+/// Which step of a cycle `slot` is, if the map has steps: it takes the pieces `start..end` of
+/// `total` equal ones.
+fn TimeMap::step(self : TimeMap, slot : Int32) -> (Int64, Int64, Int64)? {
+  let equal = (count : Int32) => {
+    let start = slot.to_int64()
+    Some((start, start + 1L, count.to_int64()))
+  }
+  match self {
+    Slots(bounds) =>
+      Some((bounds[slot], bounds[slot + 1], bounds[bounds.length() - 1]))
+    Euclid(rhythm) => equal(rhythm.steps())
+    ScrambleSlots(scramble) => equal(scramble.slots)
+    _ => None
   }
 }
 
@@ -234,13 +339,13 @@ fn TimeMap::segment_at(
       )
       Scaled(rate_num=1L, rate_den=1L, offset=own_cycle - anchor, anchor~)
     }
-    Slots(bounds) =>
-      Scaled(
-        rate_num=bounds[bounds.length() - 1],
-        rate_den=bounds[slot + 1] - bounds[slot],
-        offset=-bounds[slot],
-        anchor~,
-      )
+    Slots(_) | Euclid(_) => {
+      guard self.step(slot) is Some((start, end, total)) else {
+        abort("a map of steps")
+      }
+      Scaled(rate_num=total, rate_den=end - start, offset=-start, anchor~)
+    }
+    Every(_) => Placed(Placement())
   }
 }
 
@@ -303,13 +408,20 @@ fn TimeMap::enter(
         rate_den=factor.denominator,
       )
     MirrorCycles => moment.try_mirror()
-    Slots(bounds) | Turns(bounds) =>
+    Slots(_) | Euclid(_) => {
+      guard self.step(slot) is Some((start, end, total)) else {
+        abort("a map of steps")
+      }
+      moment.try_enter_step(start~, end~, total~, by_cycles=false)
+    }
+    Turns(bounds) =>
       moment.try_enter_step(
         start=bounds[slot],
         end=bounds[slot + 1],
         total=bounds[bounds.length() - 1],
-        by_cycles=self is Turns(_),
+        by_cycles=true,
       )
+    Every(_) => true
     RotateCycles(_) | LoopCycles(_) | ScrambleSlots(_) => {
       guard self.segment_at(moment.cycle(), slot)
         is Scaled(rate_num=pieces, offset~, ..) else {
@@ -345,20 +457,15 @@ fn TimeSegment::convert_span(
 fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
   match (self, children) {
     (LoopCycles(span), _) => Some(Period::whole(span.cycles))
-    (ScrambleSlots(scramble), Some(children)) =>
-      if scramble.is_identity() {
-        Some(children)
-      } else {
-        children.lcm(Period::one())
-      }
     (_, None) => None
     // Each child has its own number of cycles; see `period_of`.
-    (Turns(_), children) => children
+    (Turns(_) | Every(_), children) => children
     (Affine(at), Some(children)) =>
       Some(Period::{ cycles: children.cycles.div_checked(at.rate.factor), }) catch {
         _ => None
       }
-    (MirrorCycles | Slots(_), Some(children)) => children.lcm(Period::one())
+    (MirrorCycles | Slots(_) | Euclid(_) | ScrambleSlots(_), Some(children)) =>
+      children.lcm(Period::one())
     (RotateCycles(cycles), Some(children)) =>
       children.lcm(Period::whole(cycles))
   }
@@ -382,6 +489,8 @@ fn[T] TimeMap::of_turns(
 ///|
 /// The length after which the mapped pattern repeats, given the period of each child.
 fn TimeMap::period_of(self : TimeMap, children : Iter[Period?]) -> Period? {
+  // `every` counts its own cycles beside the pattern that it changes.
+  let children = if self is Every(_) { children.take(1) } else { children }
   let children = self.of_turns(children, (period, cycles, lap) => {
     period.bind(p => p.in_turn(cycles, lap~))
   })
@@ -394,30 +503,65 @@ fn TimeMap::repeat_of(self : TimeMap, children : Iter[Repeat]) -> Repeat {
   let children = self.of_turns(children, (repeat, cycles, lap) => {
     repeat.in_turn(cycles, lap~)
   })
+  if self is Every(cycles) {
+    // With one cycle only the second child plays.
+    let played = if cycles.count == 1 { children.drop(1) } else { children }
+    return Repeat::every(Period::whole(cycles)) & Repeat::all(played)
+  }
   self.repeat(Repeat::all(children))
 }
 
 ///|
-fn[A] append_mapped_events(
-  result : Array[Event[A]],
-  child : Pat[A],
-  span : @time.Span,
-  segment : TimeSegment,
-) -> Unit raise QueryError {
-  let base = result.length()
-  child.query_into(segment.convert_span(span, to=Local), result)
-  for i in base..<result.length() {
-    let ev = result[i]
-    let part = segment.convert_span(ev.part, to=Parent)
-    let whole = match ev.whole {
-      Some(whole) => Some(segment.convert_span(whole, to=Parent))
-      None => None
+/// How the clock of a child is reached from that of its parent.
+#internal(score_compilation)
+struct Way {
+  map : TimeMap
+  slot : Int32
+}
+
+///|
+/// Take `moment` to the clock of the child. What sounds on after its step goes on as if the
+/// step played alone. False if it is in a cycle of an `every` that another child plays.
+#internal(score_compilation)
+pub fn Way::enter(
+  self : Way,
+  moment : @clock_grid.Moment,
+) -> Bool raise QueryError {
+  let { map, slot, } = self
+  match map {
+    Every(_) => map.slot_in(moment) == slot
+    ScrambleSlots(_) => {
+      map.enter(moment, map.slot_in(moment))
+      true
     }
-    result[i] = { whole, part, value: ev.value, }
+    _ => {
+      map.enter(moment, slot)
+      true
+    }
   }
 }
 
 ///|
+/// Nothing comes before it, so it has no cycle on that side.
+let first_position : @clock_grid.Position = position(
+  @time.Rational::from_int64(-9223372036854775808L),
+)
+
+///|
+/// The slot that plays at `moment`.
+fn TimeMap::slot_in(
+  self : TimeMap,
+  moment : @clock_grid.Moment,
+) -> Int32 raise QueryError {
+  let { time, side, .. } = moment
+  guard !(side is Before && time.is_at(first_position)) else {
+    raise TimeOverflow
+  }
+  self.slot_at(time, side)
+}
+
+///|
+/// The boundary `start / total` of the cycle.
 fn slot_boundary(
   cycle : Int64,
   start : Int64,
@@ -432,72 +576,66 @@ fn slot_boundary(
 ///|
 /// Query only touching slots. Map both the clipped part and the original
 /// whole back through the same segment, even if the whole crosses a cut.
+/// `entered` tells each value the way to the clock of its child.
 fn[A] TimeMap::query_into(
   self : TimeMap,
   children : Array[Pat[A]],
   arc : @time.Span,
   result : Array[Event[A]],
+  entered : (A, Way) -> A,
 ) -> Unit raise QueryError {
-  if self is Affine(at) {
-    return append_mapped_events(result, children[0], arc, at.segment())
-  }
-  let mut cycle = arc.start.floor()
-  while arc.end > @time.Rational::from_int64(cycle) {
-    let next = cycle + 1L
-    let span = @time.Span(@time.Rational(cycle, 1L), @time.Rational(next, 1L))
-    if span.overlap(arc) is Some(overlap) {
-      match self {
-        Slots(bounds) => {
-          let total = bounds[bounds.length() - 1]
-          let first = self.slot_at(position(overlap.start), After)
-          let last = self.slot_at(position(overlap.end), Before)
-          let mut lo = overlap.start
-          for slot in first..<=last {
-            let hi = if slot == last {
-              overlap.end
-            } else {
-              slot_boundary(cycle, bounds[slot + 1], total)
-            }
-            append_mapped_events(
-              result,
-              children[slot],
-              @time.Span(lo, hi),
-              self.segment_at(cycle, slot),
-            )
-            lo = hi
-          }
-        }
-        ScrambleSlots(scramble) => {
-          let total = scramble.slots.to_int64()
-          let first = self.slot_at(position(overlap.start), After)
-          let last = self.slot_at(position(overlap.end), Before)
-          let mut lo = overlap.start
-          for slot in first..<=last {
-            let hi = if slot == last {
-              overlap.end
-            } else {
-              slot_boundary(cycle, (slot + 1).to_int64(), total)
-            }
-            append_mapped_events(
-              result,
-              children[0],
-              @time.Span(lo, hi),
-              self.segment_at(cycle, slot),
-            )
-            lo = hi
-          }
-        }
-        _ => {
-          let slot = self.slot_at(position(overlap.start), After)
-          append_mapped_events(
-            result,
-            children[self.child_index(slot)],
-            overlap,
-            self.segment_at(cycle, slot),
-          )
-        }
+  // `slot` from `lo` to `hi`, in the segment of `cycle`.
+  fn append(
+    cycle : Int64,
+    slot : Int32,
+    lo : @time.Rational,
+    hi : @time.Rational,
+  ) -> Unit raise QueryError {
+    guard self.child_index(slot) is Some(index) else { return }
+    let segment = self.segment_at(cycle, slot)
+    let way = { map: self, slot, }
+    let base = result.length()
+    children[index].query_into(
+      segment.convert_span(@time.Span(lo, hi), to=Local),
+      result,
+    )
+    for i in base..<result.length() {
+      let { whole, part, value, } = result[i]
+      result[i] = {
+        whole: match whole {
+          Some(whole) => Some(segment.convert_span(whole, to=Parent))
+          None => None
+        },
+        part: segment.convert_span(part, to=Parent),
+        value: entered(value, way),
       }
     }
-    cycle = next
+  }
+
+  if self is Affine(_) {
+    append(0L, 0, arc.start, arc.end)
+    return
+  }
+  let mut lo = arc.start
+  while lo < arc.end {
+    let at = position(lo)
+    let cycle = at.cycle
+    let slot = self.slot_at(at, After)
+    let end = match self {
+      Turns(bounds) => {
+        let in_lap = @clock_grid.rotation(cycle, bounds[bounds.length() - 1])
+        @time.Rational::from_int64(cycle + bounds[slot + 1] - in_lap)
+      }
+      _ =>
+        match self.step(slot) {
+          Some((_, end, total)) if end < total =>
+            slot_boundary(cycle, end, total)
+          _ => @time.Rational::from_int64(cycle + 1L)
+        }
+    }
+    guard end > lo else { raise TimeOverflow }
+    let hi = if end < arc.end { end } else { arc.end }
+    append(cycle, slot, lo, hi)
+    lo = hi
   }
 }

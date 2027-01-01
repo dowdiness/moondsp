@@ -257,9 +257,9 @@ test "onset lookup keeps exact references but retires edited literal geometry" {
   guard draft.playback_input() is Ok(input) else {
     fail("expected prepared exact pattern")
   }
-  let program = input.compile_program()
+  let program = input.reader()
   let arc = @time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1))
-  let source_event = @score.ScoreVM().events(program, during=arc)[0]
+  let source_event = program.events(during=arc)[0]
   guard source_event.atom is Some(atom) else {
     fail("expected source atom provenance")
   }
@@ -346,9 +346,8 @@ test "an onset is located by its pitch, negative or a root" {
     guard draft.playback_input() is Ok(input) else {
       fail("expected tracked playback: \{draft_state(draft)}")
     }
-    let program = input.compile_program()
-    let event = @score.ScoreVM().events(
-        program,
+    let program = input.reader()
+    let event = program.events(
         during=@time.Span(
           @time.Rational::from_int(0),
           @time.Rational::from_int(1),

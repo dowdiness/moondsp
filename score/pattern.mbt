@@ -44,12 +44,12 @@ pub fn SignalShape::parse(name : String) -> SignalShape? {
 /// Sample this waveform at `time`, returning a normalized value in `[0, 1]`.
 /// Jumps on `Square`, `Saw`, and `InverseSaw` resolve on the exact phase grid,
 /// including the left-hand limit (`time.before`) of a mirrored query.
-fn SignalShape::value_at_parts(
+#internal(score_compilation)
+pub fn SignalShape::value_at(
   self : SignalShape,
-  cycle : Int64,
-  phase : @time.Rational,
-  before : Bool,
+  time : @pattern.SignalTime,
 ) -> Double {
+  let { cycle, phase, before, } = time
   if self is Ramp {
     return if cycle < 0L {
       0.0
@@ -80,15 +80,6 @@ fn SignalShape::value_at_parts(
     Triangle => if p < 0.5 { 2.0 * p } else { 2.0 - 2.0 * p }
     Ramp | Square => 0.0
   }
-}
-
-///|
-#internal(score_compilation)
-pub fn SignalShape::value_at(
-  self : SignalShape,
-  time : @pattern.SignalTime,
-) -> Double {
-  self.value_at_parts(time.cycle, time.phase, time.before)
 }
 
 ///|
@@ -232,11 +223,34 @@ pub fn[L, R] PatternTree::fold(
   combine~ : (PatternStructure[R]) -> R raise?,
   leaf~ : (L) -> R raise?,
 ) -> R raise? {
-  match self {
-    Leaf(value) => leaf(value)
-    Combine(structure) =>
-      combine(structure.map(child => child.fold(leaf~, combine~)))
+  // The call stack of a browser is small, so the trees that wait are in a list.
+  let results = []
+  let pending = [(self, false)]
+  while pending.pop() is Some((tree, children_done)) {
+    match tree {
+      Leaf(value) => results.push(leaf(value))
+      Combine(structure) => {
+        let children = []
+        structure.each_child(child => children.push(child))
+        if children_done {
+          // `map` takes the children in the order of `each_child`.
+          let mut at = results.length() - children.length()
+          let combined = structure.map(_ => {
+            at += 1
+            results[at - 1]
+          })
+          results.truncate(results.length() - children.length())
+          results.push(combine(combined))
+        } else {
+          pending.push((tree, true))
+          for child in children.rev_iter() {
+            pending.push((child, false))
+          }
+        }
+      }
+    }
   }
+  results[0]
 }
 
 ///|
@@ -516,25 +530,14 @@ let first_cycle : @time.Span = @time.Span(
 )
 
 ///|
-/// Error raised when compiling or querying a score via `events()`.
-#derive(Eq, Debug)
-pub(all) suberror ScoreQueryError {
-  Compile(VmCompileError)
-  Query(VmQueryError)
-}
-
-///|
-/// Read the first cycle, or a chosen span, with each control sampled
-/// at the event's onset. For repeated queries over the same pattern,
-/// compile once with `Pattern::compile()` and reuse a `ScoreVM`.
+/// Read the first cycle, or a chosen span, with each control sampled at the
+/// start of the event's visible part. To read a pattern more than once, keep a
+/// `ScoreReader` of it.
 pub fn Pattern::events(
   self : Pattern,
-  during~ : @time.Span = first_cycle,
+  during? : @time.Span,
 ) -> Array[EvaluatedEvent] raise ScoreQueryError {
-  let program = self.compile() catch { err => raise Compile(err) }
-  ScoreVM().events(program, during~) catch {
-    err => raise Query(err)
-  }
+  ScoreReader(self).events(during?)
 }
 
 ///|

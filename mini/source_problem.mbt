@@ -26,8 +26,6 @@ pub(all) enum SourceLimit {
   EuclideanSteps
   /// A notation projection over 256 source nodes.
   NotationNodes
-  /// Score VM compile-time nesting or capacity limit.
-  VmBudget(@score.VmCompileError)
 }
 
 ///|
@@ -88,7 +86,6 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         EuclideanSteps => "Euclidean rhythm exceeds \{@rhythm.MAX_STEPS} steps"
         NotationNodes => "notation projection exceeds 256 source nodes"
-        VmBudget(error) => "\{error}"
       }
   }
 }

@@ -111,7 +111,7 @@ test "song bindings and section notation share the text input catalog" {
   let catalog = rain_catalog()
   let text = "let fx = s(\"rain_1\"); song(section(\"a\",1,fx + note(\"A4\").s(\"rain_1\")),part(\"p\",\"a\"))"
   ignore(@mini.parse_song(text, catalog~))
-  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  let prog = @mini.PlaybackInput::text(text, catalog~).reader()
   inspect(
     snapshot_sound_names(query_program(prog, cycle_span(0, 1))),
     content="rain_1:53 rain_1:69",
@@ -123,7 +123,7 @@ test "song origins survive catalog extension but a different tuning cannot repla
   let text = "let fx = s(\"bd\"); song(section(\"a\",1,fx),part(\"p\",\"a\"))"
   let draft = @mini.Draft(text)
   let input = draft.playback_input().unwrap()
-  let prog = input.compile_program()
+  let prog = input.reader()
   let origin = TestOrigin::from_event(query_program(prog, cycle_span(0, 1))[0])
   let state = draft.extend_catalog(rain_catalog()).unwrap()
   assert_true(origin.locate_in(draft) is Located(_, [_]))
@@ -290,7 +290,7 @@ test "a dropped hit is dropped wherever the score is read" {
 test "song sections play an instrument by name" {
   let catalog = host_catalog()
   let text = "let hat = s(\"tick*2\"); song(section(\"a\",1,hat + s(\"bd\")),part(\"p\",\"a\"))"
-  let prog = @mini.PlaybackInput::text(text, catalog~).compile_program()
+  let prog = @mini.PlaybackInput::text(text, catalog~).reader()
   let names = snapshot_sound_names(query_program(prog, cycle_span(0, 1)))
   assert_eq(names.split(" ").filter(n => n == "tick:60").count(), 2)
 }
@@ -916,5 +916,48 @@ test "a broken edit keeps the signal of a sound whose input is called as a metho
     edit(@mini.TextEdit::TextEdit(from=end - 1, to=end - 1, inserted=")"))
     assert_true(draft.state().diagnostic() is None, msg=name)
     assert_eq(find(), before, msg=name)
+  }
+}
+
+///|
+test "a note has the declared controls of the instrument that plays it alone" {
+  let table = @palette.ControlTableBuilder()
+  ignore(table.add("level", ownership=VoiceOnset, max=1.0, default=0.0))
+  let controls = table.finish()
+  let catalog = @palette.Catalog::standard()
+    .add_instrument("first", controls~)
+    .add_instrument("second", controls~)
+  // For each note, which instrument each control is for, and its value.
+  let levels = (text : String) => {
+    @mini.parse(text, catalog~)
+    .events()
+    .map(event => {
+      let values = []
+      event.value.controls.each((key, value) => {
+        guard key is OnsetParam(0, instrument~) else {
+          abort("only declared controls are set")
+        }
+        values.push((catalog.instruments()[instrument].sound.name(), value))
+      })
+      assert_eq(event.bound_controls.length(), values.length())
+      values
+    })
+  }
+  for
+    case in [
+      (
+        "note(\"60 62\").s(\"first\").param(\"level\", 0.5).s(\"~ second\")",
+        [[("first", 0.5)], []],
+      ),
+      (
+        "note(\"60 62\").s(\"first second\").param(\"level\", 0.5)",
+        [[("first", 0.5)], [("second", 0.5)]],
+      ),
+      (
+        "note(\"60 62\").s(\"first\").param(\"level\", 0.5).s(\"~ ping\")",
+        [[("first", 0.5)], []],
+      ),
+    ] {
+    @debug.assert_eq(levels(case.0), case.1)
   }
 }

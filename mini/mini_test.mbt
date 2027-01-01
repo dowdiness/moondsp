@@ -468,20 +468,20 @@ fn TestOrigin::locate_in(
 }
 
 ///|
-fn draft_program(draft : @mini.Draft) -> @score.ScoreProgram raise {
+fn draft_program(draft : @mini.Draft) -> @score.ScoreReader raise {
   let input = match draft.playback_input() {
     Ok(input) => input
     Err(diagnostic) => fail(diagnostic.problem.to_string())
   }
-  input.compile_program()
+  input.reader()
 }
 
 ///|
 fn query_program(
-  program : @score.ScoreProgram,
+  program : @score.ScoreReader,
   span : @time.Span,
 ) -> Array[@score.EvaluatedEvent] raise {
-  @score.ScoreVM().events(program, during=span)
+  program.events(during=span)
 }
 
 ///|
@@ -581,7 +581,7 @@ test "Draft same-text replacement is causal and frozen input is immutable" {
   )
   assert_eq(TestOrigin::from_event(old[1]), TestOrigin::from_event(fresh[1]))
   assert_true(locate_event(draft, old[0]) is Unavailable(AtomRetired))
-  let retained = input.compile_program()
+  let retained = input.reader()
   assert_eq(
     TestOrigin::from_event(query_program(retained, draft_arc())[0]),
     TestOrigin::from_event(old[0]),
@@ -1032,7 +1032,7 @@ test "resetting a Draft does not invalidate a separately frozen playback input" 
   let origin = TestOrigin::from_event(draft_events(draft)[0])
   assert_true(draft.reset("note(\"62\")") is Ok(_))
   assert_true(origin.locate_in(draft) is Unavailable(SourceReset))
-  let snapshot = input.compile_program()
+  let snapshot = input.reader()
   assert_eq(
     TestOrigin::from_event(query_program(snapshot, draft_arc())[0]),
     origin,
@@ -1050,7 +1050,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   assert_eq(draft.check_playback_within(window).unwrap().info.bpm(), 72.0)
-  let song_program = input.compile_program()
+  let song_program = input.reader()
   let song_events = query_program(song_program, draft_arc())
   let song_origin = TestOrigin::from_event(song_events[0])
   assert_true(song_origin.atom().epoch != old.atom().epoch)
@@ -1067,7 +1067,7 @@ test "Draft confirmed song mode and explicit text input remain valid runtime sou
   assert_true(recovered_epoch != old.atom().epoch)
   assert_true(recovered_epoch != song_origin.atom().epoch)
   let text = @mini.PlaybackInput::text("note(\"62\")")
-  let snapshot = text.compile_program()
+  let snapshot = text.reader()
   let event = query_program(snapshot, draft_arc())[0]
   assert_eq(pitch_of(event.value), 62.0)
   // Its origins are its own, in a source epoch of its own.
@@ -2406,7 +2406,7 @@ test "every vocabulary call parses as it describes its arguments" {
         }
         let input = @mini.PlaybackInput::text(source, catalog=param_catalog)
         let ok = try {
-          ignore(input.compile_program())
+          ignore(input.reader())
           true
         } catch {
           _ => false
@@ -2702,11 +2702,11 @@ test "a signal keeps its identity across unrelated edits and loses it when its o
 /// `source` compiled as text input.
 fn compile_text(
   source : String,
-) -> Result[@score.ScoreProgram, @mini.SourceProblem] {
+) -> Result[@score.ScoreReader, @mini.SourceProblem] {
   let input = @mini.PlaybackInput::text(source) catch {
     _ => abort("draft identities exhausted")
   }
-  try input.compile_program() catch {
+  try input.reader() catch {
     problem => Err(problem)
   } noraise {
     compiled => Ok(compiled)

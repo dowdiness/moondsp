@@ -317,25 +317,27 @@ pub fn[A, B] Pat::merge_values(
 }
 
 ///|
-/// Transform each event payload while combining this pattern's repetition
-/// metadata with `extra_repeat` (e.g. from an attached control bus).
+/// Transform each event payload. `repeat` is how what `f` adds repeats (e.g.
+/// an attached control bus).
 #internal(score_compilation)
-pub fn[A] Pat::map_with_repeat(
+pub fn[A] Pat::map_values(
   self : Pat[A],
-  extra_repeat : Repeat,
   f : (A) -> A,
+  repeat~ : Repeat = Repeat::steady(),
 ) -> Pat[A] {
-  bind_control_kernel(self, extra_repeat, f)
+  bind_control_kernel(self, repeat, f)
 }
 
 ///|
-/// Retrigger `self`'s values on `structure`'s event timing without time-squeezing.
+/// Retrigger `self`'s values on `structure`'s event timing without time-squeezing. `hit`
+/// makes the value of each event from both.
 #internal(score_compilation)
 pub fn[A, B] Pat::retrigger_structure(
   self : Pat[A],
   structure : Pat[B],
+  hit~ : (A, B) -> A = (a, _) => a,
 ) -> Pat[A] {
-  retrigger_with_controls_kernel(structure, self, (a, _) => a)
+  retrigger_with_controls_kernel(structure, self, hit)
 }
 
 ///|

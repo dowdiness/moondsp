@@ -93,27 +93,26 @@ test "generated transform compositions respect their query cost and preserve out
     for first in transforms {
       for second in transforms {
         let source = atom + first + second
-        let ordinary = parse(source).compile()
+        let ordinary = @score.ScoreReader(parse(source))
         let bounded = parse_play_source(
           source,
           query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 8L)).unwrap(),
         ).unwrap()
         guard bounded.body() is Pattern(expr) else { fail("expected pattern") }
-        let program = @score.ScoreProgram::compile_expr(
+        let program = @score.ScoreReader::of_expr(
           expr,
           anchors?=bounded.anchors,
         )
-        let vm = @score.ScoreVM()
         for start in starts {
           for width in widths {
             let arc = @time.Span(start, start + width)
-            let events = vm.events(ordinary, during=arc)
+            let events = ordinary.events(during=arc)
             assert_true(
               events.length().to_double() <=
               expr.query_cost(width.to_double()).events,
             )
             assert_eq(
-              vm.events(program, during=arc).map(admission_event_text),
+              program.events(during=arc).map(admission_event_text),
               events.map(admission_event_text),
             )
           }
@@ -134,16 +133,15 @@ test "nested and flat spellings of the same events get the same event bound" {
     "\").slow(4)"
   let (nested_expr, _) = parse_test_expr(nested)
   let (flat_expr, _) = parse_test_expr(flat)
-  let nested_prog = @score.ScoreProgram::compile_expr(nested_expr)
-  let flat_prog = @score.ScoreProgram::compile_expr(flat_expr)
+  let nested_prog = @score.ScoreReader::of_expr(nested_expr)
+  let flat_prog = @score.ScoreReader::of_expr(flat_expr)
   let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(4),
   )
-  let vm = @score.ScoreVM()
   assert_eq(
-    vm.events(nested_prog, during=span).map(admission_event_text),
-    vm.events(flat_prog, during=span).map(admission_event_text),
+    nested_prog.events(during=span).map(admission_event_text),
+    flat_prog.events(during=span).map(admission_event_text),
   )
   for width in [1.0 / 90.0, 2.0 / 45.0] {
     let nested_events = nested_expr.query_cost(width).events
@@ -183,12 +181,8 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
   let chained = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
   let playable = parse_play_source(chained, query_window=window).unwrap()
   guard playable.body() is Pattern(expr) else { fail("expected pattern") }
-  let program = @score.ScoreProgram::compile_expr(
-    expr,
-    anchors?=playable.anchors,
-  )
-  let events = @score.ScoreVM().events(
-    program,
+  let program = @score.ScoreReader::of_expr(expr, anchors?=playable.anchors)
+  let events = program.events(
     during=@time.Span(@time.Rational::from_int(0), @time.Rational::from_int(1)),
   )
   assert_eq(events.length(), 1)

@@ -188,15 +188,15 @@ fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
       Settling::from(() => {
         end.div_checked(at.rate.factor).add_checked(at.origin)
       })
-    (Slots(_), _) => inner.settled_with_cycle().settles
+    (Slots(_) | Euclid(_), _) => inner.settled_with_cycle().settles
     (_, settles) => settles
   }
   let then = match (self, inner.then) {
-    (Slots(_), Steady) => Repeats(Period::one())
+    (Slots(_) | Euclid(_), Steady) => Repeats(Period::one())
     (_, Steady) => Steady
     (Turns(_), then) => then
     (LoopCycles(_), _) => Continuation::of(self.period(None))
-    (ScrambleSlots(scramble), Repeats(_)) if !scramble.is_identity() => Varies
+    (ScrambleSlots(_), Repeats(_)) => Varies
     (_, Repeats(p)) => Continuation::of(self.period(Some(p)))
     (_, Varies) => Varies
   }

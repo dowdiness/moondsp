@@ -3,12 +3,12 @@ fn wb_draft_origin(draft : Draft) -> @score.EvaluatedEvent raise {
   guard draft.playback_input() is Ok(input) else {
     fail("expected valid draft")
   }
-  let program = input.compile_program()
+  let program = input.reader()
   let span = @time.Span(
     @time.Rational::from_int(0),
     @time.Rational::from_int(1),
   )
-  guard @score.ScoreVM().events(program, during=span) is [event, ..] else {
+  guard program.events(during=span) is [event, ..] else {
     fail("expected an event")
   }
   guard event.atom is Some(_) else { fail("expected source atom") }

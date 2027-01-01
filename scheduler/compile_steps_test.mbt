@@ -765,9 +765,9 @@ test "repeats_every_cycle and compile_steps soundness across stack, every, merge
   let mc_once_provider = mc_base.merge_values(
     @pattern.Pat::continuous(t => {
       @pattern.ControlMap::single(@control.Gain, t.to_double())
-    }).map_with_repeat(
-      @pattern.Repeat::once_until(@time.Rational::from_int(1)),
+    }).map_values(
       x => x,
+      repeat=@pattern.Repeat::once_until(@time.Rational::from_int(1)),
     ),
     merge_ctrl,
   )

@@ -30,20 +30,17 @@ test "exports multi-voice timed notes with exact meter projection" {
 }
 
 ///|
-test "reuses compiled program across multi-cycle, partial-span, and EventBuffer queries" {
-  let program = @phrase_export.sample_phrase().compile()
-  let vm = @score.ScoreVM()
+test "one reader answers several cycles and a part of a cycle" {
+  let reader = @score.ScoreReader(@phrase_export.sample_phrase())
 
   // Two full cycles double the event count
-  let two_cycles = vm.events(
-    program,
+  let two_cycles = reader.events(
     during=@time.Span(@time.Rational::zero(), @time.Rational::from_int(2)),
   )
   assert_eq(two_cycles.length(), 8)
 
   // Partial span [5/8, 1) clips part while keeping whole intact
-  let partial = vm.events(
-    program,
+  let partial = reader.events(
     during=@time.Span(@time.Rational(5L, 8L), @time.Rational::one()),
   )
   assert_true(partial.length() >= 2)
@@ -52,34 +49,15 @@ test "reuses compiled program across multi-cycle, partial-span, and EventBuffer 
     assert_true(ev.part.end <= @time.Rational::one())
   }
 
-  // Zero-allocation EventBuffer query matches events()
-  let buf = @score.EventBuffer(capacity=16)
-  vm.query(
-    program,
-    during=@time.Span(@time.Rational::zero(), @time.Rational::one()),
-    into=buf,
-  )
-  assert_false(buf.is_truncated())
-  assert_eq(buf.length(), 4)
-  let mut bass_count = 0
-  let mut pluck_count = 0
-  for i in 0..<buf.length() {
-    let ev = buf.at(i)
-    match ev.sound(program).name() {
-      "bass" => {
-        bass_count += 1
-        assert_eq(ev.pitch(), 36.0)
-      }
-      "pluck" => pluck_count += 1
-      other => fail("unexpected sound: \{other}")
-    }
-  }
-  assert_eq(bass_count, 1)
-  assert_eq(pluck_count, 3)
+  // One cycle is one bass note and three plucked ones
+  let one_cycle = reader.events()
+  let bass = one_cycle.filter(event => event.value.note.sound.name() == "bass")
+  assert_eq(bass.map(event => event.value.note.pitch), [36.0])
+  assert_eq(one_cycle.length(), 4)
 }
 
 ///|
-test "compiles multi-section song externally without internal anchors" {
+test "reads a song of several sections without internal anchors" {
   let intro = @score.SongSection(
     start=@time.Rational::zero(),
     end=@time.Rational::one(),
@@ -90,14 +68,12 @@ test "compiles multi-section song externally without internal anchors" {
     end=@time.Rational::from_int(2),
     pattern=@phrase_export.sample_phrase(),
   )
-  let program = @score.ScoreProgram::compile_song(
+  let reader = @score.ScoreReader::of_song(
     [intro, body],
     duration=@time.Rational::from_int(2),
     repeat=true,
   )
-  let vm = @score.ScoreVM()
-  let events = vm.events(
-    program,
+  let events = reader.events(
     during=@time.Span(@time.Rational::zero(), @time.Rational::from_int(2)),
   )
   // 1 kick in cycle 0 + 4 events in cycle 1

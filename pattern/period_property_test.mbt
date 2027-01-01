@@ -221,15 +221,15 @@ test "a control signal's period follows its time transforms within MAX_PERIOD" {
         )
         match code % 3 {
           0 => {
-            sig = sig.fast(scale(a, b))
+            sig = sig.through(@pattern.TimeMap::scaled(scale(a, b)))
             model = mapped(model, p => big_ratio(p.num * big_b, p.den * big_a))
           }
           1 => {
-            sig = sig.slow(scale(a, b))
+            sig = sig.through(@pattern.TimeMap::scaled(scale(b, a)))
             model = mapped(model, p => big_ratio(p.num * big_a, p.den * big_b))
           }
           _ => {
-            sig = sig.reverse()
+            sig = sig.through(@pattern.TimeMap::mirrored())
             model = mapped(model, p => p.lcm(BigRatio::one()))
           }
         }

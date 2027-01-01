@@ -36,13 +36,12 @@ fn bench_origin_check_parity(
   anchors : @score.SourceAnchors?,
   arcs : Array[@time.Span],
   require_bindings : Bool,
-) -> (@score.ScoreProgram, @score.ScoreProgram) raise {
-  let ordinary = try! @score.ScoreProgram::compile_expr(expr)
-  let exact = try! @score.ScoreProgram::compile_expr(expr, anchors?)
-  let vm = @score.ScoreVM()
+) -> (@score.ScoreReader, @score.ScoreReader) raise {
+  let ordinary = @score.ScoreReader::of_expr(expr)
+  let exact = @score.ScoreReader::of_expr(expr, anchors?)
   for arc in arcs {
-    let ord_events = try! vm.events(ordinary, during=arc)
-    let exact_events = try! vm.events(exact, during=arc)
+    let ord_events = try! ordinary.events(during=arc)
+    let exact_events = try! exact.events(during=arc)
     assert_true(
       bench_origin_rows(ord_events) == bench_origin_rows(exact_events),
     )
@@ -77,26 +76,25 @@ test "bench/exact_origin/query" (b : @bench.T) {
   let nested = bench_origin_check_parity(
     nested_expr, nested_anchors, arcs, true,
   )
-  let vm = @score.ScoreVM()
   let direct_index = Ref(0)
   let nested_index = Ref(0)
   b.bench(name="direct/untracked", fn() {
-    let events = try! vm.events(direct.0, during=arcs[direct_index.val])
+    let events = try! direct.0.events(during=arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="direct/exact_origin", fn() {
-    let events = try! vm.events(direct.1, during=arcs[direct_index.val])
+    let events = try! direct.1.events(during=arcs[direct_index.val])
     direct_index.val = (direct_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="nested_reused/untracked", fn() {
-    let events = try! vm.events(nested.0, during=arcs[nested_index.val])
+    let events = try! nested.0.events(during=arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })
   b.bench(name="nested_reused/exact_origin", fn() {
-    let events = try! vm.events(nested.1, during=arcs[nested_index.val])
+    let events = try! nested.1.events(during=arcs[nested_index.val])
     nested_index.val = (nested_index.val + 1) % arcs.length()
     b.keep(events)
   })
@@ -122,7 +120,7 @@ test "bench/exact_origin/prepare" (b : @bench.T) {
   for entry in cases {
     let (name, (expr, anchors)) = entry
     b.bench(name="\{name}/cold_exact", fn() {
-      b.keep(try! @score.ScoreProgram::compile_expr(expr, anchors?))
+      b.keep(@score.ScoreReader::of_expr(expr, anchors?))
     })
   }
 }

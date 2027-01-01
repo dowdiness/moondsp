@@ -22,11 +22,10 @@ fn query_control_at(
 }
 
 ///|
-test "packed control samples agree with ScoreVM across slots, mirrors and signed cycles" {
+test "packed control samples agree with the reader across slots, mirrors and signed cycles" {
   let q = @build.query_buffer()
   let reader = @build.control_reader()
   let eps = @time.Rational(1L, 1000000L)
-  let vm = @score.ScoreVM()
   for
     text in [
       "note(\"60\").gain(\"0.25@2 [~ 1] 0.5(2,5),~ 0.125\").rev().fadeOut(4).fast(3)",
@@ -35,10 +34,10 @@ test "packed control samples agree with ScoreVM across slots, mirrors and signed
       "note(\"60\").gain(square.slow(2)).rev().fast(3)", "note(\"60\").gain(sine.range(0.25,0.75)).slow(3)",
     ] {
     let score = finish_score(PlaybackInput::text(text))
-    let program = PlaybackInput::text(text).compile_program()
+    let program = PlaybackInput::text(text).reader()
     for i in -240..<=240 {
       let t = @time.Rational(i.to_int64(), 120L)
-      let events = vm.events(program, during=@time.Span(t, t + eps))
+      let events = program.events(during=@time.Span(t, t + eps))
       let expected = events[0].value.controls.get(Gain)
       let actual = query_control_at(
         q,
@@ -146,30 +145,19 @@ test "a control is read through as many mirrors as a score can have" {
 }
 
 ///|
-test "signal shape and executable agree at late saw and sub-ulp square boundaries" {
+test "the reader and the player agree at late saw and sub-ulp square boundaries" {
   let q = @build.query_buffer()
   let reader = @build.control_reader()
   for
-    (shape, signal_shape, t, expected) in [
+    (shape, t, expected) in [
       (
         "saw",
-        @score.SignalShape::Saw,
         @time.Rational(100000000L * 720000000L - 1L, 720000000L),
         719999999.0 / 720000000.0,
       ),
-      (
-        "square",
-        @score.SignalShape::Square,
-        @time.Rational((1L << 60) - 1L, 1L << 61),
-        0.0,
-      ),
-      ("square", @score.SignalShape::Square, @time.Rational(1L, 2L), 1.0),
-      (
-        "square",
-        @score.SignalShape::Square,
-        @time.Rational((1L << 60) + 1L, 1L << 61),
-        1.0,
-      ),
+      ("square", @time.Rational((1L << 60) - 1L, 1L << 61), 0.0),
+      ("square", @time.Rational(1L, 2L), 1.0),
+      ("square", @time.Rational((1L << 60) + 1L, 1L << 61), 1.0),
     ] {
     let text = "note(\"60\").gain(\{shape})"
     let score = finish_score(PlaybackInput::text(text))
@@ -183,9 +171,12 @@ test "signal shape and executable agree at late saw and sub-ulp square boundarie
       0L,
     )
     assert_eq(actual.get(), Some(expected))
-    let program = PlaybackInput::text(text).compile_program()
-    assert_eq(program.buses.length(), 1)
-    assert_eq(program.buses[0].shape.name(), signal_shape.name())
-    assert_eq(program.buses[0].sample_at(t), expected)
+    // The note is read from `t` on, so its control is the one at `t`.
+    let read = PlaybackInput::text(text)
+      .reader()
+      .events(during=@time.Span(t, @time.Rational::from_int64(t.floor() + 1L)))
+    assert_eq(read.map(event => event.value.controls.get(Gain)), [
+      Some(expected),
+    ])
   }
 }

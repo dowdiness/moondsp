@@ -9,14 +9,6 @@ priv struct BusSummary {
 }
 
 ///|
-fn BusSummary::map_buses(
-  self : BusSummary,
-  f : (@pattern.ControlSignal) -> @pattern.ControlSignal,
-) -> BusSummary {
-  { ..self, buses: self.buses.map(bus => bus.map_control_signal(f)), }
-}
-
-///|
 fn control_tree_has_keys(tree : PatternTree[ControlInput]) -> Bool {
   match tree {
     Leaf(_) => true
@@ -75,38 +67,23 @@ fn compile_control_input(input : ControlInput) -> @pattern.ControlSignal {
         _ =>
           @pattern.ControlSignal::continuous(f, period=@pattern.Period::one())
       }
-      if rate == @pattern.TimeScale::unit() {
-        base
-      } else {
-        base.fast(rate)
-      }
+      base.through(@pattern.TimeMap::scaled(rate))
     }
   }
 }
 
 ///|
+/// No text drops or repeats the steps of a control. Made by hand, such a step is as if it
+/// were not.
 fn compile_control_structure(
   structure : PatternStructure[@pattern.ControlSignal],
 ) -> @pattern.ControlSignal {
-  match structure {
-    Silence => @pattern.ControlSignal::absent()
-    Sequence(children) => @pattern.ControlSignal::sequence(children[:])
-    Weighted(slots) =>
-      @pattern.ControlSignal::weighted(slots.members(), slots.weights())
-    Turns(turns) => @pattern.ControlSignal::in_turn(turns)
-    Stack([only]) => only
-    Stack(children) => @pattern.ControlSignal::stack(children[:])
-    Fast(child, scale) => child.fast(scale)
-    Slow(child, scale) => child.slow(scale)
-    Reverse(child) => child.reverse()
-    Shift(child, delta) => child.shift(delta)
-    Iter(child, cycles) => child.iter(cycles)
-    LoopCycle(child, span) => child.loop_cycle(span)
-    Scramble(child, scramble) => child.scramble(scramble)
+  match structure.composition() {
+    Layers([]) => @pattern.ControlSignal::absent()
+    Layers([only]) => only
+    Layers(children) => @pattern.ControlSignal::stack(children)
+    Timed(map, children) => @pattern.ControlSignal::mapped(map, children)
     Ply(child, _) | Degrade(child, _, _) => child
-    Euclid(child, rhythm) => child.euclid(rhythm)
-    Every(plain, changed, cycles) =>
-      @pattern.ControlSignal::every(cycles, plain, changed)
   }
 }
 
@@ -120,135 +97,37 @@ fn compile_control_tree(
 ///|
 fn structure_is_silence(structure : PatternStructure[Bool]) -> Bool {
   match structure {
-    Silence => true
-    Sequence(children) => children.is_empty() || children.all(s => s)
-    Turns(turns) => turns.parts.all(s => s)
-    Weighted(slots) => {
-      let members = slots.members()
-      members.is_empty() || members.all(s => s)
-    }
-    Stack(children) => children.all(s => s)
-    Fast(child, _)
-    | Slow(child, _)
-    | Reverse(child)
-    | Shift(child, _)
-    | Iter(child, _)
-    | LoopCycle(child, _)
-    | Scramble(child, _)
-    | Ply(child, _) => child
-    Euclid(child, rhythm) => child || rhythm.is_silent()
-    Degrade(child, p, _) => child || p.value >= 1.0
-    Every(plain, changed, _) => plain && changed
+    Euclid(_, rhythm) if rhythm.is_silent() => true
+    Degrade(_, p, _) if p.value >= 1.0 => true
+    _ => !structure.any_child(is_silence => !is_silence)
   }
-}
-
-///|
-/// Map each child's embedded `ControlSignal`s into the parent structure's
-/// coordinate frame. Shared by `control_buses` and `each_heard_sample`.
-fn[A] map_structure_signals(
-  structure : PatternStructure[A],
-  map_signal : (A, (@pattern.ControlSignal) -> @pattern.ControlSignal) -> A,
-) -> PatternStructure[A] {
-  match structure {
-    Silence | Stack(_) | Ply(_, _) | Degrade(_, _, _) => structure
-    Sequence(children) => {
-      let count = children.length()
-      Sequence(
-        ReadOnlyArray::makei(count, index => {
-          map_signal(children[index], s => {
-            @pattern.ControlSignal::sequence_slot(count, index, s)
-          })
-        }),
-      )
-    }
-    Weighted(slots) => {
-      let weights = slots.weights()
-      let mut idx = 0
-      Weighted(
-        slots.map(item => {
-          let slot_index = idx
-          idx = idx + 1
-          map_signal(item, s => {
-            @pattern.ControlSignal::weighted_slot(weights, slot_index, s)
-          })
-        }),
-      )
-    }
-    Turns(turns) =>
-      Turns(
-        turns.mapi((index, part) => {
-          map_signal(part, s => {
-            @pattern.ControlSignal::one_turn(turns, index, s)
-          })
-        }),
-      )
-    Fast(child, scale) => Fast(map_signal(child, s => s.fast(scale)), scale)
-    Slow(child, scale) => Slow(map_signal(child, s => s.slow(scale)), scale)
-    Reverse(child) => Reverse(map_signal(child, s => s.reverse()))
-    Shift(child, delta) => Shift(map_signal(child, s => s.shift(delta)), delta)
-    Iter(child, cycles) => Iter(map_signal(child, s => s.iter(cycles)), cycles)
-    LoopCycle(child, span) =>
-      LoopCycle(map_signal(child, s => s.loop_cycle(span)), span)
-    Scramble(child, scramble) =>
-      Scramble(map_signal(child, s => s.scramble(scramble)), scramble)
-    Euclid(child, rhythm) =>
-      Euclid(map_signal(child, s => s.euclid(rhythm)), rhythm)
-    Every(plain, changed, cycles) => {
-      let absent = @pattern.ControlSignal::absent()
-      Every(
-        map_signal(plain, s => @pattern.ControlSignal::every(cycles, s, absent)),
-        map_signal(changed, s => {
-          @pattern.ControlSignal::every(cycles, absent, s)
-        }),
-        cycles,
-      )
-    }
-  }
-}
-
-///|
-fn merge_bus_summaries(children : ArrayView[BusSummary]) -> BusSummary {
-  let buses : Array[@pattern.ControlBus] = []
-  let mut all_silent = true
-  for child in children {
-    if !child.is_silence {
-      all_silent = false
-    }
-    for bus in child.buses {
-      buses.push(bus)
-    }
-  }
-  { is_silence: all_silent, buses, }
 }
 
 ///|
 fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
-  if structure is Every(plain, changed, _) &&
-    plain.is_silence &&
-    changed.is_silence {
-    return { is_silence: true, buses: plain.buses, }
+  let is_silence = structure_is_silence(
+    structure.map(child => child.is_silence),
+  )
+  if is_silence && structure is Every(plain, _, _) {
+    return plain
   }
-  match map_structure_signals(structure, (child, f) => child.map_buses(f)) {
-    Silence => { is_silence: true, buses: [], }
-    Sequence(children) => merge_bus_summaries(children[:])
-    Weighted(slots) => merge_bus_summaries(slots.members())
-    Turns(turns) => merge_bus_summaries(turns.parts[:])
-    Stack([only]) => only
-    Stack(children) => merge_bus_summaries(children[:])
-    Fast(child, _)
-    | Slow(child, _)
-    | Reverse(child)
-    | Shift(child, _)
-    | Iter(child, _)
-    | LoopCycle(child, _)
-    | Scramble(child, _)
-    | Ply(child, _) => child
-    Euclid(child, rhythm) =>
-      { ..child, is_silence: child.is_silence || rhythm.is_silent(), }
-    Degrade(child, p, _) =>
-      { ..child, is_silence: child.is_silence || p.value >= 1.0, }
-    Every(plain, changed, _) => merge_bus_summaries([plain, changed][:])
+  let buses : Array[@pattern.ControlBus] = []
+  match structure.composition() {
+    Layers(children) =>
+      for child in children {
+        buses.append(child.buses)
+      }
+    Timed(map, children) =>
+      for index, child in children {
+        for bus in child.buses {
+          buses.push(
+            bus.map_control_signal(signal => signal.of_child(map, index)),
+          )
+        }
+      }
+    Ply(child, _) | Degrade(child, _, _) => buses.append(child.buses)
   }
+  { is_silence, buses, }
 }
 
 ///|

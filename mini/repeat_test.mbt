@@ -1,22 +1,17 @@
 ///|
-fn compiled_repeat_program(text : String) -> @score.ScoreProgram raise {
-  @mini.PlaybackInput::text(text).compile_program()
+fn compiled_repeat_program(text : String) -> @score.ScoreReader raise {
+  @mini.PlaybackInput::text(text).reader()
 }
 
 ///|
 /// Everything a player reads in `cycle`, as if it were cycle 0: the events and
 /// their control values across 24 sub-cycle probe slices.
-fn heard_in(
-  program : @score.ScoreProgram,
-  cycle : Int64,
-) -> Array[String] raise {
+fn heard_in(program : @score.ScoreReader, cycle : Int64) -> Array[String] raise {
   let from = @time.Rational::from_int64(cycle)
   let shift = from.neg_checked()
   let heard = []
-  let vm = @score.ScoreVM()
   for
-    event in vm.events(
-      program,
+    event in program.events(
       during=@time.Span(from, @time.Rational::from_int64(cycle + 1L)),
     ) {
     let whole = event.whole.shift(shift)
@@ -28,7 +23,7 @@ fn heard_in(
   for step in 0L..<24L {
     let lo = @time.Rational(cycle * 24L + step, 24L)
     let hi = @time.Rational(cycle * 24L + step + 1L, 24L)
-    for event in vm.events(program, during=@time.Span(lo, hi)) {
+    for event in program.events(during=@time.Span(lo, hi)) {
       heard.push(
         "s\{step} \{name_of(event.value)} \{@debug.to_string(event.value.controls)}",
       )

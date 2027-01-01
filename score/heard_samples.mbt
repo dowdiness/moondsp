@@ -14,15 +14,13 @@ priv struct CandidateSound {
 }
 
 ///|
-/// Abstract payload for audible upper-bound evaluation.
-/// Tracks the set of candidate sounds (with earliest source offset per sound)
-/// and live `GateRatio` / `Hold` control signals evaluated at final onset time
-/// after all enclosing time transforms (`ply`, `rev`, `slice`, `every`).
+/// Abstract payload for audible upper-bound evaluation: the candidate sounds (with the
+/// earliest source offset of each), and what is `around` them. Of the controls only
+/// `GateRatio` and `Hold` are there, as upper bounds.
 #valtype
 priv struct CandidateEvent {
   sounds : Array[CandidateSound]
-  gate : @pattern.ControlSignal?
-  hold : @pattern.ControlSignal?
+  around : Around
 }
 
 ///|
@@ -30,43 +28,7 @@ fn CandidateEvent::CandidateEvent(
   sound : @palette.Sound,
   pos : Int32,
 ) -> CandidateEvent {
-  { sounds: [{ sound, pos, }], gate: None, hold: None, }
-}
-
-///|
-fn CandidateEvent::with_gate(
-  self : CandidateEvent,
-  signal : @pattern.ControlSignal,
-) -> CandidateEvent {
-  let gate = match self.gate {
-    Some(prev) => prev.nest(Multiply, signal)
-    None => signal
-  }
-  { ..self, gate: Some(gate), }
-}
-
-///|
-fn CandidateEvent::with_hold(
-  self : CandidateEvent,
-  signal : @pattern.ControlSignal,
-) -> CandidateEvent {
-  let hold = match self.hold {
-    Some(prev) => prev.nest(Override, signal)
-    None => signal
-  }
-  { ..self, hold: Some(hold), }
-}
-
-///|
-fn CandidateEvent::map_signals(
-  self : CandidateEvent,
-  f : (@pattern.ControlSignal) -> @pattern.ControlSignal,
-) -> CandidateEvent {
-  if self.gate is None && self.hold is None {
-    self
-  } else {
-    { ..self, gate: self.gate.map(f), hold: self.hold.map(f), }
-  }
+  { sounds: [{ sound, pos, }], around: Nothing, }
 }
 
 ///|
@@ -74,23 +36,8 @@ fn CandidateEvent::is_heard_at(
   self : CandidateEvent,
   onset : @time.Rational,
 ) -> Bool {
-  if self.hold is Some(hold) {
-    let sampled = hold.value_at(onset) catch {
-      _ => @control.ControlValue::absent()
-    }
-    if !sampled.is_absent() {
-      return true
-    }
-  }
-  if self.gate is Some(gate) {
-    let sampled = gate.value_at(onset) catch {
-      _ => @control.ControlValue::absent()
-    }
-    if sampled.get() == Some(0.0) {
-      return false
-    }
-  }
-  true
+  let { controls, .. } = self.around.read_at(onset) catch { _ => return true }
+  controls.contains(Hold) || controls.get(GateRatio) != Some(0.0)
 }
 
 ///|
@@ -179,40 +126,17 @@ fn collect_tree_samples(
 }
 
 ///|
-fn map_candidate_signals(
-  pat : @pattern.Pat[CandidateEvent],
-  f : (@pattern.ControlSignal) -> @pattern.ControlSignal,
-) -> @pattern.Pat[CandidateEvent] {
-  pat.map_with_repeat(@pattern.Repeat::steady(), e => e.map_signals(f))
-}
-
-///|
-fn[A] eval_upper_tree_structure(
-  structure : PatternStructure[@pattern.Pat[A]],
+/// A step that can be dropped may play, if it is not always dropped.
+fn[N, A] may_play(
+  _ : N,
+  pat : @pattern.Pat[A],
+  probability : @pattern.Probability,
+  _ : Int32?,
 ) -> @pattern.Pat[A] {
-  match structure {
-    Silence => @pattern.Pat::silence()
-    Sequence(items) => @pattern.sequence(items.iter().collect())
-    Stack([only]) => only
-    Stack(items) => @pattern.stack(items.iter().collect())
-    Weighted(slots) => @pattern.sequence_weighted(slots)
-    Turns(turns) => @pattern.in_turn(turns)
-    Reverse(item) => item.rev()
-    Fast(item, scale) => item.fast(scale)
-    Slow(item, scale) => item.slow(scale)
-    Shift(item, delta) => item.late(delta)
-    Iter(item, cycles) => item.iter(cycles)
-    LoopCycle(item, span) => item.loop_cycle(span)
-    Scramble(item, scramble) => item.scramble(scramble)
-    Ply(item, count) => item.ply(count)
-    Euclid(item, rhythm) => item.euclid(rhythm)
-    Degrade(item, probability, _) =>
-      if probability.value >= 1.0 {
-        @pattern.Pat::silence()
-      } else {
-        item
-      }
-    Every(left, right, cycles) => @pattern.every(cycles, _ => right, left)
+  if probability.value >= 1.0 {
+    @pattern.Pat::silence()
+  } else {
+    pat
   }
 }
 
@@ -246,10 +170,9 @@ fn eval_upper_voice(
         )
       }
     Combine(structure) =>
-      eval_upper_tree_structure(
-        structure.map(child => {
-          eval_upper_voice(child, positions, cursor, uncertain~)
-        }),
+      structure.play(
+        child => eval_upper_voice(child, positions, cursor, uncertain~),
+        dropped=may_play,
       )
   }
 }
@@ -279,11 +202,7 @@ fn eval_upper_gate(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
             period=@pattern.Period::one(),
           )
       }
-      if rate == @pattern.TimeScale::unit() {
-        base
-      } else {
-        base.fast(rate)
-      }
+      base.through(@pattern.TimeMap::scaled(rate))
     }
   }
 }
@@ -308,7 +227,10 @@ fn eval_upper_hold(tree : PatternTree[ControlInput]) -> @pattern.ControlSignal {
 
 ///|
 fn[T] eval_upper_structure(tree : PatternTree[T]) -> @pattern.Pat[Unit] {
-  tree.fold(combine=eval_upper_tree_structure, leaf=_ => @pattern.Pat::pure(()))
+  match tree {
+    Leaf(_) => @pattern.Pat::pure(())
+    Combine(structure) => structure.play(eval_upper_structure, dropped=may_play)
+  }
 }
 
 ///|
@@ -328,8 +250,13 @@ fn eval_upper_expr(
           @pattern.Pat::pure(CandidateEvent(sound, expr_pos(node)))
         }
       Combine(structure) =>
-        eval_upper_tree_structure(
-          map_structure_signals(structure.map(child), map_candidate_signals),
+        structure.play(
+          child,
+          entered=(event, way) => {
+            ..event,
+            around: Within(way, event.around),
+          },
+          dropped=may_play,
         )
       Reference(_, inner, ..) => child(inner)
       Jux(base, changed) => @pattern.stack([child(base), child(changed)])
@@ -341,15 +268,18 @@ fn eval_upper_expr(
         child(base).retrigger_structure(eval_upper_structure(indices))
       Retrigger(base, Struct(rhythm)) =>
         child(base).retrigger_structure(eval_upper_structure(rhythm))
-      Control(inner, Common(GateRatio), values) => {
-        let signal = eval_upper_gate(values)
-        child(inner).map_with_repeat(signal.repeat(), e => e.with_gate(signal))
+      Control(inner, control, values) => {
+        let signal = match control {
+          Common(GateRatio) => eval_upper_gate(values)
+          Common(Hold) => eval_upper_hold(values)
+          _ => return child(inner)
+        }
+        let keys = control.keys()
+        child(inner).map_values(repeat=signal.repeat(), event => {
+          ..event,
+          around: Controlled(keys, signal, event.around),
+        })
       }
-      Control(inner, Common(Hold), values) => {
-        let signal = eval_upper_hold(values)
-        child(inner).map_with_repeat(signal.repeat(), e => e.with_hold(signal))
-      }
-      Control(inner, _, _) => child(inner)
     }
   })
 }

@@ -5,6 +5,7 @@ import {
   "dowdiness/moondsp/control",
   "dowdiness/moondsp/control/value",
   "dowdiness/moondsp/identity",
+  "dowdiness/moondsp/internal/clock_grid",
   "dowdiness/moondsp/rhythm",
   "dowdiness/moondsp/time",
   "moonbitlang/core/debug",
@@ -18,8 +19,6 @@ pub const PLY_COUNT_LIMIT : Int32 = 64
 pub const SLOT_WEIGHT_LIMIT : Int32 = 16
 
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
-
-pub fn[A] in_turn(Turns[Pat[A]]) -> Pat[A]
 
 pub fn[A] sequence(Array[Pat[A]]) -> Pat[A]
 
@@ -108,27 +107,15 @@ pub impl Show for ControlMap
 type ControlSignal
 pub fn ControlSignal::absent() -> Self
 pub fn ControlSignal::continuous((SignalTime) -> Double, period? : Period) -> Self
-pub fn ControlSignal::euclid(Self, @rhythm.Rhythm) -> Self
-pub fn ControlSignal::every(@time.CycleCount, Self, Self) -> Self
-pub fn ControlSignal::fast(Self, TimeScale) -> Self
-pub fn ControlSignal::in_turn(Turns[Self]) -> Self
-pub fn ControlSignal::iter(Self, @time.CycleCount) -> Self
-pub fn ControlSignal::loop_cycle(Self, @time.CycleLoop) -> Self
-pub fn ControlSignal::nest(Self, @control.Nesting, Self) -> Self
+pub fn ControlSignal::mapped(TimeMap, Array[Self]) -> Self
+pub fn ControlSignal::of_child(Self, TimeMap, Int32) -> Self
 pub fn ControlSignal::of_value(Double) -> Self
 pub fn ControlSignal::once((SignalTime) -> Double, duration? : @time.Rational) -> Self
-pub fn[A] ControlSignal::one_turn(Turns[A], Int32, Self) -> Self
+pub fn ControlSignal::read_at(Self, @clock_grid.Moment) -> @value.ControlValue raise QueryError
 pub fn ControlSignal::repeat(Self) -> Repeat
-pub fn ControlSignal::reverse(Self) -> Self
-pub fn ControlSignal::scramble(Self, Scramble) -> Self
-pub fn ControlSignal::sequence(ArrayView[Self]) -> Self
-pub fn ControlSignal::sequence_slot(Int32, Int32, Self) -> Self
-pub fn ControlSignal::shift(Self, @time.Rational) -> Self
-pub fn ControlSignal::slow(Self, TimeScale) -> Self
 pub fn ControlSignal::stack(ArrayView[Self]) -> Self
+pub fn ControlSignal::through(Self, TimeMap) -> Self
 pub fn ControlSignal::value_at(Self, @time.Rational) -> @value.ControlValue raise QueryError
-pub fn ControlSignal::weighted(Array[Self], Array[Int32]) -> Self
-pub fn ControlSignal::weighted_slot(Array[Int32], Int32, Self) -> Self
 
 type ControlTrace
 pub fn ControlTrace::change_end(Self) -> @time.Rational?
@@ -162,7 +149,8 @@ pub fn[A] Pat::from_query((@time.Span) -> Array[Event[A]] raise QueryError, peri
 pub fn[A] Pat::iter(Self[A], @time.CycleCount) -> Self[A]
 pub fn[A] Pat::late(Self[A], @time.Rational) -> Self[A]
 pub fn[A] Pat::loop_cycle(Self[A], @time.CycleLoop) -> Self[A]
-pub fn[A] Pat::map_with_repeat(Self[A], Repeat, (A) -> A) -> Self[A]
+pub fn[A] Pat::map_values(Self[A], (A) -> A, repeat? : Repeat) -> Self[A]
+pub fn[A] Pat::mapped(TimeMap, Array[Self[A]], entered? : (A, Way) -> A) -> Self[A]
 pub fn[A, B] Pat::merge_values(Self[A], Self[B], (A, B) -> A) -> Self[A]
 pub fn[A] Pat::onsets_in(Self[A], @time.Span) -> Array[(@time.Rational, A)]?
 pub fn[A] Pat::period(Self[A]) -> Period?
@@ -172,7 +160,7 @@ pub fn[A] Pat::query(Self[A], @time.Span) -> Array[Event[A]] raise QueryError
 pub fn[A] Pat::query_into(Self[A], @time.Span, Array[Event[A]]) -> Unit raise QueryError
 pub fn[A] Pat::repeat_from_start(Self[A]) -> Period?
 pub fn[A] Pat::repeats_every_cycle(Self[A]) -> Bool
-pub fn[A, B] Pat::retrigger_structure(Self[A], Self[B]) -> Self[A]
+pub fn[A, B] Pat::retrigger_structure(Self[A], Self[B], hit? : (A, B) -> A) -> Self[A]
 pub fn[A] Pat::rev(Self[A]) -> Self[A]
 pub fn[A] Pat::scramble(Self[A], Scramble) -> Self[A]
 pub fn[A] Pat::silence() -> Self[A]
@@ -209,6 +197,7 @@ pub struct Probability {
   value : Double
 }
 pub fn Probability::Probability(Double) -> Self raise InvalidProbability
+pub fn Probability::is_certain(Self) -> Bool
 pub fn Probability::one() -> Self
 pub fn Probability::u53_threshold(Self) -> UInt64
 
@@ -266,6 +255,19 @@ pub struct SlotWeight {
 pub fn SlotWeight::SlotWeight(Int32) -> Self raise InvalidSlotWeight
 pub fn SlotWeight::one() -> Self
 
+type TimeMap
+pub fn TimeMap::euclid(@rhythm.Rhythm) -> Self
+pub fn TimeMap::every(@time.CycleCount) -> Self
+pub fn TimeMap::looped(@time.CycleLoop) -> Self
+pub fn TimeMap::mirrored() -> Self
+pub fn TimeMap::rotated(@time.CycleCount) -> Self
+pub fn TimeMap::scaled(TimeScale) -> Self
+pub fn TimeMap::scrambled(Scramble) -> Self
+pub fn TimeMap::sequence(Int32) -> Self
+pub fn TimeMap::shifted(@time.Rational) -> Self
+pub fn[A] TimeMap::turns(Turns[A]) -> Self
+pub fn TimeMap::weighted(Array[Int32]) -> Self
+
 #derive(Eq, Hash, @debug.Debug)
 pub struct TimeScale {
   factor : @time.Rational
@@ -287,6 +289,9 @@ pub fn[A] Turns::lengths(Self[A]) -> String
 pub fn[A, B] Turns::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A, B] Turns::mapi(Self[A], (Int32, A) -> B raise?) -> Self[B] raise?
 pub fn[A, B] Turns::with_cycles(Self[A], (A, @time.CycleCount) -> B) -> Array[B]
+
+type Way
+pub fn Way::enter(Self, @clock_grid.Moment) -> Bool raise QueryError
 
 type WeightedSlots[A]
 pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots

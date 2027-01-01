@@ -6,8 +6,8 @@ fn turns_heard(notation : String, cycles : Int32) -> Array[String] raise {
     @time.Rational::from_int(0),
     @time.Rational::from_int(cycles),
   )
-  @score.ScoreVM()
-  .events(program, during~)
+  program
+  .events(during~)
   .map(event => {
     let { start, end, } = event.whole
     "\{start.to_double()}-\{end.to_double()} \{pitch_of(event.value)}"

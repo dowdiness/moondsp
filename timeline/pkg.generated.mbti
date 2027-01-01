@@ -36,8 +36,8 @@ pub(all) suberror TimelineBuildError {
 
 // Types and methods
 pub struct RepeatingTimeline[C](Timeline[C])
-pub fn RepeatingTimeline::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
 pub fn RepeatingTimeline::events(Self[@score.Pattern], during~ : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
+pub fn RepeatingTimeline::reader(Self[@score.Pattern]) -> @score.ScoreReader
 
 type Section[C]
 pub fn[C] Section::Section(id~ : @identity.SectionId, duration~ : @time.Rational, rate? : @pattern.TimeScale, layers~ : Array[SectionLayer[C]]) -> Self[C] raise SectionBuildError
@@ -63,12 +63,12 @@ pub fn[C] SectionOccurrence::start(Self[C]) -> @time.Rational
 type Timeline[C]
 pub fn[C] Timeline::Timeline(parts~ : Array[TimelinePart[C]], bpm? : Double) -> Self[C] raise TimelineBuildError
 pub fn[C] Timeline::bpm(Self[C]) -> Double?
-pub fn Timeline::compile(Self[@score.Pattern]) -> @score.ScoreProgram raise @score.VmCompileError
 pub fn[C] Timeline::duration(Self[C]) -> @time.Rational
 pub fn Timeline::events(Self[@score.Pattern], during? : @time.Span) -> Array[@score.EvaluatedEvent] raise @score.ScoreQueryError
 pub fn[C] Timeline::gap_spans(Self[C]) -> Array[@time.Span]
 pub fn[C, D] Timeline::map(Self[C], (C) -> D raise?) -> Self[D] raise?
 pub fn[C] Timeline::occurrences(Self[C]) -> ArrayView[SectionOccurrence[C]]
+pub fn Timeline::reader(Self[@score.Pattern]) -> @score.ScoreReader
 pub fn[C] Timeline::repeat(Self[C]) -> RepeatingTimeline[C]
 pub fn[C] Timeline::solo(Self[C], @identity.OccurrenceId) -> Self[C]?
 

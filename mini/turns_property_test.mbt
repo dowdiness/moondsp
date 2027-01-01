@@ -199,9 +199,8 @@ test "<> and [] play as they are defined, however they nest" {
         @time.Rational::zero(),
         @time.Rational::from_int(cycles),
       )
-      let program = compiled_repeat_program("note(\"\{text}\")")
-      let heard = @score.ScoreVM()
-        .events(program, during=@time.Span(from, until))
+      let heard = compiled_repeat_program("note(\"\{text}\")")
+        .events(during=@time.Span(from, until))
         .filter(event => event.part.start == event.whole.start)
         .map(event => {
           (event.whole.start, event.whole.end, pitch_of(event.value).to_int())

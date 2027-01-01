@@ -284,23 +284,17 @@ fn tm_apply_signal(
   op : TimeOp,
 ) -> @pattern.ControlSignal {
   match op {
-    Scale(num, den) => sig.fast(scale(num, den))
-    Mirror => sig.reverse()
+    Scale(num, den) => sig.through(@pattern.TimeMap::scaled(scale(num, den)))
+    Mirror => sig.through(@pattern.TimeMap::mirrored())
     Slot(i, weights) => {
-      let sigs = Array::makei(weights.length(), j => {
-        if j == i {
-          sig
-        } else {
-          @pattern.ControlSignal::absent()
-        }
-      })
-      if weights.iter().all(w => w == 1) {
-        @pattern.ControlSignal::sequence(sigs)
+      let map = if weights.iter().all(w => w == 1) {
+        @pattern.TimeMap::sequence(weights.length())
       } else {
-        @pattern.ControlSignal::weighted(sigs, weights)
+        @pattern.TimeMap::weighted(weights)
       }
+      sig.of_child(map, i)
     }
-    Tresillo => sig.euclid(rhythm(3, 8))
+    Tresillo => sig.through(@pattern.TimeMap::euclid(rhythm(3, 8)))
   }
 }
 

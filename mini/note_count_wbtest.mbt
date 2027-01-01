@@ -21,17 +21,16 @@ fn counted_notes(text : String, window : @pattern.QueryWindow) -> Double raise {
 /// The most notes that a window of a score meets, in windows that follow one
 /// another and in those that straddle each quarter of a cycle.
 fn met_notes(
-  program : @score.ScoreProgram,
+  program : @score.ScoreReader,
   window : @pattern.QueryWindow,
 ) -> Int32 raise {
-  let vm = @score.ScoreVM()
   let span = window.span
   let mut most = 0
   for quarter in 0..<17 {
     let at = @time.Rational(quarter.to_int64(), 4L)
     for back in [0L, 1L, 3L, 6L, 7L] {
       let start = at + @time.Rational(-back, 7L) * span
-      let met = vm.events(program, during=@time.Span(start, start + span))
+      let met = program.events(during=@time.Span(start, start + span))
       most = most.max(met.length())
     }
   }
@@ -97,7 +96,7 @@ fn notes_within_counts(
   window : @pattern.QueryWindow,
 ) -> Int32 raise {
   let input = PlaybackInput::text(text)
-  let met = met_notes(input.compile_program(), window)
+  let met = met_notes(input.reader(), window)
   let compiled = finish_score(input, window~).cost.notes
   assert_true(
     met.to_double() <= counted && met <= compiled,
@@ -134,7 +133,7 @@ test "an export counts short parts over the whole block" {
     window~,
     target=OfflineExport(until=@time.Rational(3L, 4L)),
   )
-  let met = met_notes(input.compile_program(), window)
+  let met = met_notes(input.reader(), window)
   assert_eq(met, 33)
   assert_true(met <= score.cost.notes, msg="\{score.cost.notes} counted")
 }
