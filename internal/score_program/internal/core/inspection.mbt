@@ -37,11 +37,6 @@ pub fn control_visits(b : ControlReader) -> Int32 {
 }
 
 ///|
-pub fn age(b : ControlReader) -> Position {
-  b.age
-}
-
-///|
 pub fn position(n : Int64, d : Int64) -> Position {
   let t = Position()
   t.set_fraction(n, d)

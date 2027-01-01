@@ -58,6 +58,21 @@ pub fn Period::scaled_by(self : Period, scale : TimeScale) -> Period? {
 }
 
 ///|
+/// The period of a part that plays `cycles` of its own in each `lap`: it is over when both
+/// the part and the laps are.
+#internal(score_compilation)
+pub fn Period::in_turn(
+  self : Period,
+  cycles : @time.CycleCount,
+  lap~ : @time.CycleCount,
+) -> Period? {
+  let laps = self
+    .scaled_by(TimeScale::whole(cycles))
+    .bind(p => p.lcm(Period::one()))
+  laps.bind(p => p.scaled_by(TimeScale::whole(lap).inverse()))
+}
+
+///|
 fn bounded_period(period : Period) -> Period? {
   if period.cycles > @time.Rational(MAX_PERIOD, 1L) {
     None

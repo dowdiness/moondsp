@@ -183,3 +183,27 @@ impl @feat.Enumerable for NearMaxSpanCase with fn enumerate() {
   }
   @feat.finite(@list.List(cases))
 }
+
+///|
+test "the first moment of all has no side before it, whatever takes turns there" {
+  let first = @time.Rational::from_int64(-9223372036854775808L)
+  let source = @identity.SourceAtomId(@identity.SourceEpoch(1L), 1L)
+  let one = @pattern.ControlSignal::of_value(1.0)
+  let two = @pattern.ControlSignal::of_value(2.0)
+  let trace = signal => {
+    let bus = @pattern.ControlBus(key=LowpassCutoff, signal~, source~)
+    @pattern.ControlBus::traces_for([bus], source)[0]
+  }
+  let every = trace(
+    @pattern.ControlSignal::every(@time.CycleCount(3), one, two),
+  )
+  let before = Ok(every.value_before(first)) catch { e => Err(e) }
+  assert_true(before is Err(TimeOverflow))
+  let turns = trace(
+    @pattern.ControlSignal::in_turn(
+      @pattern.Turns([(one, @time.CycleCount(2)), (two, @time.CycleCount(1))]),
+    ),
+  )
+  let at = Ok(turns.value_at(first)) catch { e => Err(e) }
+  assert_true(at is Err(TimeOverflow))
+}

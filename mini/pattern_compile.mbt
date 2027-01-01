@@ -2,24 +2,50 @@
 let notation_drop : @pattern.Probability = try! Probability(0.5)
 
 ///|
-/// These one after another, slowed to the cycles that `slot` gives them. The
-/// cycle number an entry sees counts the turns of the whole (ADR-0024).
+/// These one after another. In `<a@3 b>` the step a is stretched over the 3 cycles that it
+/// has in each lap.
 fn[N] Slots::in_turn(
   self : Slots[N],
   slot : SlotLength,
   combine : (@score.PatternStructure[N]) -> N,
 ) -> N {
-  let turn = match self {
-    Equal([only]) => only
-    Equal(members) => combine(Sequence(ReadOnlyArray::from_array(members)))
-    Relative(slots) => combine(Weighted(slots))
+  match (slot, self) {
+    (_, Equal([only])) => only
+    (CycleShare, Equal(members)) =>
+      combine(Sequence(ReadOnlyArray::from_array(members)))
+    (CycleShare, Relative(slots)) => combine(Weighted(slots))
+    (WholeCycle, Equal(members)) =>
+      turns(members.map(each => (each, @time.CycleCount::one())), combine)
+    (WholeCycle, Relative(slots)) => {
+      let weights = slots.weights()
+      let stretched = slots
+        .members()
+        .mapi((i, each) => {
+          let cycles = @time.CycleCount(weights[i]) catch {
+            NonPositiveCycleCount => abort("a step has a slot")
+          }
+          let each = if cycles == @time.CycleCount::one() {
+            each
+          } else {
+            combine(Slow(each, @pattern.TimeScale::whole(cycles)))
+          }
+          (each, cycles)
+        })
+      turns(stretched, combine)
+    }
   }
-  let cycles = slot.cycles_of(self)
-  guard cycles > 1 else { return turn }
-  let cycles = @time.CycleCount(cycles) catch {
-    @time.NonPositiveCycleCount => abort("more than one cycle")
+}
+
+///|
+/// Each for so many cycles of its own. Alone, one has every turn, and so all of its cycles.
+fn[N] turns(
+  parts : Array[(N, @time.CycleCount)],
+  combine : (@score.PatternStructure[N]) -> N,
+) -> N {
+  match parts {
+    [(only, _)] => only
+    _ => combine(Turns(@pattern.Turns(parts)))
   }
-  combine(Slow(turn, @pattern.TimeScale::whole(cycles)))
 }
 
 ///|
@@ -249,6 +275,10 @@ fn build_pattern_expr_graph(
         stacks[node] = { id, sides, }
         node
       }
+      Cat(parts) =>
+        turns(parts.map(part => (lower(part.0, delta), part.1)), structure => {
+          @score.PatternExpr(Combine(structure))
+        })
       Reference(name, definition) => {
         let site = ref_ids.get_or_init(id, () => {
           binding_node_id(binding_counters, name)

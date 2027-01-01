@@ -48,6 +48,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The published package has the library only, in 3.1 MB and not 12.2 MB. The command line, the browser and CLAP programs, the
   guides and the examples are in the repository, to which the READMEs link.
 
+### Patterns in turn
+
+- `cat(a, b)` plays patterns in turn, one cycle each, and `cat(3, beat, fill)` three cycles of the first and one of the second.
+  Each part keeps its own controls and effects and counts only the cycles that it plays
+  ([how it works](docs/mini-notation.md#combine-patterns), #840).
+- The parts of a `@score.sequence` keep their controls and effects, which were dropped without a word. A fade in a part lasts for the
+  cycles of that part, in `capture_pattern` too.
+- A fade that starts late starts as late as its pattern, also at another speed. `.fadeIn(8).late(1).fast(2)` started half a cycle
+  after the pattern did.
+- The weights in quotes have no limit together (#878). A long pattern with one `@2` was refused, and the same without it was not.
+- `<a b c>` is played by whole cycles, as `cat` is, and so patterns with more of them in one another fit the limits. `<a b>?` leaves out
+  other steps than before.
+- **Breaking:** `@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT`, `InvalidWeightedSlots::TotalWeightExceeded` and `WeightedSlots::then` are
+  gone. `WeightedSlots::of(first, rest)` takes all slots at once.
+- **Breaking:** `@score.VmCompileError` has a `ClockDepthExceeded`: `ScoreProgram` takes at most 128 changes of time in one another.
+
 ### One error for a score that does not compile
 
 - **Breaking:** `@player.CompileError` tells directly why a score cannot be played: `Source`, `Unfit`, `IncompatibleCatalog` or

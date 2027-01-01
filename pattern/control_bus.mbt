@@ -73,82 +73,58 @@ fn BusSignal::eval(
   time : @time.Rational,
   side : @clock_grid.BoundarySide,
 ) -> @control.ControlValue raise QueryError {
-  let t = position(time)
-  self.eval_at(t, side, t, side)
+  let moment = @clock_grid.Moment()
+  moment.start(position(time), side, has_progress=true)
+  self.eval_at(moment)
 }
 
 ///|
-/// Reflection changes which side of the position is sampled. It does not
-/// reverse the age of a one-shot. A branch owns only its transformed clocks.
+/// Nothing comes before it, so it has no cycle on that side.
+let first_position : @clock_grid.Position = position(
+  @time.Rational::from_int64(-9223372036854775808L),
+)
+
+///|
+/// A branch owns only its transformed clocks, so `moment` is as it was.
 fn BusSignal::eval_at(
   self : BusSignal,
-  t : @clock_grid.Position,
-  side : @clock_grid.BoundarySide,
-  age : @clock_grid.Position,
-  age_side : @clock_grid.BoundarySide,
+  moment : @clock_grid.Moment,
 ) -> @control.ControlValue raise QueryError {
   match self {
     Absent => @control.ControlValue::absent()
     Const(value) => @control.ControlValue(value)
-    Continuous(f, _) => @control.ControlValue(f(signal_time(t, side)))
-    Once(f, _) => @control.ControlValue(f(signal_time(age, age_side)))
+    Continuous(f, _) => {
+      let { time, side, .. } = moment
+      @control.ControlValue(f(signal_time(time, side)))
+    }
+    Once(f, _) => @control.ControlValue(f(signal_time(moment.progress, After)))
+    Mapped(_) | Every(_) if moment.side is Before &&
+      moment.time.is_at(first_position) => raise TimeOverflow
     Mapped(map, children) => {
-      let cycle = if map is Affine(_) { 0L } else { cycle_at(t, side) }
-      let slot = map.slot_at(t, side)
-      let segment = map.segment_at(cycle, slot)
-      let child = t.copy()
-      segment.convert_position(child, to=Local)
-      let elapsed = if map is Affine(_) {
-        let next = age.copy()
-        segment.convert_position(next, to=Local)
-        next
-      } else {
-        age
-      }
-      children[map.child_index(slot)].eval_at(
-        child,
-        if segment is Reflected(..) {
-          side.flipped()
-        } else {
-          side
-        },
-        elapsed,
-        age_side,
-      )
+      let slot = map.slot_at(moment.time, moment.side)
+      let entered = moment.copy()
+      map.enter(entered, slot)
+      children[map.child_index(slot)].eval_at(entered)
     }
     Every(n, plain, transformed) => {
-      let child = if cycle_at(t, side) % n.count.to_int64() == 0L {
+      let child = if moment.cycle() % n.count.to_int64() == 0L {
         transformed
       } else {
         plain
       }
-      child.eval_at(t, side, age, age_side)
+      child.eval_at(moment)
     }
     Stack(children) => {
       for i = children.length() - 1; i >= 0; i = i - 1 {
-        let value = children[i].eval_at(t, side, age, age_side)
+        let value = children[i].eval_at(moment)
         if !value.is_absent() {
           return value
         }
       }
       @control.ControlValue::absent()
     }
-    Product(inner, outer) =>
-      inner
-      .eval_at(t, side, age, age_side)
-      .times(outer.eval_at(t, side, age, age_side))
+    Product(inner, outer) => inner.eval_at(moment).times(outer.eval_at(moment))
   }
-}
-
-///|
-fn cycle_at(
-  t : @clock_grid.Position,
-  side : @clock_grid.BoundarySide,
-) -> Int64 raise QueryError {
-  if side is Before && t.cycle == -9223372036854775808L && t.numerator() == 0L {
-    raise TimeOverflow
-  }
-  t.cycle_at(side)
 }
 
 ///|
@@ -160,7 +136,7 @@ fn BusSignal::repeat(self : BusSignal) -> Repeat {
       { settles: Already, then: Continuation::of(period), }
     Once(_, end) => { settles: end.map_or(Never, e => At(e)), then: Steady, }
     Mapped(map, children) =>
-      map.repeat(Repeat::all(children.iter().map(child => child.repeat())))
+      map.repeat_of(children.iter().map(child => child.repeat()))
     Every(n, plain, transformed) =>
       Repeat::every(Period::whole(n)) & plain.repeat() & transformed.repeat()
     Stack(children) => Repeat::all(children.iter().map(c => c.repeat()))
@@ -421,6 +397,13 @@ pub fn ControlSignal::weighted(
 
 ///|
 #internal(score_compilation)
+pub fn ControlSignal::in_turn(turns : Turns[ControlSignal]) -> ControlSignal {
+  let signals = turns.parts.iter().map(part => part.signal).collect()
+  { signal: Mapped(TimeMap::turns(turns), signals), }
+}
+
+///|
+#internal(score_compilation)
 pub fn ControlSignal::stack(
   children : ArrayView[ControlSignal],
 ) -> ControlSignal {
@@ -453,6 +436,22 @@ pub fn ControlSignal::weighted_slot(
     signal: Mapped(
       TimeMap::weighted(weights),
       slot_signals(weights.length(), index, signal.signal),
+    ),
+  }
+}
+
+///|
+/// `signal` for the turns of the part `index`.
+#internal(score_compilation)
+pub fn[A] ControlSignal::one_turn(
+  turns : Turns[A],
+  index : Int32,
+  signal : ControlSignal,
+) -> ControlSignal {
+  {
+    signal: Mapped(
+      TimeMap::turns(turns),
+      slot_signals(turns.parts.length(), index, signal.signal),
     ),
   }
 }

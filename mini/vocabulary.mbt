@@ -85,11 +85,12 @@ impl Vocab for Arrangement with fn name(self) {
 extend Arrangement with Vocab::{all}
 
 ///|
-/// A call that writes a pattern: a quoted literal, silence, or a stack.
+/// A call that writes a pattern: a quoted literal, silence, a stack, or patterns in turn.
 priv enum PatternCall {
   Literal(MiniLiteral)
   Silence
   Stack
+  Cat
 }
 
 ///|
@@ -99,7 +100,7 @@ impl Vocab for PatternCall with fn position() {
 
 ///|
 impl Vocab for PatternCall with fn all() {
-  [Literal(Sound), Literal(Note), Literal(Chord), Silence, Stack]
+  [Literal(Sound), Literal(Note), Literal(Chord), Silence, Stack, Cat]
 }
 
 ///|
@@ -110,6 +111,7 @@ impl Vocab for PatternCall with fn name(self) {
     Literal(Chord) => "chord"
     Silence => "silence"
     Stack => "stack"
+    Cat => "cat"
   }
 }
 
@@ -121,7 +123,7 @@ extend PatternCall with Vocab::{all, name}
 fn PatternCall::opening(self : PatternCall) -> String {
   match self {
     Silence => "silence()"
-    Literal(_) | Stack => "\{self.name()}("
+    Literal(_) | Stack | Cat => "\{self.name()}("
   }
 }
 
@@ -901,6 +903,13 @@ impl Vocab for PatternCall with fn signature(self) {
       signature(
         "play patterns together, as a + b does (layers)",
         example="stack(s(\"bd*4\"), s(\"hh*8\"))",
+        required=[argument("pattern", Pattern)],
+        repeated=argument("pattern", Pattern),
+      )
+    Cat =>
+      signature(
+        "play patterns in turn, one cycle each, or as many as the number before one says (fill, phrase, arrangement)",
+        example="cat(3, note(\"<c4 d4>\"), note(\"g4*4\"))",
         required=[argument("pattern", Pattern)],
         repeated=argument("pattern", Pattern),
       )

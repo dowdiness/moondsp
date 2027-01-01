@@ -5,7 +5,7 @@ pub const DEPTH_LIMIT : Int32 = 64
 pub const FINEST_GRID : Int64 = 10000000L
 
 ///|
-pub using @clock_grid {type Position, type BoundarySide}
+pub using @clock_grid {type Position, type BoundarySide, type Moment}
 
 ///|
 using @clock_grid {gcd, compare_slot, rotation, loop_offset, uniform_slot_index}
@@ -15,6 +15,11 @@ pub using @clock_grid {MAX_TIME}
 
 ///|
 /// Admission proves that every intermediate grid and cycle fits.
+fn admitted(fits : Bool) -> Unit {
+  guard fits else { abort("score clock proof violated") }
+}
+
+///|
 fn change_rate(
   position : Position,
   rate_num~ : Int64,
@@ -22,9 +27,7 @@ fn change_rate(
   offset~ : Int64 = 0L,
   anchor~ : Int64 = 0L,
 ) -> Unit {
-  guard position.try_change_rate(rate_num~, rate_den~, offset~, anchor~) else {
-    abort("score clock proof violated")
-  }
+  admitted(position.try_change_rate(rate_num~, rate_den~, offset~, anchor~))
 }
 
 ///|
@@ -47,25 +50,19 @@ fn undo_rate(
 
 ///|
 fn mirror(position : Position, anchor~ : Int64) -> Unit {
-  guard position.try_mirror(anchor~) else {
-    abort("score reflection proof violated")
-  }
+  admitted(position.try_mirror(anchor~))
 }
 
 ///|
 /// Subtract phases on their joint grid, never absolute numerators. For the start of a
 /// part the compiler includes both the repeat and the part in that grid.
 fn subtract(position : Position, n : Int64, d : Int64) -> Unit {
-  guard position.try_shift(n, d, subtract=true) else {
-    abort("score shift proof violated")
-  }
+  admitted(position.try_shift(n, d, subtract=true))
 }
 
 ///|
 fn add(position : Position, n : Int64, d : Int64) -> Unit {
-  guard position.try_shift(n, d, subtract=false) else {
-    abort("score shift proof violated")
-  }
+  admitted(position.try_shift(n, d, subtract=false))
 }
 
 ///|
@@ -88,13 +85,34 @@ fn step_at(
   side : BoundarySide,
 ) -> Int32 {
   let total = ends.end(image, count - 1).to_int64()
-  let phase = position.phase_at(side)
+  step_over(
+    position.phase_at(side),
+    position.den,
+    image,
+    ends,
+    count,
+    total,
+    side,
+  )
+}
+
+///|
+/// The one of `count` steps that `num / den` of `total` is in.
+fn step_over(
+  num : Int64,
+  den : Int64,
+  image : ScoreImage,
+  ends : StepEnds,
+  count : Int32,
+  total : Int64,
+  side : BoundarySide,
+) -> Int32 {
   let mut lo = 0
   let mut hi = count - 1
   while lo < hi {
     let mid = (lo + hi) / 2
     let end = ends.end(image, mid).to_int64()
-    let order = compare_slot(phase, total, position.den, end)
+    let order = compare_slot(num, total, den, end)
     if order < 0 || (side is Before && order == 0) {
       hi = mid
     } else {
@@ -102,4 +120,32 @@ fn step_at(
     }
   }
   lo
+}
+
+///|
+/// The child of a `Turns` that plays in `cycle`.
+fn @layout.Node::turn_in_cycle(
+  self : @layout.Node,
+  image : ScoreImage,
+  cycle : Int64,
+) -> Int32 {
+  let ends = self.step_ends(image)
+  let count = self.step_count(image)
+  let lap = ends.end(image, count - 1).to_int64()
+  step_over(rotation(cycle, lap), lap, image, ends, count, lap, After)
+}
+
+///|
+/// The step that plays at `moment`.
+fn @layout.Node::step_playing(
+  self : @layout.Node,
+  image : ScoreImage,
+  moment : Moment,
+) -> Int32 {
+  let { time, side, .. } = moment
+  if self.operation(image) is Turns {
+    self.turn_in_cycle(image, moment.cycle())
+  } else {
+    step_at(time, image, self.step_ends(image), self.step_count(image), side)
+  }
 }

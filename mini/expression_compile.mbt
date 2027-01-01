@@ -48,6 +48,8 @@ priv enum ResolvedMiniExprNode {
   Chords(NotationSyntax[VoicedChord])
   Silence
   Stack(Array[ExprId], sides~ : Sides)
+  /// These in turn, each for so many cycles.
+  Cat(Array[(ExprId, @time.CycleCount)])
   Reference(String, MiniDefinition[ExprId])
   Apply(ExprId, ResolvedTransform)
   Instruments(ExprId, NotationSyntax[@palette.Sound])
@@ -267,6 +269,10 @@ fn Parser::written_sounds(
       for child in children {
         add(of(child))
       }
+    Cat(parts) =>
+      for part in parts {
+        add(of(part.0))
+      }
     Reference(_, { body, .. }) => return of(body)
     Apply(base, Every(_, branch) | Jux(branch)) => {
       add(of(base))
@@ -360,6 +366,10 @@ fn Parser::validate_transpose(
       Stack(children, ..) =>
         for child in children {
           check(child, delta)
+        }
+      Cat(parts) =>
+        for part in parts {
+          check(part.0, delta)
         }
       Reference(_, definition) => check(definition.body, delta)
       Instruments(base, _) => check(base, delta)
@@ -643,6 +653,7 @@ fn Parser::resolve_value(
     Silence => Silence
     Stack(children) =>
       Stack(children.map(child => self.resolve(child)), sides=Apart)
+    Cat(parts) => Cat(parts.map(part => (self.resolve(part.0), part.1)))
     Apply(child, Transpose(semitones, at=method_at), dot~) => {
       let value = self.resolve_value(child)
       match value {
@@ -709,6 +720,10 @@ fn ResolvedMiniExprNode::each_child(
     Stack(children, ..) =>
       for child in children {
         visit(child)
+      }
+    Cat(parts) =>
+      for part in parts {
+        visit(part.0)
       }
     Instruments(child, _) => visit(child)
     Apply(child, transform) => {

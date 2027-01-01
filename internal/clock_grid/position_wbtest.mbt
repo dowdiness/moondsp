@@ -122,3 +122,23 @@ test "reflection is an involution across negative and positive cycles" {
     }
   }
 }
+
+///|
+test "the cycles since an earlier position" {
+  let at = (cycle, num, den) => {
+    let position = Position()
+    position.set_cycle(cycle, num, den)
+    position
+  }
+  assert_eq(at(3L, 1L, 4L).since(at(1L, 0L, 1L)), 2.25)
+  assert_eq(at(3L, 1L, 4L).since(at(1L, 3L, 4L)), 1.5)
+  assert_eq(at(3L, 1L, 4L).since(at(3L, 1L, 4L)), 0.0)
+  assert_eq(at(3L, 1L, 4L).since(at(3L, 1L, 2L)), 0.0)
+  assert_eq(at(-1L, 1L, 2L).since(at(-3L, 3L, 4L)), 1.75)
+  // The distance can be more cycles than an `Int64` holds.
+  assert_eq(
+    at(5000000000000000000L, 0L, 1L).since(at(-5000000000000000000L, 0L, 1L)),
+    1.0e19,
+  )
+  assert_eq(at(MIN_TIME, 0L, 1L).since(at(1L, 0L, 1L)), 0.0)
+}

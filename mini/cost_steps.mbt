@@ -21,6 +21,11 @@ fn MiniSources::build_step_node(
             [build(first, dot), ..rest.map(child => build(child, dot))],
           ),
         )
+      Cat([only]) => Chain(build(only.0, dot))
+      Cat(parts) =>
+        Branches(
+          ReadOnlyArray::from_array(parts.map(part => build(part.0, dot))),
+        )
       Apply(child, _) | Instruments(child, _) => Chain(build(child, dot))
       Sounds(_) | Notes(_, ..) | Chords(_) | Silence | Stack([], ..) => End
     }

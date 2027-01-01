@@ -17,6 +17,9 @@ priv enum TimeMap {
   /// n + 1 cumulative slot weights; slot k of cycle c shows its child's
   /// cycle c, `[c, c + 1)`.
   Slots(Array[Int64])
+  /// One segment per cycle c, for the child whose turn it is. It counts only the cycles of
+  /// its own turns. The bounds are the n + 1 cycles of a lap at which the turns start and end.
+  Turns(Array[Int64])
 }
 
 ///|
@@ -50,11 +53,31 @@ fn TimeMap::sequence(n : Int32) -> TimeMap {
 ///|
 /// One slot per weight, as wide as its share of the total.
 fn TimeMap::weighted(weights : Array[Int32]) -> TimeMap {
-  let bounds = [0L]
-  for weight in weights {
-    bounds.push(bounds[bounds.length() - 1] + weight.to_int64())
+  Slots(bounds_of(weights))
+}
+
+///|
+/// One turn for each part.
+fn[A] TimeMap::turns(turns : Turns[A]) -> TimeMap {
+  Turns(bounds_of(turns.cycles.iter().map(cycles => cycles.count).collect()))
+}
+
+///|
+/// How many cycles there are between two bounds.
+fn cycles_between(start : Int64, end : Int64) -> @time.CycleCount {
+  @time.CycleCount((end - start).to_int()) catch {
+    NonPositiveCycleCount => abort("a turn lasts a cycle or more")
   }
-  Slots(bounds)
+}
+
+///|
+/// Where each of the `lengths` starts, and where the last one ends.
+fn bounds_of(lengths : Array[Int32]) -> Array[Int64] {
+  let bounds = [0L]
+  for length in lengths {
+    bounds.push(bounds[bounds.length() - 1] + length.to_int64())
+  }
+  bounds
 }
 
 ///|
@@ -78,6 +101,29 @@ priv enum PatternClock {
 }
 
 ///|
+/// The slot that `num / den` of the whole is in.
+fn slot_over(
+  bounds : Array[Int64],
+  num : Int64,
+  den : Int64,
+  side : @clock_grid.BoundarySide,
+) -> Int32 {
+  let total = bounds[bounds.length() - 1]
+  let mut lo = 0
+  let mut hi = bounds.length() - 2
+  while lo < hi {
+    let mid = (lo + hi) / 2
+    let cmp = @clock_grid.compare_slot(num, total, den, bounds[mid + 1])
+    if cmp < 0 || (side is Before && cmp == 0) {
+      hi = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  lo
+}
+
+///|
 /// A boundary is in the slot that `side` says.
 fn TimeMap::slot_at(
   self : TimeMap,
@@ -85,21 +131,11 @@ fn TimeMap::slot_at(
   side : @clock_grid.BoundarySide,
 ) -> Int32 {
   match self {
-    Slots(bounds) => {
-      let total = bounds[bounds.length() - 1]
-      let phase = t.phase_at(side)
-      let mut lo = 0
-      let mut hi = bounds.length() - 2
-      while lo < hi {
-        let mid = (lo + hi) / 2
-        let cmp = @clock_grid.compare_slot(phase, total, t.den, bounds[mid + 1])
-        if cmp < 0 || (side is Before && cmp == 0) {
-          hi = mid
-        } else {
-          lo = mid + 1
-        }
-      }
-      lo
+    Slots(bounds) => slot_over(bounds, t.phase_at(side), t.den, side)
+    Turns(bounds) => {
+      let lap = bounds[bounds.length() - 1]
+      let cycle = @clock_grid.rotation(t.cycle_at(side), lap)
+      slot_over(bounds, cycle, lap, After)
     }
     ScrambleSlots(scramble) =>
       @clock_grid.uniform_slot_index(t, scramble.slots, side)
@@ -108,11 +144,11 @@ fn TimeMap::slot_at(
 }
 
 ///|
-/// Index into `children` for `slot`. Multi-child `Slots` maps select `slot`;
+/// Index into `children` for `slot`. `Slots` and `Turns` select `slot`;
 /// all single-child maps (including `ScrambleSlots`) select child `0`.
 fn TimeMap::child_index(self : TimeMap, slot : Int32) -> Int32 {
   match self {
-    Slots(_) => slot
+    Slots(_) | Turns(_) => slot
     _ => 0
   }
 }
@@ -189,6 +225,15 @@ fn TimeMap::segment_at(
       )
       Scaled(rate_num=slots, rate_den=slots, offset~, anchor~)
     }
+    Turns(bounds) => {
+      let own_cycle = @clock_grid.cycle_in_turn(
+        anchor,
+        start=bounds[slot],
+        end=bounds[slot + 1],
+        lap=bounds[bounds.length() - 1],
+      )
+      Scaled(rate_num=1L, rate_den=1L, offset=own_cycle - anchor, anchor~)
+    }
     Slots(bounds) =>
       Scaled(
         rate_num=bounds[bounds.length() - 1],
@@ -244,6 +289,39 @@ fn TimeSegment::convert_position(
 }
 
 ///|
+/// Go from the clock of the parent to that of the child in `slot`, which plays at `moment`.
+fn TimeMap::enter(
+  self : TimeMap,
+  moment : @clock_grid.Moment,
+  slot : Int32,
+) -> Unit raise QueryError {
+  let fits = match self {
+    Affine({ origin, rate: { factor, }, }) =>
+      moment.try_delay(origin.numerator, origin.denominator) &&
+      moment.try_change_rate(
+        rate_num=factor.numerator,
+        rate_den=factor.denominator,
+      )
+    MirrorCycles => moment.try_mirror()
+    Slots(bounds) | Turns(bounds) =>
+      moment.try_enter_step(
+        start=bounds[slot],
+        end=bounds[slot + 1],
+        total=bounds[bounds.length() - 1],
+        by_cycles=self is Turns(_),
+      )
+    RotateCycles(_) | LoopCycles(_) | ScrambleSlots(_) => {
+      guard self.segment_at(moment.cycle(), slot)
+        is Scaled(rate_num=pieces, offset~, ..) else {
+        abort("not an order of time")
+      }
+      moment.try_move(offset, pieces~)
+    }
+  }
+  guard fits else { raise TimeOverflow }
+}
+
+///|
 fn TimeSegment::convert_span(
   self : TimeSegment,
   span : @time.Span,
@@ -274,6 +352,8 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
         children.lcm(Period::one())
       }
     (_, None) => None
+    // Each child has its own number of cycles; see `period_of`.
+    (Turns(_), children) => children
     (Affine(at), Some(children)) =>
       Some(Period::{ cycles: children.cycles.div_checked(at.rate.factor), }) catch {
         _ => None
@@ -282,6 +362,39 @@ fn TimeMap::period(self : TimeMap, children : Period?) -> Period? {
     (RotateCycles(cycles), Some(children)) =>
       children.lcm(Period::whole(cycles))
   }
+}
+
+///|
+/// `convert` what is known of each child from the cycles of its turn and those of a lap. In
+/// all other maps the children share one clock.
+fn[T] TimeMap::of_turns(
+  self : TimeMap,
+  children : Iter[T],
+  convert : (T, @time.CycleCount, @time.CycleCount) -> T,
+) -> Iter[T] {
+  guard self is Turns(bounds) else { return children }
+  let lap = cycles_between(0L, bounds[bounds.length() - 1])
+  children.mapi((i, child) => {
+    convert(child, cycles_between(bounds[i], bounds[i + 1]), lap)
+  })
+}
+
+///|
+/// The length after which the mapped pattern repeats, given the period of each child.
+fn TimeMap::period_of(self : TimeMap, children : Iter[Period?]) -> Period? {
+  let children = self.of_turns(children, (period, cycles, lap) => {
+    period.bind(p => p.in_turn(cycles, lap~))
+  })
+  self.period(periods_lcm(children))
+}
+
+///|
+/// How the mapped pattern repeats, given how each child does.
+fn TimeMap::repeat_of(self : TimeMap, children : Iter[Repeat]) -> Repeat {
+  let children = self.of_turns(children, (repeat, cycles, lap) => {
+    repeat.in_turn(cycles, lap~)
+  })
+  self.repeat(Repeat::all(children))
 }
 
 ///|
@@ -374,13 +487,15 @@ fn[A] TimeMap::query_into(
             lo = hi
           }
         }
-        _ =>
+        _ => {
+          let slot = self.slot_at(position(overlap.start), After)
           append_mapped_events(
             result,
-            children[0],
+            children[self.child_index(slot)],
             overlap,
-            self.segment_at(cycle, 0),
+            self.segment_at(cycle, slot),
           )
+        }
       }
     }
     cycle = next

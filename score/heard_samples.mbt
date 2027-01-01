@@ -196,6 +196,7 @@ fn[A] eval_upper_tree_structure(
     Stack([only]) => only
     Stack(items) => @pattern.stack(items.iter().collect())
     Weighted(slots) => @pattern.sequence_weighted(slots)
+    Turns(turns) => @pattern.in_turn(turns)
     Reverse(item) => item.rev()
     Fast(item, scale) => item.fast(scale)
     Slow(item, scale) => item.slow(scale)
@@ -577,6 +578,10 @@ pub fn PatternExpr::each_heard_sample_at(
           Combine(Weighted(slots)) if !outer.has_time_transform =>
             for child in slots.members() {
               collect_heard(child, outer)
+            }
+          Combine(Turns(turns)) if !outer.has_time_transform =>
+            for part in turns.parts {
+              collect_heard(part, outer)
             }
           Combine(Every(base, changed, cycles)) if !outer.has_time_transform => {
             if cycles.count != 1 {

@@ -20,7 +20,7 @@ $ shown() { "$@" >"$TMPDIR/shown" 2>&1; code=$?; sed "s|$TMPDIR|TMP|g" "$TMPDIR/
 Without a score, the command says how it is used and what a score can play.
 
 ```mooncram
-$ moondsp --help | head -n 45
+$ moondsp --help | head -n 46
 Usage: moondsp [options] <score>
 
 Say what is wrong with a score, how near it is to the limits of live playback, and how it sounds. Nothing is played aloud.
@@ -58,6 +58,7 @@ Patterns. a + b plays both, and let name = a; gives one a name for later:
   chord("chords")    play chords by name (harmony)
   silence()          play nothing (rest, pause)
   stack(pattern, …)  play patterns together, as a + b does (layers)
+  cat(pattern, …)    play patterns in turn, one cycle each, or as many as the number before one says (fill, phrase, arrangement)
 
 Inside the quotes, with any names in place of these:
   bd sd        one after the other: the steps share the cycle evenly

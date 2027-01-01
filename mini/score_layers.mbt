@@ -144,6 +144,7 @@ fn outermost_stack(
           | Effect(_),
         ) => find(child)
         Stack(_)
+        | Cat(_)
         | Sounds(_)
         | Notes(_, ..)
         | Chords(_)

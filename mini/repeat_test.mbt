@@ -92,6 +92,12 @@ test "a pattern says when its changes end and how it repeats" {
           "stack(s(\"bd*4\"), note(\"C4 E4 G4\").slow(3).fadeIn(4))",
           Some((4, 3)),
         ),
+        // A part that fades gets all of its fade, wherever in the lap it is.
+        ("cat(note(\"C4*2\").fadeIn(4), note(\"D4\"))", Some((8, 2))),
+        (
+          "cat(10, note(\"D4\"), note(\"C4*4\").fadeIn(0.5)).early(6)",
+          Some((5, 11)),
+        ),
         // Random choice, frozen by loopCycle or by a certain outcome.
         ("s(\"hh*8\").degradeBy(0.5)", None),
         ("note(\"C4 E4 G4 A4\").scramble(4, 0.5)", None),

@@ -196,6 +196,20 @@ priv enum Slots[T] {
 }
 
 ///|
+/// `members`, each in the slots that `weight` gives it.
+fn[T] Slots::of(
+  members : Array[T],
+  weight : (T) -> @pattern.SlotWeight,
+) -> Slots[T] {
+  let slots = members.map(each => (each, weight(each)))
+  match slots {
+    [first, .. rest] if slots.any(slot => slot.1 != @pattern.SlotWeight::one()) =>
+      Relative(@pattern.WeightedSlots::of(first, rest))
+    _ => Equal(members)
+  }
+}
+
+///|
 /// In written order.
 fn[T] Slots::members(self : Slots[T]) -> Array[T] {
   match self {
@@ -231,16 +245,6 @@ priv enum SlotLength {
   CycleShare
   /// `<a b>`: every slot is a cycle of its own.
   WholeCycle
-}
-
-///|
-/// The cycles that `slots` last together. Everything that differs in time
-/// between `[a b]` and `<a b>` follows from this number.
-fn[T] SlotLength::cycles_of(self : SlotLength, slots : Slots[T]) -> Int32 {
-  match self {
-    CycleShare => 1
-    WholeCycle => slots.count()
-  }
 }
 
 ///|
@@ -587,22 +591,6 @@ fn[W] NotationParser::parse_layers(
 }
 
 ///|
-/// `before`, each taking one slot, then `step`; raises `InvalidWeightedSlots`
-/// when their weights add up to more than a weighted sequence allows.
-fn[W] weighted_slots(
-  before : Array[NotationStep[W]],
-  step : NotationStep[W],
-) -> @pattern.WeightedSlots[NotationStep[W]] raise @pattern.InvalidWeightedSlots {
-  let steps = before.copy()
-  steps.push(step)
-  let mut slots = @pattern.WeightedSlots::of(steps[0], steps[0].slots())
-  for next in steps[1:] {
-    slots = slots.then(next, next.slots())
-  }
-  slots
-}
-
-///|
 /// Past the step just read, to where the next one can begin.
 fn continue_layer(cursor : NotationCursor) -> Unit raise SourceProblem {
   cursor.require_step_boundary()
@@ -617,9 +605,7 @@ fn[W] NotationParser::parse_layer(
   let cursor = self.cursor
   cursor.skip_spaces()
   let start = cursor.pos
-  let equal : Array[NotationStep[W]] = []
-  // From the first step with a weight other than one.
-  let mut weighted : @pattern.WeightedSlots[NotationStep[W]]? = None
+  let steps : Array[NotationStep[W]] = []
   while !cursor.ends_layer() {
     let step_start = cursor.pos
     if self.vocabulary.allow_ties && cursor.next_is('-') {
@@ -660,29 +646,9 @@ fn[W] NotationParser::parse_layer(
         cursor.skip_spaces()
       }
     }
-    if weighted is None && step.slots() == @pattern.SlotWeight::one() {
-      equal.push(step)
-      continue
-    }
-    let next = try {
-      match weighted {
-        // The steps before it each take one slot.
-        None => weighted_slots(equal, step)
-        Some(slots) => slots.then(step, step.slots())
-      }
-    } catch {
-      _ =>
-        raise cursor.mistake(
-          step_start,
-          "relative durations in one layer must add up to at most \{@pattern.WEIGHTED_SLOTS_TOTAL_LIMIT}",
-        )
-    }
-    weighted = Some(next)
+    steps.push(step)
   }
-  let steps = match weighted {
-    Some(slots) => Slots::Relative(slots)
-    None => Equal(equal)
-  }
+  let steps = Slots::of(steps, NotationStep::slots)
   guard steps.count() > 0 else {
     raise cursor.mistake(cursor.pos, "expected at least one element in layer")
   }

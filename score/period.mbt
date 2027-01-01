@@ -112,6 +112,19 @@ fn EntryPeriod::scaled_by(
 }
 
 ///|
+fn EntryPeriod::in_turn(
+  self : EntryPeriod,
+  cycles : @time.CycleCount,
+  lap~ : @time.CycleCount,
+) -> EntryPeriod {
+  match self {
+    Silent => Silent
+    Irregular => Irregular
+    Every(period) => EntryPeriod::from_option(period.in_turn(cycles, lap~))
+  }
+}
+
+///|
 fn EntryPeriod::to_period(self : EntryPeriod) -> @pattern.Period? {
   match self {
     Silent => Some(@pattern.Period::one())
@@ -143,6 +156,11 @@ fn structure_entry_period(
         combine_all(members[:], empty=Silent).aligned_to(@pattern.Period::one())
       }
     }
+    Turns(turns) =>
+      combine_all(
+        turns.with_cycles((part, cycles) => part.in_turn(cycles, lap=turns.lap)),
+        empty=Silent,
+      )
     Reverse(child) => child.aligned_to(@pattern.Period::one())
     Fast(child, scale) => child.scaled_by(scale)
     Slow(child, scale) => child.scaled_by(scale.inverse())
@@ -247,7 +265,8 @@ fn fit_to_cycle_slots(slots : ArrayView[Repetition]) -> Repetition {
   if slots.is_empty() {
     Silent
   } else {
-    Repetition::one_cycle() & combine_all(slots, empty=Silent)
+    Repetition::one_cycle() &
+    combine_all(slots, empty=Silent).map(@pattern.Repeat::settled_with_cycle)
   }
 }
 
@@ -258,6 +277,13 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
     Sequence(children) => fit_to_cycle_slots(children[:])
     Stack(children) => combine_all(children[:], empty=Silent)
     Weighted(slots) => fit_to_cycle_slots(slots.members()[:])
+    Turns(turns) =>
+      combine_all(
+        turns.with_cycles((part, cycles) => {
+          part.map(r => r.in_turn(cycles, lap=turns.lap))
+        }),
+        empty=Silent,
+      )
     Reverse(child) => child.map(r => r.aligned_to(@pattern.Period::one()))
     Fast(child, scale) => child.map(r => r.scaled_by(scale))
     Slow(child, scale) => child.map(r => r.scaled_by(scale.inverse()))
@@ -280,7 +306,7 @@ fn structure_repetition(structure : PatternStructure[Repetition]) -> Repetition 
       if rhythm.is_silent() {
         Silent
       } else {
-        Repetition::one_cycle() & child
+        fit_to_cycle_slots([child])
       }
     Degrade(child, probability, _) =>
       if probability.value == 0.0 || probability.value == 1.0 {
@@ -490,6 +516,8 @@ fn structure_loop_summary(
         { whole, members, }
       }
     }
+    Turns(turns) =>
+      LoopSummary::single(turns.map(part => part.whole).cycles_to_repeat())
     Reverse(child) =>
       if child.members.is_empty() {
         child

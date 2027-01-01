@@ -922,11 +922,11 @@ test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stay
 }
 
 ///|
-/// Each layer costs 448 block reads: 2 notes × 14 controls × 16. A control is one, and it is
-/// read on its clock, through all 15 that move it.
+/// Each layer costs 448 block reads: 2 notes × 14 controls × 16. A control is one, its signal
+/// another, and it is read on its clock, through all 14 that move it.
 fn pad_stack(layers : Int32) -> String {
   let layers = Array::make(layers, "note(\"C4\").s(\"pad\")").join(" + ")
-  "(\{layers})" + ".pan(0)".repeat(14) + ".late(1)".repeat(15)
+  "(\{layers})" + ".attack(sine)".repeat(14) + ".late(1)".repeat(14)
 }
 
 ///|

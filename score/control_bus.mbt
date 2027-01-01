@@ -93,6 +93,7 @@ fn compile_control_structure(
     Sequence(children) => @pattern.ControlSignal::sequence(children[:])
     Weighted(slots) =>
       @pattern.ControlSignal::weighted(slots.members(), slots.weights())
+    Turns(turns) => @pattern.ControlSignal::in_turn(turns)
     Stack([only]) => only
     Stack(children) => @pattern.ControlSignal::stack(children[:])
     Fast(child, scale) => child.fast(scale)
@@ -121,6 +122,7 @@ fn structure_is_silence(structure : PatternStructure[Bool]) -> Bool {
   match structure {
     Silence => true
     Sequence(children) => children.is_empty() || children.all(s => s)
+    Turns(turns) => turns.parts.all(s => s)
     Weighted(slots) => {
       let members = slots.members()
       members.is_empty() || members.all(s => s)
@@ -172,6 +174,14 @@ fn[A] map_structure_signals(
         }),
       )
     }
+    Turns(turns) =>
+      Turns(
+        turns.mapi((index, part) => {
+          map_signal(part, s => {
+            @pattern.ControlSignal::one_turn(turns, index, s)
+          })
+        }),
+      )
     Fast(child, scale) => Fast(map_signal(child, s => s.fast(scale)), scale)
     Slow(child, scale) => Slow(map_signal(child, s => s.slow(scale)), scale)
     Reverse(child) => Reverse(map_signal(child, s => s.reverse()))
@@ -222,6 +232,7 @@ fn structure_buses(structure : PatternStructure[BusSummary]) -> BusSummary {
     Silence => { is_silence: true, buses: [], }
     Sequence(children) => merge_bus_summaries(children[:])
     Weighted(slots) => merge_bus_summaries(slots.members())
+    Turns(turns) => merge_bus_summaries(turns.parts[:])
     Stack([only]) => only
     Stack(children) => merge_bus_summaries(children[:])
     Fast(child, _)

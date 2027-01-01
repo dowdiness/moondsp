@@ -90,6 +90,37 @@ pub fn Repeat::aligned_to(self : Repeat, grid : Period) -> Repeat {
 }
 
 ///|
+/// Of a step that plays in some part of each cycle. By the end of the cycle the change has
+/// finished, wherever in the cycle the step is.
+#internal(score_compilation)
+pub fn Repeat::settled_with_cycle(self : Repeat) -> Repeat {
+  guard self.settles is At(end) else { return self }
+  let whole = Settling::from(() => @time.Rational::from_int64(end.ceil()))
+  { ..self, settles: whole, }
+}
+
+///|
+/// Of a part that plays `cycles` of its own in each `lap`.
+#internal(score_compilation)
+pub fn Repeat::in_turn(
+  self : Repeat,
+  cycles : @time.CycleCount,
+  lap~ : @time.CycleCount,
+) -> Repeat {
+  let { settles, .. } = self
+    .scaled_by(TimeScale::whole(cycles))
+    .settled_with_cycle()
+    .scaled_by(TimeScale::whole(lap).inverse())
+  let then = match self.then {
+    Repeats(period) => Continuation::of(period.in_turn(cycles, lap~))
+    // The turns themselves repeat.
+    Steady => Repeats(Period::whole(lap))
+    Varies => Varies
+  }
+  { settles, then, }
+}
+
+///|
 pub fn Repeat::scaled_by(self : Repeat, scale : TimeScale) -> Repeat {
   let settles = match self.settles {
     At(end) => Settling::from(() => end.div_checked(scale.factor))
@@ -148,19 +179,22 @@ fn Repeat::from_start(self : Repeat) -> Period? {
 }
 
 ///|
-/// A one-shot reads its age, which only an affine map scales. Everything else
-/// reads its position, which every map moves.
+/// A one-shot reads how far its pattern has come, and that is not changed by a map that
+/// only changes the order of time. Everything else reads its position, which every map
+/// moves.
 fn TimeMap::repeat(self : TimeMap, inner : Repeat) -> Repeat {
   let settles = match (self, inner.settles) {
     (Affine(at), At(end)) =>
       Settling::from(() => {
         end.div_checked(at.rate.factor).add_checked(at.origin)
       })
+    (Slots(_), _) => inner.settled_with_cycle().settles
     (_, settles) => settles
   }
   let then = match (self, inner.then) {
     (Slots(_), Steady) => Repeats(Period::one())
     (_, Steady) => Steady
+    (Turns(_), then) => then
     (LoopCycles(_), _) => Continuation::of(self.period(None))
     (ScrambleSlots(scramble), Repeats(_)) if !scramble.is_identity() => Varies
     (_, Repeats(p)) => Continuation::of(self.period(Some(p)))

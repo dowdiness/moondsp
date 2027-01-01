@@ -18,6 +18,8 @@ pub(all) enum Operation {
   Stack
   Sequence
   Weighted
+  /// Each child plays some of its own cycles in turn.
+  Turns
   Fast
   Rev
   Euclid
@@ -55,6 +57,7 @@ let operations : FixedArray[Operation] = [
   Stack,
   Sequence,
   Weighted,
+  Turns,
   Fast,
   Rev,
   Euclid,
@@ -202,7 +205,7 @@ pub fn Node::reference_serial(
   image.long(self.values(children=1) + 2 * i)
 }
 
-// Steps, of a `Sequence`, a `Weighted` or a `Euclid`.
+// Steps, of a `Sequence`, a `Weighted`, a `Turns` or a `Euclid`.
 
 ///|
 pub fn Node::step_count(self : Node, image : ScoreImage) -> Int32 {
@@ -216,7 +219,7 @@ pub fn Node::step_count(self : Node, image : ScoreImage) -> Int32 {
 ///|
 pub fn Node::step_ends(self : Node, image : ScoreImage) -> StepEnds {
   StepEnds(
-    if self.operation(image) is Weighted {
+    if self.operation(image) is (Weighted | Turns) {
       self.values(children=self.child_count(image))
     } else {
       0
@@ -226,7 +229,7 @@ pub fn Node::step_ends(self : Node, image : ScoreImage) -> StepEnds {
 
 ///|
 /// Where a score has the end of each step, as the sum of the weights up to it, or 0 if
-/// every step has the weight 1.
+/// every step has the weight 1. Those of a `Turns` are cycles.
 pub(all) struct StepEnds(Int32)
 
 ///|

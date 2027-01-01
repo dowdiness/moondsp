@@ -37,6 +37,10 @@ const MAX_VM_CONTROL_DEPTH : Int32 = 64
 const MAX_VM_REFERENCE_DEPTH : Int32 = 64
 
 ///|
+/// How many changes of the clock can lie between the root and a note or a control.
+const MAX_VM_CLOCK_DEPTH : Int32 = 128
+
+///|
 const MAX_VM_POINT_MATCHES : Int32 = 64
 
 ///|
@@ -61,14 +65,27 @@ const BODY_CONTROL_POOL_CAPACITY : Int32 = 512
 const BODY_REFERENCE_POOL_CAPACITY : Int32 = 256
 
 ///|
-const CLOCK_TRAIL_CAPACITY : Int32 = 256
+/// For the way to an event, the one to a body or a control that it asks for, and the one to a
+/// voice or a trigger that a body asks for.
+const CLOCK_TRAIL_CAPACITY : Int32 = 3 * MAX_VM_CLOCK_DEPTH
 
 ///|
-const BODY_CLOCK_POOL_CAPACITY : Int32 = 512
+const BODY_CLOCK_POOL_CAPACITY : Int32 = MAX_VM_POINT_MATCHES *
+  MAX_VM_CLOCK_DEPTH
 
 ///|
 /// Zero-cost unboxed index newtypes for bytecode and program tables.
 priv struct InstructionId(Int32)
+
+///|
+fn InstructionId::none() -> InstructionId {
+  InstructionId(-1)
+}
+
+///|
+fn InstructionId::is_present(self : InstructionId) -> Bool {
+  self.0 >= 0
+}
 
 ///|
 priv struct SoundId(Int32)
@@ -285,8 +302,8 @@ priv struct TrailMarks {
 }
 
 ///|
-/// One non-linear (or post-non-linear) clock step recorded along a `Slice` body
-/// path so body control layers can re-map arbitrary `part.start` timestamps.
+/// One way from a clock to that of a child: `branch` of `node`. All of them from the root are
+/// recorded, so that a control can be read on its clock at any time.
 #valtype
 priv struct ClockStep {
   node : InstructionId
@@ -294,8 +311,8 @@ priv struct ClockStep {
 }
 
 ///|
-fn ClockStep::empty() -> ClockStep {
-  { node: InstructionId(0), branch: 0, }
+fn ClockStep::none() -> ClockStep {
+  { node: InstructionId::none(), branch: 0, }
 }
 
 ///|
@@ -309,6 +326,55 @@ priv struct Affine {
 ///|
 fn Affine::identity() -> Affine {
   { scale: @time.Rational::one(), offset: @time.Rational::zero(), }
+}
+
+///|
+/// Where a child is in `total`: see `@clock_grid.Moment::try_enter_step`.
+#valtype
+priv struct StepBounds {
+  start : Int64
+  end : Int64
+  total : Int64
+  by_cycles : Bool
+}
+
+///|
+/// Take `moment` to the clock of the child in this step.
+fn StepBounds::try_enter(
+  self : StepBounds,
+  moment : @clock_grid.Moment,
+) -> Bool {
+  let { start, end, total, by_cycles, } = self
+  moment.try_enter_step(start~, end~, total~, by_cycles~)
+}
+
+///|
+/// Child `index` of those that end at the weights from `weight_start` on.
+fn ScoreProgram::weighted_bounds(
+  self : ScoreProgram,
+  weight_start : Int32,
+  index : Int32,
+  total : Int32,
+  by_cycles~ : Bool,
+) -> StepBounds {
+  let ends = self.cumulative_weights
+  {
+    start: if index == 0 {
+      0L
+    } else {
+      ends[weight_start + index - 1].to_int64()
+    },
+    end: ends[weight_start + index].to_int64(),
+    total: total.to_int64(),
+    by_cycles,
+  }
+}
+
+///|
+/// One of `total` equal steps of a cycle.
+fn StepBounds::equal(index : Int32, total : Int32) -> StepBounds {
+  let start = index.to_int64()
+  { start, end: start + 1L, total: total.to_int64(), by_cycles: false, }
 }
 
 ///|
@@ -386,6 +452,7 @@ pub(all) suberror VmCompileError {
   ControlDepthExceeded(Int32)
   ReferenceDepthExceeded(Int32)
   StackDepthExceeded(Int32)
+  ClockDepthExceeded(Int32)
 }
 
 ///|
@@ -403,6 +470,8 @@ pub impl Show for VmCompileError with fn output(self, logger) {
       logger.write_string("VM reference nesting limit exceeded (\{n})")
     StackDepthExceeded(n) =>
       logger.write_string("VM frame stack depth exceeded (\{n})")
+    ClockDepthExceeded(n) =>
+      logger.write_string("VM clock nesting limit exceeded (\{n})")
   }
 }
 
@@ -423,6 +492,8 @@ priv enum Instruction {
     count~ : Int32,
     total_weight~ : Int32,
   )
+  /// The cumulative weights are the whole cycles at which the turns end in each `lap`.
+  Turns(start~ : Int32, weight_start~ : Int32, count~ : Int32, lap~ : Int32)
   Stack(start~ : Int32, count~ : Int32)
   Affine(
     child~ : InstructionId,
@@ -915,8 +986,7 @@ priv enum ControlLayerKind {
 }
 
 ///|
-/// Unified control operation recorded in exact outer-to-inner nesting order
-/// (and reused for `ModulateControl` point-query matches).
+/// Unified control operation recorded in exact outer-to-inner nesting order.
 #valtype
 priv struct ControlLayer {
   kind : ControlLayerKind
@@ -924,15 +994,14 @@ priv struct ControlLayer {
   bus : BusId
   control_root : InstructionId
   value : Double
-  time : Affine
-  age : Affine
-  clock : TrailRange
+  clocks : TrailRange
 }
 
 ///|
 fn ControlLayer::static_value(
   slots : ControlMask,
   value : Double,
+  clocks : TrailRange,
 ) -> ControlLayer {
   {
     kind: Static,
@@ -940,9 +1009,7 @@ fn ControlLayer::static_value(
     bus: BusId::none(),
     control_root: InstructionId(0),
     value,
-    time: Affine::identity(),
-    age: Affine::identity(),
-    clock: TrailRange::at(0),
+    clocks,
   }
 }
 
@@ -950,8 +1017,7 @@ fn ControlLayer::static_value(
 fn ControlLayer::signal(
   slots : ControlMask,
   bus : BusId,
-  time : Affine,
-  age : Affine,
+  clocks : TrailRange,
 ) -> ControlLayer {
   {
     kind: Signal,
@@ -959,9 +1025,7 @@ fn ControlLayer::signal(
     bus,
     control_root: InstructionId(0),
     value: 0.0,
-    time,
-    age,
-    clock: TrailRange::at(0),
+    clocks,
   }
 }
 
@@ -969,8 +1033,7 @@ fn ControlLayer::signal(
 fn ControlLayer::pattern(
   control_root : InstructionId,
   slots : ControlMask,
-  time : Affine,
-  age : Affine,
+  clocks : TrailRange,
 ) -> ControlLayer {
   {
     kind: Pattern,
@@ -978,10 +1041,16 @@ fn ControlLayer::pattern(
     bus: BusId::none(),
     control_root,
     value: 0.0,
-    time,
-    age,
-    clock: TrailRange::at(0),
+    clocks,
   }
+}
+
+///|
+/// What a control pattern gives to `slots` at the point that is asked for.
+#valtype
+priv struct ControlMatch {
+  slots : ControlMask
+  value : Double
 }
 
 ///|
@@ -989,7 +1058,7 @@ fn ControlLayer::pattern(
 priv struct RetriggerContext {
   body : InstructionId
   time : Affine
-  age : Affine
+  clocks : TrailRange
   begin_slot : ControlSlot
   end_slot : ControlSlot
   outer_ply : Int32
@@ -1000,7 +1069,7 @@ fn RetriggerContext::empty() -> RetriggerContext {
   {
     body: InstructionId(0),
     time: Affine::identity(),
-    age: Affine::identity(),
+    clocks: TrailRange::at(0),
     begin_slot: ControlSlot::none(),
     end_slot: ControlSlot::none(),
     outer_ply: 1,
@@ -1011,11 +1080,10 @@ fn RetriggerContext::empty() -> RetriggerContext {
 #valtype
 priv struct EvalFrame {
   node : InstructionId
+  /// How its clock was reached, until it is on the trail.
+  entered : ClockStep
   query : @time.Span
   time : Affine
-  age : Affine
-  clock_base_time : Affine
-  clock_base_age : Affine
   ply : Int32
   ply_reversed : Bool
   controls : TrailRange
@@ -1033,16 +1101,13 @@ fn EvalFrame::interval(
   node~ : InstructionId,
   during~ : @time.Span,
   time~ : Affine,
-  age~ : Affine,
 ) -> EvalFrame {
   let empty = TrailRange::at(0)
   {
     node,
+    entered: ClockStep::none(),
     query: during,
     time,
-    age,
-    clock_base_time: time,
-    clock_base_age: age,
     ply: 1,
     ply_reversed: false,
     controls: empty,
@@ -1062,23 +1127,21 @@ fn EvalFrame::point(
   at~ : @time.Rational,
   kind~ : QueryKind,
   time~ : Affine,
-  age~ : Affine,
+  clocks~ : TrailRange,
   marks~ : TrailMarks,
 ) -> EvalFrame {
   {
     node,
+    entered: ClockStep::none(),
     query: @time.Span(at, at),
     time,
-    age,
-    clock_base_time: time,
-    clock_base_age: age,
     ply: 1,
     ply_reversed: false,
     controls: TrailRange::at(marks.controls),
     degrades: TrailRange::at(marks.degrades),
     voices: TrailRange::at(marks.voices),
     references: TrailRange::at(marks.references),
-    clocks: TrailRange::at(marks.clocks),
+    clocks,
     retrigger: RetriggerId::none(),
     retrigger_end: marks.retriggers,
     kind,
@@ -1139,9 +1202,13 @@ struct ScoreVM {
   voice_trail : Trail[VoiceLayer]
   reference_trail : Trail[AnchorId]
   clock_trail : Trail[ClockStep]
+  /// The clock of the root, which a control is read on at `sampled_at`.
+  mut root_time : Affine
+  mut sampled_at : @time.Rational
+  moment : @clock_grid.Moment
   retrigger_trail : Trail[RetriggerContext]
   mut resolved_voice : SoundId
-  control_matches : Trail[ControlLayer]
+  control_matches : Trail[ControlMatch]
   pattern_control_values : FixedArray[Double]
   retrigger_body_events : Trail[RetriggerBodyEvent]
   body_control_pool : Trail[ControlLayer]
@@ -1157,9 +1224,12 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     node=InstructionId(0),
     during=@time.Span::cycles(0, 0),
     time=Affine::identity(),
-    age=Affine::identity(),
   )
-  let empty_control = ControlLayer::static_value(ControlMask::empty(), 0.0)
+  let empty_control = ControlLayer::static_value(
+    ControlMask::empty(),
+    0.0,
+    TrailRange::at(0),
+  )
   let empty_degrade : DegradeLayer = {
     seed: 0,
     threshold: 0UL,
@@ -1184,13 +1254,19 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
     degrade_trail: Trail::make(DEGRADE_TRAIL_CAPACITY, empty_degrade),
     voice_trail: Trail::make(VOICE_TRAIL_CAPACITY, empty_voice),
     reference_trail: Trail::make(REFERENCE_TRAIL_CAPACITY, AnchorId::none()),
-    clock_trail: Trail::make(CLOCK_TRAIL_CAPACITY, ClockStep::empty()),
+    clock_trail: Trail::make(CLOCK_TRAIL_CAPACITY, ClockStep::none()),
+    root_time: Affine::identity(),
+    sampled_at: @time.Rational::zero(),
+    moment: @clock_grid.Moment(),
     retrigger_trail: Trail::make(
       RETRIGGER_TRAIL_CAPACITY,
       RetriggerContext::empty(),
     ),
     resolved_voice: SoundId::none(),
-    control_matches: Trail::make(MAX_VM_POINT_MATCHES, empty_control),
+    control_matches: Trail::make(MAX_VM_POINT_MATCHES, {
+      slots: ControlMask::empty(),
+      value: 0.0,
+    }),
     pattern_control_values: FixedArray::make(MAX_VM_CONTROLS, 0.0),
     retrigger_body_events: Trail::make(MAX_VM_POINT_MATCHES, empty_body_event),
     body_control_pool: Trail::make(BODY_CONTROL_POOL_CAPACITY, empty_control),
@@ -1198,7 +1274,7 @@ pub fn ScoreVM::ScoreVM() -> ScoreVM {
       BODY_REFERENCE_POOL_CAPACITY,
       AnchorId::none(),
     ),
-    body_clock_pool: Trail::make(BODY_CLOCK_POOL_CAPACITY, ClockStep::empty()),
+    body_clock_pool: Trail::make(BODY_CLOCK_POOL_CAPACITY, ClockStep::none()),
     retrigger_points: Trail::make(
       MAX_VM_POINT_MATCHES * 4,
       RetriggerPoint::empty(),

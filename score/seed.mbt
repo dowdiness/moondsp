@@ -168,6 +168,13 @@ fn seed_structure(
         params~,
       )
     }
+    Turns(turns) =>
+      @identity.ContentSeed::compose(
+        "turns",
+        turns.parts.iter().collect(),
+        s => s,
+        params=turns.lengths(),
+      )
     Reverse(child) => @identity.ContentSeed::compose("rev", [child], s => s)
     Fast(child, scale) => seed_fast(child, scale)
     Slow(child, scale) => {

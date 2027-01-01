@@ -330,6 +330,17 @@ pub fn loop_offset(cycle : Int64, start : Int64, cycles : Int64) -> Int64 {
 }
 
 ///|
+/// The cycles from `earlier` to this one, or 0.0 before it, as near as a `Double` is.
+pub fn Position::since(self : Position, earlier : Position) -> Double {
+  guard self.cycle >= earlier.cycle else { return 0.0 }
+  // `UInt64` holds the distance of any two cycles.
+  let whole = (self.cycle - earlier.cycle).reinterpret_as_uint64().to_double()
+  let phase = self.num.to_double() / self.den.to_double()
+  let earlier_phase = earlier.num.to_double() / earlier.den.to_double()
+  (whole + (phase - earlier_phase)).max(0.0)
+}
+
+///|
 /// Compare phase / den with bound / total without forming a signed product.
 pub fn compare_slot(
   phase : Int64,

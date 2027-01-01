@@ -154,6 +154,10 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
       }
     Sequence(nodes) => slots(nodes)
     Weighted(weighted) => slots(weighted.members())
+    Turns(turns) => {
+      let whole = turns.map(part => part.summary.whole).cycles_to_repeat()
+      { ..unit_summary, whole, }
+    }
     Euclid(c, _) =>
       {
         ..unit_summary,
@@ -394,6 +398,7 @@ fn ScoreWriter::write_material(
       | Signal(_, _, _)
       | Sequence(_)
       | Weighted(_)
+      | Turns(_)
       | Euclid(_, _)
       | Every(_, _, _)
       | Jux(_, _)

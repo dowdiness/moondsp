@@ -123,6 +123,8 @@ fn Instruction::heard(self : Instruction) -> Heard {
     Jux(base, changed) => both(base, changed, Coverage::together)
     Sequence(nodes) => all(nodes, Continuous, Coverage::in_turn)
     Weighted(slots) => all(slots.members(), Continuous, Coverage::in_turn)
+    Turns(turns) =>
+      all(turns.parts.iter().collect(), Continuous, Coverage::in_turn)
     Every(base, changed, _) => both(base, changed, Coverage::in_turn)
     Euclid(child, rhythm) =>
       if rhythm.pulses() < rhythm.steps() {

@@ -479,14 +479,21 @@ pub(all) struct Route(Int32)
 pub let no_route : Route = Route(0)
 
 ///|
-/// The route in branch `i` of a stack, an `.every` or a `.jux`.
+/// The route in branch `i` of a stack, an `.every` or a `.jux`, or in step `i` of a
+/// sequence.
 #inline
 pub fn Route::branch(self : Route, image : ScoreImage, i : Int32) -> Route {
-  if self.0 > 0 {
+  if self.is_table() {
     Route(image[self.branch_slot(i)])
   } else {
     self
   }
+}
+
+///|
+/// Whether its notes can still be in one of several branches.
+pub fn Route::is_table(self : Route) -> Bool {
+  self.0 > 0
 }
 
 ///|
@@ -598,15 +605,17 @@ pub(all) enum ClockStands {
   Operation(Node)
   /// The branch of an `.every` that is not changed. The changed one is an `Operation`.
   PlainBranch(Node)
+  /// A step of a sequence.
+  Step(Node, Int32)
 }
 
 ///|
 pub fn clock_words(stands : ClockStands, outward~ : ClockStep) -> Array[Int32] {
-  let stands = match stands {
-    Operation(node) => node.0
-    PlainBranch(node) => -node.0
+  match stands {
+    Operation(node) => [outward.0, node.0]
+    PlainBranch(node) => [outward.0, -node.0]
+    Step(node, step) => [outward.0, node.0, step]
   }
-  [outward.0, stands]
 }
 
 ///|
@@ -632,6 +641,13 @@ pub fn ClockStep::node(self : ClockStep, image : ScoreImage) -> Node {
 #inline
 pub fn ClockStep::is_plain_branch(self : ClockStep, image : ScoreImage) -> Bool {
   image[self.0 + 1] < 0
+}
+
+///|
+/// Which step of a sequence it is. No other clock has one.
+#inline
+pub fn ClockStep::step(self : ClockStep, image : ScoreImage) -> Int32 {
+  image[self.0 + 2]
 }
 
 ///|

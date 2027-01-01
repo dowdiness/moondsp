@@ -168,6 +168,7 @@ fn ScoreQuery::find_notes(
     Shift => self.find_shifted(image, node, window, route, layers, depth)
     Rev => self.find_mirrored(image, node, window, route, layers, depth)
     Iter => self.find_rotated(image, node, window, route, layers, depth)
+    Turns => self.find_turns(image, node, window, route, depth)
     LoopCycle => self.find_looped(image, node, window, route, layers, depth)
     Scramble => self.find_scrambled(image, node, window, route, layers, depth)
     Ply => self.find_repeated(image, node, window, route, layers, depth)
@@ -309,7 +310,7 @@ fn ScoreQuery::find_steps(
         image,
         child,
         in_step,
-        route,
+        route.branch(image, step),
         every_layer,
         depth + 2,
         rate_num=total,
@@ -426,6 +427,43 @@ fn ScoreQuery::find_rotated(
       rate_den=pieces,
       offset=rotation(cycle, pieces),
       anchor=cycle,
+    )
+  }
+}
+
+///|
+/// One child plays in each cycle, on a clock that stands still in the other ones.
+fn ScoreQuery::find_turns(
+  self : ScoreQuery,
+  image : ScoreImage,
+  turns : Node,
+  window : Window,
+  route : Route,
+  depth : Int32,
+) -> Unit {
+  let ends = turns.step_ends(image)
+  let lap = ends.end(image, turns.step_count(image) - 1).to_int64()
+  let in_cycle = self.windows[depth]
+  for cycle in window.first_cycle()..<=window.last_cycle() {
+    in_cycle.take_cycle(window, cycle)
+    let step = turns.turn_in_cycle(image, cycle)
+    let own_cycle = @clock_grid.cycle_in_turn(
+      cycle,
+      start=ends.start(image, step).to_int64(),
+      end=ends.end(image, step).to_int64(),
+      lap~,
+    )
+    self.find_at_rate(
+      image,
+      turns.child(image, step),
+      in_cycle,
+      route.branch(image, step),
+      every_layer,
+      depth + 2,
+      rate_num=1L,
+      rate_den=1L,
+      offset=own_cycle - cycle,
+      anchor=0L,
     )
   }
 }

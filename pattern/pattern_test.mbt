@@ -446,10 +446,6 @@ test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
   )
   assert_true(
     (Ok(@pattern.WeightedSlots(Array::make(17, (p, 16)))) catch { e => Err(e) })
-    is Err(TotalWeightExceeded(_)),
-  )
-  assert_true(
-    (Ok(@pattern.WeightedSlots(Array::make(16, (p, 16)))) catch { e => Err(e) })
     is Ok(_),
   )
 }

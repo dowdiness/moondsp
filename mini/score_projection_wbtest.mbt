@@ -276,4 +276,15 @@ test "multi-layer projected loop periods match authored order" {
     @time.Rational(1L, 3L),
     @time.Rational::from_int(5),
   ])
+  // Parts in turn repeat when each has played a whole number of its own periods.
+  for
+    row in [
+      ("cat(note(\"c4\"), note(\"d4\"))", 2),
+      ("cat(3, note(\"<c4 d4>\"), note(\"g4\"))", 8),
+      ("cat(2, note(\"<c4 d4>\"), note(\"g4\"))", 3),
+      ("cat(note(\"c4*3\").slow(2), note(\"<c4 d4 e4>\"))", 12),
+    ] {
+    let (text, cycles) = row
+    assert_eq(loop_periods(text), [@time.Rational::from_int(cycles)], msg=text)
+  }
 }

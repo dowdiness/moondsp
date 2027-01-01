@@ -259,6 +259,8 @@ priv enum TimeGeom {
   ScrambleSlots(slots~ : Int32)
   UniformSlots(count~ : Int32)
   WeightedSlots(weights~ : Array[Int32])
+  /// Each child plays in some whole cycles of each `lap`.
+  WholeTurns(lap~ : @time.CycleCount)
 }
 
 ///|
@@ -391,6 +393,10 @@ fn TimeGeom::transform_magnitude(
       let end = span.end().max(1L).to_double()
       { num: 1.0, den: child.den, abs: child.abs.max(child.num * end), }
     }
+    // A child is in no later cycle of its own than the clock outside, and a query is cut at
+    // the end of a turn.
+    WholeTurns(lap~) =>
+      { ..child, abs: child.abs.max(child.num * lap.count.to_double()), }
     RotateCycles(count~) => child.scale_uniform(count.to_double())
     ScrambleSlots(slots~) => child.scale_uniform(slots.to_double())
     UniformSlots(count~) => { ..child, num: child.num * count.to_double(), }
@@ -455,6 +461,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
     }
     MirrorCycles => pieces([(children[0], 1.0)], true, true)
     LoopCycles(_) => pieces([(children[0], 1.0)], true, false)
+    WholeTurns(_) => pieces(children.map(child => (child, 1.0)), true, false)
     ScrambleSlots(slots~) => {
       let n = slots.to_double()
       let child = children[0]
@@ -788,6 +795,16 @@ fn NodeCost::slot(
   child : NodeCost,
 ) -> NodeCost {
   slot_node_cost(total_weight, weight, total_weight / weight, child).layers(2)
+}
+
+///|
+/// Parts that play in turn, each in whole cycles of `lap`. One of them alone costs what it
+/// does there while the others are silent.
+fn NodeCost::in_turn(
+  parts : Array[NodeCost],
+  lap : @time.CycleCount,
+) -> NodeCost {
+  WholeTurns(lap~).cost(shift_sibling_costs(parts)).layers(2)
 }
 
 ///|

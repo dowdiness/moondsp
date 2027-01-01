@@ -38,7 +38,6 @@ pub using @core {
   notes_made,
   deepest_visit,
   control_visits,
-  age,
   position,
   position_in_cycle,
   onset_numerator,
