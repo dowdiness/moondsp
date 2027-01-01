@@ -49,6 +49,7 @@ pub using @dsp {
   type FractionalDelaySamples,
   type FeedbackAmount,
   type StereoReverb,
+  type MonoReverb,
   type StereoDelay,
   type StereoDelayConfig,
   type MasterDynamics,

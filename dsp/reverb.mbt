@@ -29,15 +29,24 @@ fn ReverbComb::ReverbComb(
   decay_seconds : Double,
   damping : Double,
 ) -> ReverbComb {
-  let delay_seconds = size.to_double() / sample_rate
-  let feedback = @math.pow(0.001, delay_seconds / decay_seconds)
   {
     buffer: FixedArray::make(size, 0.0),
     position: 0,
-    feedback,
+    feedback: reverb_feedback(size, sample_rate, decay_seconds),
     damping,
     filter_state: 0.0,
   }
+}
+
+///|
+/// What a loop of `size` samples keeps each time, to fall by 60 dB in `decay_seconds`.
+fn reverb_feedback(
+  size : Int32,
+  sample_rate : Double,
+  decay_seconds : Double,
+) -> Double {
+  let delay_seconds = size.to_double() / sample_rate
+  @math.pow(0.001, delay_seconds / decay_seconds)
 }
 
 ///|
@@ -171,6 +180,17 @@ fn reverb_scaled_delay(base : Int32, sample_rate : Double) -> Int32 {
 }
 
 ///|
+fn check_room(
+  decay_seconds : Double,
+  damping : Double,
+) -> Unit raise DspValueError {
+  guard decay_seconds >= 0.2 && decay_seconds <= 20.0 else {
+    raise InvalidDecayTime(decay_seconds)
+  }
+  guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
+}
+
+///|
 /// Build a stereo reverb scaled to `sample_rate`.
 ///
 /// Each scaled delay line is bounded to at most 1,048,576 samples, which
@@ -182,10 +202,7 @@ pub fn StereoReverb::StereoReverb(
   decay_seconds~ : Double = REVERB_DEFAULT_DECAY_SECONDS,
   damping~ : Double = REVERB_DEFAULT_DAMPING,
 ) -> StereoReverb raise DspValueError {
-  guard decay_seconds >= 0.2 && decay_seconds <= 20.0 else {
-    raise InvalidDecayTime(decay_seconds)
-  }
-  guard damping >= 0.0 && damping <= 0.95 else { raise InvalidDamping(damping) }
+  check_room(decay_seconds, damping)
   let rate = sample_rate.hz
   let stereo_spread_i64 = reverb_scaled_delay_i64(REVERB_STEREO_SPREAD, rate)
   let longest = comb_tunings[comb_tunings.length() - 1]
