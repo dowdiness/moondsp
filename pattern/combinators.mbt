@@ -189,17 +189,6 @@ pub fn[A] Pat::euclid(self : Pat[A], rhythm : @rhythm.Rhythm) -> Pat[A] {
 }
 
 ///|
-/// Whether a drop with this probability leaves the event that starts at `onset`.
-fn Probability::spares(
-  self : Probability,
-  onset : @time.Rational,
-  seed~ : Int32,
-) -> Bool {
-  @random.draw_pair_u53(seed~, first=onset.numerator, second=onset.denominator) >=
-  self.u53_threshold()
-}
-
-///|
 /// Drop each event with probability `p`. The drop decision is deterministic
 /// per `(event.whole.start, seed)` so multiple queries of the same arc
 /// produce identical event sets.
@@ -214,6 +203,7 @@ pub fn[A] Pat::degrade_by(
   seed~ : Int32 = 42,
 ) -> Pat[A] {
   guard !(self.shape is Silence) else { return self }
+  let threshold = p.u53_threshold()
   let inner = self
   make_pat(
     (arc, out) => {
@@ -226,7 +216,12 @@ pub fn[A] Pat::degrade_by(
           Some(w) => w.start
           None => ev.part.start
         }
-        if p.spares(key, seed~) {
+        if @random.draw_pair_u53(
+            seed~,
+            first=key.numerator,
+            second=key.denominator,
+          ) >=
+          threshold {
           if write != i {
             out[write] = ev
           }

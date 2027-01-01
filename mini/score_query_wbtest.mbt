@@ -357,6 +357,30 @@ test "backward subdivision preserves simultaneous rows, references and point sel
 }
 
 ///|
+test "property: a player finds the events that a reader tells" {
+  let mut compared = 0
+  @qc.quick_check_fn_error(
+    fn(case : ParityPatternCase) raise {
+      let source = case.to_source()
+      // A player has limits that a reader does not have.
+      let is_playable = try finish_score(PlaybackInput::text(source)) catch {
+        OverLimit(_) => false
+        problem => raise problem
+      } noraise {
+        _ => true
+      }
+      if is_playable {
+        ignore(check_program(source))
+        compared += 1
+      }
+      true |> @qc.counterexample(source)
+    },
+    max_success=200,
+  )
+  assert_true(compared >= 150)
+}
+
+///|
 test "slice replaces inner boundaries and an outer bus can still override them" {
   ignore(
     check_program(

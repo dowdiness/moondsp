@@ -66,12 +66,11 @@ fn[L, A] PatternTree::play(
   self : PatternTree[L],
   leaf~ : (L) -> A,
   seed~ : (L) -> @identity.ContentSeed,
-  entered? : (A, @pattern.Way) -> A,
 ) -> @pattern.Pat[A] {
   match self {
     Leaf(value) => @pattern.Pat::pure(leaf(value))
     Combine(structure) =>
-      structure.play(child => child.play(leaf~, seed~, entered?), entered?, dropped=(
+      structure.play(child => child.play(leaf~, seed~), dropped=(
         child,
         pat,
         probability,
@@ -79,46 +78,25 @@ fn[L, A] PatternTree::play(
       ) => {
         pat.degrade_by(
           probability,
-          seed=child.drop_seed(probability, step, seed),
+          seed=drop_seed(probability, step, () => {
+            child.fold(combine=seed_structure, leaf=seed)
+          }),
         )
       })
   }
 }
 
 ///|
-/// What the steps of this tree are dropped by. A seed takes time to make, and only what can
-/// go both ways is drawn.
-fn[L] PatternTree::drop_seed(
-  self : PatternTree[L],
+/// The seed that events are dropped by. To make the seed of their `content` takes time, and
+/// only what can go both ways is drawn.
+fn drop_seed(
   probability : @pattern.Probability,
   step : Int32?,
-  leaf : (L) -> @identity.ContentSeed,
+  content : () -> @identity.ContentSeed,
 ) -> Int32 {
   if probability.is_certain() {
     0
   } else {
-    degrade_rng_seed(self.fold(combine=seed_structure, leaf~), step)
-  }
-}
-
-///|
-/// The values of a control as they play, with the draws of its seeds.
-fn PatternTree::control_signal(
-  self : PatternTree[ControlInput],
-  control : ScoreControl,
-) -> @pattern.ControlSignal {
-  match self {
-    Leaf(input) => compile_control_input(input).as_step()
-    Combine(Ply(child, count)) => child.control_signal(control).ply(count)
-    Combine(Degrade(child, probability, step)) => {
-      let seed = child.drop_seed(probability, step, input => {
-        seed_control_input(control, input)
-      })
-      child.control_signal(control).degrade_by(probability, seed~)
-    }
-    Combine(structure) =>
-      compile_control_structure(
-        structure.map(child => child.control_signal(control)),
-      )
+    degrade_rng_seed(content(), step)
   }
 }

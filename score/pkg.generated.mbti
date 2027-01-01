@@ -68,7 +68,6 @@ pub struct EvaluatedEvent {
   part : @time.Span
   value : ScoreEvent
   bound_controls : Array[@control.Control]
-  reversed : Bool
   atom : @identity.SourceAtomId?
   references : Array[ReferenceAnchor]
 }

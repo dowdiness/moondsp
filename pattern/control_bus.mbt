@@ -63,13 +63,6 @@ priv enum BusSignal {
   /// The product where both have a value, else whichever has one: nested
   /// `gain` merges.
   Product(BusSignal, BusSignal)
-  /// As one step in each cycle, for `Ply` and `Drop`. All but these last three are read at a
-  /// moment without asking for the step that plays there.
-  Step(BusSignal)
-  /// Each step is divided into so many.
-  Ply(BusSignal, PlyCount)
-  /// Steps are dropped with this probability, drawn from the seed.
-  Drop(BusSignal, Probability, seed~ : Int32)
 }
 
 ///|
@@ -106,12 +99,6 @@ fn BusSignal::eval_at(
       map.enter(entered, slot)
       children[index].eval_at(entered)
     }
-    Step(child) | Ply(child, _) => child.eval_at(moment)
-    Drop(_) =>
-      match self.steps_at(moment) {
-        [.., last] => last.value
-        [] => @control.ControlValue::absent()
-      }
     Stack(children) => {
       for i = children.length() - 1; i >= 0; i = i - 1 {
         let value = children[i].eval_at(moment)
@@ -122,90 +109,6 @@ fn BusSignal::eval_at(
       @control.ControlValue::absent()
     }
     Product(inner, outer) => inner.eval_at(moment).times(outer.eval_at(moment))
-  }
-}
-
-///|
-/// A step of a signal: where it is on the clock of the signal, and what it gives.
-priv struct SignalStep {
-  whole : @time.Span
-  value : @control.ControlValue
-}
-
-///|
-/// The steps with a value that play at `moment`.
-fn BusSignal::steps_at(
-  self : BusSignal,
-  moment : @clock_grid.Moment,
-) -> Array[SignalStep] raise QueryError {
-  match self {
-    Mapped(map, children) => {
-      let slot = map.slot_in(moment)
-      guard map.child_index(slot) is Some(index) else { return [] }
-      let segment = map.segment_at(moment.cycle(), slot)
-      let entered = moment.copy()
-      map.enter(entered, slot)
-      children[index]
-      .steps_at(entered)
-      .map(step => {
-        ..step,
-        whole: segment.convert_span(step.whole, to=Parent),
-      })
-    }
-    Stack(children) => {
-      let steps = []
-      for child in children {
-        steps.append(child.steps_at(moment))
-      }
-      steps
-    }
-    Ply(child, count) => {
-      let at = as_rational(moment.time)
-      child
-      .steps_at(moment)
-      .map(step => {
-        ..step,
-        whole: count.part_at(step.whole, at, moment.side),
-      })
-    }
-    Drop(child, probability, seed~) =>
-      child
-      .steps_at(moment)
-      .filter(step => probability.spares(step.whole.start, seed~))
-    Absent | Const(_) | Continuous(_) | Once(_) | Product(_) | Step(_) => {
-      let value = self.eval_at(moment)
-      guard !value.is_absent() else { return [] }
-      let cycle = moment.cycle()
-      let whole = @time.Span(
-        @time.Rational::from_int64(cycle),
-        @time.Rational::from_int64(cycle + 1L),
-      )
-      [{ whole, value, }]
-    }
-  }
-}
-
-///|
-/// The one of so many equal parts of `whole` that `at` is in, or ends at it if that is the
-/// `side` that is meant.
-fn PlyCount::part_at(
-  self : PlyCount,
-  whole : @time.Span,
-  at : @time.Rational,
-  side : @clock_grid.BoundarySide,
-) -> @time.Span raise QueryError {
-  try {
-    let width = whole.end
-      .sub_checked(whole.start)
-      .div_checked(@time.Rational::from_int(self.value))
-    let parts = at.sub_checked(whole.start).div_checked(width)
-    let index = if side is Before { parts.ceil() - 1L } else { parts.floor() }
-    let start = whole.start.add_checked(
-      width.mul_checked(@time.Rational::from_int64(index)),
-    )
-    @time.Span(start, start.add_checked(width))
-  } catch {
-    _ => raise TimeOverflow
   }
 }
 
@@ -221,8 +124,6 @@ fn BusSignal::repeat(self : BusSignal) -> Repeat {
       map.repeat_of(children.iter().map(child => child.repeat()))
     Stack(children) => Repeat::all(children.iter().map(c => c.repeat()))
     Product(inner, outer) => inner.repeat() & outer.repeat()
-    Step(child) | Ply(child, _) => child.repeat()
-    Drop(child, _, seed=_) => child.repeat().varying()
   }
 }
 
@@ -392,34 +293,6 @@ pub fn ControlSignal::of_child(
 }
 
 ///|
-/// As one step in each cycle, whatever changes in it.
-#internal(score_compilation)
-pub fn ControlSignal::as_step(self : ControlSignal) -> ControlSignal {
-  { signal: Step(self.signal), }
-}
-
-///|
-/// Divide each step into `count`. Only `degrade_by` can tell.
-#internal(score_compilation)
-pub fn ControlSignal::ply(
-  self : ControlSignal,
-  count : PlyCount,
-) -> ControlSignal {
-  { signal: Ply(self.signal, count), }
-}
-
-///|
-/// Drop steps as `Pat::degrade_by` drops events.
-#internal(score_compilation)
-pub fn ControlSignal::degrade_by(
-  self : ControlSignal,
-  probability : Probability,
-  seed~ : Int32,
-) -> ControlSignal {
-  { signal: Drop(self.signal, probability, seed~), }
-}
-
-///|
 #internal(score_compilation)
 pub fn ControlSignal::stack(
   children : ArrayView[ControlSignal],
@@ -488,17 +361,6 @@ pub fn ControlBus::traces_for(
     }
   }
   out
-}
-
-///|
-/// Combine an outer control signal over `self` using `nesting`.
-#internal(score_compilation)
-pub fn ControlSignal::nest(
-  self : ControlSignal,
-  nesting : @control.Nesting,
-  outer : ControlSignal,
-) -> ControlSignal {
-  { signal: nested_signal(nesting, self.signal, outer.signal), }
 }
 
 ///|

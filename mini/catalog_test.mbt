@@ -918,3 +918,46 @@ test "a broken edit keeps the signal of a sound whose input is called as a metho
     assert_eq(find(), before, msg=name)
   }
 }
+
+///|
+test "a note has the declared controls of the instrument that plays it alone" {
+  let table = @palette.ControlTableBuilder()
+  ignore(table.add("level", ownership=VoiceOnset, max=1.0, default=0.0))
+  let controls = table.finish()
+  let catalog = @palette.Catalog::standard()
+    .add_instrument("first", controls~)
+    .add_instrument("second", controls~)
+  // For each note, which instrument each control is for, and its value.
+  let levels = (text : String) => {
+    @mini.parse(text, catalog~)
+    .events()
+    .map(event => {
+      let values = []
+      event.value.controls.each((key, value) => {
+        guard key is OnsetParam(0, instrument~) else {
+          abort("only declared controls are set")
+        }
+        values.push((catalog.instruments()[instrument].sound.name(), value))
+      })
+      assert_eq(event.bound_controls.length(), values.length())
+      values
+    })
+  }
+  for
+    case in [
+      (
+        "note(\"60 62\").s(\"first\").param(\"level\", 0.5).s(\"~ second\")",
+        [[("first", 0.5)], []],
+      ),
+      (
+        "note(\"60 62\").s(\"first second\").param(\"level\", 0.5)",
+        [[("first", 0.5)], [("second", 0.5)]],
+      ),
+      (
+        "note(\"60 62\").s(\"first\").param(\"level\", 0.5).s(\"~ ping\")",
+        [[("first", 0.5)], []],
+      ),
+    ] {
+    @debug.assert_eq(levels(case.0), case.1)
+  }
+}

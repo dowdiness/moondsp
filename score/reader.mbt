@@ -51,19 +51,9 @@ pub struct EvaluatedEvent {
   /// Every control that is set around it, also where a pattern of values is silent. Those set
   /// closest to the note come first.
   bound_controls : Array[@control.Control]
-  reversed : Bool
   atom : @identity.SourceAtomId?
   /// The uses of names that it is in, from the outside in.
   references : Array[ReferenceAnchor]
-}
-
-///|
-/// What a rhythm gives to the notes that it strikes.
-#valtype
-priv struct Strike {
-  /// Where a slice of a sample begins and ends.
-  slice : (Double, Double)?
-  reversed : Bool
 }
 
 ///|
@@ -75,8 +65,8 @@ priv enum Around {
   Within(@pattern.Way, Around)
   Controlled(ReadOnlyArray[@control.Control], @pattern.ControlSignal, Around)
   Referred(ReferenceAnchor, Around)
-  /// A rhythm strikes what is inside, which has the clock that the rhythm has.
-  Struck(Strike, Around)
+  /// A slice of a sample begins and ends here. What is inside has the same clock.
+  Sliced(Double, Double, Around)
 }
 
 ///|
@@ -86,7 +76,6 @@ priv struct Surroundings {
   /// The controls of each layer, from the outside in.
   bound : Array[ReadOnlyArray[@control.Control]]
   references : Array[ReferenceAnchor]
-  reversed : Bool
 }
 
 ///|
@@ -121,18 +110,12 @@ fn Around::read_at(
   let references = []
   // False inside an `every` that plays its other pattern by now.
   let mut is_playing = true
-  let mut reversed = false
-  // A struck note goes the way that the rhythm does.
-  let mut is_struck = false
   for around = self {
     match around {
       Nothing => break
       Within(way, inner) => {
         if is_playing {
           is_playing = way.enter(moment)
-        }
-        if way.is_mirrored() && !is_struck {
-          reversed = !reversed
         }
         continue inner
       }
@@ -151,21 +134,17 @@ fn Around::read_at(
         references.push(anchor)
         continue inner
       }
-      Struck(strike, inner) => {
-        if is_playing && strike.slice is Some((begin, end)) {
+      Sliced(begin, end, inner) => {
+        if is_playing {
           bound.push([Begin, End])
           apply_inner(controls, Begin, begin)
           apply_inner(controls, End, end)
-        }
-        if !is_struck {
-          reversed = reversed != strike.reversed
-          is_struck = true
         }
         continue inner
       }
     }
   }
-  { controls, bound, references, reversed, }
+  { controls, bound, references, }
 }
 
 ///|
@@ -177,18 +156,27 @@ priv struct PlayedNote {
 }
 
 ///|
+/// Whether `key` is for what plays this note. A declared control has a key for each instrument
+/// that has one of that name.
+fn @palette.Note::takes(self : @palette.Note, key : @control.Control) -> Bool {
+  match key {
+    OnsetParam(_, instrument~) | FollowParam(_, instrument~) =>
+      self.sound.kind is Instrument && self.sound.slot == instrument
+    _ => true
+  }
+}
+
+///|
 fn PlayedNote::read(
   self : PlayedNote,
   whole : @time.Span,
   part : @time.Span,
 ) -> EvaluatedEvent raise @pattern.QueryError {
-  let { controls, bound, references, reversed, } = self.around.read_at(
-    part.start,
-  )
+  let { controls, bound, references, } = self.around.read_at(part.start)
   let bound_controls = []
   for keys in bound.rev_iter() {
     for key in keys {
-      if !bound_controls.contains(key) {
+      if self.note.takes(key) && !bound_controls.contains(key) {
         bound_controls.push(key)
       }
     }
@@ -198,10 +186,11 @@ fn PlayedNote::read(
     part,
     value: {
       note: self.note,
-      controls: @pattern.ControlMap::from_iter(controls.iter()),
+      controls: @pattern.ControlMap::from_iter(
+        controls.iter().filter(entry => self.note.takes(entry.0)),
+      ),
     },
     bound_controls,
-    reversed,
     atom: self.atom,
     references,
   }
@@ -256,12 +245,12 @@ fn NoteMaker::make(
           child,
           entered=(note, way) => { ..note, around: Within(way, note.around), },
           dropped=(inner, pat, probability, step) => {
-            let seed = if probability.is_certain() {
-              0
-            } else {
-              degrade_rng_seed(inner.content_seed(self.seeds), step)
-            }
-            pat.degrade_by(probability, seed~)
+            pat.degrade_by(
+              probability,
+              seed=drop_seed(probability, step, () => {
+                inner.content_seed(self.seeds)
+              }),
+            )
           },
         )
       Reference(node_id, inner, label~) => {
@@ -283,48 +272,33 @@ fn NoteMaker::make(
           note: { ..note.note, sound, },
         })
       }
-      Retrigger(base, source) =>
-        child(base).retrigger_structure(source.strikes(), hit=(note, strike) => {
+      Retrigger(base, Struct(rhythm)) =>
+        child(base).retrigger_structure(
+          rhythm.play(leaf=_ => (), seed=seed_struct_leaf),
+        )
+      Retrigger(base, Slice(indices, count)) => {
+        let pieces = indices.play(
+          leaf=index => {
+            let total = count.to_double()
+            (index.to_double() / total, (index + 1).to_double() / total)
+          },
+          seed=index => seed_slice_leaf(count, index),
+        )
+        child(base).retrigger_structure(pieces, hit=(note, piece) => {
           ..note,
-          around: Struck(strike, note.around),
+          around: Sliced(piece.0, piece.1, note.around),
         })
+      }
       Control(base, control, values) => {
         let keys = control.keys()
         guard !keys.is_empty() && control_tree_has_keys(values) else {
           return child(base)
         }
-        let signal = values.control_signal(control)
+        let signal = compile_control_tree(values)
         surrounded(child(base), around => Controlled(keys, signal, around))
       }
     }
   })[expr]
-}
-
-///|
-fn RetriggerSource::strikes(self : RetriggerSource) -> @pattern.Pat[Strike] {
-  let entered = (strike : Strike, way : @pattern.Way) => {
-    ..strike,
-    reversed: strike.reversed != way.is_mirrored(),
-  }
-  match self {
-    Struct(rhythm) =>
-      rhythm.play(
-        leaf=_ => { slice: None, reversed: false, },
-        seed=seed_struct_leaf,
-        entered~,
-      )
-    Slice(indices, count) =>
-      indices.play(
-        leaf=index => {
-          let total = count.to_double()
-          let begin = index.to_double() / total
-          let end = (index + 1).to_double() / total
-          { slice: Some((begin, end)), reversed: false, }
-        },
-        seed=index => seed_slice_leaf(count, index),
-        entered~,
-      )
-  }
 }
 
 ///|

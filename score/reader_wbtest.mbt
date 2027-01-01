@@ -61,7 +61,6 @@ test "an event tells its atom, its references, and its place in a song" {
     assert_eq(event.references, [
       { node_id: site, label: Some("lead"), binding: Some(binding), },
     ])
-    assert_true(event.reversed)
   }
 
   let song = ScoreReader::of_song(
@@ -146,30 +145,14 @@ test "a slice sets where the sample begins and ends" {
 }
 
 ///|
-test "a struck note goes the way of its rhythm" {
-  let directions = (body, rhythm) => {
-    ScoreReader::of_expr(PatternExpr(Retrigger(body, Struct(rhythm))))
-    .events()
-    .map(event => event.reversed)
-  }
-  let bd = test_play("bd")
-  let pulse = PatternTree::Leaf(())
-  assert_eq(directions(reversed(bd), pulse), [false])
-  assert_eq(directions(bd, Combine(Reverse(pulse))), [true])
-  assert_eq(
-    ScoreReader::of_expr(reversed(reversed(bd))).events()[0].reversed,
-    false,
-  )
-}
-
-///|
 test "jux puts the plain pattern left and the changed one right" {
   let bd = test_play("bd")
-  let events = ScoreReader::of_expr(PatternExpr(Jux(bd, reversed(bd)))).events()
-  assert_eq(
-    events.map(event => (event.value.controls.get(Pan), event.reversed)),
-    [(Some(-1.0), false), (Some(1.0), true)],
-  )
+  let changed = gained(bd, gains([0.5]))
+  let events = ScoreReader::of_expr(PatternExpr(Jux(bd, changed))).events()
+  let read = events.map(event => {
+    (event.value.controls.get(Pan), event.value.controls.get(Gain))
+  })
+  assert_eq(read, [(Some(-1.0), None), (Some(1.0), Some(0.5))])
 }
 
 ///|
@@ -300,39 +283,6 @@ test "a score of any depth is read or refused" {
 }
 
 ///|
-test "the steps of a control are repeated and dropped as notes are" {
-  // Each cycle has the steps 0.25, 0.25, 0.5, 0.5, a quarter each, and half of them are
-  // dropped.
-  let steps = PatternTree::Combine(
-    Degrade(
-      Combine(Ply(gains([0.25, 0.5]), @pattern.PlyCount(2))),
-      @pattern.Probability(0.5),
-      Some(3),
-    ),
-  )
-  let window = span_cycles(-2, 6)
-  let kept = steps.play(
-    leaf=input => if input is Value(value) { value } else { -1.0 },
-    seed=input => seed_control_input(Common(Gain), input),
-  )
-  let values : Array[Double?] = Array::make(32, None)
-  for event in kept.query(window) {
-    let quarter = event.part.start * @time.Rational::from_int(4)
-    values[quarter.floor().to_int() + 8] = Some(event.value)
-  }
-  assert_true(values[0:16].contains(None) && values[0:16].contains(Some(0.5)))
-  let expr = gained(combined(Fast(test_play("bd"), test_scale(4L, 1L))), steps)
-  assert_eq(gains_read(expr, window), values)
-  // Mirrored, a note starts where a step ends, and has the value of that step.
-  let mirrored = ScoreReader::of_expr(reversed(expr)).events(during=window)
-  mirrored.sort_by_key(event => event.whole.start)
-  assert_eq(
-    mirrored.map(event => event.value.controls.get(Gain)),
-    Array::makei(32, i => values[i / 4 * 4 + 3 - i % 4]),
-  )
-}
-
-///|
 test "a control of a pattern that plays by turns is silent in the turn of the other" {
   let by_turns = combined(
     Every(
@@ -346,22 +296,4 @@ test "a control of a pattern that plays by turns is silent in the turn of the ot
   assert_eq(gains_read(struck, span_cycles(0, 2)), [Some(0.5)])
   // The same note, read in the cycle in which the other pattern plays.
   assert_eq(gains_read(struck, span_cycles(1, 2)), [None])
-}
-
-///|
-test "a signal is dropped by whole cycles, at any speed" {
-  let saw = PatternTree::Leaf(
-    ControlInput::Signal(Saw, low=0.5, high=1.0, rate=test_scale(2L, 1L)),
-  )
-  let expr = gained(
-    combined(Fast(test_play("bd"), test_scale(4L, 1L))),
-    Combine(Degrade(saw, @pattern.Probability(0.5), Some(3))),
-  )
-  let values = gains_read(expr, span_cycles(-4, 12))
-  // Two saws in each cycle that is kept.
-  let kept : Array[Double?] = [Some(0.5), Some(0.75), Some(0.5), Some(0.75)]
-  let dropped : Array[Double?] = [None, None, None, None]
-  let cycles = values.chunks(4)
-  assert_true(cycles.all(cycle => cycle == kept || cycle == dropped))
-  assert_true(cycles.contains(kept) && cycles.contains(dropped))
 }

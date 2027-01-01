@@ -53,12 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `@score.ScoreReader(pattern).events(during=span)` takes the place of `ScoreVM` and `ScoreProgram`, which are gone with
   `EventBuffer`, `BufferedEvent`, `SignalBus`, `Pattern::compile`, `Timeline::compile` and `@mini.PlaybackInput::compile_program`.
   `Timeline::reader`, `RepeatingTimeline::reader` and `PlaybackInput::reader` make one. The events are the same. Where `.ply` repeats
-  a body of several notes, they come in another order (#892).
+  a body of several notes, they come in another order, and `bound_controls` has those set closest to the note first (#892).
+- **Breaking:** `EvaluatedEvent` has no `reversed`, which nothing read.
+- A declared control that is set over notes of several instruments, as in `note("60 62").s("first").param("level", 0.5).s("~ second")`,
+  is read only for the notes of an instrument that has it. `events` and captures gave every note the controls of all of them. What a
+  player plays was right.
 - **Breaking:** `@score.ScoreQueryError` is `TimeOverflow` or `TooLarge`, in place of `VmCompileError` and `VmQueryError`.
   Making a reader cannot fail. There is no limit on references, voices or layers of controls any more: one call refuses a score
   that is nested too deep, that plays more than 65,536 events, or that could take too much work. About 170 layers of an operation
-  are fine, and ten of `.struct` or `.slice`, for which the work is estimated high. `ScoreVM`
-  read more than thirty of those.
+  are fine, and ten of `.struct` or `.slice`, for which the work is estimated high. `ScoreVM` read more than thirty of those.
 
 ### Patterns in turn
 

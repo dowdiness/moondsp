@@ -106,15 +106,11 @@ pub impl Show for ControlMap
 
 type ControlSignal
 pub fn ControlSignal::absent() -> Self
-pub fn ControlSignal::as_step(Self) -> Self
 pub fn ControlSignal::continuous((SignalTime) -> Double, period? : Period) -> Self
-pub fn ControlSignal::degrade_by(Self, Probability, seed~ : Int32) -> Self
 pub fn ControlSignal::mapped(TimeMap, Array[Self]) -> Self
-pub fn ControlSignal::nest(Self, @control.Nesting, Self) -> Self
 pub fn ControlSignal::of_child(Self, TimeMap, Int32) -> Self
 pub fn ControlSignal::of_value(Double) -> Self
 pub fn ControlSignal::once((SignalTime) -> Double, duration? : @time.Rational) -> Self
-pub fn ControlSignal::ply(Self, PlyCount) -> Self
 pub fn ControlSignal::read_at(Self, @clock_grid.Moment) -> @value.ControlValue raise QueryError
 pub fn ControlSignal::repeat(Self) -> Repeat
 pub fn ControlSignal::stack(ArrayView[Self]) -> Self
@@ -296,7 +292,6 @@ pub fn[A, B] Turns::with_cycles(Self[A], (A, @time.CycleCount) -> B) -> Array[B]
 
 type Way
 pub fn Way::enter(Self, @clock_grid.Moment) -> Bool raise QueryError
-pub fn Way::is_mirrored(Self) -> Bool
 
 type WeightedSlots[A]
 pub fn[A] WeightedSlots::WeightedSlots(Array[(A, Int32)]) -> Self[A] raise InvalidWeightedSlots

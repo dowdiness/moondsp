@@ -520,13 +520,6 @@ struct Way {
 }
 
 ///|
-/// Whether the child plays backwards.
-#internal(score_compilation)
-pub fn Way::is_mirrored(self : Way) -> Bool {
-  self.map is MirrorCycles
-}
-
-///|
 /// Take `moment` to the clock of the child. What sounds on after its step goes on as if the
 /// step played alone. False if it is in a cycle of an `every` that another child plays.
 #internal(score_compilation)

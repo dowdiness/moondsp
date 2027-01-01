@@ -73,7 +73,8 @@ fn compile_control_input(input : ControlInput) -> @pattern.ControlSignal {
 }
 
 ///|
-/// Without the steps that are dropped: they give what they would if they played.
+/// No text drops or repeats the steps of a control. Made by hand, such a step is as if it
+/// were not.
 fn compile_control_structure(
   structure : PatternStructure[@pattern.ControlSignal],
 ) -> @pattern.ControlSignal {
