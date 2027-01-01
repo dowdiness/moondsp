@@ -435,6 +435,15 @@ fn probe_waveshaper() -> Double {
       }
     }
   }
+  let room = @dsp.MonoReverb(sample_rate) catch { _ => abort("no room") }
+  for i in 0..<400 {
+    sum += room.tick(Float::from_int(i % 40 - 20) * 0.1).to_double()
+    if i == 200 {
+      room.reset()
+    }
+  }
+  room.process_in_place(moved.mut_view())
+  sum += moved.get(63).to_double() + room.tick((0.0 : Float) / 0.0).to_double()
   let comb = @dsp.Comb(sample_rate)
   for i in 0..<400 {
     let exc : Float = if i % 100 == 0 { 1.0 } else { 0.0 }

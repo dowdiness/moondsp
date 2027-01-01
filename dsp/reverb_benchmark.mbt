@@ -46,3 +46,20 @@ test "bench/reverb/shared_stereo_128" (b : @bench.T) {
     b.keep(output)
   })
 }
+
+///|
+test "bench/reverb/mono_128" (b : @bench.T) {
+  let reverb = MonoReverb(SampleRate(REVERB_BENCH_SAMPLE_RATE))
+  let input = AudioBuffer::filled(REVERB_BENCH_BLOCK_SIZE)
+  for i in 0..<REVERB_BENCH_BLOCK_SIZE {
+    input.set(i, Float::from_int(i % 17 - 8) * 0.01)
+  }
+  let block = AudioBuffer::filled(REVERB_BENCH_BLOCK_SIZE)
+  b.bench(fn() {
+    for i in 0..<REVERB_BENCH_BLOCK_SIZE {
+      block.set(i, input.get(i))
+    }
+    reverb.process_in_place(block.mut_view())
+    b.keep(block)
+  })
+}
