@@ -29,19 +29,21 @@ test "a sine and a triangle start at 0 and go up" {
 }
 
 ///|
-test "a held value is new at the start of each cycle" {
-  let noise = @dsp.Noise(7)
-  let (a, b, c) = (noise.tick(), noise.tick(), noise.tick())
+test "a held value is new at the start of each cycle, and stays at 0 Hz" {
+  let lfo = @dsp.Lfo(RandomSteps, seed=7)
+  let heard = played(lfo, 9, step=quarter)
+  let (a, b, c) = (heard[0], heard[4], heard[8])
   assert_true(a != b && b != c)
-  assert_eq(played(@dsp.Lfo(RandomSteps, seed=7), 9, step=quarter), [
-    a, a, a, a, b, b, b, b, c,
-  ])
+  assert_eq(heard, [a, a, a, a, b, b, b, b, c])
+  let still = @dsp.PhaseStep::from_float_turns(0.0)
+  assert_eq(played(lfo, 5, step=still), [c, c, c, c, c])
 }
 
 ///|
 test "a random walk goes from 0 to one random value after the other" {
-  let noise = @dsp.Noise(7)
-  let (a, b) = (noise.tick(), noise.tick())
+  // With the same seed, these are the values that are held.
+  let held = played(@dsp.Lfo(RandomSteps, seed=7), 5, step=quarter)
+  let (a, b) = (held[0], held[4])
   // 3t² − 2t³ at a quarter, a half and three quarters of the way.
   let to = (from : Float, to : Float) => {
     let parts : Array[Float] = [0.0, 0.15625, 0.5, 0.84375]
@@ -71,11 +73,17 @@ test "another rate changes how fast an lfo goes on, not where it is" {
   let lfo = @dsp.Lfo(Triangle)
   assert_eq(played(lfo, 2, step=eighth), [0.0, 0.5])
   assert_eq(played(lfo, 2, step=quarter), [1.0, 0.0])
-  // It holds still at 0 Hz, and a rate below 0 is as one above it.
+  // It holds still at 0 Hz.
   let still = @dsp.PhaseStep::from_float_turns(0.0)
   assert_eq(played(lfo, 3, step=still), [-1.0, -1.0, -1.0])
+  // A rate below 0 is as one above it.
   let back = @dsp.PhaseStep::from_float_turns(-0.125)
-  assert_eq(played(lfo, 3, step=back), [-1.0, -0.5, 0.0])
+  for shape in shapes {
+    assert_eq(
+      played(@dsp.Lfo(shape, seed=3), 20, step=back),
+      played(@dsp.Lfo(shape, seed=3), 20, step=eighth),
+    )
+  }
 }
 
 ///|
@@ -102,19 +110,39 @@ test "prop: an lfo stays within its range at any rate" {
 test "reset starts again, a copy goes on alike, and fill is tick after tick" {
   for shape in shapes {
     let lfo = @dsp.Lfo(shape, seed=5)
-    let first = played(lfo, 20, step=eighth)
+    let first = played(lfo, 19, step=eighth)
     let copy = @dsp.Lfo(shape, seed=99)
     copy.copy_state_from(lfo)
-    let next = played(lfo, 20, step=eighth)
-    assert_eq(played(copy, 20, step=eighth), next)
+    let next = played(lfo, 19, step=eighth)
+    assert_eq(played(copy, 19, step=eighth), next)
     lfo.reset()
-    let block = @dsp.AudioBuffer::filled(20)
+    let block = @dsp.AudioBuffer::filled(19)
     lfo.fill(block.mut_view(), step=eighth)
-    assert_eq(Array::makei(20, i => block.get(i)), first)
+    assert_eq(Array::makei(19, i => block.get(i)), first)
   }
-  // Another seed, another sound.
-  assert_true(
-    played(@dsp.Lfo(RandomSteps, seed=1), 8, step=quarter) !=
-    played(@dsp.Lfo(RandomSteps, seed=2), 8, step=quarter),
-  )
+}
+
+///|
+test "seeds beside each other give values that have nothing to do with each other" {
+  let first = Array::makei(200, seed => {
+    played(
+      @dsp.Lfo(RandomSteps, seed=seed.reinterpret_as_uint()),
+      2,
+      step=@dsp.PhaseStep::from_float_turns(0.499),
+    )[0].to_double()
+  })
+  // Two independent values in [-1, 1] are 2/3 apart in the mean.
+  let mut apart = 0.0
+  for i in 1..<200 {
+    assert_true(first[i] != first[i - 1])
+    apart += (first[i] - first[i - 1]).abs() / 199.0
+  }
+  assert_true((apart - 2.0 / 3.0).abs() < 0.12)
+}
+
+///|
+test "unipolar goes from 0 to 1" {
+  assert_eq(([-1.0, -0.5, 0.0, 1.0] : Array[Float]).map(@dsp.unipolar), [
+    0.0, 0.25, 0.5, 1.0,
+  ])
 }

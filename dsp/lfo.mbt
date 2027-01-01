@@ -14,8 +14,7 @@ pub(all) enum LfoShape {
 
 ///|
 /// A wave to move something slowly, such as a cutoff or a pitch, in [-1, 1]. It is not for
-/// listening to: the corners of a triangle and the jumps of `RandomSteps` are not rounded, as
-/// those of an `Oscillator` are.
+/// listening to: the jumps of `RandomSteps` are not rounded, as those of an `Oscillator` are.
 struct Lfo {
   shape : LfoShape
   seed : UInt32
@@ -30,22 +29,41 @@ struct Lfo {
 ///|
 /// The same `seed` gives the same random values. The other shapes do not use it.
 pub fn Lfo::Lfo(shape : LfoShape, seed~ : UInt32 = 0) -> Lfo {
-  let lfo = { shape, seed, phase: 0, noise: Noise(seed), from: 0.0, to: 0.0, }
+  let lfo = {
+    shape,
+    seed,
+    phase: 0,
+    noise: Noise(scattered(seed)),
+    from: 0.0,
+    to: 0.0,
+  }
   lfo.reset()
   lfo
+}
+
+///|
+/// Another number for each seed, so that seeds beside each other, as 1, 2 and 3 for three
+/// voices, do not give values beside each other. `Noise` only adds and multiplies.
+fn scattered(seed : UInt32) -> UInt32 {
+  // The last step of MurmurHash3. It maps 0 to 0, so 1 is added.
+  let mut bits = seed + 1
+  bits = (bits ^ (bits >> 16)) * 0x85EBCA6B
+  bits = (bits ^ (bits >> 13)) * 0xC2B2AE35
+  bits ^ (bits >> 16)
 }
 
 ///|
 /// Go back to the start, also of the random values.
 pub fn Lfo::reset(self : Lfo) -> Unit {
   self.phase = 0
-  self.noise.reset(self.seed)
+  self.noise.reset(scattered(self.seed))
   self.from = if self.shape is RandomSteps { self.noise.tick() } else { 0.0 }
   self.to = self.noise.tick()
 }
 
 ///|
-/// Go on from where `source` is, which has the same shape. The two stay separate.
+/// Go on from where `source` is, which has the same shape. The two stay separate, and after a
+/// `reset` each has the random values of its own seed again.
 pub fn Lfo::copy_state_from(self : Lfo, source : Lfo) -> Unit {
   self.phase = source.phase
   self.noise.copy_state_from(source.noise)
