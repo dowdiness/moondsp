@@ -37,4 +37,5 @@ The native release command line, from start to end, at about 8,000, 32,000 and
 | brackets, or a chain of methods (nesting) | 16 ms | 17 ms | 17 ms |
 | a sound with a long sum (steps of sounds) | 726 ms, played | 9 ms | 12 ms |
 
-Not measured: the editor in a browser with a long text, and its drawing.
+In the web editor, a text of more than 30,000 characters plays and is changed while it plays, in Chromium and Firefox
+(`web/live/tests/written-sounds.spec.ts`). Most of that text is comments. Not measured: how long the editor takes to draw.
