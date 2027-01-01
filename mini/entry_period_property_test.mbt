@@ -54,6 +54,8 @@ test "the editor refuses what cannot loop, while inspection still works" {
 ///|
 let entry_period_stack_transforms : Array[String] = [
   "", ".rev()", ".slow(2)", ".iter(4)", ".ply(2)", ".degradeBy(0.3)", ".scramble(4, 0.5)",
+  ".fast(3)", ".loopCycle(0, 2)", ".every(3, slow(7))", ".jux(slow(205))", ".struct(\"x ~\")",
+  ".slice(4, \"<0 1 2>\")",
 ]
 
 ///|
