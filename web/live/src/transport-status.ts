@@ -11,6 +11,7 @@ export type TransportElements = {
   status: HTMLElement;
   tempo: HTMLElement;
   position: HTMLElement;
+  parts: HTMLElement;
   restoreScore: HTMLButtonElement;
   readiness: HTMLElement;
   changeStatus: HTMLElement;
@@ -37,6 +38,8 @@ export function writeStatus(elements: TransportElements, status: StatusView): vo
   if (status.tempoValue === null) delete e.status.dataset.tempo;
   else e.status.dataset.tempo = status.tempoValue;
   setText(e.position, status.position);
+  setText(e.parts, status.parts);
+  e.parts.hidden = !status.parts;
   setText(e.tempo, status.tempo);
   e.restoreScore.hidden = status.restoreHidden;
   e.changeStatus.dataset.tone = status.tone;

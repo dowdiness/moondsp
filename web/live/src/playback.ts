@@ -28,6 +28,7 @@ export type PlaybackView = Readonly<{
   samplePosition: number;
   mode: PlayerSnapshot["mode"];
   cyclePosition: number;
+  parts: PlayerSnapshot["parts"];
   rejectedCount: number;
   /** How often the sound broke off since audio was opened. */
   misses: number;
@@ -44,7 +45,7 @@ type Pending = {
 };
 /** The engine's latest report, or the empty state before it reports a tempo. */
 type HeldSnapshot = Omit<PlayerSnapshot, "tempo"> & Readonly<{ tempo: number | null }>;
-const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, tempo: null, samplePosition: 0, rejectedCount: 0 };
+const EMPTY: HeldSnapshot = { state: "Empty", mode: "none", cyclePosition: 0, parts: [], tempo: null, samplePosition: 0, rejectedCount: 0 };
 const NO_SAMPLES: SampleStatus = { loading: [], failed: [], overLimit: [] };
 
 /** The player's newest answer about one draft version, by receipt order. */

@@ -24,6 +24,40 @@ pub fn player_cycle_position() -> Double {
 }
 
 ///|
+/// The parts that `player_parts` found.
+let playing_parts : Ref[Array[@player.PlayingPart]] = Ref([])
+
+///|
+/// Find the parts of the song that play at the next unrendered sample, and give their number.
+/// The exports below read them, as they are written in the song.
+#export_name("player_parts")
+pub fn player_parts() -> Int32 {
+  playing_parts.val = playback_host.state
+    .player()
+    .map_or([], @player.Player::playing_parts)
+  playing_parts.val.length()
+}
+
+///|
+/// The cycle that a part is in, from 0.
+#export_name("player_part_cycle")
+pub fn player_part_cycle(index : Int32) -> Double {
+  playing_parts.val[index].cycle.to_double()
+}
+
+///|
+#export_name("player_part_id_length")
+pub fn player_part_id_length(index : Int32) -> Int32 {
+  playing_parts.val[index].id.length()
+}
+
+///|
+#export_name("player_part_id_char")
+pub fn player_part_id_char(index : Int32, at : Int32) -> Int32 {
+  playing_parts.val[index].id[at].to_int()
+}
+
+///|
 #export_name("player_rejected_count")
 pub fn player_rejected_count() -> Int32 {
   playback_host.state.player().map_or(0, @player.Player::rejected_notes)

@@ -8,7 +8,7 @@ import type { SampleStatus } from "../../sample-loader.js";
 
 export type StatusInput = Pick<PlaybackView,
   | "state" | "currentSource" | "acceptedVersion" | "draftVersion" | "inFlightVersions" | "draftStatus"
-  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "rejectedCount" | "misses">;
+  | "tempo" | "samplePosition" | "mode" | "cyclePosition" | "parts" | "rejectedCount" | "misses">;
 
 export type StatusTone = "error" | "ok" | "neutral";
 
@@ -20,6 +20,8 @@ export type StatusView = Readonly<{
   samplePosition: string;
   tempoValue: string | null;
   position: string;
+  /** Each part of the song that plays, with the cycle to write in `loopCycle`. Empty if none does. */
+  parts: string;
   tempo: string;
   action: "play" | "pause";
   actionLabel: "Play" | "Pause";
@@ -97,6 +99,7 @@ export function statusView(state: StatusInput): StatusView {
     samplePosition: String(state.samplePosition),
     tempoValue: state.tempo === null ? null : String(state.tempo),
     position: `Position: ${state.cyclePosition.toFixed(2)} cycles`,
+    parts: state.parts.map(({ id, cycle }) => `${id}: cycle ${cycle}`).join(" · "),
     tempo: state.mode === "none" || state.tempo === null ? "" : `${state.tempo} BPM`,
     action: moving ? "pause" : "play",
     actionLabel: moving ? "Pause" : "Play",

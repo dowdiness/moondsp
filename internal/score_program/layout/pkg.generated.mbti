@@ -317,6 +317,7 @@ pub fn ScoreImage::kind(Self) -> ScoreKind
 pub fn ScoreImage::long(Self, Int32) -> Int64
 pub fn ScoreImage::milli_bpm(Self) -> Int32
 pub fn ScoreImage::name_size(Self, Int32) -> Int32
+pub fn ScoreImage::name_text(Self, Int32) -> String
 pub fn ScoreImage::part(Self, Int32) -> PartRow
 pub fn ScoreImage::part_by_name(Self, Int32) -> PartRow
 pub fn ScoreImage::part_count(Self) -> Int32

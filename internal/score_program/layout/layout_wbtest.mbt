@@ -120,6 +120,7 @@ test "a song has its parts in two orders, and what each plays" {
   assert_false(played.pattern(image).route(image).innermost().exists())
   assert_eq(image.name_size(names[0]), 3)
   assert_eq(image.name_size(names[1]), 2)
+  assert_eq(names.map(name => image.name_text(name)), ["verse", "end"])
 }
 
 ///|

@@ -170,11 +170,17 @@ pub struct PlayableScore {
 pub fn PlayableScore::capture_end(Self, EndPosition) -> Bool
 pub fn PlayableScore::effects(Self) -> PlayableEffects
 pub fn PlayableScore::exchange(Self, between? : () -> Unit) -> Exchange
+pub fn PlayableScore::playing_parts(Self) -> Array[PlayingPart]
 pub fn PlayableScore::restart(Self) -> Unit
 pub fn PlayableScore::sounds(Self) -> ArrayView[PoolSpec]
 pub fn PlayableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
 pub fn PlayableScore::tempo(Self) -> @meter.Tempo
 pub fn PlayableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
+
+pub(all) struct PlayingPart {
+  id : String
+  cycle : Int64
+}
 
 pub(all) struct PoolSpec {
   name : String

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The cycle of a part
+
+- While a song plays, the playback details of the web editor say which cycle each part is in, as in `verse: cycle 5`. That is
+  the number for `.loopCycle(...)` in its section. `Player::playing_parts` and four exports of the browser package give it
+  (#726).
+
 ### A clock's block is read through the block
 
 - **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or

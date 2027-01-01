@@ -99,8 +99,8 @@ export class Transport {
     this.coming.push(report);
     if (this.playing.isPaused && this.heard) {
       // A change that comes while paused is shown at once, where the music stands.
-      const { cyclePosition, samplePosition, state } = this.heard;
-      this.hear({ ...report.snapshot, cyclePosition, samplePosition, state });
+      const { cyclePosition, parts, samplePosition, state } = this.heard;
+      this.hear({ ...report.snapshot, cyclePosition, parts, samplePosition, state });
     }
     this.listen();
   }
