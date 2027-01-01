@@ -101,7 +101,8 @@ test "past its newest sample a held capture stands still, and a loop joins its e
   write_labels(line, 0, CAPTURE + 77)
   let (oldest, newest) = (label(77), label(CAPTURE + 76))
   // The next sample is not written yet: a delay is at least 1, so the newest stays. A reader
-  // that wraps its position, as the mimium prototype does, hears the oldest there.
+  // that wraps its position, as the mimium prototype does, hears the oldest there. That one
+  // also reads whole samples only, and holds by writing back what it read, not by not writing.
   for position in [5759.0, 5759.25, 5759.5, 5760.0, 9000.0] {
     assert_eq(line.read(delay_of(position)), newest)
   }
