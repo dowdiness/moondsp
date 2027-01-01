@@ -29,8 +29,8 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
       let t = delay + dt
       let pos_t = @build.position(t.numerator, t.denominator)
       let pos_dt = @build.position(dt.numerator, dt.denominator)
-      let vm_events = program.events(during=@time.Span(dt, dt + eps))
-      guard vm_events.length() == 3 else { return false }
+      let read_events = program.events(during=@time.Span(dt, dt + eps))
+      guard read_events.length() == 3 else { return false }
       for i in 0..<3 {
         // Gain includes fadeOut(4): live entry at `delay` shifts the ramp by `delay`.
         @fixture.find_member_notes(q, mat, i, pos_t, pos_t, delay_ticks)
@@ -42,12 +42,12 @@ test "live entry shifts ramps only; shared aliases preserve their own clocks" {
         let gain_at_dt = test_read_control(q, 0, b, Gain).get()
         let pan_at_dt = test_read_control(q, 0, b, Pan).get()
         guard gain_at_t == gain_at_dt else { return false }
-        guard gain_at_dt == vm_events[i].value.controls.get(Gain) else {
+        guard gain_at_dt == read_events[i].value.controls.get(Gain) else {
           return false
         }
         // Pan is periodic `saw.slow(3)`: live entry does NOT shift it.
         guard pan_delayed == pan_unshifted else { return false }
-        guard pan_at_dt == vm_events[i].value.controls.get(Pan) else {
+        guard pan_at_dt == read_events[i].value.controls.get(Pan) else {
           return false
         }
       }

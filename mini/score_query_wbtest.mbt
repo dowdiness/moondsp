@@ -357,6 +357,16 @@ test "backward subdivision preserves simultaneous rows, references and point sel
 }
 
 ///|
+test "a struck note keeps its slice while another pattern of an every plays" {
+  for
+    text in [
+      "s(\"piano_c4\").slice(4,\"3\").every(2,rev()).struct(\"t/2\").rev()", "s(\"ping(3,8)\").every(3,slice(4,\"3 1\")).loopCycle(2,3).struct(\"t/3 t\")",
+    ] {
+    ignore(check_program(text))
+  }
+}
+
+///|
 test "property: a player finds the events that a reader tells" {
   let mut compared = 0
   @qc.quick_check_fn_error(

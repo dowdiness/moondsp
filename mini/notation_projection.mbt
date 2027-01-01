@@ -226,11 +226,7 @@ fn query_projected_events(
   let queried = reader.events(during=arc) catch {
     TimeOverflow =>
       raise Mistake(0, "notation projection exceeds the exact time range")
-    TooLarge =>
-      raise Mistake(
-        0,
-        "notation projection exceeds \{NOTATION_PROJECTION_EVENT_LIMIT} emitted events",
-      )
+    TooLarge => raise Mistake(0, "\{@score.ScoreQueryError::TooLarge}")
   }
   guard queried.length() <= NOTATION_PROJECTION_EVENT_LIMIT else {
     raise Mistake(

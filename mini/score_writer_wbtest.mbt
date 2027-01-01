@@ -339,7 +339,7 @@ test "reversed ControlPattern variants match the reader in a compiled score (#79
   for entry in cases {
     let (label, ctl) = entry
     let p = @score.note(60.0).fast(4).gain(ctl)
-    let vm_events = p.events(during~)
+    let read_events = p.events(during~)
     let (score, _) = compile_prepared_to_score(@song.from_pattern(p))
     query_window(
       q,
@@ -349,9 +349,9 @@ test "reversed ControlPattern variants match the reader in a compiled score (#79
       @time.Rational::from_int(0),
       @time.Rational::from_int(2),
     )
-    assert_eq(@build.note_count(q), vm_events.length(), msg=label)
-    for i in 0..<vm_events.length() {
-      let expected = vm_events[i].value.controls.get(Gain)
+    assert_eq(@build.note_count(q), read_events.length(), msg=label)
+    for i in 0..<read_events.length() {
+      let expected = read_events[i].value.controls.get(Gain)
       let actual = test_read_control(q, i, reader, Gain).get()
       match (expected, actual) {
         (Some(e), Some(a)) =>

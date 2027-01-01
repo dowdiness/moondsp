@@ -135,11 +135,10 @@ fn Around::read_at(
         continue inner
       }
       Sliced(begin, end, inner) => {
-        if is_playing {
-          bound.push([Begin, End])
-          apply_inner(controls, Begin, begin)
-          apply_inner(controls, End, end)
-        }
+        // The note was struck with its slice, whatever plays by now.
+        bound.push([Begin, End])
+        apply_inner(controls, Begin, begin)
+        apply_inner(controls, End, end)
         continue inner
       }
     }

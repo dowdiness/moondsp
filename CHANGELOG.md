@@ -60,8 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   player plays was right.
 - **Breaking:** `@score.ScoreQueryError` is `TimeOverflow` or `TooLarge`, in place of `VmCompileError` and `VmQueryError`.
   Making a reader cannot fail. There is no limit on references, voices or layers of controls any more: one call refuses a score
-  that is nested too deep, that plays more than 65,536 events, or that could take too much work. About 170 layers of an operation
-  are fine, and ten of `.struct` or `.slice`, for which the work is estimated high. `ScoreVM` read more than thirty of those.
+  that is nested too deep, that plays more than 65,536 events, or that could take too much work. The work is estimated before
+  reading, and the estimate grows fast where sequences, `.struct` or `.slice` are nested: 16 sequences in one another and ten of
+  the others are read, where `ScoreVM` read more. No score that a player takes is known to be refused.
 
 ### Patterns in turn
 

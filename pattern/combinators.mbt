@@ -16,22 +16,17 @@ pub fn[A] Pat::mapped(
   children : Array[Pat[A]],
   entered~ : (A, Way) -> A = (value, _) => value,
 ) -> Pat[A] {
-  if map.is_silent() {
+  if map.is_silent() || children.all(child => child.shape is Silence) {
     return Pat::silence()
   }
   if map.is_identity() {
     return children[0]
   }
   let children = children.copy()
-  let is_silent = children.all(child => child.shape is Silence)
   make_pat(
-    (arc, out) => if !is_silent { map.query_into(children, arc, out, entered) },
+    (arc, out) => map.query_into(children, arc, out, entered),
     map.period_of(children.iter().map(child => child.period)),
-    if is_silent {
-      Silence
-    } else {
-      Query
-    },
+    Query,
     repeat=map.repeat_of(children.iter().map(child => child.repeat)),
   )
 }
