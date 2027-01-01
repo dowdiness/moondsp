@@ -116,6 +116,7 @@ moon run examples/compose --target native --release
 ```
 
 See the [checked render examples](render/README.mbt.md) or [write Mini text to a WAV file](https://github.com/dowdiness/moondsp/blob/main/examples/render-to-file/README.md).
+For an instrument written in MoonBit, [render takes and find where they part](https://github.com/dowdiness/moondsp/blob/main/examples/takes/README.md).
 
 ### Run the browser editor locally
 
