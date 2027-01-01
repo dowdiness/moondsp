@@ -51,7 +51,7 @@ test "prop: an accepted score is within every budget it reports" {
         Some(uses) => {
           let budgets = Set(uses.map(use_ => use_.budget))
           budgets.length() == uses.length() &&
-          uses.length() == 12 &&
+          uses.length() == 11 &&
           uses.iter().all(use_ => use_.ratio() <= 1.0) &&
           uses.map(use_ => -use_.ratio()).is_sorted()
         }

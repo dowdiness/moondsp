@@ -81,3 +81,8 @@ The 34 that would play were timed with the shipped engine in Node, 1,500 blocks 
 The heaviest of the 116 that play today took 305 µs and 10.7 ms. Three of the 34, the heaviest, played for 5 seconds twice in Firefox and missed nothing.
 
 Unconfirmed: whether a plugin, which renders in the host's callback, can afford the same.
+
+## What was decided
+
+The count from the text no longer refuses what is played. The limits for lookups, steps and notes at once stay, and so does
+what an export is refused for. "Today" above is before that change.

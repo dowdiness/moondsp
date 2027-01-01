@@ -162,7 +162,6 @@ pub struct QueryCost {
   events : Double
   fixed_events : Double
   work : Double
-  fixed_work : Double
   depth : Int32
   magnitude : Double
 }

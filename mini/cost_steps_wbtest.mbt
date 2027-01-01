@@ -90,7 +90,7 @@ test "a call that sets several things is one step" {
   let steps = info.sources
     .step_root(None)
     .unwrap()
-    .steps(QueryWork, 1.0, @score.QueryCosts())
+    .steps(EventsPerBlock, 1.0, @score.QueryCosts())
   assert_eq(steps.map(step => step.code), [
     "s(\"bd\")", ".lpf(800, 1)", ".hpf(100, 1)",
   ])
@@ -102,7 +102,7 @@ test "a call that adds a changed copy is one step" {
     ".off(1/8, transpose(7))", ".superimpose(fast(2))", ".jux(rev())",
   ]
   for call in calls {
-    let use_ = explained("s(\"bd hh\")\{call}", QueryWork)
+    let use_ = explained("s(\"bd hh\")\{call}", EventsPerBlock)
     assert_eq(use_.steps.length(), 2)
     assert_eq(use_.steps[1].code, call)
     assert_eq(use_.steps[1].usage, use_.usage)
@@ -186,13 +186,7 @@ test "prop: the way ends at the whole, and each step before it tells something" 
   let gen = call
     .array_with_size(5)
     .zip(@cqc.elements(["pattern", "stack", "song"]))
-    .zip(
-      @cqc.elements([
-        @song.PlaybackBudget::EventsPerBlock,
-        QueryWork,
-        TimePrecision,
-      ]),
-    )
+    .zip(@cqc.elements([@song.PlaybackBudget::EventsPerBlock, TimePrecision]))
   @qc.quick_check(
     @qc.forall(gen, t => {
       let ((calls, around), budget) = t

@@ -181,15 +181,13 @@ fn blame_expr(
 }
 
 ///|
-/// What one query spends, apart from its events.
+/// How near one query comes to what no query may exceed, however long it may take.
 fn query_spendings(
   cost : @score.QueryCost,
-  work_limit~ : Double,
   time_scale~ : Double = 1.0,
-  blame~ : Blamer = blame_nothing,
+  blame~ : Blamer,
 ) -> Array[Spending] {
   [
-    Spending::of(QueryWork, cost.work, work_limit, blame),
     Spending::of(
       QueryDepth,
       cost.depth.to_double(),
@@ -206,13 +204,13 @@ fn query_spendings(
 }
 
 ///|
-/// Check whether `expr` stays within static work, depth, and time-precision
-/// budgets at `width`.
+/// Check whether `expr` can be asked for its notes outside of playback, in a window `width`
+/// cycles wide, with at most `work_limit` of work.
 #internal(mini_lowering)
 pub fn check_expr_limits(
   expr : @score.PatternExpr,
   width : Double,
-  work_limit~ : Double = PLAYBACK_WORK_LIMIT,
+  work_limit~ : Double,
   time_scale~ : Double = 1.0,
   from_cycle_start~ : Bool = false,
   anchors? : @score.SourceAnchors,
@@ -224,11 +222,16 @@ pub fn check_expr_limits(
     Some(resolve) => blame_expr(expr, width, resolve, step_root?, anchors?)
     None => blame_nothing
   }
-  refuse_over(query_spendings(cost, work_limit~, time_scale~, blame~))
+  refuse_over(
+    [
+      Spending::of(QueryWork, cost.work, work_limit, blame),
+      ..query_spendings(cost, time_scale~, blame~),
+    ],
+  )
 }
 
 ///|
-/// Bound the work of one live playback query for a looping pattern expression.
+/// Bound what one block of a looping pattern can meet.
 #internal(mini_lowering)
 pub fn check_pattern_limits(
   expr : @score.PatternExpr,
@@ -247,14 +250,14 @@ pub fn check_pattern_limits(
       MAX_EVENTS_PER_QUERY.to_double(),
       blame,
     ),
-    ..query_spendings(cost, work_limit=PLAYBACK_WORK_LIMIT, blame~),
+    ..query_spendings(cost, blame~),
   ]
   refuse_over(spendings)
   spendings
 }
 
 ///|
-/// Bound the work of one live playback query for a timeline arrangement.
+/// Bound what one block of a song can meet.
 #internal(mini_lowering)
 pub fn check_timeline_limits(
   song : @timeline.Timeline[@score.PatternExpr],
@@ -279,11 +282,11 @@ pub fn check_timeline_limits(
   let alone = [ for spending in [depth, precision] if spending is Some(s) => s ]
   refuse_over(alone)
   let together = sections.sum(song.duration(), repeating, span)
-  refuse_over(together)
+  refuse_over([together])
   [
     ..sections.placement.iter().map(PlacementGrid::to_spending),
     ..alone,
-    ..together,
+    together,
   ]
 }
 
@@ -291,7 +294,6 @@ pub fn check_timeline_limits(
 priv struct LayerCost {
   expr : @score.PatternExpr
   events : Double
-  work : Double
 }
 
 ///|
@@ -317,7 +319,6 @@ impl Add for Spend with fn add(self, other) {
 ///|
 priv struct SectionCost {
   events : Spend
-  work : Spend
   width : Double
   layers : Array[LayerCost]
 }
@@ -327,12 +328,6 @@ priv struct SectionCost {
 priv struct StructuralPeak {
   depth : Spending?
   precision : Spending?
-}
-
-///|
-priv struct ArrangementPeak {
-  events : PeakWindow[Double]
-  work : PeakWindow[Double]
 }
 
 ///|
@@ -379,7 +374,7 @@ fn window_spend(
 }
 
 ///|
-/// Count placements on the same windows as the compiler. All uses of a
+/// The most events that one window meets, on the same windows as the compiler. All uses of a
 /// section share its rate and layers, including resized fills.
 fn exact_arrangement_peak(
   spans : Array[@time.Span],
@@ -389,33 +384,25 @@ fn exact_arrangement_peak(
   repeating : Bool,
   window_span : @time.Rational,
   last_start? : @time.Rational,
-) -> ArrangementPeak raise SongProblem {
+) -> PeakWindow[Double] raise SongProblem {
   let together = sounding_together(spans)
   let part_events = Array::makei(section_names.length(), i => {
     costs[section_names[i]].events
   })
-  let part_work = Array::makei(section_names.length(), i => {
-    costs[section_names[i]].work
-  })
-  let mut events = PeakWindow::empty(0.0)
-  let mut work = PeakWindow::empty(0.0)
+  let mut peak = PeakWindow::empty(0.0)
   arrangement_windows(spans, duration, repeating, window_span, last_start?, (
     at,
     counts,
   ) => {
-    let spend = window_spend(part_events, counts, together)
-    events = events.record(spend, at, counts)
-    let spend = window_spend(part_work, counts, together)
-    work = work.record(spend, at, counts)
+    peak = peak.record(window_spend(part_events, counts, together), at, counts)
   })
-  { events, work, }
+  peak
 }
 
 ///|
 /// Measure one section and fold any per-layer structural excess (`QueryDepth`
-/// and `TimePrecision`) into `peak`. Additive budgets
-/// (`EventsPerBlock` and `QueryWork`) are checked after sweeping the full
-/// arrangement so a single section cannot mask a heavier simultaneous overlap.
+/// and `TimePrecision`) into `peak`. Events add up, so they are checked after
+/// sweeping the full arrangement: a single section cannot mask a heavier overlap.
 fn measure_section(
   section : @timeline.Section[@score.PatternExpr],
   name : String,
@@ -430,7 +417,6 @@ fn measure_section(
   let growth = rate.numerator.max(rate.denominator).to_double()
   let local_width = width * rate.to_double()
   let mut events = Spend(0.0, fixed=0.0)
-  let mut work = events
   let mut peak = peak
   let layer_costs : Array[LayerCost] = []
   for layer in section.layers() {
@@ -466,10 +452,9 @@ fn measure_section(
       ),
     }
     events = events + Spend(cost.events, fixed=cost.fixed_events)
-    work = work + Spend(cost.work, fixed=cost.fixed_work)
-    layer_costs.push({ expr, events: cost.events, work: cost.work, })
+    layer_costs.push({ expr, events: cost.events, })
   }
-  ({ events, work, width: local_width, layers: layer_costs, }, peak)
+  ({ events, width: local_width, layers: layer_costs, }, peak)
 }
 
 ///|
@@ -485,16 +470,12 @@ fn arrangement_shares(
   for name, count in section_copies(section_names, peak.active[:]) {
     let section = costs[name]
     for layer in section.layers {
-      let weight = match budget {
-        EventsPerBlock => layer.events
-        _ => layer.work
-      }
       append_expr_shares(
         shares,
         layer.expr,
         budget,
         section.width,
-        BudgetUsage::from_double(repeated_cost(count, weight)),
+        BudgetUsage::from_double(repeated_cost(count, layer.events)),
         culprit_source~,
         scale=count,
         section=name,
@@ -526,8 +507,8 @@ fn PlacementGrid::to_spending(self : PlacementGrid) -> Spending {
 }
 
 ///|
-/// Each part has a local precision budget. Only simultaneous
-/// work and events are summed across the arrangement.
+/// Each part has a local precision budget. Only simultaneous events are summed
+/// across the arrangement.
 priv struct SectionCosts {
   by_name : Map[String, SectionCost]
   peak : StructuralPeak
@@ -603,8 +584,8 @@ fn SectionCosts::sum(
   duration : @time.Rational,
   repeating : Bool,
   span : @time.Rational,
-) -> Array[Spending] raise SongProblem {
-  let { events, work, } = exact_arrangement_peak(
+) -> Spending raise SongProblem {
+  let peak = exact_arrangement_peak(
     self.spans,
     self.section_names,
     self.by_name,
@@ -612,39 +593,34 @@ fn SectionCosts::sum(
     repeating,
     span,
   )
-  fn blame(peak : PeakWindow[Double]) -> Blamer {
-    (budget, usage) => {
-      steps: match self.step_roots {
-        Some(roots) =>
-          arrangement_cost_steps(
-            roots,
-            self.section_names,
-            budget,
-            usage,
-            span.to_double(),
-            peak.active[:],
-            anchors?=self.anchors,
-          )
-        None => []
-      },
-      heaviest: arrangement_shares(
-        self.section_names,
-        self.culprit_source,
-        self.by_name,
-        peak,
-        budget,
-        anchors?=self.anchors,
-      ),
-      window: Some(peak_cycle_window(self.spans, peak.active[:], peak.at, span)),
-    }
-  }
-  [
-    Spending::of(
-      EventsPerBlock,
-      events.value,
-      MAX_EVENTS_PER_QUERY.to_double(),
-      blame(events),
+  let blame = (budget, usage) => Blame::{
+    steps: match self.step_roots {
+      Some(roots) =>
+        arrangement_cost_steps(
+          roots,
+          self.section_names,
+          budget,
+          usage,
+          span.to_double(),
+          peak.active[:],
+          anchors?=self.anchors,
+        )
+      None => []
+    },
+    heaviest: arrangement_shares(
+      self.section_names,
+      self.culprit_source,
+      self.by_name,
+      peak,
+      budget,
+      anchors?=self.anchors,
     ),
-    Spending::of(QueryWork, work.value, PLAYBACK_WORK_LIMIT, blame(work)),
-  ]
+    window: Some(peak_cycle_window(self.spans, peak.active[:], peak.at, span)),
+  }
+  Spending::of(
+    EventsPerBlock,
+    peak.value,
+    MAX_EVENTS_PER_QUERY.to_double(),
+    blame,
+  )
 }

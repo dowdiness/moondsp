@@ -22,7 +22,6 @@ pub struct QueryCost {
   /// Query calls, the events each call returns, and each step of a merge's
   /// fold.
   work : Double
-  fixed_work : Double
   /// Query calls nested inside one another.
   depth : Int32
   /// How many times larger than the query's own exact times the times it
@@ -819,7 +818,6 @@ fn NodeCost::to_query_cost(
     events: cost.events.at(width, from_cycle_start),
     fixed_events: cost.events.at(0.0, from_cycle_start),
     work: cost.work.at(width, from_cycle_start),
-    fixed_work: cost.work.at(0.0, from_cycle_start),
     depth: cost.depth,
     magnitude: cost.magnitude.bound(),
   }
