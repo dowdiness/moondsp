@@ -80,6 +80,22 @@ it is the limit of 256 notes that is near what Firefox can do.
 The 34 that would play were timed with the shipped engine in Node, 1,500 blocks at 1000 bpm. The heaviest took 275 µs for a block and 10.2 ms to compile.
 The heaviest of the 116 that play today took 305 µs and 10.7 ms. Three of the 34, the heaviest, played for 5 seconds twice in Firefox and missed nothing.
 
+## Changing a large score while it plays
+
+Measured on 2027-01-02, after the change and after #895, which does not touch the engine: `npm --prefix web/live run measure:playback -- <browser> 6 long copies`.
+"Copies" is a fast line and eight of the lines above, 227 of 256 notes at once, which was refused before. "Long" played before too.
+25 edits and one run for each number, as in [the worker's record](2026-12-29-the-engine-in-a-worker.md). Busy is a worker for each of the 8 cores that never rests.
+
+| Median, longest and misses | Chromium | Firefox | WebKit |
+|---|---|---|---|
+| Long | 80, 112 ms, none | 102, 128 ms, none | 96, 112 ms, none |
+| Copies | 79, 109 ms, none | 89, 108 ms, none | 88, 96 ms, none |
+| Long, busy | 117, 158 ms, none | 145, 185 ms, none | 136, 188 ms, none |
+| Copies, busy | 82, 113 ms, none | 106, 138 ms, 1 miss | 108, 151 ms, none |
+
+Before that the editor reads the edit, checks the limits and draws the signals. In Node 24, 50 edits, two runs: 5.8 and 5.9 ms with four such lines, 9.9 ms with eight
+(at most 14.6), and 53 ms with "long" (at most 74).
+
 Unconfirmed: whether a plugin, which renders in the host's callback, can afford the same.
 
 ## What was decided
