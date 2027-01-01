@@ -419,6 +419,22 @@ fn probe_waveshaper() -> Double {
       hold.reset()
     }
   }
+  let moved = @dsp.AudioBuffer::filled(64)
+  for
+    shape in ([Sine, Triangle, RandomWalk, RandomSteps] : Array[@dsp.LfoShape]) {
+    let lfo = @dsp.Lfo(shape, seed=7)
+    let copy = @dsp.Lfo(shape)
+    for i in 0..<400 {
+      let step = @dsp.PhaseStep::from_float_turns(Float::from_int(i) * 0.001)
+      sum += @dsp.unipolar(lfo.tick(step~)).to_double()
+      if i % 100 == 0 {
+        copy.copy_state_from(lfo)
+        copy.fill(moved.mut_view(), step~)
+        sum += moved.get(63).to_double()
+        lfo.reset()
+      }
+    }
+  }
   let comb = @dsp.Comb(sample_rate)
   for i in 0..<400 {
     let exc : Float = if i % 100 == 0 { 1.0 } else { 0.0 }
