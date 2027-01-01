@@ -67,6 +67,13 @@ class Layer(unittest.TestCase):
         self.assertLess(level(own[120000:150000], 67), 3)
         self.assertGreater(level(own[162000:180000], 67), 25)
 
+    def test_a_repeated_pitch_sounds_each_time(self):
+        notes, _, own, _ = self.render('bpm(96); note("67 67").slow(4).s("piano_c4").gain(0.3)')
+        self.assertEqual(notes, [(0, 67), (240000, 67)])
+        # The first lasts 216,000 samples, and then the second comes.
+        self.assertFalse(any(own[220000:240000]))
+        self.assertGreater(level(own[264000:288000], 67), 25)
+
     def test_another_chord_is_followed(self):
         text = (HERE / "tide.mini").read_text()
         other = text.replace("Bbmaj9 Am7 Dm9", "Bbmaj9 Am7 Dbmaj9", 1)
@@ -76,6 +83,10 @@ class Layer(unittest.TestCase):
         # What was there before the changed chord is the same.
         self.assertEqual(own[:240000], changed[:240000])
         self.assertNotEqual(own[240000:360000], changed[240000:360000])
+        new = {p for s, p in after if s == 240000} - {p for s, p in before if s == 240000}
+        self.assertTrue(new)
+        for pitch in new:
+            self.assertGreater(level(changed[264000:336000], pitch), 25)
 
     def test_voicings_with_the_same_lowest_and_highest_note(self):
         own = [
@@ -93,6 +104,21 @@ class Layer(unittest.TestCase):
             [(0, 57), (1104, 60), (2208, 60), (3312, 70), (500, 50)],
         )
         self.assertEqual(layer.staggered(notes, 0), sorted(notes))
+
+    def test_the_option_staggers_what_is_heard(self):
+        text = 'bpm(96); note("[48,64]").s("piano_c4").gain(0.3)'
+        plain, late = (
+            self.render(text, *options)[2] for options in ([], ["--stagger-ms", "500"])
+        )
+        # 64 is the second, so it comes 24,000 samples later.
+        self.assertGreater(level(plain[12000:24000], 64), 10)
+        self.assertLess(level(late[12000:24000], 64), 5)
+        self.assertGreater(level(late[36000:48000], 64), 10)
+
+    def test_a_pitch_between_two_keys(self):
+        notes, _, own, _ = self.render('note("60.5").s("piano_c4").gain(0.3)')
+        self.assertEqual(notes, [(0, 60.5)])
+        self.assertGreater(level(own[24000:72000], 60.5), 2 * level(own[24000:72000], 60))
 
     def test_no_notes(self):
         notes, piano, own, _ = self.render("silence()")

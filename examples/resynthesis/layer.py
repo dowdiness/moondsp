@@ -29,10 +29,10 @@ TABLE = [
 
 
 def read_notes(path):
-    """The notes that have a pitch, as (sample, pitch), in the order they were played."""
+    """The notes as (sample, pitch), in the order they were played. A drum has the pitch 60."""
     with open(path, encoding="utf-8") as lines:
         rows = [json.loads(line) for line in lines]
-    return [(row["sample"], row["pitch"]) for row in rows if row["pitch"] is not None]
+    return [(row["sample"], row["pitch"]) for row in rows]
 
 
 def staggered(notes, stagger):
