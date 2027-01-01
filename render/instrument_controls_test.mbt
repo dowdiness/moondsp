@@ -1,6 +1,6 @@
 ///|
 /// Host-defined struck plate instrument with:
-/// - `hardness` (per-voice onset, ADR-0038 1 key -> 2 scaled targets)
+/// - `hardness` (per-voice onset, 1 key -> 2 scaled targets)
 /// - `damping` (shared post-voice body live control)
 /// - `pickup` (shared post-voice body live control, stepped or smoothed)
 fn struck_plate_patch(
@@ -26,7 +26,7 @@ fn struck_plate_patch(
         sustain=0.0,
         release=0.03,
       )
-      // ADR-0038: one control (`hardness`) drives two differently scaled targets,
+      // One control (`hardness`) drives two differently scaled targets,
       // both inheriting its declared `default=0.5` automatically.
       let fund = b.sine(freq)
       let overtone = b.sine(freq * b.constant(2.756)) *
@@ -83,7 +83,7 @@ fn struck_bell_patch() -> @sound_bank.VoicePatch raise @sound_bank.VoicePatchErr
 }
 
 ///|
-test "#650 check 1: per-voice onset hardness (ADR-0038 2 targets) via Mini .param" {
+test "#650 check 1: per-voice onset hardness (2 targets) via Mini .param" {
   let sounds = @presets.standard().add_instrument("plate", struck_plate_patch())
   let catalog = sounds.catalog()
 

@@ -84,7 +84,7 @@ MIDI `key` (0–127). The engine supports standard CLAP wildcard conventions:
 
 ## Host parameters as buses
 
-Voice gain, cutoff, resonance, and pan are control buses (ADR-0019): a
+Voice gain, cutoff, resonance, and pan are control buses: a
 parameter change only stores the host's value, and at the start of each
 rendered span every sounding voice reads the buses it follows, including
 voices in their release tail. The engine is an ordinary bound instrument: its

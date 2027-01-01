@@ -473,6 +473,4 @@ let draft = @mini.Draft(text, heading=@text.heading(@presets.standard()))
 ```
 
 `read` replaces the sounds with spaces, so a mistake in the score is reported where
-it is in the text. Why it is built this way is in
-[ADR-0053](decisions/0053-instruments-are-written-above-the-score.md) and
-[ADR-0056](decisions/0056-sounds-are-written-as-mini-is.md).
+it is in the text.

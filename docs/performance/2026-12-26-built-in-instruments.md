@@ -1,7 +1,6 @@
 # Eighteen built-in instruments written in the notation
 
-What the instruments of [ADR-0055](../decisions/0055-built-in-instruments-are-written-in-the-notation.md)
-cost a player that has them. `moon bench` on wasm-gc and WSL2, blocks of 128 at
+What the built-in instruments that are written in the notation cost a player that has them. `moon bench` on wasm-gc and WSL2, blocks of 128 at
 48 kHz, from the `moon` runner, not from a browser.
 
 | | 10 instruments (`6b3906af`) | 28 instruments |

@@ -2,9 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
-- **Builds on:** [ADR-0039](../decisions/0039-pattern-documents-carry-their-query-cost.md),
-  [ADR-0054](../decisions/0054-one-report-to-read.md),
-  [ADR-0058](../decisions/0058-the-command-teaches-the-score.md)
+- **Builds on:** ADR-0039,
+  ADR-0054,
+  ADR-0058
 - **Issue:** [#819](https://github.com/dowdiness/moondsp/issues/819)
 
 ## The problem

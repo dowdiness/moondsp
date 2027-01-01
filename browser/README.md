@@ -32,7 +32,7 @@ In moondsp's layered design, `browser` is what a page, a worker or an AudioWorkl
   `web/live/`, and the `@moondsp/browser` package.
 - **Downstream dependencies**: Delegates graph compilation and mounting to
   [`engine/`](../engine/) (`PatchEngine`); delegates pattern/song playback to
-  [`player/`](../player/) (ADR-0029) in
+  [`player/`](../player/) in
   `playback_host.mbt`, and `player` drives
   [`scheduler/`](../scheduler/); uses
   [`dsp/`](../dsp/) and [`graph/`](../graph/) for demo and probe templates.

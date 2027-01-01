@@ -20,7 +20,7 @@ sample-by-sample execution can be represented separately. A compiler could
 then preserve a control point while partially evaluating its constant signal
 region.
 
-This note records that direction for later evaluation. It is not an ADR and
+This note records that direction for later evaluation. It is not a decision record and
 does not supersede current runtime-control behavior.
 
 ## Current safe design
@@ -214,7 +214,7 @@ If a revisit criterion is met:
 5. Add block-boundary patch publication with pre-allocated runtime storage.
 6. Adopt the specialized path only for proven-eligible regions, retaining the
    current barrier path as the fallback.
-7. Write an ADR only after the prototype demonstrates correctness and a
+7. Write a decision record only after the prototype demonstrates correctness and a
    meaningful performance benefit.
 
 ## Open questions

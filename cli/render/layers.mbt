@@ -153,8 +153,9 @@ fn LayerMeter::encloses(self : LayerMeter, onset : @player.Onset) -> Bool {
 }
 
 ///|
-/// Measures every layer while the score plays once, without its ring. Bounded by
-/// the score, and allocated before the first block.
+/// Measures every layer while the score plays once, without its ring. Played alone, a
+/// layer would sound otherwise (ADR-0070). Bounded by the score, and allocated before the
+/// first block.
 priv struct Meter {
   spec : @plan.RenderSpec
   /// That of the mix.

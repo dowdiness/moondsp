@@ -14,7 +14,7 @@ pub struct Sound {
   /// Character codes, so that a recording staged on the audio thread takes a
   /// new name in place, without allocating.
   priv codes : Array[Int32]
-  /// The pitch it plays at where the score writes none (ADR-0050).
+  /// The pitch it plays at where the score writes none.
   mut root : @pitch.RootPitch
   kind : Kind
   /// Its place among the instruments or the samples of the catalog.
@@ -41,7 +41,7 @@ pub enum Generator {
 }
 
 ///|
-/// How a sample gets its waveform (ADR-0026).
+/// How a sample gets its waveform.
 #derive(Eq, Debug)
 pub enum SampleSource {
   Generated(Generator)

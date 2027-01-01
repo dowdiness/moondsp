@@ -2,7 +2,7 @@
 
 **Replaced (2026-12-30).** The engine of the browser is no longer in the audio callback, so the
 arena, its models and its checks are gone. See
-[ADR-0059](../docs/decisions/0059-the-engine-renders-ahead-in-a-worker.md). What follows is kept as a record.
+ADR-0059. What follows is kept as a record.
 Its links to the arena lead to files of `6bd87bbf`.
 
 **Status: DONE.** The [single-grant arena](../specs/score-arena/README.md)
@@ -660,7 +660,7 @@ the Player API, independently of the Phase 3 build/read package split.
   playback refusals and live replacement decisions distinct. Only a change
   requiring a new arrangement returns `RestartRequired`. Migrate CLI checks,
   offline rendering, examples, probes and browser callers together. Supersede
-  the portable Mini score contract in [ADR-0030](../docs/decisions/0030-players-accept-scores.md).
+  the portable Mini score contract in ADR-0030.
 - Derive the maximum window from the actual sample rate, block length and
   transport tempo limit. Freeze the pool layout at setup. Never lend mutable
   follower key arrays to callers. Catalog additions have a separate lifetime:

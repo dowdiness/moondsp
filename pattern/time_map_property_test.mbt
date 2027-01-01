@@ -1,6 +1,6 @@
 ///|
-/// ADR-0024: every time transform maps outer time to child time piecewise
-/// as `a·t + b`. `tm_reference` writes those maps from the ADR's table,
+/// Every time transform maps outer time to child time piecewise
+/// as `a·t + b`. `tm_reference` writes those maps down again,
 /// independently of the code under test, and the tests below check random
 /// chains of transforms against it, for event queries and for bus signals
 /// alike.
@@ -50,8 +50,7 @@ fn tm_floor(t : @time.Rational, left : Bool) -> Int64 {
 /// The child time of outer time `t` through `ops` (innermost first) and,
 /// with `placed`, the placement outside them. Also whether it is a limit
 /// from below, and the map `child = a·t + b` on the piece holding `t`.
-/// `None` where a slot is silent. A slot in cycle c shows its child's cycle
-/// c (ADR-0024 Decision 2).
+/// `None` where a slot is silent. A slot in cycle c shows its child's cycle c.
 fn tm_reference(
   ops : Array[TimeOp],
   outer : @time.Rational,

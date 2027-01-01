@@ -1,5 +1,5 @@
 ///|
-/// One mapping for both event intervals and control samples (ADR-0024).
+/// One mapping for both event intervals and control samples.
 /// A segment is expressed relative to its cycle, so neither reflection nor
 /// subdivision needs an absolute offset proportional to the cycle number.
 priv enum TimeMap {

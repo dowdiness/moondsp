@@ -1,6 +1,6 @@
 # Worklet sample registration and exchange
 
-2026-12-13 · [ADR-0045](../decisions/0045-project-samples.md)
+2026-12-13 · ADR-0045
 
 On Linux x64 with Node 26, compare `6c9e5301` and the store-owned layout
 using the release browser wasm-gc module. Start `s("bd")` at 48 kHz with

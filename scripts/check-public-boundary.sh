@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Audits public .mbti files for:
-# 1. `Array[Node]` — graphs cross the public boundary only as a `Patch` (ADR-0010).
+# 1. `Array[Node]` — graphs cross the public boundary only as a `Patch`.
 # 2. Tiered consumer-API naming rules (#825), checked per identifier:
 #    - Strictly disallowed everywhere: `Manager`, `Helper`, `Data`.
 #    - Keep out of general consumer API (explicit per-identifier

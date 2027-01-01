@@ -38,7 +38,7 @@ fn ramp_time(seconds : Double, sample_rate : SampleRate) -> RampTime? {
 
 ///|
 /// A control that moves in a straight line to each new target over its
-/// length, then rests: one counted segment (ADR-0044 decision 4). A new
+/// length, then rests: one counted segment. A new
 /// target starts a line from the present value, with one division; each
 /// sample costs one conversion, one multiply and one subtraction while
 /// moving and one comparison at rest. The last sample of a line is its

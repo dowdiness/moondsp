@@ -1,7 +1,7 @@
 export type SampleEntry = Readonly<{ name: string; root: number; missing: boolean }>;
 /** The data of a sample, with channels in turn. One that the user added has an `id` for its receipt. */
 export type SampleLoad = Readonly<{ type: "sample-load"; slot: number; id?: number; channels: 1 | 2; data: Float32Array<ArrayBuffer> }>;
-/** Bank samples that are still on their way, and those that were refused (ADR-0026 Decision 5). */
+/** Bank samples that are still on their way, and those that were refused. */
 export type SampleStatus = Readonly<{
   /** Samples the page is fetching or decoding, or the engine is copying. */
   loading: readonly string[];

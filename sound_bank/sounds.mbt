@@ -524,7 +524,7 @@ pub suberror SoundsError {
   /// The sampler's voice patch failed to build.
   InvalidSamplerVoice(VoicePatchError)
   /// The sampler's voice patch binds an instrument-local control, which samples
-  /// cannot declare (ADR-0049).
+  /// cannot declare.
   SamplerInstrumentControl(@moondsp.PatchControl)
   /// Registering a host instrument name failed validation.
   InvalidInstrumentName(@palette.SoundNameError)

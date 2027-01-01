@@ -179,7 +179,7 @@ fn[A, B] merge_at_onset_kernel(
           let onset_base = onset_scratch.length()
           b.query_into(onset_window(arc, onset), onset_scratch)
           let onset_end = onset_scratch.length()
-          // Each step of the fold below is work admission bounds (ADR-0039).
+          // Each step of the fold below is work that admission bounds.
           @query_metrics.count_fold_steps((onset_end - onset_base).to_int64())
           for j in onset_base..<onset_end {
             let be = onset_scratch[j]
@@ -189,7 +189,7 @@ fn[A, B] merge_at_onset_kernel(
           }
           onset_scratch.truncate(onset_base)
         } else {
-          // Each step of the fold below is work admission bounds (ADR-0039).
+          // Each step of the fold below is work that admission bounds.
           @query_metrics.count_fold_steps((in_arc_end - in_arc_base).to_int64())
           for j in in_arc_base..<in_arc_end {
             let be = in_arc_scratch[j]

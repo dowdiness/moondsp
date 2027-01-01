@@ -1,5 +1,6 @@
 ///|
 /// Public ADSR stage names for diagnostics and tests.
+/// They have no payload: changing one in a tick would then allocate on Wasm-GC.
 #derive(Eq)
 pub enum EnvStage {
   Idle
@@ -10,8 +11,8 @@ pub enum EnvStage {
 }
 
 ///|
-/// An ADSR envelope whose stages are straight lines in whole samples
-/// (ADR-0044 decision 4). A whole stage takes its `StageTime` and ends on
+/// An ADSR envelope whose stages are straight lines in whole samples.
+/// A whole stage takes its `StageTime` and ends on
 /// its level exactly: 1 after the attack, the sustain level after the decay
 /// and 0 after the release. A stage that starts partway (a gate-on from a
 /// ringing level, or a stage whose setting changes or that is copied

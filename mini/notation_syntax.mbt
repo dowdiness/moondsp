@@ -58,7 +58,7 @@ priv struct NotationVocabulary[W] {
 }
 
 ///|
-/// The names `s("…")` and `.s("…")` accept (ADR-0050).
+/// The names `s("…")` and `.s("…")` accept.
 fn sounds_of(catalog : @palette.Catalog) -> NotationVocabulary[@palette.Sound] {
   {
     read_word: cursor => cursor.read_sound(catalog),

@@ -1,6 +1,6 @@
 # Divide, max and min
 
-`a / b`, `max(a, b)` and `min(a, b)` are exact at each sample ([ADR-0063](../decisions/0063-a-divisor-stays-away-from-0.md), #858).
+`a / b`, `max(a, b)` and `min(a, b)` are exact at each sample (ADR-0063, #858).
 
 `graph/graph_calculation_benchmark.mbt`, two moving signals into one calculation, blocks of 128, one run on a shared machine:
 

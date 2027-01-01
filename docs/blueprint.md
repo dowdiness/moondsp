@@ -74,9 +74,8 @@ The unifying design principle is the **Incremental Hylomorphism Pipeline**: ever
 ```
 
 Inside the DSP Engine box above, authoring crosses into runtime via
-`Patch[K] → AudioPatch(patch, context) → AudioPatch[K]`, with
+`Patch[K] → PatchRuntime(patch, context) → PatchRuntime[K]`, with
 `AnalyzedGraph` maintained internally behind `graph/internal/`.
-See ADR-0010 and ADR-0043 for the contract.
 
 ### Key Separation
 
@@ -205,12 +204,11 @@ Patch / Node  ──(flatten)──▶  Array[FlatNode]
               ──(compile)──▶   Dsp (process() function)
 ```
 
-The public pipeline is `Patch[K] → AudioPatch(patch, context) → AudioPatch[K]`,
+The public pipeline is `Patch[K] → PatchRuntime(patch, context) → PatchRuntime[K]`,
 with `AnalyzedGraph` maintained internally behind `graph/internal/`.
-See ADR-0010 and ADR-0043 for the contract.
 
 Current implemented surface:
-- Declarative `Patch[K]` (authored via `Patch(entries)` or `Patch::build`) compiled into opaque `AudioPatch[K]`
+- Declarative `Patch[K]` (authored via `Patch(entries)` or `Patch::build`) compiled into opaque `PatchRuntime[K]`
 - Explicit `Mono -> Stereo -> Mono` graph segments via `Pan` and
   `StereoMixDown` inside `AudioPatch`
 - One `AudioPatch` for every output channel count; a signal's channel count is

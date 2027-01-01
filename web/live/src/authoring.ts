@@ -73,7 +73,7 @@ export type LocatedOnset = Readonly<{
 export type Term = Readonly<{ name: string; description: string }>;
 /**
  * A playable sound and what makes it: a voice of its own, which is `written` if the
- * text above the score says how it sounds, or a waveform (ADR-0026).
+ * text above the score says how it sounds, or a waveform.
  */
 export type SoundSource = "instrument" | "written" | "generated" | "recorded" | "local";
 export type SoundTerm = Readonly<{ name: string; description: string; source: SoundSource }>;
@@ -91,7 +91,7 @@ export type Call = Readonly<{
   optional: readonly Argument[];
   repeated: Argument | null;
 }>;
-/** Every name a score writes (ADR-0023). */
+/** Every name a score writes. */
 export type Vocabulary = Readonly<{
   sounds: readonly SoundTerm[];
   /** What a note plays without `.s`. */

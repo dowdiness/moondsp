@@ -155,7 +155,7 @@ Call `process()` once per block, or `process(up_to=64)` to stop after
 at most 64 frames. Consume the view returned by `output()`
 before the next call reuses its storage. A host can handle
 `Some(TransportExhausted)` directly when a block or a note deadline
-exceeds the [clock's range](https://github.com/dowdiness/moondsp/blob/main/docs/decisions/0047-exact-playback-clocks.md).
+exceeds the clock's range.
 
 `player.rejected_notes()` counts notes that could not sound in this run.
 Pause, resume and the end of a song preserve the count. Playing from

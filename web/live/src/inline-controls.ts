@@ -12,7 +12,7 @@ import { inlineWidgetSide, layoutWidgets } from "./code-layout";
  */
 type Param = Readonly<{ overridable: boolean; label: string; unit: string; min: number; max: number; step: number; scale: "linear" | "log" }>;
 
-/** A knob for `control`, with its nesting rule from the engine (ADR-0020 Decision 5). */
+/** A knob for `control`, with its nesting rule from the engine. */
 function param(control: string, knob: Omit<Param, "overridable">): Param {
   const rule = CONTROL_NESTING[control];
   if (rule === undefined) throw new Error(`engine has no control ${control}`);

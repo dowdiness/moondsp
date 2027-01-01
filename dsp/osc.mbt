@@ -10,7 +10,7 @@ pub(all) enum Waveform {
 
 ///|
 /// An oscillator whose phase is a Q0.32 fraction of a turn that wraps by
-/// overflow (ADR-0044 decision 1): a nonzero step always moves it, and
+/// overflow (ADR-0069): a nonzero step always moves it, and
 /// nothing folds, calls `floor` or uses `Double` per sample.
 ///
 /// A saw, a square and a pulse jump, and a jump read only at whole samples
@@ -236,7 +236,7 @@ pub fn Oscillator::tick_waveform(
 /// as a step is, then a step. Only `step` advances the phase, so modulation
 /// never accumulates in it. A non-finite offset reads nothing: that sample is
 /// NaN, and only the phase moves. Reading with an offset is its own operation,
-/// so an oscillator without modulation converts none (ADR-0044 decision 3).
+/// so an oscillator without modulation converts none.
 pub fn Oscillator::tick_waveform_offset(
   self : Oscillator,
   waveform~ : Waveform,

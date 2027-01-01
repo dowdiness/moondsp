@@ -132,8 +132,8 @@ fn apply_costed(items : Array[Costed], raw : Int32) -> Unit raise {
 
 ///|
 /// Whether every query of `item` returns no more events, does no more work,
-/// nests no deeper and grows exact times no further than its cost bounds
-/// (ADR-0039). Only debug builds measure more than the event count. A query
+/// nests no deeper and grows exact times no further than its cost bounds.
+/// Only debug builds measure more than the event count. A query
 /// whose exact time overflows has nothing to compare.
 fn cost_holds(item : Costed) -> Bool {
   for

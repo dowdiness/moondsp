@@ -5,11 +5,10 @@
 # Revision vocabulary, but must not import the full dowdiness/incr facade unless
 # they own real reactive runtime cells.
 #
-# Full-facade carve-outs are intentionally explicit and ADR-referenced below.
+# Full-facade carve-outs are intentionally explicit and give their reason below.
 # Additions must update this script together with the design rationale.
 #
-# See docs/decisions/0001-layered-package-architecture.md and
-# docs/plans/2026-09-09-playback-position-ui.md.
+# See docs/plans/2026-09-09-playback-position-ui.md.
 
 set -euo pipefail
 
@@ -21,7 +20,7 @@ declare -A VOCABULARY_ONLY_PACKAGES=(
 )
 
 # Packages allowed to import the full dowdiness/incr facade. Each entry must name
-# the ADR/design note that justifies owning Scope/Input/Derived/Watch runtime
+# the design note that justifies owning Scope/Input/Derived/Watch runtime
 # cells instead of only importing dowdiness/incr/types.
 declare -A FULL_FACADE_CARVEOUTS=()
 
@@ -94,7 +93,7 @@ if [[ ${#violations[@]} -gt 0 ]]; then
   printf '  %s\n' "${violations[@]}"
   echo ""
   echo "Vocabulary-only packages must import dowdiness/incr/types, not the full dowdiness/incr runtime facade."
-  echo "If a package genuinely owns incr runtime cells, add it to FULL_FACADE_CARVEOUTS with an ADR/design-note reference."
+  echo "If a package genuinely owns incr runtime cells, add it to FULL_FACADE_CARVEOUTS with a reference to its design note."
   exit 1
 fi
 

@@ -1,6 +1,6 @@
 # Production `Double` / `Float` inventory
 
-Baseline for this inventory is `3d8386a`. Production MoonBit sources were searched with `rg -n '\b(Double|Float)\b'` package-by-package, excluding tests, generated/dependency trees, probes, `specs/`, and the other paths listed below, and declarations were read with their surrounding implementations to classify each use by its operational role. `scripts/` and `examples/` are intentionally represented only by the single summary line at the end. The processor proposals follow [ADR-0042](../../decisions/0042-float-dsp-signals.md) and the existing [decision table](types.md), whose evidence was recorded at baseline `7c7fcc0`; where current code differs (notably several `tick` outputs now `Float`), this inventory records current code rather than backdating that migration.
+Baseline for this inventory is `3d8386a`. Production MoonBit sources were searched with `rg -n '\b(Double|Float)\b'` package-by-package, excluding tests, generated/dependency trees, probes, `specs/`, and the other paths listed below, and declarations were read with their surrounding implementations to classify each use by its operational role. `scripts/` and `examples/` are intentionally represented only by the single summary line at the end. The processor proposals follow ADR-0042 and the existing [decision table](types.md), whose evidence was recorded at baseline `7c7fcc0`; where current code differs (notably several `tick` outputs now `Float`), this inventory records current code rather than backdating that migration.
 
 ## Summary by role
 
@@ -73,6 +73,6 @@ Rows group related fields/signatures in the same implementation area; they ident
 
 ## Open questions
 
-- ADR-0044 (accepted) answers the voice hot-path questions: Q0.32 phase and step (binary32 phase stalls at 1 mHz), a `Float` sine on Q0.32 phase, counted `ParamRamp` and ADSR segments with whole-tick `Ticks` and checked `SustainLevel`, and a glide with an exact Q0.32 step plus carried fraction; the share is checked once in `Smoothing`. See [voice.md](voice.md) and [ADR-0044 (accepted)](../../decisions/0044-voice-hot-path-numerics.md); its remaining open questions are there.
+- ADR-0044 (accepted) answers the voice hot-path questions: Q0.32 phase and step (binary32 phase stalls at 1 mHz), a `Float` sine on Q0.32 phase, counted `ParamRamp` and ADSR segments with whole-tick `Ticks` and checked `SustainLevel`, and a glide with an exact Q0.32 step plus carried fraction; the share is checked once in `Smoothing`. See [voice.md](voice.md) and ADR-0044 (accepted); its remaining open questions are there.
 - For graph oscillator inputs, what Hz-to-Q0.32 step scaling precision is needed for large FM deviations? ADR-0044 specifies direct per-sample Float-frequency conversion to Q0.32 and forbids a parallel Double oscillator path. (`graph/internal/runtime/graph_process.mbt`, `dsp/osc.mbt`)
 - `PulseWidth`, the Saw/Square/Triangle phase readouts in `dsp/osc.mbt` (`sample_for_phase`), and the PolyBLEP correction in `dsp/bandlimited_osc.mbt` were not prototyped; they need their own Q0.32 readouts and alias-ratio tests.

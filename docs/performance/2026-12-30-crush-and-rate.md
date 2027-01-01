@@ -1,7 +1,7 @@
 # Crush and rate
 
 `.crush(bits)` averages its steps between two samples, and `.rate(hertz)` changes its value between samples
-([ADR-0061](../decisions/0061-a-bent-wave-is-averaged-between-samples.md), #841).
+(ADR-0061, #841).
 
 `moondsp`, one held `sine(pitch)`, 48 kHz. Wrong tones are all below 16 kHz that the effect would not make without samples,
 against the rest. For `rate`, the tones at multiples of the rate, plus and minus the pitch, are wanted ones. In

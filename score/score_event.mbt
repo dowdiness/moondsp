@@ -1,5 +1,5 @@
 ///|
-/// One event of a score: the note it plays and its controls (ADR-0022).
+/// One event of a score: the note it plays and its controls.
 #derive(Eq, Debug)
 pub(all) struct ScoreEvent {
   note : @palette.Note

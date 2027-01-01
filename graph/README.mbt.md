@@ -249,5 +249,4 @@ Compilation, analysis, and graph replacement may allocate. `process` on an
 into the buffers it owns.
 
 - [Technical reference](https://github.com/dowdiness/moondsp/blob/main/docs/technical-reference.md#351-compiled-graph--runtime-control-surface)
-- [Graph boundary ADR](https://github.com/dowdiness/moondsp/blob/main/docs/decisions/0010-compiled-template-runtime-boundary.md)
 - [External DSL lowering](https://github.com/dowdiness/moondsp/blob/main/docs/external-dsl-lowering.md)

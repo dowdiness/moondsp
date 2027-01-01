@@ -25,7 +25,7 @@ pub fn Job::looping(self : Job) -> Looping raise RenderFailure {
 /// Play the score again, up to the end of the pass that `rendering` shows to be
 /// the first one like all later ones. With `log`, write down the notes that
 /// start in that pass. A note may last beyond it, and one from before may sound
-/// at its start.
+/// at its start. Adding the ring to the first pass does not give the same (ADR-0071).
 pub fn Looping::play(
   self : Looping,
   rendering : Rendering,

@@ -16,8 +16,7 @@ local time `t` at `origin + t / rate`. `a.then(b)` places first through `a`
 and then through `b`. The event, its visible part and its controls move
 together. A source-frame coordinate is captured before enclosing maps.
 `every` selects using the cycle at its own input. `degrade_by` samples the
-whole onset at the point where it is applied. See the
-[clock invariants](decisions/0047-exact-playback-clocks.md).
+whole onset at the point where it is applied.
 
 Combinators transform three aspects of an event stream.
 
@@ -163,7 +162,7 @@ rule, do not expose a generic Applicative-like API.
 Control modulation in `score` (`SetControl` / `ModulateControl` on
 `PatternExpr`) is specific to control patterns. It keeps events from the left
 pattern and lowers the right control tree to `ControlSignal` / `ControlTrace`
-buses that those events follow (ADR-0019). There is one merge semantics; the
+buses that those events follow (ADR-0067). There is one merge semantics; the
 `Pat` API has no `merge_control`. Put several controls on one event with
 `Pat::pure(ControlMap::single(...).set(...))`.
 
@@ -172,7 +171,7 @@ That is intentionally not generic overlay:
 - `stack([a, b])` preserves both events as separate layers;
 - `score` control modulation shapes `left` with the controls of `right`;
 - a key set at both levels combines by its nesting rule: the outer value
-  overrides, except `gain`, which multiplies (ADR-0019, decision 8).
+  overrides, except `gain`, which multiplies.
 
 This operation is useful for controls such as `.gain`, `.cutoff`, `.pan`, and
 `.jux`, but it should not be treated as the default Applicative semantics for

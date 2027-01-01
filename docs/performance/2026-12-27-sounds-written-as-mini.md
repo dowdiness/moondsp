@@ -1,6 +1,6 @@
 # Sounds written as Mini is
 
-What [ADR-0056](../decisions/0056-sounds-are-written-as-mini-is.md) costs a player. `moon bench`
+What ADR-0056 costs a player. `moon bench`
 on wasm-gc and WSL2, blocks of 128 at 48 kHz, from the `moon` runner, not from a
 browser. One held note, with the whole player around it. Each number is the best mean
 of three runs, in which the two versions took turns.

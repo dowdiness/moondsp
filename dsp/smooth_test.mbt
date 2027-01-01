@@ -1,4 +1,4 @@
-// Glide criteria (ADR-0044 decision 5): a glide ends exactly on its target,
+// Glide criteria: a glide ends exactly on its target,
 // moves monotonically between its ends, and stays within 0.1 cent of the
 // exact one-pole curve at its share, or within 0.02 Hz near 0 Hz, where
 // cents mean nothing; for 20 ms to 10 s its last jump is at most one unit;

@@ -136,7 +136,7 @@ pub fn Player::sample_at(
 
 ///|
 /// Reclaim replaced waveforms no sounding sampler voice reads. Call before
-/// loading a waveform into this player's context store (ADR-0026). Allocates
+/// loading a waveform into this player's context store. Allocates
 /// nothing; the pool stays private to the player.
 pub fn Player::reclaim_samples(self : Player) -> Unit {
   let store = self.context.samples

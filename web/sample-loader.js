@@ -1,5 +1,5 @@
 // Copies decoded samples into the engine's sample store, a bounded number at a
-// time, so that it renders in between (ADR-0026). JS cannot write a wasm-gc
+// time, so that it renders in between. JS cannot write a wasm-gc
 // array, so every sample is one export call: about 6 ns warm and 8-17 ns cold
 // (docs/performance/2026-11-24-sample-copy.md).
 

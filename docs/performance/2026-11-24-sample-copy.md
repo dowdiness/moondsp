@@ -1,6 +1,6 @@
 # Copying sample data into the wasm-gc engine
 
-Measured 2026-11-24 for [ADR-0026](../decisions/0026-sample-playback.md), at
+Measured 2026-11-24 for ADR-0026, at
 commit 3405321 plus the prototype export below. Linux x64 orb (2 vCPU Intel
 Xeon @ 2.60 GHz, shared), Moon 0.1.20261117 (eb64713), release wasm-gc,
 HeadlessChrome 159.0.8154.6 (Playwright `chromium_headless_shell-1255`). The

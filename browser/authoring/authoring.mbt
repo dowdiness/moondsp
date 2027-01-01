@@ -378,7 +378,7 @@ pub fn locate_onsets(draft : @mini.Draft, wire : String) -> String {
 
 ///|
 /// Each control's nesting rule, keyed by its text name, as a JSON object:
-/// `"multiply"` or `"override"` (ADR-0020 Decision 5). The editor reads this
+/// `"multiply"` or `"override"`. The editor reads this
 /// instead of naming any control's rule itself.
 #export_name("control_nesting")
 pub fn control_nesting() -> String {

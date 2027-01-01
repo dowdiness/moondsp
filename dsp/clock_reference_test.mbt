@@ -38,7 +38,7 @@ fn CellClock::tick(self : CellClock, cells_per_second : Double) -> Float {
   let { q, bump, .. } = self
   let cell = @math.floor(q)
   let p = q - cell
-  // ADR-0027's scalar sine takes a single turn. The cell contains eight.
+  // `trig`'s scalar sine takes a single turn. The cell contains eight.
   let turns = 8.0 * p
   let sine = @trig.sine_of_turns(turns - @math.floor(turns))
   let y = Float::from_double(0.5 * sine * @math.exp(-8.0 * p))

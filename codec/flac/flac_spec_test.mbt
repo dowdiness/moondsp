@@ -558,7 +558,7 @@ fn Stream::write(self : Stream) -> (BitWriter, Array[Int32]) {
   w.put((self.channels - 1).to_int64(), 3)
   w.put((self.bits - 1).to_int64(), 5)
   w.put(if self.total_known { total.to_int64() } else { 0 }, 36)
-  // No MD5: decode does not check it (ADR-0041)
+  // No MD5: decode does not check it
   w.put(0, 64)
   w.put(0, 64)
   for i in 0..<self.extra_blocks {

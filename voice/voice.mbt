@@ -1175,7 +1175,7 @@ pub fn[K : Eq] VoicePool::control(
 
 ///|
 /// Mark the waveforms this pool's sounding voices play in a scan of their
-/// sample store (`SampleStore::scan`, ADR-0026). An idle voice plays
+/// sample store (`SampleStore::scan`). An idle voice plays
 /// nothing until it is reset for its next note, so it marks nothing.
 /// Allocates nothing.
 pub fn[K] VoicePool::mark_samples(self : VoicePool[K]) -> Unit {

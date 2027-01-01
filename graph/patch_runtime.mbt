@@ -429,7 +429,7 @@ pub fn[K] PatchRuntime::reset(self : PatchRuntime[K]) -> Unit {
 
 ///|
 /// Mark the waveforms this runtime's sample players still play in a scan of
-/// their store (`SampleStore::scan`, ADR-0026). Allocates nothing.
+/// their store (`SampleStore::scan`). Allocates nothing.
 pub fn[K] PatchRuntime::mark_samples(self : PatchRuntime[K]) -> Unit {
   match self.swap_state {
     None => self.active.raw.mark_samples()

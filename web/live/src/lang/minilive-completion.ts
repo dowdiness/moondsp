@@ -1,4 +1,4 @@
-// Completion for moondsp mini-notation (ADR-0023). The editor decides where
+// Completion for moondsp mini-notation. The editor decides where
 // the cursor is from the Lezer tree; every name it offers comes from the
 // score language's vocabulary, and the methods after a pattern from
 // `methodsAfter`. Before the score tools load, it offers only the earlier
@@ -119,7 +119,7 @@ export function scoreCompletion(language: ScoreLanguage | null) {
     callback: callsAt("callback"),
     signalMethods: callsAt("after-signal"),
     signals: names.signals.map(term => termCompletion(term)),
-    // `s("…")` and `.s("…")` take the same names (ADR-0050).
+    // `s("…")` and `.s("…")` take the same names.
     sounds: names.sounds,
   };
   const signals = new Set(names.signals.map(term => term.name));
