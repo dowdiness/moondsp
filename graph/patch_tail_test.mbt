@@ -516,6 +516,43 @@ test "a product forgets no sooner than its factors, as the next note can bring t
 }
 
 ///|
+test "a patch rests in silence unless it keeps something else" {
+  let late = (s : @graph.Signal[Ctl]) => s.ago(0.5, longest_s=0.5)
+  let level = Ctl::Param("level", Value)
+  let cases : Array[(Bool, (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl])] = [
+    (true, p => p.input()),
+    (true, p => p.input() * late(p.input())),
+    (true, p => echo_of(p, p.input())),
+    (true, p => late(p.input() * p.param(level, default=1.0))),
+    (true, p => late(p.input() * p.shape(decay=0.1))),
+    // Nothing of these is kept.
+    (true, p => p.input() * (p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(late(p.constant(1.0) - p.input()))),
+    (
+      false,
+      p => {
+        p.input() * (p.constant(1.0) - p.input()).lowpass(cutoff_hz=20.0, q=1.0)
+      },
+    ),
+    (false, p => p.input() * echo_of(p, p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(p.param(level, default=1.0))),
+    (
+      false,
+      p => p.input() * late(p.constant(1.0) - p.shape(attack=0.1, release=0.1)),
+    ),
+  ]
+  for i, each in cases {
+    let (rests, build) = each
+    assert_eq(
+      @graph.Patch::build(build).rests_in_silence(_ => None),
+      rests,
+      msg=i.to_string(),
+    )
+  }
+}
+
+///|
 test "what sounds for ever can forget at once" {
   assert_near(forgets_after(p => p.input() + p.constant(0.1)), 0.0)
   assert_near(forgets_after(p => p.input().crush(4.0)), 0.0)

@@ -131,6 +131,7 @@ pub fn[K] Patch::has_shapes(Self[K]) -> Bool
 pub fn[K] Patch::length(Self[K]) -> Int32
 pub fn[K] Patch::past(Self[K]) -> Double
 pub fn[K, L : Eq] Patch::rename_keys(Self[K], (K) -> L) -> Self[L]
+pub fn[K] Patch::rests_in_silence(Self[K], (K) -> (Double, Double)?) -> Bool
 pub fn[K1, K2] Patch::same_topology(Self[K1], Self[K2]) -> Bool
 pub fn[K] Patch::tail(Self[K], (K) -> (Double, Double)?) -> Double?
 pub fn[K : Eq] Patch::takes_shape(Self[K], hold~ : K, parts~ : ArrayView[K]) -> Bool

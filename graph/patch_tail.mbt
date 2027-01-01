@@ -32,6 +32,21 @@ pub fn[K] Patch::forgets_after(
 }
 
 ///|
+/// Whether it keeps nothing but silence once what went into it, and its shapes, have been
+/// over for long. `1 - signal` some time ago, for one, is no silence. `given` is as for `tail`.
+#internal(sound_bank)
+pub fn[K] Patch::rests_in_silence(
+  self : Patch[K],
+  given : (K) -> (Double, Double)?,
+) -> Bool {
+  @runtime.rests_in_silence(self.template.graph().raw().optimized_nodes(), (
+    at,
+    param,
+    own,
+  ) => self.bindings().values(at, param, own, given))
+}
+
+///|
 /// Whether it has a `PatchBuilder::shape`.
 #internal(sound_bank)
 pub fn[K] Patch::has_shapes(self : Patch[K]) -> Bool {

@@ -184,12 +184,60 @@ fn is_moved(nodes : Array[DspNode[Int32]], index : Int32) -> Bool {
 }
 
 ///|
-/// The rules for both ends.
+/// Whether nothing in `nodes` keeps anything but silence once what goes in, and every shape,
+/// has been over for long. One that was just started, and so knows only silence, is then as
+/// one that has played on. `values` is as for `tail`.
+pub fn rests_in_silence(
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> Bool {
+  guard hear_all(Silent, nodes, values) is Some((_, all_heard)) else {
+    return false
+  }
+  // Where a signal is kept for later. What the output does not reach was never heard.
+  nodes
+  .iter()
+  .all(node => {
+    match node {
+      Ago(input~, ..)
+      | Delay(input~, ..)
+      | Filter(input~, ..)
+      | Comb(input~, ..)
+      | SampleHold(input~, ..) => {
+        let { end, rest, .. } = all_heard[input]
+        end < never && rest == 0.0
+      }
+      _ => true
+    }
+  })
+}
+
+///|
+/// The seconds until the end of the output.
 fn seconds_until(
   wanted : End,
   nodes : Array[DspNode[Int32]],
   values : (Int32, NodeParam, Double) -> Array[Double],
 ) -> Double? {
+  guard hear_all(wanted, nodes, values) is Some((output, all_heard)) else {
+    return None
+  }
+  let { end, rest, .. } = all_heard[output]
+  if end < never && rest == 0.0 {
+    Some(end.max(0.0))
+  } else {
+    None
+  }
+}
+
+///|
+/// The rules for both ends: which node is the output, and what is known of each that it
+/// hears.
+fn hear_all(
+  wanted : End,
+  nodes : Array[DspNode[Int32]],
+  values : (Int32, NodeParam, Double) -> Array[Double],
+) -> (Int32, FixedArray[Heard])? {
   guard find_single_output_index(nodes) is Some(output) else { return None }
   let loops = AgoLoops(nodes)
   let { order, feedback_edges, .. } = GraphOrder(nodes, loops, output)
@@ -374,12 +422,7 @@ fn seconds_until(
     all_heard[i] = signal.closing(closing, growing)
     closed.append(closing[:])
   }
-  let { end, rest, .. } = all_heard[output]
-  if end < never && rest == 0.0 {
-    Some(end.max(0.0))
-  } else {
-    None
-  }
+  Some((output, all_heard))
 }
 
 ///|

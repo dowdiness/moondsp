@@ -11,6 +11,8 @@ import {
 // Values
 pub fn forgets_after(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 
+pub fn rests_in_silence(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Bool
+
 pub fn tail(Array[@model.DspNode[Int32]], (Int32, @vocab.NodeParam, Double) -> Array[Double]) -> Double?
 
 // Errors

@@ -222,6 +222,50 @@ test "a range hears a past that is no silence, also after a rest" {
 }
 
 ///|
+test "a range after a short pause hears an effect that did not sleep in it" {
+  // A cycle is 0.25 s, and `x` remembers 0.3 s. So it is awake when `a` comes back after one
+  // cycle, and sleeps when it comes back after three.
+  let song = pause => {
+    "sound one(pitch) { output 0.2 * sine(pitch) * release(0); } sound x(signal) { output signal * (1 - signal).ago(0.3); } bpm(960); song(section(\"a\", 8, note(\"c4*8\").s(\"one\").gate(0.9).x()), section(\"b\", \{pause}, s(\"hh\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"), part(\"s\", \"b\"), part(\"t\", \"a\"))"
+  }
+  for start in [9L, 10L, 11L, 18L, 19L] {
+    ignore(
+      assert_sounds_as_in_whole(song(1), cycles((start, 1), (start + 1, 1))),
+    ) catch {
+      error => fail("from \{start}\n\{error}")
+    }
+  }
+  for start in [11L, 12L, 13L, 14L] {
+    let part = assert_sounds_as_in_whole(
+      song(3),
+      cycles((start, 1), (start + 1, 1)),
+    ) catch {
+      error => fail("from \{start}\n\{error}")
+    }
+    // Nothing of before the pause is played.
+    assert_true(part.lead.frames <= 24096L)
+  }
+}
+
+///|
+test "a lead goes back for a section that is over only if that can come back in time" {
+  // A cycle is 0.25 s, so `a` is over at 2 s and comes back at 4.25 s, when `x` sleeps.
+  let text = "sound one(pitch) { output sine(pitch) * release(0); } sound x(signal) { output signal * (1 - signal).ago(0.3); } bpm(960); song(section(\"a\", 8, note(\"c4*8\").s(\"one\").x()), section(\"b\", 9, note(\"c4*8\").s(\"one\")), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"a\"))"
+  let over = 96000L
+  let lead = (at, until : Int64?) => {
+    loaded(text).cue.start_at(at, until?).frames
+  }
+  let soon = over + 128L * 30L
+  let usual = lead(soon, Some(soon + 12000L))
+  assert_eq(lead(soon, Some(over + 192000L)), usual)
+  // Nobody said until when it is heard. Then `a` could come back while `x` is awake,
+  assert_true(lead(soon, None) > usual)
+  // but not if `x` already sleeps.
+  let late = over + 128L * 300L
+  assert_eq(lead(late, None), lead(late, Some(late + 12000L)))
+}
+
+///|
 test "a range has the parts, the layers and the notes that are in it" {
   let text = "let kick = s(\"bd*2\"); let hat = s(\"hh*4\"); bpm(480); song(section(\"a\", 4, kick), section(\"b\", 4, hat), section(\"c\", 4, kick + hat), part(\"p\", \"a\"), part(\"q\", \"b\"), part(\"r\", \"c\"))"
   let part = ranged(text, cycles((9, 2), (6, 1)), log=true)
