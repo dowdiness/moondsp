@@ -45,5 +45,6 @@ self.onmessage = ({ data }: MessageEvent<{ module: WebAssembly.Module; text: str
     return { mean: (now - start) / blocks, longestOfSixteen };
   };
   render(300);
+  // `words` is all that is sent: some 40 more than those that the limit counts.
   postMessage({ ...render(data.milliseconds), compile: spread(compiles), take: spread(takes), words: score.words.length });
 };

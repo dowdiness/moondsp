@@ -66,7 +66,7 @@ pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
     Members => "stack fewer patterns and chord notes, or use fewer parts"
     CompiledSize =>
       "write fewer notes, or name a phrase with let where it repeats"
-    Comparison => "use fewer parts, or fewer layers in each"
+    Comparison => "name the phrases of a layer with let, or play fewer layers"
   }
 }
 

@@ -425,7 +425,7 @@ fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
 }
 
 ///|
-/// Construction limit and saturating visit counter shared with `mini/`.
+/// How many visits a score may take to lower, and again to measure. `mini/` shares it.
 pub const CONSTRUCTION_LIMIT : Int32 = 262144
 
 ///|

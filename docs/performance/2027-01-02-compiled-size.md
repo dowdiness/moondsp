@@ -33,8 +33,9 @@ notes to a bar, each layer with a name.
 | 11 layers, busy | 173, 176 | 276, 276 | 249, 194 |
 | 22 layers, busy | 250, 248 | 433, 405 | 276, 348 |
 
-- Without the busy workers no round of these two missed a block. With them there were three misses in all
-  36 runs, of a short text, 5 layers and 11 layers, and none with 22.
+- Without the busy workers no round of these two missed a block. With them there were three misses in
+  36 runs, of a short text, 5 layers and 11 layers, and none with 22. 12 of the 36 are of the build with the
+  limit of 16,384, whose busy runs the table leaves out.
 - Round 1 is left out. Other programs were building on the machine that evening and probably did then. Its numbers for the same build and text are
   up to three times as high. In it, 22 layers were heard within a second after only 13 of 25 edits in
   Firefox and 14 in WebKit, with 7 misses in Firefox. This is what so large a score may do on a slow or
@@ -76,11 +77,11 @@ The time to compile grows a little faster than the size. Taking a compiled score
 | a note: 4 for the node, 1 for the sound, 2 each for the pitch and its place in the text | 5,760 | 39% |
 | the table that ranks what members play, by which an edited score is matched | 3,134 | 21% |
 | the steps of a bar and their weights | 2,880 | 20% |
-| all else: frames, controls, sounds, routes | 2,918 | 20% |
+| all else: frames, controls, sounds, routes | 2,925 | 20% |
 
 - **A score without names is larger.** The address by which a member of an edited score is found again
-  spells out all that it plays, down to the next name. 4 layers take 11,752 words with names. Written in
-  place, the addresses alone take 6,340 more. For 5 layers it is 14,699 and 22,534.
+  spells out all that it plays, down to the next name. 5 layers take 14,699 words
+  with names, and 22,534 written in place.
 - Nodes that are equal but for their place in the text are 52% of the words here, and 26% in
   `light-orbit`. Equal with their place, they are 3% and 0%. So sharing them needs a place for each note
   outside the nodes, whose words are not taken off these 52%. This was counted, not built.
