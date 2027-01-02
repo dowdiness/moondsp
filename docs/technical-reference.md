@@ -1116,9 +1116,9 @@ Current semantics:
 
 - `swap(replacement, crossfade_samples?)` compiles `replacement` against the
   runtime's context and channel count, and stages it for the next `process()`
-  call, raising `PatchSwapError`: `Compile(PatchCompileError)` (including
-  `WrongChannels` when channel counts differ) or `NegativeCrossfade` for a
-  negative crossfade.
+  call, raising `PatchSwapError`: `RecompileRejected(PatchCompileError)` (including
+  `WrongChannels` when channel counts differ), `NegativeCrossfade` for a
+  negative crossfade, or `PendingSwap` while another swap is under way.
 - replacement patches must match the active runtime's compile-time sample rate,
   block capacity, and output channel count.
 - `process()` runs only the active graph when no swap is pending (`is_switching()`
@@ -1145,7 +1145,7 @@ Current semantics:
 Current limits and browser proofs:
 
 - direct `swap(...)` does not migrate node state history; it starts the
-  replacement patch fresh.
+  replacement patch fresh. The table below says what that costs.
 - in-flight control mirroring requires both patches to accept the same handle
   updates during the crossfade window.
 - browser/AudioWorklet hot-swap and topology-transition proofs exist for both
@@ -1156,6 +1156,24 @@ Current limits and browser proofs:
 - proof-host queue/control paths retain a last error summary for JavaScript
   callers via `proof_error_code()`, `proof_error_length()`, and
   `proof_error_char(i)` while keeping boolean Wasm export return values.
+
+#### What an edit does to a sound that still rings
+
+`graph/graph_ringing_tail_test.mbt`, `voice/shared_body_tail_test.mbt` and
+`scheduler/pools_wbtest.mbt` hold these:
+
+| Edit | The tail | Later notes |
+|---|---|---|
+| A control of a `PatchRuntime`, or of a shared body | goes on, with the new value | with the new value |
+| `PatchRuntime::swap` as a cut | stops, with a step | as in a new runtime |
+| `PatchRuntime::swap` with a fade | fades out, with no step. What would sound after the fade is lost | as in a new runtime |
+| A refused swap or control, or a second swap during a fade | goes on unchanged | unchanged |
+| Another patch, body or name for a sound of a playing score | goes on unchanged, to its end | with the new sound |
+
+A swap treats all replacements alike: one more mode, one less, another name, or the very same
+patch. Controls keep the names of the first patch: one that only the replacement names is an
+`UnknownKey`, until `PatchRuntime::rebind(replacement)`. To keep what rings, as a live edit does, play the old runtime to its end beside the new
+one. `PatternScheduler` does so for up to 64 sounds.
 
 ### 3.7 Multichannel Expansion (SuperCollider-Style)
 
