@@ -243,7 +243,7 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|    5:27  .ply(40)                     230
       #|          2 parts played in one block  252
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
-      #|  Other limits: pattern work 69%, note copies 54%, nesting 20%, pattern steps 18%.
+      #|  Other limits: note copies 54%, nesting 20%, pattern steps 18%.
       #|  Under 10%: text, control reads, compiled size, pattern lookups, parts, notation, time precision.
     ),
   )
@@ -433,7 +433,7 @@ test "check handles every wrapping stack without out-of-bounds crash" {
   guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected PlaybackBudget refusal for stack().every()")
   }
-  assert_eq(detail.budget, QueryWork)
+  assert_eq(detail.budget, EventsPerBlock)
   assert_true(detail.usage is Measured(_))
 }
 
@@ -558,14 +558,35 @@ test "check reports global arrangement peak rather than stopping at first exceed
 }
 
 ///|
-test "check reports draft composite work as QueryWork rather than compiled QueryCalls" {
-  let source = "s(\"bd*64\").ply(64).ply(3)" +
-    Array::make(14, ".degradeBy(0.1)").join("")
-  let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
-    fail("expected query-work refusal for chained degradeBy draft")
+/// `count` lines with eight copies of their notes each.
+fn copied_lines(count : Int32) -> String {
+  let lines = Array::makei(count, i => {
+    "note(\"\{40 + i} \{43 + i} \{47 + i} \{50 + i}\")" +
+    ".off(0.125, fast(2)).superimpose(rev()).jux(rev())"
+  })
+  "stack(\{lines.join(", ")})"
+}
+
+///|
+test "many layers are judged by the notes that a block meets" {
+  assert_true(live(copied_lines(9)) is Accepted(_))
+  guard live(copied_lines(10)) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+    fail("expected too many notes at once")
   }
-  assert_eq(detail.budget, @song.PlaybackBudget::QueryWork)
+  assert_eq(detail.budget, EventsPerBlock)
+}
+
+///|
+test "going through the same notes again and again is limited" {
+  let reversed = times => {
+    live("note(\"60\").fast(22000)" + ".rev()".repeat(times))
+  }
+  assert_true(reversed(12) is Accepted(_))
+  guard reversed(13) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+    fail("expected too many steps")
+  }
+  assert_eq(detail.budget, QueryPasses)
+  assert_eq(detail.limit, 3500.0)
 }
 
 ///|

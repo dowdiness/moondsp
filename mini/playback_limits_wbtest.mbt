@@ -982,3 +982,20 @@ test "the total of block reads follows every layer of a dense stack" {
     assert_eq(over.usage, Measured(448.0 * layers.to_double()))
   }
 }
+
+///|
+test "a pattern that doubles again and again is refused by its text" {
+  let problem_of = leaf => {
+    let lets = Array::makei(14, i => "let a\{i + 1} = a\{i} + a\{i};")
+    let text = "let a0 = \{leaf};\n\{lets.join("\n")}\na14"
+    match Draft(text).check_playback_within(calibrated_window()) {
+      Err({ problem, .. }) => problem
+      Ok(_) => fail("expected it to be too much: \{leaf}")
+    }
+  }
+  guard problem_of("note(\"60\")") is OverLimit(Budget(detail)) else {
+    fail("expected too many notes at once")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_true(problem_of("silence()") is OverLimit(Exhausted(Construction, _)))
+}
