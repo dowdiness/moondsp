@@ -52,3 +52,38 @@ test "bench/draft/edit" (b : @bench.T) {
     bench_edit_toggle(b, "player_48k/" + case.0, case.1, player_window~)
   }
 }
+
+///|
+/// A song of about `length` characters with `length / 1400` sections of eight layers, none
+/// of them like another, and a comment on each.
+fn long_song(length : Int32) -> String {
+  let names = ["c4", "e4", "g4", "a4", "b4", "d4"]
+  let text = StringBuilder()
+  text.write_string("bpm(120);\n")
+  let parts = []
+  for s in 0..<(length / 1400) {
+    for i in (s * 8)..<(s * 8 + 8) {
+      let notes = [
+        for k in 0..<16 => names[(i * 7 + k * 5 + k / 3) % names.length()]
+      ]
+      text.write_string(
+        "let l\{i} = note(\"\{notes.join(" ")}\").s(\"bass\").gain(0.\{i % 9 + 1}).pan(0.2); // layer \{i}, in a few words\n",
+      )
+    }
+    let layers = [ for i in (s * 8)..<(s * 8 + 8) => "l\{i}" ]
+    parts.push(
+      "section(\"s\{s}\", 4, \{layers.join(" + ")}), part(\"p\{s}\", \"s\{s}\")",
+    )
+  }
+  text.write_string("song(\{parts.join(",\n")})")
+  text.to_string()
+}
+
+///|
+test "bench/draft/edit a long text" (b : @bench.T) {
+  let player_window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L))
+  for length in [8000, 16000, 32000, 64000] {
+    let text = long_song(length).replace(old="c4", new="60")
+    bench_edit_toggle(b, "player_48k/\{text.length()}", text, player_window~)
+  }
+}
