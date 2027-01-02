@@ -142,3 +142,21 @@ test "stable IDs reject non-portable characters" {
     _ => abort("expected InvalidId")
   }
 }
+
+///|
+test "decoding gives back every encoded name" {
+  for code in 0..<0x800 {
+    let name = "a\{code.unsafe_to_char()}\{(code + 1).unsafe_to_char()}f"
+    assert_eq(@identity.decode_name(@identity.encode_name(name)), name)
+  }
+  for name in ["", "verse 2", "v.1", "サビ", "🎹", "a.e9.b"] {
+    assert_eq(@identity.decode_name(@identity.encode_name(name)), name)
+  }
+}
+
+///|
+test "what no name encodes to stays as it is" {
+  for text in ["a.b", ".61.", ".zz.", ".110000.", "..", ".e9"] {
+    assert_eq(@identity.decode_name(text), text)
+  }
+}

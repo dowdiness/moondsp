@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### The cycle of a part
+
+- While a song plays, the playback details of the web editor say which cycle each part is in, as in `verse: cycle 5`. That is
+  the number for `.loopCycle(...)` in its section. `Player::playing_parts` and four exports of the browser package give it
+  (#726). `@identity.decode_name` gives back a name that `encode_name` encoded.
+
 ### How loud a song is
 
 - The report of `moondsp song.mini` gives the loudness of all that was played in LUFS, its range in LU and its true peak in

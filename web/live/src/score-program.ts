@@ -2,7 +2,7 @@ import { instantiateMoonBitWasm, wasmFunction } from "../../moonbit-wasm.js";
 import { pushText } from "../../sample-loader.js";
 import { BLOCK_FRAMES } from "../../sound-ring.js";
 import type { SourceProblem } from "./authoring";
-import type { PlayerSnapshot, Refusal } from "./playback-protocol";
+import type { PlayerSnapshot, PlayingPart, Refusal } from "./playback-protocol";
 
 type ProgramExports = WebAssembly.Exports & {
   sample_store_init(sampleRate: number): number;
@@ -13,6 +13,10 @@ type ProgramExports = WebAssembly.Exports & {
   player_state(): number;
   player_mode(): number;
   player_cycle_position(): number;
+  player_parts(): number;
+  player_part_cycle(index: number): number;
+  player_part_id_length(index: number): number;
+  player_part_id_char(index: number, at: number): number;
   player_sample_position(): number;
   player_bpm(): number;
   player_rejected_count(): number;
@@ -109,10 +113,19 @@ export class ScoreProgram {
       state: STATES[wasm.player_state()],
       mode: MODES[wasm.player_mode()],
       cyclePosition: wasm.player_cycle_position(),
+      parts: this.parts(),
       samplePosition: wasm.player_sample_position(),
       tempo: wasm.player_bpm(),
       rejectedCount: wasm.player_rejected_count(),
     };
+  }
+
+  private parts(): PlayingPart[] {
+    const { wasm } = this;
+    return Array.from({ length: wasm.player_parts() }, (_, i) => ({
+      id: this.string(wasm.player_part_id_length(i), at => wasm.player_part_id_char(i, at)),
+      cycle: wasm.player_part_cycle(i),
+    }));
   }
 
   private refusal(answer: number): Refusal | null {
@@ -121,8 +134,12 @@ export class ScoreProgram {
   }
 
   private message(): string {
-    let message = "";
-    for (let i = 0; i < this.wasm.player_error_length(); i++) message += String.fromCharCode(this.wasm.player_error_char(i));
-    return message;
+    return this.string(this.wasm.player_error_length(), at => this.wasm.player_error_char(at));
+  }
+
+  private string(length: number, unit: (at: number) => number): string {
+    let text = "";
+    for (let at = 0; at < length; at++) text += String.fromCharCode(unit(at));
+    return text;
   }
 }

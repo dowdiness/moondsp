@@ -262,6 +262,17 @@ pub fn name_words(name : String) -> Array[Int32] {
 }
 
 ///|
+/// The name at `at`, which `name_words` wrote.
+pub fn ScoreImage::name_text(self : ScoreImage, at : Int32) -> String {
+  let text = StringBuilder()
+  for i in 0..<self[at] {
+    let letter = (self[at + 1 + i / 4] >> (24 - 8 * (i % 4))) & 0xFF
+    text.write_char(letter.unsafe_to_char())
+  }
+  text.to_string()
+}
+
+///|
 /// How many words the name at `at` has.
 pub fn ScoreImage::name_size(self : ScoreImage, at : Int32) -> Int32 {
   1 + (self[at] + 3) / 4

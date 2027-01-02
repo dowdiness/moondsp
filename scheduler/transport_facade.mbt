@@ -223,6 +223,33 @@ pub fn PlayableScore::capture_end(
 }
 
 ///|
+/// A part of a song that plays now.
+pub(all) struct PlayingPart {
+  /// As the song writes it: its `part_id`, or else its name.
+  id : String
+  /// The cycle of its section that it is in, from 0, which is what `loopCycle` takes.
+  cycle : Int64
+}
+
+///|
+/// The parts that play at the next unrendered sample, as the song lists them. A pattern has
+/// none. Allocates, so it is not for the audio thread.
+pub fn PlayableScore::playing_parts(self : PlayableScore) -> Array[PlayingPart] {
+  let program = @session.program(self.source)
+  let tick = @session.owner(self.source).clock.tick()
+  let parts = []
+  for part in 0..<@read.part_count(program) {
+    if @read.part_cycle(program, part, tick) is Some(cycle) {
+      parts.push({
+        id: @identity.decode_name(@read.part_id(program, part)),
+        cycle,
+      })
+    }
+  }
+  parts
+}
+
+///|
 pub fn destination(
   _key : @port.Key,
   self : PatternScheduler,

@@ -37,6 +37,7 @@ export function queryWorkspaceDom(doc: Document) {
     status: element("status"),
     tempo: element("playback-tempo"),
     position: element("playback-position"),
+    parts: element("playback-parts"),
     restoreScore: button("restore-score"),
     readiness: element("score-readiness"),
     changeStatus: element("change-status"),

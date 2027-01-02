@@ -80,6 +80,10 @@ pub fn part_content(@core.Program, Int32) -> @core.PartContent
 
 pub fn part_count(@core.Program) -> Int32
 
+pub fn part_cycle(@core.Program, Int32, Int64) -> Int64?
+
+pub fn part_id(@core.Program, Int32) -> String
+
 pub fn part_index(@core.ScoreQuery) -> Int32?
 
 pub fn part_repetition(@core.ScoreQuery) -> Int64

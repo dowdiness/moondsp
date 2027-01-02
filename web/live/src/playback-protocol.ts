@@ -1,10 +1,14 @@
 export type PlayerOperation = "update" | "restart" | "play" | "pause";
 export type PlayState = "Empty" | "Ready" | "Playing" | "Paused" | "Ended" | "Fault";
 export type PlayerMode = "none" | "pattern" | "song";
+/** A part of the song that plays, and the cycle that it is in, from 0, as `loopCycle` counts. */
+export type PlayingPart = Readonly<{ id: string; cycle: number }>;
 export type PlayerSnapshot = Readonly<{
   state: PlayState;
   mode: PlayerMode;
   cyclePosition: number;
+  /** None between two parts, and none of a pattern. */
+  parts: readonly PlayingPart[];
   samplePosition: number;
   tempo: number;
   /** Notes dropped during this Play because a value was out of range. */

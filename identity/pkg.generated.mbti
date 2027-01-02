@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn decode_name(String) -> String
+
 pub fn encode_name(String) -> String
 
 // Errors

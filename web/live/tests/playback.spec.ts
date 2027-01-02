@@ -63,7 +63,7 @@ function harness(deferred = false, delayedClose = false, cancellable = false,
   const reply = (command: Command, outcome: PlayerReceipt["kind"] = "accepted", state: PlayState = "Playing") => {
     const { id } = command;
     deliver({ kind: "status", misses: 0, snapshot: {
-      state, mode: "pattern", cyclePosition: 0, samplePosition: 128, tempo: 60, rejectedCount: 0 } });
+      state, mode: "pattern", cyclePosition: 0, parts: [], samplePosition: 128, tempo: 60, rejectedCount: 0 } });
     deliver({ kind: "receipt", receipt: outcome === "accepted" ? { id, kind: outcome }
       : { id, kind: outcome, message: outcome === "rejected" ? "invalid source" : "song layout changed" } });
   };

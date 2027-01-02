@@ -12,7 +12,7 @@ const base: StatusInput = {
   samplePosition: 4800,
   mode: "pattern",
   cyclePosition: 1.256,
-  rejectedCount: 0, misses: 0,
+  parts: [], rejectedCount: 0, misses: 0,
 };
 
 test("a rejected edit during playback keeps the accepted code and offers restore", () => {
@@ -37,6 +37,13 @@ test("a rejected edit during playback keeps the accepted code and offers restore
     position: "Position: 1.26 cycles",
     tempo: "96 BPM",
   });
+});
+
+test("each part of a song that plays is told with its cycle, and nothing between parts", () => {
+  const song = { ...base, mode: "song", cyclePosition: 13.4 } as const;
+  expect(statusView({ ...song, parts: [{ id: "verse", cycle: 5 }, { id: "pad", cycle: 13 }] }))
+    .toMatchObject({ position: "Position: 13.40 cycles", parts: "verse: cycle 5 · pad: cycle 13" });
+  expect(statusView(song).parts).toBe("");
 });
 
 test("a draft that needs Restart is not an error and offers no restore", () => {
