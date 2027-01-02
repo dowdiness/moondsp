@@ -1,0 +1,19 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/takes"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cell
+
+type Difference
+
+type Operation
+
+type Take
+
+// Type aliases
+
+// Traits
