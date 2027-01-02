@@ -91,6 +91,8 @@ TYPES = (
             "8Rational8to__repr",
         ),
     ),
+    # A pad's note in the scale being played.
+    ("7harmony", "5Scale", ()),
 )
 METHODS = (
     "next__block",
@@ -214,6 +216,7 @@ REQUIRED_BY_TYPE = (
             "div__checked", "neg__checked", "reciprocal__checked",
         ),
     ),
+    ("7harmony", "5Scale", ("degree__to__midi", "quantize")),
     # `Span::{length, shift}` are inlined into `probe_rational`,
     # which is itself audited below.
 )
@@ -402,8 +405,8 @@ def main():
           f"{len(roots)} Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "
-          "Rational functions")
+          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream, "
+          "Rational and Scale functions")
     sys.exit(0 if player() and ok else 1)
 
 
