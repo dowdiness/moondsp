@@ -67,6 +67,18 @@ test("a sound above the score plays, and is changed while it plays without start
   await expect(log(page)).not.toHaveClass(/error/);
 });
 
+test("a text of more than 30,000 characters plays, and is changed while it plays", async ({ page }) => {
+  const notes = Array.from({ length: 300 }, (_, i) => `// ${i}: what this part is for, and how it came to sound like this. ${"-".repeat(50)}`);
+  const long = [HUM, ...notes, 'note("a4").s("hum")'].join("\n");
+  expect(long.length).toBeGreaterThan(30_000);
+  await play(page, long);
+  await expectFrequency(page, 440);
+  await page.keyboard.press("ControlOrMeta+End");
+  await insertText(page, ".fast(2).transpose(12)");
+  await expectFrequency(page, 880);
+  await expect(log(page)).not.toHaveClass(/error/);
+});
+
 test("a mistake in a sound is marked in it, and the last good text plays on", async ({ page }) => {
   await play(page, `${HUM}\nnote("a4").s("hum")`);
   await expectFrequency(page, 440);

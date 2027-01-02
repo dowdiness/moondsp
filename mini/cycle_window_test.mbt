@@ -17,7 +17,7 @@ test "a budget window reads as a moment, or without fractions and covering its e
     ] {
     let (start, end, text) = case
     let detail = @song.BudgetUse(
-      budget=QueryWork,
+      budget=QueryCalls,
       usage=Measured(2.0),
       limit=1.0,
       window=@time.Span(start, end),
