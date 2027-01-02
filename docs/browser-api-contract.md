@@ -1260,7 +1260,7 @@ Rest timing uses a temporary compiler probe: replace only each one-code-unit
 query that compiled pattern and map its origins back to original rest nodes.
 This preserves offsets, weights, nesting, repetition, and original sounded
 events without interpreting timing in JavaScript. Both drafts are temporary.
-Input is bounded to 8,192 UTF-16 code units and the combined event/rest
+Input is bounded to 65,536 UTF-16 code units and the combined event/rest
 projection to 256 occurrences, counted on the queried events. Before
 querying, the player's work, call-depth and exact-time limits apply to the
 query cost of the whole projected span from cycle 0. Failure returns empty roots/nodes/events/rests and `span: 1`;
@@ -1269,7 +1269,7 @@ modify the user's draft, or run on the audio thread.
 
 Player sources are subject to the
 [structural admission limits](technical-reference.md#browser-player-ownership-and-source-updates):
-8,192 code units, bounded nesting and query depth, 128-step Euclidean rhythms,
+65,536 code units, bounded nesting and query depth, 128-step Euclidean rhythms,
 128 occurrences, 256 placed members per candidate and the sealed query bounds
 at the maximum tempo of 1000 BPM.
 Admission bounds every query the score can make, including future callback

@@ -164,3 +164,25 @@ test "expansion counts what is inside a group" {
   assert_eq(visits("60 [61 62 63]"), 8)
   assert_eq(visits("60 <61 62 63>"), 8)
 }
+
+///|
+test "names of names of names are refused before they exhaust the stack" {
+  let catalog = @palette.Catalog::standard()
+  let chain = (link : String, count : Int32) => {
+    let text = StringBuilder()
+    text.write_string("let z=silence();let a0=z;")
+    for i in 0..<count {
+      text.write_string("let a\{i + 1}=a\{i}\{link};")
+    }
+    text.write_string("a\{count}")
+    Ok(parse_source(text.to_string(), catalog~)) catch {
+      problem => Err(problem)
+    }
+  }
+  // `silence()`, `z` and `a0`, each name after that, and the last use.
+  assert_true(chain("", 509) is Ok(_))
+  assert_true(chain("", 510) is Err(OverLimit(Nesting(512))))
+  // A name and a stack for each.
+  assert_true(chain("+z", 250) is Ok(_))
+  assert_true(chain("+z", 3000) is Err(OverLimit(Nesting(512))))
+}

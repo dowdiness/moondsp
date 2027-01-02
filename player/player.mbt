@@ -151,6 +151,10 @@ priv enum Session {
 }
 
 ///|
+/// Made before it is needed, as a render comes to it.
+let exhausted : Session = Fault(TransportExhausted)
+
+///|
 priv enum Phase {
   Ready
   Playing
@@ -605,7 +609,7 @@ pub fn Player::process(
     ) {
     Completed => ()
     Exhausted => {
-      self.session = Fault(TransportExhausted)
+      self.session = exhausted
       return Some(TransportExhausted)
     }
   }

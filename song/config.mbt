@@ -429,7 +429,10 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 pub const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
 
 ///|
-pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
+/// How many nodes a block may visit to find its notes, and how often it may go through
+/// one again. Calculated from what one visit takes, both together are about a fifth of a
+/// block: docs/performance/2027-01-01-what-the-work-limit-counts.md.
+pub const PLAYBACK_VISIT_LIMIT : Double = 3500.0
 
 ///|
 const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
