@@ -241,7 +241,7 @@ check_manifest "examples/playback/moon.pkg" '^(dowdiness/moondsp/(palette|pitch|
 # The native probe of the transport and DSP hot-path operations, and of the
 # #458 voice measured from `dsp`'s parts. Its bass line is made of
 # `pitch`'s notes (#883).
-check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|meter|pattern|pitch|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
+check_manifest "scripts/native_render_allocations/moon.pkg" '^(dowdiness/moondsp/(dsp|harmony|meter|pattern|pitch|rhythm|random|score|scripts/float_study/hit_voice|time|transport))$'
 # The #458 measurements' voice (docs/performance/float-study): `dsp` and no
 # other moondsp package, so a board bench can copy it beside a copy of `dsp`.
 check_manifest "scripts/float_study/hit_voice/moon.pkg" '^(dowdiness/moondsp/dsp)$'

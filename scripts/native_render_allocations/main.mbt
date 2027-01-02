@@ -515,7 +515,8 @@ fn main {
     probe_voice_parts() +
     probe_note_changes() +
     probe_euclid_random() +
-    probe_rational(),
+    probe_rational() +
+    probe_scale(),
   )
 }
 
@@ -792,6 +793,31 @@ fn probe_euclid_random() -> Double {
     }
   }
   sum
+}
+
+///|
+/// Every pad of eight in every scale, on a root that moves, as an instrument
+/// asks for them when a pad is pressed.
+fn probe_scale() -> Double {
+  let scales : FixedArray[@harmony.Scale] = [
+    Major,
+    NaturalMinor,
+    MajorPentatonic,
+    MinorPentatonic,
+    Dorian,
+    Mixolydian,
+    Lydian,
+  ]
+  let mut sum = 0
+  for i in 0..<1024 {
+    let scale = scales[i % scales.length()]
+    let root = @pitch.MidiNote::clamped(ROOT + i % 12)
+    let note = scale.degree_to_midi(root, i % 17 - 4)
+    sum = sum +
+      note.number +
+      scale.quantize(@harmony.PitchClass(i), @pitch.MidiNote::clamped(i % 128)).number
+  }
+  sum.to_double()
 }
 
 ///|

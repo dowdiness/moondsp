@@ -6,7 +6,8 @@
 built from them in scripts/float_study/hit_voice, and a voice that takes a
 new note at a step boundary)
 other than their setup methods can allocate, in the generated native C of
-scripts/native_render_allocations.
+scripts/native_render_allocations. Likewise for `Player::process` in that of
+scripts/player_allocations: the score, the voices, the effects and the mix.
 
 Every call reachable from those methods, on every path and for every payload
 type the probe plays, must be a MoonBit function of the program or one of
@@ -91,6 +92,8 @@ TYPES = (
             "8Rational8to__repr",
         ),
     ),
+    # A pad's note in the scale being played.
+    ("7harmony", "5Scale", ()),
 )
 METHODS = (
     "next__block",
@@ -215,6 +218,7 @@ REQUIRED_BY_TYPE = (
             "div__checked", "neg__checked", "reciprocal__checked",
         ),
     ),
+    ("7harmony", "5Scale", ("degree__to__midi", "quantize")),
     # `Span::{length, shift}` are inlined into `probe_rational`,
     # which is itself audited below.
 )
@@ -245,25 +249,78 @@ NON_ALLOCATING = {
     "cos",
 }
 
+# What the C of a larger program inlines of its reference counts.
+REFERENCE_COUNTS = {
+    "Moonbit_object_header",
+    "Moonbit_rc_count",
+    "Moonbit_set_rc_count",
+    "moonbit_free",
+}
+
+PLAYER = "scripts/player_allocations"
+PLAYER_ROOT = "6player6Player15process_2einner"
+# What a pool calls for each voice if the host observes them. Another function makes it, and
+# before the render, so that nothing in a render names it.
+VOICE_OBSERVER = "16PatternScheduler11tap__voicesC"
+PLAYER_INDIRECT = (
+    # These report to the host if it asked for it. What it does then is its own matter.
+    "16PatternScheduler8dispatch",
+    "10FollowFeed5value",
+    "16PatternScheduler11tap__voicesC",
+    # This reports to the scheduler, see `VOICE_OBSERVER`.
+    "9VoicePool15process_2einner",
+    # These ask a function of the scheduler for a value or for yes or no.
+    "9VoicePool15stage__note__on",
+    "9VoicePool16note__on_2einner",
+    "9VoiceSlot4push",
+    "9scheduler7Effects3any",
+    "10FixedArray3anyGRP39dowdiness7moondsp9scheduler4Pool",
+)
+PLAYER_TRUSTED = (
+    # `key_slot` is made with room for the one key that it ever holds.
+    ("7Refusal12invalid__mix", "5Array4push"),
+)
+# What the score, the voices and the mix are made of. Without one of them the audit would
+# say nothing of it.
+PLAYER_REACHES = (
+    "9VoicePool16note__on_2einner",
+    "9VoicePool15process_2einner",
+    "13CompiledGraph6render",
+    "12SamplePlayer6render",
+    "12DuckEnvelope4fill",
+    "9scheduler6Effect6render",
+    "9scheduler5Space6render",
+    "12StereoReverb7process",
+    "11StereoDelay7process",
+    "14MasterDynamics18process__in__place",
+)
+
 C_KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof"}
 
 DEFINITION = re.compile(r"^(?:static )?[A-Za-z_][\w\s*]*?\b(_M0\w+)\([^;{]*?\)\s*\{", re.M)
 CALL = re.compile(r"\b(\w+)\s*\(")
+CLOSURE = re.compile(r"&(\w+)\$closure\b")
+# A function that is given as it is, as in `any(Pool::sounds)`, has a name of its own for that.
+GIVEN = re.compile(r"\b(_M0\w+)\s*=\s*\([^()]*\)\s*&(\w+)\$closure\.data;")
+# Only a literal printed immediately before a terminal panic is outside playback.
+MESSAGE_BEFORE_PANIC = re.compile(
+    r"moonbit_eprintln\(\(moonbit_string_t\)moonbit_string_literal_\d+\.data\);\s*(?=moonbit_panic\(\);)"
+)
 ALIAS = re.compile(r"^#define (_M0\w+) (\w+)$", re.M)
 # `@math.pow` of the core library, in a generated name.
 POW = "4math3pow"
 
 
-def generated_c():
+def generated_c(package):
     output = subprocess.run(
-        ["moon", "build", "--target", "native", "--release", "--quiet", PACKAGE],
+        ["moon", "build", "--target", "native", "--release", "--quiet", package],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
-    match = re.search(r" native +([^\n]+)\.exe", output)
+    match = re.search(r" native +([^\n]+)\.(?:exe|a)\n", output)
     if match is None:
-        sys.exit(f"{PACKAGE}: moon build reported no native executable")
+        sys.exit(f"{package}: moon build reported no native program")
     with open(match.group(1) + ".c") as source:
         return source.read()
 
@@ -284,7 +341,7 @@ def bodies(source):
 
 
 def main():
-    source = generated_c()
+    source = generated_c(PACKAGE)
     functions = bodies(source)
     aliases = dict(ALIAS.findall(source))
     def method(name):
@@ -346,12 +403,34 @@ def main():
     without_body = [m for m in METHODS if m not in found_names]
     if without_body:
         print("Methods missing or inlined in this probe include " + ", ".join(without_body))
-    audit(functions, aliases, roots, NON_ALLOCATING,
+    ok = audit(functions, aliases, roots, NON_ALLOCATING,
           f"{len(roots)} Track, Playhead, Cue, Clip, LoopView, StepView, "
           "Steps, Clock, play_edits, "
           "FractionalDelayLine, Adsr, Shape, Svf, Oscillator, PhaseStep, "
-          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream and "
-          "Rational functions")
+          "StepSmoother, Ramp, HitVoice, note_changes, Rhythm, RandomStream, "
+          "Rational and Scale functions")
+    sys.exit(0 if player() and ok else 1)
+
+
+def player():
+    source = generated_c(PLAYER)
+    functions = bodies(source)
+    roots = [name for name in functions if name.endswith(PLAYER_ROOT)]
+    if len(roots) != 1:
+        sys.exit(f"{PLAYER}: missing or ambiguous Player::process")
+    # `tap_voices` has one function inside the other, and the inner one is the observer. The
+    # outer one makes it, which shows in its body.
+    observers = [
+        name for name, body in functions.items()
+        if VOICE_OBSERVER in name and VOICE_OBSERVER not in body
+    ]
+    if len(observers) != 1:
+        sys.exit(f"{PLAYER}: missing or ambiguous observer of the voices")
+    roots += observers
+    given = {name: target for name, target in GIVEN.findall(source) if target in functions}
+    return audit(functions, dict(ALIAS.findall(source)), roots,
+                 NON_ALLOCATING | REFERENCE_COUNTS, "Player::process",
+                 messages=False, given=given, indirect=PLAYER_INDIRECT, trusted=PLAYER_TRUSTED, required=PLAYER_REACHES)
 
 
 def reachable(functions, roots):
@@ -368,7 +447,11 @@ def reachable(functions, roots):
     return seen
 
 
-def audit(functions, aliases, roots, allowed, label):
+def audit(functions, aliases, roots, allowed, label, given={}, messages=True, indirect=(), trusted=(), required=()):
+    """Whether nothing that `roots` reach can allocate. The functions of `indirect` may call
+    one that they are given: one that the program names in a function that is reached is
+    followed from there, by itself or by its name in `given`. Without `messages`, a literal
+    that is printed before a panic does not count. What only a `trusted` pair of caller and callee reaches is not."""
     seen = set()
     pending = list(roots)
     offending = []
@@ -378,35 +461,45 @@ def audit(functions, aliases, roots, allowed, label):
             continue
         seen.add(name)
         body = functions[name]
+        if not messages:
+            body = MESSAGE_BEFORE_PANIC.sub("", body)
+        pending.extend(each for each in CLOSURE.findall(body) if each in functions)
+        pending.extend(given[each] for each in re.findall(r"\w+_2eclo\w*", body) if each in given)
+        if any(each in name for each in indirect):
+            body = body.replace("->code(", "->")
         if "->code" in body or re.search(r"\(\*\w+\)\s*\(", body):
             offending.append(f"{name}: indirect call")
         for callee in CALL.findall(body):
+            if any(a in name and b in callee for a, b in trusted):
+                continue
             target = aliases.get(callee, callee)
             if callee in functions:
                 pending.append(callee)
             elif target not in allowed and callee not in C_KEYWORDS:
                 offending.append(f"{name}: {target}")
+    for each in required:
+        if not any(each in name for name in seen):
+            offending.append(f"does not reach {each}")
     for call in sorted(set(offending)):
         print(f"  {call}")
     print(f"{label} ({len(seen)} reachable): {'may allocate' if offending else 'ok'}")
-    sys.exit(1 if offending else 0)
+    return not offending
 
 
 def score_kernel(path):
     with open(path) as generated:
         source = generated.read()
-    # Only a literal printed immediately before a terminal panic is outside playback.
-    source = re.sub(r"moonbit_eprintln\(\(moonbit_string_t\)moonbit_string_literal_\d+\.data\);\s*(?=moonbit_panic\(\);)", "", source)
     functions = bodies(source)
     roots = [name for name in functions if name.endswith("4play8exercise")]
     if len(roots) != 1:
         sys.exit("missing or ambiguous native score probe")
-    allowed = NON_ALLOCATING | {"Moonbit_object_header", "Moonbit_rc_count",
-                                "Moonbit_set_rc_count", "moonbit_free", "sin", "cos"}
-    audit(functions, dict(ALIAS.findall(source)), roots, allowed, "score kernel")
+    if not audit(functions, dict(ALIAS.findall(source)), roots,
+                 NON_ALLOCATING | REFERENCE_COUNTS, "score kernel", messages=False):
+        sys.exit(1)
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--score-kernel":
         score_kernel(sys.argv[2])
-    main()
+    else:
+        main()

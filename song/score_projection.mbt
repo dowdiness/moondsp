@@ -44,47 +44,32 @@ let unit_summary : MemberSummary = {
 }
 
 ///|
-priv enum ClockMap {
-  Scale(@pattern.TimeScale)
-  WholeCycles(Int32)
-  FixedCycles(Int32)
-}
-
-///|
-fn ClockMap::apply(
-  self : ClockMap,
-  period : @time.Rational?,
-) -> @time.Rational? {
-  match (self, period) {
-    (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
-    (_, None) => None
-    (Scale(rate), Some(p)) =>
-      Some(p.div_checked(rate.factor)) catch {
-        _ => None
-      }
-    (WholeCycles(n), Some(p)) =>
-      Some(p.lcm(@time.Rational::from_int(n))) catch {
-        _ => None
-      }
+/// What this does to the period of its child, if it changes it.
+fn Instruction::clock_map(self : Instruction) -> @score.ClockMap? {
+  match self {
+    Fast(_, rate) => Some(Scale(rate))
+    Slow(_, rate) => Some(Scale(rate.inverse()))
+    Rev(_) | Scramble(_, _) => Some(WholeCycles(1))
+    Iter(_, n) => Some(WholeCycles(n.count))
+    LoopCycle(_, span) => Some(FixedCycles(span.cycles.count))
+    _ => None
   }
 }
 
 ///|
 fn Instruction::summary(self : Instruction) -> MemberSummary {
-  fn common(a : @time.Rational?, b : @time.Rational?) -> @time.Rational? {
-    if a == b {
-      return a
-    }
-    a.bind(x => b.bind(y => Some(x.lcm(y)) catch { _ => None }))
-  }
   fn slots(nodes : Array[WrittenNode]) -> MemberSummary {
     let whole = nodes.fold(init=Some(one_cycle), (p, child) => {
-      common(p, child.summary.whole)
+      @score.common_period(p, child.summary.whole)
     })
     { ..unit_summary, whole, }
   }
-  fn wrap(child : WrittenNode, whole : @time.Rational?) -> MemberSummary {
-    let shape = child.summary.shape
+  fn wrap(child : WrittenNode) -> MemberSummary {
+    let { whole, shape, .. } = child.summary
+    let whole = match self.clock_map() {
+      Some(map) => map.apply(whole)
+      None => whole
+    }
     {
       whole,
       shape,
@@ -125,7 +110,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
           whole: if first {
             child.whole
           } else {
-            common(result.whole, child.whole)
+            @score.common_period(result.whole, child.whole)
           },
         }
       }
@@ -138,20 +123,13 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     | Given(c, _)
     | Ply(c, _)
     | Shift(c, _)
-    | Degrade(c, _, _) => wrap(c, c.summary.whole)
-    Fast(c, rate) => wrap(c, ClockMap::Scale(rate).apply(c.summary.whole))
-    Slow(c, rate) =>
-      wrap(c, ClockMap::Scale(rate.inverse()).apply(c.summary.whole))
-    Iter(c, n) => wrap(c, ClockMap::WholeCycles(n.count).apply(c.summary.whole))
-    LoopCycle(c, span) =>
-      wrap(c, ClockMap::FixedCycles(span.cycles.count).apply(c.summary.whole))
-    Scramble(c, _) => wrap(c, ClockMap::WholeCycles(1).apply(c.summary.whole))
-    Rev(c) =>
-      if c.summary.shape is Empty {
-        c.summary
-      } else {
-        wrap(c, ClockMap::WholeCycles(1).apply(c.summary.whole))
-      }
+    | Degrade(c, _, _)
+    | Fast(c, _)
+    | Slow(c, _)
+    | Iter(c, _)
+    | LoopCycle(c, _)
+    | Scramble(c, _) => wrap(c)
+    Rev(c) => if c.summary.shape is Empty { c.summary } else { wrap(c) }
     Sequence(nodes) => slots(nodes)
     Weighted(weighted) => slots(weighted.members())
     Turns(turns) => {
@@ -161,7 +139,7 @@ fn Instruction::summary(self : Instruction) -> MemberSummary {
     Euclid(c, _) =>
       {
         ..unit_summary,
-        whole: ClockMap::WholeCycles(1).apply(c.summary.whole),
+        whole: @score.ClockMap::WholeCycles(1).apply(c.summary.whole),
       }
     Every(base, changed, _) | Jux(base, changed) =>
       if base.summary.shape is Empty && changed.summary.shape is Empty {
@@ -256,7 +234,7 @@ fn ScoreWriter::write_material(
   let anchors : Array[(Int32, WrittenNode)] = []
   let choices : Array[Int32] = []
   let path : Array[WrittenNode] = []
-  let maps : Array[ClockMap] = []
+  let maps : Array[@score.ClockMap] = []
   let origins : Array[MemberOrigin] = []
   fn clock(summary : MemberSummary) -> MemberClock {
     let mut period = summary.whole
@@ -329,7 +307,8 @@ fn ScoreWriter::write_material(
       (None, Uniform(_)) => Some(clock(node.summary))
       _ => shared
     }
-    fn through(child : WrittenNode, map : ClockMap?) -> Unit raise SongProblem {
+    fn through(child : WrittenNode) -> Unit raise SongProblem {
+      let map = node.op.clock_map()
       path.push(node)
       if timing is None && map is Some(m) {
         maps.push(m)
@@ -361,13 +340,6 @@ fn ScoreWriter::write_material(
           emit(timing.unwrap(), node, i, binding, origin)
           ignore(choices.pop())
         }
-      Fast(child, rate) => through(child, Some(Scale(rate)))
-      Slow(child, rate) => through(child, Some(Scale(rate.inverse())))
-      Rev(child) => through(child, Some(WholeCycles(1)))
-      Iter(child, n) => through(child, Some(WholeCycles(n.count)))
-      LoopCycle(child, span) =>
-        through(child, Some(FixedCycles(span.cycles.count)))
-      Scramble(child, _) => through(child, Some(WholeCycles(1)))
       Reference(c, edge, _) => {
         let ref_origin = match origin {
           Definition(_) => origin
@@ -389,7 +361,13 @@ fn ScoreWriter::write_material(
       | Shift(c, _)
       | Control(c, _, _)
       | Given(c, _)
-      | Degrade(c, _, _) => through(c, None)
+      | Degrade(c, _, _)
+      | Fast(c, _)
+      | Slow(c, _)
+      | Rev(c)
+      | Iter(c, _)
+      | LoopCycle(c, _)
+      | Scramble(c, _) => through(c)
       Silence(_) => return
       Note(_, _, _)
       | Voice(_, _)

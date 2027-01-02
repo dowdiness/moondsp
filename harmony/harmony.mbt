@@ -515,17 +515,6 @@ pub fn Key::Key(tonic : PitchClass, mode : Mode) -> Key {
 }
 
 ///|
-let major_scale : ReadOnlyArray[@pitch.Interval] = [
-  @pitch.Interval(0),
-  @pitch.Interval(2),
-  @pitch.Interval(4),
-  @pitch.Interval(5),
-  @pitch.Interval(7),
-  @pitch.Interval(9),
-  @pitch.Interval(11),
-]
-
-///|
 let major_triads : ReadOnlyArray[(ChordQuality, ReadOnlyArray[ChordModifier])] = [
   (Major, []),
   (Minor, []),

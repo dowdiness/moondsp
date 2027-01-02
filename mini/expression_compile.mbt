@@ -14,6 +14,8 @@ priv struct ResolvedMiniExpr {
   /// The dot of the method that makes it. All that one call makes has the same.
   dot : Int32?
   node : ResolvedMiniExprNode
+  /// How many expressions are inside each other here, with this one.
+  depth : Int32
   visits : Int32
   /// The sounds written in it, for `.param`.
   sounds : ReadOnlyArray[@palette.Sound]
@@ -188,17 +190,30 @@ fn ControlArgument::read(
 }
 
 ///|
+/// How deep expressions can be inside each other, so that what goes through them cannot
+/// exhaust the stack. A `let` can use the one before it, so the syntax does not limit this.
+/// JavaScript gives up at about 1500. `PLAYBACK_DEPTH_LIMIT` is much less.
+const EXPRESSION_NESTING_LIMIT : Int32 = 512
+
+///|
 fn Parser::append_expression(
   self : Parser,
   span : MiniSpan,
   dot? : Int32,
   node : ResolvedMiniExprNode,
-) -> ExprId {
+) -> ExprId raise SourceProblem {
+  let mut depth = 1
+  node.each_child(child => {
+    depth = depth.max(self.expressions[child.0].depth + 1)
+  })
+  guard depth <= EXPRESSION_NESTING_LIMIT else {
+    raise OverLimit(Nesting(EXPRESSION_NESTING_LIMIT))
+  }
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())
   let sounds = self.written_sounds(node)
   let has_effect = self.has_effect(node)
-  self.expressions.push({ span, dot, node, visits, sounds, has_effect, })
+  self.expressions.push({ span, dot, node, depth, visits, sounds, has_effect, })
   id
 }
 

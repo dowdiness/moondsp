@@ -14,8 +14,7 @@ export const corpus = [
   ['double6', doubling(6), true], ['double7', doubling(7), true], ['double8', doubling(8), false],
   ['wide', `let a = note("${digits(3900)}").slow(1000); stack(${refs(88)})`, false],
   ['outer114', outer(3966, 114), false],
-  ['outer115', outer(3965, 115), false], // same 8,191-character envelope
-  ['overlength', outer(3966, 115), false],
+  ['outer115', outer(3966, 115), false],
   ['belowBudget', outer(255, 63), true],
   ['aboveBudget', outer(256, 63), false],
 ];

@@ -5,7 +5,8 @@
 pub(all) enum PlaybackBudget {
   /// Events emitted in a single audio-block query.
   EventsPerBlock
-  /// Composite query work estimate (calls, returned events, and merge steps).
+  /// Work to ask a pattern for its notes outside of playback: to capture or draw it, or
+  /// before it is compiled.
   QueryWork
   /// Recursive query evaluations in a single compiled audio-block query.
   QueryCalls

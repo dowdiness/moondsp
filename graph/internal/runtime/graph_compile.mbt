@@ -298,12 +298,7 @@ pub fn CompiledGraph::another(self : CompiledGraph) -> CompiledGraph {
 fn GraphProgram::patience(self : GraphProgram) -> Int32 {
   let mut samples = self.block_size.to_double()
   for node in self.nodes {
-    match node {
-      Ago(longest~, ..) => samples += (longest * self.sample_rate.hz).ceil()
-      Comb(_) =>
-        samples += (self.sample_rate.hz / @dsp.COMB_MIN_PITCH_HZ).ceil()
-      _ => ()
-    }
+    samples += (remembered_for(node) * self.sample_rate.hz).ceil()
   }
   samples.min(2147483647.0).to_int()
 }

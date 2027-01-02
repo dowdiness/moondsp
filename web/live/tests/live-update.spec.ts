@@ -48,6 +48,26 @@ test("Ended accepts a different song without starting; Play begins its latest ve
   await expect(page.locator("#status")).toHaveAttribute("data-tempo", "30");
 });
 
+test("playback details tell the cycle of the part that plays, as loopCycle counts it", async ({ page }) => {
+  await page.goto("/");
+  await replaceCode(page, 'bpm(960); song(section("a",4,note("60")),section("b",4000,note("62")),part("intro","a"),part("verse","b"))');
+  const parts = page.locator("#playback-parts");
+  await expect(parts).toHaveAttribute("hidden");
+  await page.locator("#start").click();
+  // The verse starts at cycle 4 of the song, and counts from 0.
+  await expect(parts).toHaveText(/^verse: cycle \d+$/);
+  await page.locator("#start").click();
+  await expect(page.locator("#status")).toHaveText("Paused");
+  const position = Number((await page.locator("#playback-position").textContent())!.match(/[\d.]+/)![0]);
+  const cycle = Number((await parts.textContent())!.match(/\d+/)![0]);
+  // The position is rounded to two digits.
+  expect(position - 4).toBeGreaterThanOrEqual(cycle);
+  expect(position - 4).toBeLessThanOrEqual(cycle + 1);
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  await page.getByText("Playback details", { exact: true }).click();
+  await expect(parts).toBeVisible();
+});
+
 // Each gain is one a score may have, and their product is too large for a number.
 const HUGE = `1${"0".repeat(200)}`;
 

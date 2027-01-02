@@ -15,6 +15,8 @@
     "build": "tsc --noEmit && vite build",
     "premeasure:playback": "npm run build:e2e",
     "measure:playback": "node scripts/measure-playback.mjs",
+    "premeasure:blocks": "npm run sync:assets",
+    "measure:blocks": "node scripts/measure-blocks.mjs",
     "prebuild:e2e": "npm run sync:assets",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e",
     "preview": "vite preview",

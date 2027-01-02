@@ -456,8 +456,8 @@ fn ScoreAudit::audit_peak(
   let queries = match target {
     LivePlayback =>
       [
-        spent(QueryCalls, peak.node_visits, PLAYBACK_WORK_LIMIT),
-        spent(QueryPasses, peak.note_visits, PLAYBACK_WORK_LIMIT),
+        spent(QueryCalls, peak.node_visits, PLAYBACK_VISIT_LIMIT),
+        spent(QueryPasses, peak.note_visits, PLAYBACK_VISIT_LIMIT),
       ]
     OfflineExport(_) => []
   }

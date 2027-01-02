@@ -383,7 +383,7 @@ pub fn PatternExpr::repeat(self : PatternExpr) -> @pattern.Repeat {
 
 ///|
 /// Per-node summary of independent playback member periods, mirroring
-/// `mini/score_projection.mbt` so editor admission and playback compilation
+/// `song/score_projection.mbt` so editor admission and playback compilation
 /// always agree on `EntryPeriod`, including transforms over `Stack` and
 /// silent layers.
 priv struct LoopSummary {
@@ -392,43 +392,6 @@ priv struct LoopSummary {
   /// Deduplicated periods of each independent playback member emitted by this node.
   /// Empty iff the node emits no playback members.
   members : Array[@time.Rational?]
-}
-
-///|
-priv enum LoopClockMap {
-  Scale(@pattern.TimeScale)
-  WholeCycles(Int32)
-  FixedCycles(Int32)
-}
-
-///|
-fn LoopClockMap::apply(
-  self : LoopClockMap,
-  period : @time.Rational?,
-) -> @time.Rational? {
-  match (self, period) {
-    (FixedCycles(n), _) => Some(@time.Rational::from_int(n))
-    (_, None) => None
-    (Scale(rate), Some(p)) =>
-      Some(p.div_checked(rate.factor)) catch {
-        _ => None
-      }
-    (WholeCycles(n), Some(p)) =>
-      Some(p.lcm(@time.Rational::from_int(n))) catch {
-        _ => None
-      }
-  }
-}
-
-///|
-fn common_loop_period(
-  a : @time.Rational?,
-  b : @time.Rational?,
-) -> @time.Rational? {
-  if a == b {
-    return a
-  }
-  a.bind(x => b.bind(y => Some(x.lcm(y)) catch { _ => None }))
 }
 
 ///|
@@ -462,7 +425,7 @@ fn LoopSummary::single(whole : @time.Rational?) -> LoopSummary {
 ///|
 fn LoopSummary::map_clock(
   self : LoopSummary,
-  clock_map : LoopClockMap,
+  clock_map : ClockMap,
 ) -> LoopSummary {
   let whole = clock_map.apply(self.whole)
   if self.members.is_empty() {
@@ -479,7 +442,7 @@ fn LoopSummary::map_clock(
 ///|
 fn loop_slots(children : ArrayView[LoopSummary]) -> LoopSummary {
   let whole = children.fold(init=Some(@time.Rational::one()), (p, child) => {
-    common_loop_period(p, child.whole)
+    common_period(p, child.whole)
   })
   LoopSummary::single(whole)
 }
@@ -504,7 +467,7 @@ fn structure_loop_summary(
           whole = child.whole
           has_any = true
         } else {
-          whole = common_loop_period(whole, child.whole)
+          whole = common_period(whole, child.whole)
         }
         for p in child.members {
           push_unique_period(members, p)
@@ -537,7 +500,7 @@ fn structure_loop_summary(
     Scramble(child, _) => child.map_clock(WholeCycles(1))
     Ply(child, _) | Degrade(child, _, _) => child
     Euclid(child, _) =>
-      LoopSummary::single(LoopClockMap::WholeCycles(1).apply(child.whole))
+      LoopSummary::single(ClockMap::WholeCycles(1).apply(child.whole))
     Every(base, changed, _) =>
       if base.members.is_empty() && changed.members.is_empty() {
         base
@@ -550,7 +513,7 @@ fn structure_loop_summary(
 ///|
 /// Whether every independent playback member in this `PatternExpr` repeats
 /// within `@pattern.MAX_PERIOD`, computed in memoized O(V + E) time over the
-/// IR DAG to match playback projection (`mini/score_projection.mbt`).
+/// IR DAG to match playback projection (`song/score_projection.mbt`).
 #internal(score_compilation)
 pub fn PatternExpr::can_loop(self : PatternExpr) -> Bool {
   let summary = self.fold_memo((expr, eval) => {

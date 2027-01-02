@@ -239,6 +239,34 @@ A feedback loop always needs stored state. Do not build an instantaneous cycle;
 use `DelayLine`, `FractionalDelayLine`, or the graph package's feedback model
 to provide the delay.
 
+### Hold what was heard, and read it
+
+Leave out `write` and a `FractionalDelayLine` holds its last samples, for as many
+read heads as you like. Position `p` in it, where 0 is the oldest sample, lies
+`capacity - p` samples behind the last write. The newest is at `capacity - 1`: past
+it a head stands still, so a loop joins its own ends.
+
+```mbt check
+///|
+test "two heads read a held capture" {
+  let line = @dsp.FractionalDelayLine(
+    FractionalDelaySamples(samples=1.0, capacity=4),
+  )
+  for sample in ([0.1, 0.2, 0.3, 0.4, 0.5] : Array[Float]) {
+    line.write(sample)
+  }
+  let at = (position : Double) => line.read(4.0 - position)
+
+  assert_eq(at(0.0), 0.2)
+  assert_eq(at(3.0), 0.5)
+  assert_true((at(1.5) - 0.35).abs() < 1.0e-6)
+}
+```
+
+120 ms at 48 kHz are 5,760 samples, or 23,040 bytes. Neither `read` nor `write`
+allocates. Read before you write in the same sample: after the write, each delay
+means the sample after it. `frozen_reads_test.mbt` has the details.
+
 ## Real-time allocation rule
 
 The processing path is designed to reuse preallocated state:

@@ -516,6 +516,72 @@ test "a product forgets no sooner than its factors, as the next note can bring t
 }
 
 ///|
+test "a patch rests in silence unless it keeps something else" {
+  let late = (s : @graph.Signal[Ctl]) => s.ago(0.5, longest_s=0.5)
+  let level = Ctl::Param("level", Value)
+  let cases : Array[(Bool, (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl])] = [
+    (true, p => p.input()),
+    (true, p => p.input() * late(p.input())),
+    (true, p => echo_of(p, p.input())),
+    (true, p => late(p.input() * p.param(level, default=1.0))),
+    (true, p => late(p.input() * p.shape(decay=0.1))),
+    // Nothing of these is kept.
+    (true, p => p.input() * (p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(late(p.constant(1.0) - p.input()))),
+    (
+      false,
+      p => {
+        p.input() * (p.constant(1.0) - p.input()).lowpass(cutoff_hz=20.0, q=1.0)
+      },
+    ),
+    (false, p => p.input() * echo_of(p, p.constant(1.0) - p.input())),
+    (false, p => p.input() * late(p.param(level, default=1.0))),
+    (
+      false,
+      p => p.input() * late(p.constant(1.0) - p.shape(attack=0.1, release=0.1)),
+    ),
+  ]
+  for i, each in cases {
+    let (rests, build) = each
+    assert_eq(
+      @graph.Patch::build(build).rests_in_silence(_ => None),
+      rests,
+      msg=i.to_string(),
+    )
+  }
+}
+
+///|
+test "a patch is finished when all its shapes are, and when what it remembers could be heard" {
+  let fall = (p : @graph.PatchBuilder[Ctl], time : Double) => {
+    p.shape(gate=p.gate(Gate("gate")), decay=time)
+  }
+  let finishes = (build : (@graph.PatchBuilder[Ctl]) -> @graph.Signal[Ctl]) => {
+    @graph.Patch::build(build).finishes_after(_ => None)
+  }
+  // Half as long again as its tail, as it can be that loud.
+  assert_near(finishes(p => p.sine(440.0) * fall(p, 0.3)), 0.45)
+  // The tail is 0.3, but the other shape goes on.
+  assert_near(finishes(p => p.noise() * fall(p, 0.3) * fall(p, 2.0)), 2.0)
+  // A tail of 0.55, and then it waits for 0.25.
+  assert_near(
+    finishes(p => (p.sine(440.0) * fall(p, 0.3)).ago(0.1, longest_s=0.25)),
+    1.075,
+  )
+  // Silent after 0.3, but the second one never ends.
+  assert_eq(
+    finishes(p => {
+      p.sine(440.0) *
+      fall(p, 0.3) *
+      p.shape(gate=p.gate(Gate("gate")), attack=0.1)
+    }),
+    None,
+  )
+  assert_eq(finishes(p => p.sine(440.0)), None)
+}
+
+///|
 test "what sounds for ever can forget at once" {
   assert_near(forgets_after(p => p.input() + p.constant(0.1)), 0.0)
   assert_near(forgets_after(p => p.input().crush(4.0)), 0.0)

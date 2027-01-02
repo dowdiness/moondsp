@@ -14,13 +14,8 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and sat
   fn span(i : Int32) -> @time.Span {
     @time.Span(@time.Rational::from_int(i), @time.Rational::from_int(i + 1))
   }
-  fn cost(events : Double, calls : Double) -> SectionCost {
-    {
-      events: Spend(events, fixed=events),
-      work: Spend(calls, fixed=calls),
-      width: 1.0,
-      layers: [],
-    }
+  fn cost(events : Double) -> SectionCost {
+    { events: Spend(events, fixed=events), width: 1.0, layers: [], }
   }
   // [0, 1) and [2, 3) with window_span = 1: open_start(B) = 1 == end_(A).
   // Half-open windows cannot intersect both, so peak is 150, not 300.
@@ -28,13 +23,12 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and sat
   let peak = exact_arrangement_peak(
     separated_spans,
     ["a", "b"],
-    Map([("a", cost(150.0, 1000.0)), ("b", cost(150.0, 1000.0))]),
+    Map([("a", cost(150.0)), ("b", cost(150.0))]),
     @time.Rational::from_int(3),
     false,
     w,
   )
-  assert_eq(peak.events.value, 150.0)
-  assert_eq(peak.work.value, 1000.0)
+  assert_eq(peak.value, 150.0)
 
   // 128 sequential repeating parts touch at most two adjacent parts.
   let many_spans = Array::makei(128, span)
@@ -42,13 +36,12 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and sat
   let many_peak = exact_arrangement_peak(
     many_spans,
     many_names,
-    Map([("s", cost(10.0, 50.0))]),
+    Map([("s", cost(10.0))]),
     @time.Rational::from_int(128),
     true,
     @time.Rational(1L, 90L),
   )
-  assert_eq(many_peak.events.value, 20.0)
-  assert_eq(many_peak.work.value, 100.0)
+  assert_eq(many_peak.value, 20.0)
 
   // The useful count is exact even when the estimated cost is fractional.
   let per_use = 2.0 + 256.0 / 90.0
@@ -57,13 +50,13 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and sat
   let copies_peak = exact_arrangement_peak(
     copies_spans,
     copies_names,
-    Map([("s", cost(per_use, 1.0))]),
+    Map([("s", cost(per_use))]),
     w,
     false,
     w,
   )
-  assert_true((copies_peak.events.value - 96.0 * per_use).abs() < 1.0e-9)
-  assert_eq(copies_peak.events.active.length(), 96)
+  assert_true((copies_peak.value - 96.0 * per_use).abs() < 1.0e-9)
+  assert_eq(copies_peak.active.length(), 96)
 
   // Laps past the old cap of 16385 stay exact. Laps that saturate are no
   // measurement, and leave a cost of zero at zero.
@@ -76,35 +69,30 @@ test "exact_arrangement_peak handles boundary ties, 128 repeating parts, and sat
       (COST_LIMIT.to_int64() * 2L, 1.0 / 0.0),
     ] {
     let (laps, total) = row
-    let lap_peak = exact_arrangement_peak(
-      one_span,
-      one_name,
-      Map([("s", cost(0.0, 2.0))]),
-      w,
-      true,
-      @time.Rational(laps, 1L),
-    )
+    let value_of = each => {
+      exact_arrangement_peak(
+        one_span,
+        one_name,
+        Map([("s", cost(each))]),
+        w,
+        true,
+        @time.Rational(laps, 1L),
+      ).value
+    }
     // A window of whole laps also touches the lap across its seam.
-    assert_eq(
-      lap_peak.work.value,
-      if total.is_inf() {
-        total
-      } else {
-        total + 2.0
-      },
-    )
-    assert_eq(lap_peak.events.value, 0.0)
+    assert_eq(value_of(2.0), if total.is_inf() { total } else { total + 2.0 })
+    assert_eq(value_of(0.0), 0.0)
   }
   // So does a cost too large to measure.
   let endless = exact_arrangement_peak(
     one_span,
     one_name,
-    Map([("s", cost(1.0 / 0.0, 1.0))]),
+    Map([("s", cost(1.0 / 0.0))]),
     w,
     false,
     w,
   )
-  assert_eq(endless.events.value, 1.0 / 0.0)
+  assert_eq(endless.value, 1.0 / 0.0)
 }
 
 ///|
