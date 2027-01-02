@@ -62,12 +62,12 @@ fn gen_refusal() -> @cqc.Generator[Refusal] {
         limit=1.0e7,
       )
       @cqc.elements([
-        @mini.SourceLimit::Nesting(depth),
-        Exhausted(Construction, depth),
-        Exhausted(CompiledSize, depth),
-        Budget(pat_detail),
-        Budget(arr_detail),
-        Budget(overflow_detail),
+        @mini.SourceLimit::Song(Nesting(limit=depth)),
+        Song(Exhausted(Construction, at=depth, limit=1000)),
+        Song(Exhausted(CompiledSize, at=depth, limit=1000)),
+        Song(Budget(pat_detail)),
+        Song(Budget(arr_detail)),
+        Song(Budget(overflow_detail)),
         EuclideanSteps,
         NotationNodes,
       ]).map(limit => Refusal::Unready(OverLimit(limit), None))
@@ -87,7 +87,7 @@ test "prop: a refusal names the path, and the position of its problem" {
         _ => "p"
       }
       let refused = "\{place}: \{refusal.message()}"
-      if refusal is Unready(OverLimit(Budget(_) | Exhausted(_, _)), _) {
+      if refusal is Unready(OverLimit(Song(Budget(_)) | Song(Exhausted(_))), _) {
         text.length() > 1 &&
         text[:text.length() - 1].join("\n") == refused &&
         text[text.length() - 1].has_prefix("  To make room, ")

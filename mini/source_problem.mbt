@@ -15,16 +15,11 @@ pub(all) suberror SourceProblem {
 ///|
 #derive(Eq, Debug)
 pub(all) enum SourceLimit {
-  /// More of a budget than there is.
-  Budget(@song.BudgetUse)
-  /// A budget that ran out at this UTF-16 offset, before all was counted.
-  Exhausted(@song.PlaybackBudget, Int32)
-  /// Brackets, calls, or transform chains nested deeper than this.
-  Nesting(Int32)
-  EntryPeriod
-  /// A Euclidean rhythm over 128 steps.
+  /// One that a song has however it is written. Its offsets are UTF-16 ones into the text.
+  Song(@song.SongLimit)
+  /// A Euclidean rhythm over `@rhythm.MAX_STEPS`.
   EuclideanSteps
-  /// A notation projection over 256 source nodes.
+  /// A notation projection over `NOTATION_PROJECTION_NODE_LIMIT`.
   NotationNodes
 }
 
@@ -48,15 +43,7 @@ pub fn SourceProblem::from_song(problem : @song.SongProblem) -> SourceProblem {
   match problem {
     @song.SongProblem::Invalid(at, message) => Mistake(at.unwrap_or(0), message)
     @song.SongProblem::Internal(message) => Internal(message)
-    @song.SongProblem::OverLimit(limit) =>
-      OverLimit(
-        match limit {
-          @song.SongLimit::Budget(use_) => Budget(use_)
-          @song.SongLimit::Exhausted(budget, at) => Exhausted(budget, at)
-          @song.SongLimit::Nesting(depth) => Nesting(depth)
-          @song.SongLimit::EntryPeriod => EntryPeriod
-        },
-      )
+    @song.SongProblem::OverLimit(limit) => OverLimit(Song(limit))
   }
 }
 
@@ -64,9 +51,10 @@ pub fn SourceProblem::from_song(problem : @song.SongProblem) -> SourceProblem {
 /// Where it is in the whole source, a UTF-16 offset, when that is known.
 pub fn SourceProblem::at(self : SourceProblem) -> Int32? {
   match self {
-    Mistake(at, _) | Answered(at, _, _) | OverLimit(Exhausted(_, at)) =>
-      Some(at)
-    OverLimit(Budget(over)) =>
+    Mistake(at, _)
+    | Answered(at, _, _)
+    | OverLimit(Song(Exhausted(_, at~, ..))) => Some(at)
+    OverLimit(Song(Budget(over))) =>
       over.steepest().bind(step => step.position).map(p => p.at)
     OverLimit(_) | Internal(_) => None
   }
@@ -79,11 +67,7 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
     Mistake(_, message) | Answered(_, message, _) | Internal(message) => message
     OverLimit(limit) =>
       match limit {
-        Budget(use_) => "\{use_}"
-        Exhausted(budget, _) => "the score is over the limit for \{budget}"
-        Nesting(depth) => "source exceeds nesting depth \{depth}"
-        EntryPeriod =>
-          "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
+        Song(limit) => limit.message()
         EuclideanSteps => "Euclidean rhythm exceeds \{@rhythm.MAX_STEPS} steps"
         NotationNodes =>
           "notation projection exceeds \{NOTATION_PROJECTION_NODE_LIMIT} source nodes"

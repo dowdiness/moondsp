@@ -65,7 +65,7 @@ fn ParsedSource::check_limits(
   let queries = self.check_query_limits(window.span)
   self.construction.require_compilable()
   if self.body is Pattern(expr) && !expr.can_loop() {
-    raise OverLimit(EntryPeriod)
+    raise OverLimit(Song(EntryPeriod))
   }
   [
     parts,

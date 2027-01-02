@@ -182,7 +182,7 @@ test "check accepts a gain above unity and reports positioned warnings" {
 test "check reports detailed expansion limit diagnostics" {
   // Single-pattern budget refusal.
   let pat_verdict = live("s(\"bd*480000\")")
-  guard pat_verdict is Refused(Unready(OverLimit(Budget(pat_detail)), _)) else {
+  guard pat_verdict is Refused(Unready(OverLimit(Song(Budget(pat_detail))), _)) else {
     fail("expected PatternBudget refusal")
   }
   assert_eq(pat_detail.budget, EventsPerBlock)
@@ -197,7 +197,8 @@ test "check reports detailed expansion limit diagnostics" {
 
   // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
-  guard song_verdict is Refused(Unready(OverLimit(Budget(song_detail)), _)) else {
+  guard song_verdict
+    is Refused(Unready(OverLimit(Song(Budget(song_detail))), _)) else {
     fail("expected ArrangementBudget refusal")
   }
   assert_eq(
@@ -263,7 +264,7 @@ test "a refusal starts at the call to change, and changing it makes room" {
       #|          2 parts played in one block  1845
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
       #|  Other limits: note copies 45%, pattern steps 13%.
-      #|  Under 10%: nesting, control reads, time precision, compiled size, pattern lookups, parts, text, notation.
+      #|  Under 10%: nesting, control reads, time precision, compiled size, layers, pattern lookups, parts, text, notation, edit matching.
     ),
   )
   // Well below the limit, nothing has to change.
@@ -281,7 +282,7 @@ test "check reports offending let layer for time-precision refusals" {
     #|  part("p1", "glitch_bloom")
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected PatternBudget refusal")
   }
   assert_eq(detail.budget, TimePrecision)
@@ -403,7 +404,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
     #|  part("end2", "coda", 36)
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected ArrangementBudget refusal")
   }
   assert_eq(detail.window, Some(@time.Span::cycles(0, 16)))
@@ -449,7 +450,7 @@ test "check handles every wrapping stack without out-of-bounds crash" {
     #|let b = s("sd*192000");
     #|stack(a, b).every(2, rev())
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected PlaybackBudget refusal for stack().every()")
   }
   assert_eq(detail.budget, EventsPerBlock)
@@ -466,7 +467,7 @@ test "check splits additive layer shares and preserves section window on single-
     #|  part("p1", "mix", 0)
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected PlaybackBudget refusal for section mix")
   }
   assert_eq(detail.budget, EventsPerBlock)
@@ -499,7 +500,7 @@ test "check reports seam peak window intersecting both adjacent sections" {
     #|  part("p2", "b", 4)
     #|)
   let verdict = live(source)
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected PlaybackBudget refusal at section seam")
   }
   assert_eq(detail.budget, EventsPerBlock)
@@ -523,7 +524,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
       #|kick.ply(64).ply(64).ply(64) + hats
     ),
   )
-  guard ply_verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard ply_verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected events-per-block refusal for ply-heavy layer")
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -539,7 +540,8 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
       #|kick.slow(1000000000) + hats
     ),
   )
-  guard slow_verdict is Refused(Unready(OverLimit(Budget(slow_detail)), _)) else {
+  guard slow_verdict
+    is Refused(Unready(OverLimit(Song(Budget(slow_detail))), _)) else {
     fail("expected time-precision refusal for slow-heavy layer")
   }
   assert_eq(slow_detail.budget, @song.PlaybackBudget::TimePrecision)
@@ -563,7 +565,7 @@ test "check reports global arrangement peak rather than stopping at first exceed
       #|)
     ),
   )
-  guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected events-per-block refusal for stacked hot parts")
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -589,7 +591,8 @@ fn copied_lines(count : Int32) -> String {
 ///|
 test "many layers are judged by the notes that a block meets" {
   assert_true(live(copied_lines(72)) is Accepted(_))
-  guard live(copied_lines(80)) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard live(copied_lines(80))
+    is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected too many notes at once")
   }
   assert_eq(detail.budget, EventsPerBlock)
@@ -601,7 +604,7 @@ test "going through the same notes again and again is limited" {
     live("note(\"60\").fast(176000)" + ".rev()".repeat(times))
   }
   assert_true(reversed(12) is Accepted(_))
-  guard reversed(13) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard reversed(13) is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected too many steps")
   }
   assert_eq(detail.budget, QueryPasses)
@@ -615,15 +618,16 @@ test "check preserves dominant layer across .rev() placement on stacked layers" 
     #|let b = s("sd").fast(1440).ply(64);
     #|
   assert_true(live(base + "b.rev()") is Accepted(_, ..))
-  guard live(base + "a.rev()") is Refused(Unready(OverLimit(Budget(alone)), _)) else {
+  guard live(base + "a.rev()")
+    is Refused(Unready(OverLimit(Song(Budget(alone))), _)) else {
     fail("expected a.rev() alone to exceed events-per-block")
   }
   guard live(base + "a.rev() + b.rev()")
-    is Refused(Unready(OverLimit(Budget(direct)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(direct))), _)) else {
     fail("expected a.rev() + b.rev() to exceed events-per-block")
   }
   guard live(base + "(a + b).rev()")
-    is Refused(Unready(OverLimit(Budget(shared)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(shared))), _)) else {
     fail("expected (a + b).rev() to exceed events-per-block")
   }
   assert_eq(direct.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -648,11 +652,11 @@ test "check attributes named anonymous stacks to their binding names without bra
     #|let perc = s("hh*256, cp*256");
     #|
   guard live(defs + "drums.ply(384) + perc.ply(192)")
-    is Refused(Unready(OverLimit(Budget(direct)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(direct))), _)) else {
     fail("expected drums.ply(384) + perc.ply(192) to exceed events-per-block")
   }
   guard live(defs + "drums.fast(1).ply(384) + perc.fast(1).ply(192)")
-    is Refused(Unready(OverLimit(Budget(neutral)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(neutral))), _)) else {
     fail("expected neutral fast(1) variant to exceed events-per-block")
   }
   assert_eq(direct.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -672,7 +676,7 @@ test "check attributes named anonymous stacks to their binding names without bra
 ///|
 test "check collapses nested anonymous stacks onto outer branches without collision" {
   guard live("s(\"bd*256,sd*256\").ply(384) + s(\"hh*256,cp*256\").ply(192)")
-    is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected events-per-block refusal for nested anonymous stacks")
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -699,11 +703,11 @@ test "check preserves dominant layer across .every() boundary cost composition" 
     #|
   assert_true(live(defs + "b") is Accepted(_, ..))
   guard live(defs + "a.every(2, slow(1.5))")
-    is Refused(Unready(OverLimit(Budget(alone)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(alone))), _)) else {
     fail("expected a.every(2, slow(1.5)) alone to exceed events-per-block")
   }
   guard live(defs + "a.every(2, slow(1.5)) + b")
-    is Refused(Unready(OverLimit(Budget(combined)), _)) else {
+    is Refused(Unready(OverLimit(Song(Budget(combined))), _)) else {
     fail("expected a.every(2, slow(1.5)) + b to exceed events-per-block")
   }
   assert_eq(combined.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -722,7 +726,7 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
     #|let drums = stack(kick, s("hh*256").ply(400));
     #|let perc = stack(snare, s("cp*256").ply(400));
     #|drums + perc
-  guard live(source) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  guard live(source) is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
     fail("expected drums + perc to exceed events-per-block")
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
@@ -755,7 +759,7 @@ test "check counts every lap of a very short repeating song" {
     let verdict = live(
       "song(section(\"a\", 1/\{length}, s(\"bd\")), part(\"p\", \"a\")).repeat()",
     )
-    guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+    guard verdict is Refused(Unready(OverLimit(Song(Budget(detail))), _)) else {
       fail("expected a playback budget refusal")
     }
     let text = report(verdict, "short.mini")

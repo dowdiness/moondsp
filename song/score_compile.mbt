@@ -4,6 +4,7 @@
 priv struct CompiledScore {
   program : @build.Program
   cost : ScoreCost[Int32]
+  /// Words that matching an edit compares.
   comparison : Int32
   /// Of the budgets that compiling decides.
   spendings : Array[Spending]
@@ -24,21 +25,10 @@ priv struct ScoreAudit {
   at : Int32
   used : Int32
   parts : Array[ScoreCost[Amount]]
-  mut comparison : Int32
+  comparison : Allowance
   origins : OriginTable
   member_origins : ReadOnlyArray[ReadOnlyArray[MemberOrigin]]
   effects : @compiled.WrittenEffects
-}
-
-///|
-fn ScoreAudit::compare_words(
-  self : ScoreAudit,
-  count : Int32,
-) -> Unit raise SongProblem {
-  guard count <= SCORE_COMPARE_WORDS - self.comparison else {
-    raise OverLimit(Exhausted(Construction, self.at))
-  }
-  self.comparison += count
 }
 
 ///|
@@ -143,13 +133,16 @@ fn ScoreAudit::measure(
   let tables = self.tables()
   let part_index = self.parts.length()
   if tables.is_song() && !(target is OfflineExport(until~) && until.is_zero()) {
-    self.compare_words(tables.comparison_words_of_part(part_index))
+    self.comparison.spend(
+      tables.comparison_words_of_part(part_index),
+      at=self.at,
+    )
   }
   let mut part_cost = empty_cost
   if self.part_query(part_index, window, ticks, target)
     is Some({ part: { root, route, members, .. }, width, time, widening, }) {
     for { layers, comparison_words, } in members {
-      self.compare_words(comparison_words)
+      self.comparison.spend(comparison_words, at=self.at)
       part_cost = part_cost +
         cost_of_pattern(
           self.analyzer,
@@ -532,10 +525,9 @@ fn ScoreAudit::seal(
   let maxima = audited.maxima
   if !tables.is_song() {
     for count in tables.comparison_words_of_ranks(self.used) {
-      self.compare_words(count)
+      self.comparison.spend(count, at=self.at)
     }
   }
-  let at = self.at
   let measured : @layout.MeasuredRecord = {
     ticks,
     node_visits: peak_cost.node_visits,
@@ -558,9 +550,6 @@ fn ScoreAudit::seal(
   }
   let measured = measured.to_words()
   let size = self.used + measured.length()
-  guard size <= @build.PROGRAM_WORDS else {
-    raise OverLimit(Exhausted(CompiledSize, at))
-  }
   let image = FixedArray::makei(size, i => {
     if i < self.used {
       tables.0[i]
@@ -571,21 +560,21 @@ fn ScoreAudit::seal(
   {
     program: @build.seal(image, self.used),
     cost: peak_cost,
-    comparison: self.comparison,
+    comparison: self.comparison.spent(),
     spendings: [
       ..audited.spendings,
-      Spending::counted(
-        CompiledSize,
-        tables.member_count(),
-        @build.MEMBER_LIMIT,
-      ),
+      Spending::counted(Members, tables.member_count(), @build.MEMBER_LIMIT),
       Spending::counted(CompiledSize, self.used, SCORE_WORDS),
       Spending::counted(
         Construction,
         self.analyzer.spent_budget(),
         CONSTRUCTION_LIMIT,
       ),
-      Spending::counted(Construction, self.comparison, SCORE_COMPARE_WORDS),
+      Spending::counted(
+        Comparison,
+        self.comparison.spent(),
+        SCORE_COMPARE_WORDS,
+      ),
     ],
     effects: self.effects,
   }

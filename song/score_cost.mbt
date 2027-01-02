@@ -39,8 +39,8 @@ fn cost_problem(
   section? : String,
 ) -> SongProblem {
   match err {
-    BudgetExhausted => OverLimit(Exhausted(Construction, at))
-    NestingLimit(limit) => OverLimit(Nesting(limit))
+    BudgetExhausted(limit) => OverLimit(Exhausted(Construction, at~, limit~))
+    NestingLimit(limit) => OverLimit(Nesting(limit~))
     MagnitudeLimit(used) =>
       magnitude_limit_error(
         used?,

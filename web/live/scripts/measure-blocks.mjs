@@ -1,10 +1,12 @@
-// How long the engine takes for a block of 128 frames, in a worker, without an audio device.
+// How long the engine takes for a block of 128 frames, and to compile a text and take the score,
+// in a worker, without an audio device.
 //   npm --prefix web/live run measure:blocks -- [chromium|firefox|webkit] [milliseconds] [text...]
 // At 1000 beats per minute, where a block is as wide as it can be. Two texts that differ in
 // one thing only say what that thing costs.
 import { readFileSync } from "node:fs";
 import { chromium, firefox, webkit } from "@playwright/test";
 import { createServer } from "vite";
+import { dense } from "./dense-score.mjs";
 
 const BLOCK_MS = 128 / 48;
 const [name = "chromium", milliseconds = "1000", ...chosen] = process.argv.slice(2);
@@ -20,6 +22,16 @@ const texts = {
   // As written, at their own tempo.
   "light-orbit": example("light-orbit"),
   "kalimba-garden": example("kalimba-garden"),
+  // For the size of a compiled score. 50 layers are near the limit.
+  "dense 1": dense(1),
+  "dense 5": dense(5),
+  "dense 11": dense(11),
+  "dense 22": dense(22),
+  "dense 50": dense(50),
+  "dense 5, unnamed": dense(5, { named: false }),
+  "dense 5, 1000 bpm": dense(5, { bpm: 1000 }),
+  "dense 11, 1000 bpm": dense(11, { bpm: 1000 }),
+  "dense 22, 1000 bpm": dense(22, { bpm: 1000 }),
   "layers 75": layers(75),
   "layers 95": layers(95),
   "layers 117": layers(117),
@@ -69,9 +81,9 @@ try {
     // With an empty cache: WebKit refuses a worker that the server answers with 304, which has no headers.
     const page = await browser.newPage();
     await page.goto(`${server.resolvedUrls.local[0]}favicon.svg`);
-    const { refused, mean, longestOfSixteen } = await page.evaluate(time, { text: source, milliseconds: Number(milliseconds) });
+    const { refused, mean, longestOfSixteen, compile, take, words } = await page.evaluate(time, { text: source, milliseconds: Number(milliseconds) });
     console.log(JSON.stringify({ browser: name, text, ...(refused ? { refused } : {
-      microseconds: Math.round(1000 * mean), ofBlock: `${(100 * mean / BLOCK_MS).toFixed(1)}%`, longestOfSixteen: Math.round(1000 * longestOfSixteen),
+      microseconds: Math.round(1000 * mean), ofBlock: `${(100 * mean / BLOCK_MS).toFixed(1)}%`, longestOfSixteen: Math.round(1000 * longestOfSixteen), words, compile, take,
     }) }));
     await page.close();
   }

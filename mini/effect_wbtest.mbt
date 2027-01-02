@@ -305,7 +305,7 @@ test "256 effects are the most, counted with names written out" {
   inspect(
     problem(doubled(18)),
     content=(
-      #|position 488: the score is over the limit for notation
+      #|position 488: the score is over the limit for notation (more than 262144)
     ),
   )
 }
@@ -354,7 +354,7 @@ test "a score whose effects read too much is refused by their name" {
   let phrase = "note(\"60\").echo(0.3)\{gains}\{moves}"
   let text = "let p = \{phrase}; stack(\{Array::make(150, "p").join(", ")})"
   let over = try compile_with_effects(text) catch {
-    SourceProblem::OverLimit(Budget(over)) => over
+    SourceProblem::OverLimit(Song(Budget(over))) => over
     error => raise error
   } noraise {
     score => fail("not refused: \{score.cost.reads}")

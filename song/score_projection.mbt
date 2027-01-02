@@ -169,30 +169,26 @@ fn check_projection_node(
   node : WrittenNode,
   placement_depth : Int32,
   at : Int32,
-  remaining : Ref[Int32],
+  members : Allowance,
 ) -> Unit raise SongProblem {
   let summary = node.summary
-  let count = summary.shape.count()
-  guard count <= remaining.val else {
-    raise OverLimit(Exhausted(CompiledSize, at))
-  }
+  members.spend(summary.shape.count(), at~)
   guard summary.height + placement_depth <= PROJECTION_DEPTH_LIMIT else {
-    raise OverLimit(Nesting(PROJECTION_DEPTH_LIMIT))
+    raise OverLimit(Nesting(limit=PROJECTION_DEPTH_LIMIT))
   }
-  remaining.val -= count
 }
 
 ///|
 fn WrittenScore::check_projection_size(
   self : WrittenScore,
 ) -> Unit raise SongProblem {
-  let remaining = Ref(@build.MEMBER_LIMIT)
+  let members = Allowance(Members, @build.MEMBER_LIMIT)
   match self.body {
-    Loop(root, at) => check_projection_node(root, 0, at, remaining)
+    Loop(root, at) => check_projection_node(root, 0, at, members)
     Arrangement(arrangement) =>
       for part in arrangement.parts {
         let section = arrangement.sections[part.section_index]
-        check_projection_node(section.root, 1, section.at, remaining)
+        check_projection_node(section.root, 1, section.at, members)
       }
   }
 }

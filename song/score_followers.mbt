@@ -19,7 +19,7 @@ fn most_follower_reads(
     pool_of=sound => catalog.sound_at(sound).pool(),
     parts=parts.filter(part => !part.members.is_empty()),
   ) catch {
-    Exhausted => raise OverLimit(Exhausted(Construction, at))
+    Exhausted(limit) => raise OverLimit(Exhausted(Construction, at~, limit~))
     EffectConflict(n, pool) => {
       let { effect, at, .. } = effects.written[n]
       raise Invalid(

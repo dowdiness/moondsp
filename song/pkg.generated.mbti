@@ -229,7 +229,9 @@ pub(all) enum PlaybackBudget {
   TextLength
   SongParts
   Construction
+  Members
   CompiledSize
+  Comparison
 }
 pub fn PlaybackBudget::advice(Self) -> String
 pub fn PlaybackBudget::label(Self) -> String
@@ -288,10 +290,11 @@ pub fn SongInfo::from_parts(layout~ : ScoreLayout, repeat~ : @pattern.Repeat?, b
 #derive(Eq, @debug.Debug)
 pub(all) enum SongLimit {
   Budget(BudgetUse)
-  Exhausted(PlaybackBudget, Int32)
-  Nesting(Int32)
+  Exhausted(PlaybackBudget, at~ : Int32, limit~ : Int32)
+  Nesting(limit~ : Int32)
   EntryPeriod
 }
+pub fn SongLimit::message(Self) -> String
 
 pub(all) struct SourceMap {
   epoch : Int64

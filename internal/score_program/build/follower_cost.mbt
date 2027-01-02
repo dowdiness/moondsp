@@ -1,7 +1,8 @@
 ///|
 /// Errors raised while counting what followers read.
 pub suberror FollowerError {
-  Exhausted
+  /// More work than this.
+  Exhausted(Int32)
   /// An effect, by its number, and the pool whose notes cannot go into it.
   EffectConflict(Int32, Int32)
 }
@@ -55,7 +56,7 @@ pub fn CostAnalyzer::most_follower_reads(
   let pool_count = pools.length()
   guard pool_count <= 63 else { abort("more pools than Players has bits") }
   fn charge_one() -> Unit raise FollowerError {
-    guard self.remaining >= 1 else { raise Exhausted }
+    guard self.remaining >= 1 else { raise Exhausted(self.budget) }
     self.remaining -= 1
   }
   let most = FixedArray::make(pool_count, 0)

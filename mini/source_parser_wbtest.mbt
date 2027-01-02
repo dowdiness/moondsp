@@ -93,7 +93,7 @@ test "play source problems say whether the author made a mistake or exceeded a l
   let nested = "note(\"" + "[".repeat(140) + "60" + "]".repeat(140) + "\")"
   assert_true(
     parse_play_source(nested, query_window=calibrated_window())
-    is Err(OverLimit(Nesting(128))),
+    is Err(OverLimit(Song(Nesting(limit=128)))),
   )
 }
 
@@ -193,7 +193,7 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
       ),
       query_window=calibrated_window(),
     )
-    is Err(OverLimit(Budget(_))),
+    is Err(OverLimit(Song(Budget(_)))),
   )
 }
 
@@ -205,7 +205,7 @@ test "bounded play source rejects source size and recursive depth before parsing
   assert_true(parse_play_source(longest, query_window=window) is Ok(_))
   assert_true(
     parse_play_source(longest + " ", query_window=window)
-    is Err(OverLimit(Budget(_))),
+    is Err(OverLimit(Song(Budget(_)))),
   )
   let nested = Array::make(140, "(").join("") +
     "note(\"60\")" +

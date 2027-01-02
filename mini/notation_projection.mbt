@@ -349,7 +349,7 @@ fn[W] project_notation_full(
     combine=(s, _) => @score.PatternExpr(Combine(s)),
   )
   guard expr.entry_period() is Some(period) else {
-    raise OverLimit(EntryPeriod)
+    raise OverLimit(Song(EntryPeriod))
   }
   let span_value = period.cycles.numerator.to_double().max(1.0)
   guard span_value <= NOTATION_PROJECTION_CYCLE_LIMIT.to_double() else {

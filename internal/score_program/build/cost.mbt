@@ -252,7 +252,8 @@ fn ScoreCost::and_steps(
 ///|
 /// Errors raised by static cost and clock-path admission.
 pub suberror CostError {
-  BudgetExhausted
+  /// More work than this.
+  BudgetExhausted(Int32)
   NestingLimit(Int32)
   MagnitudeLimit(Double?)
 }
@@ -599,7 +600,7 @@ fn CostAnalyzer::enter_node(
   self : CostAnalyzer,
   depth : Int32,
 ) -> Unit raise CostError {
-  guard self.remaining >= 1 else { raise BudgetExhausted }
+  guard self.remaining >= 1 else { raise BudgetExhausted(self.budget) }
   self.remaining -= 1
   guard depth <= @core.DEPTH_LIMIT else {
     raise NestingLimit(@core.DEPTH_LIMIT)

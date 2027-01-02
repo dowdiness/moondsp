@@ -25,7 +25,7 @@ test "outside a song, loopCycle(0, 10000000) is accepted and loopCycle(0, 100000
 
   let bad_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 10000001)")
   let bad_result = Ok(finish_score(bad_input)) catch { e => Err(e) }
-  assert_true(bad_result is Err(OverLimit(EntryPeriod)))
+  assert_true(bad_result is Err(OverLimit(Song(EntryPeriod))))
 }
 
 ///|
@@ -57,7 +57,7 @@ test "loopCycle(2147483647) is refused at compile time while large safe starts p
     let compiled = Ok(finish_score(PlaybackInput::text(text))) catch {
       e => Err(e)
     }
-    assert_true(compiled is Err(OverLimit(Budget(_))), msg=text)
+    assert_true(compiled is Err(OverLimit(Song(Budget(_)))), msg=text)
   }
 }
 

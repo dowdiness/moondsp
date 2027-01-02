@@ -278,7 +278,7 @@ priv struct NotationLayer[W] {
 /// the notation language holds in it, so readers turn it into a document,
 /// query work, a projection, or source facts without checking it again.
 /// Parsing refuses a rule broken as a `Mistake`, and nesting deeper than its
-/// own recursion bound as `OverLimit(Nesting)` and a Euclidean rhythm over
+/// own recursion bound as `SongLimit::Nesting` and a Euclidean rhythm over
 /// its step limit as `OverLimit(EuclideanSteps)`; what a query may cost is
 /// left to playback admission.
 priv struct NotationSyntax[W] {
@@ -663,7 +663,7 @@ fn[W] NotationParser::parse_step(
   self : NotationParser[W],
 ) -> NotationStep[W] raise SourceProblem {
   guard self.depth < NOTATION_NESTING_LIMIT else {
-    raise OverLimit(Nesting(NOTATION_NESTING_LIMIT))
+    raise OverLimit(Song(Nesting(limit=NOTATION_NESTING_LIMIT)))
   }
   let cursor = self.cursor
   let start = cursor.pos
@@ -755,7 +755,7 @@ fn[W] NotationParser::parse_step(
     }
     height += 1
     guard self.depth + height <= NOTATION_NESTING_LIMIT else {
-      raise OverLimit(Nesting(NOTATION_NESTING_LIMIT))
+      raise OverLimit(Song(Nesting(limit=NOTATION_NESTING_LIMIT)))
     }
     modifiers.push({ kind, span: cursor.span_from(modifier_start), })
   }

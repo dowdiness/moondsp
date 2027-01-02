@@ -77,7 +77,7 @@ test "a text that is too long is refused with its length, and not read" {
       is Some(
         {
           problem: OverLimit(
-            Budget({ budget: TextLength, usage: Measured(spent), .. }),
+            Song(Budget({ budget: TextLength, usage: Measured(spent), .. })),
           ),
           ..
         },

@@ -46,7 +46,7 @@ fn ScoreWriter::reserve(
 ) -> Int32 raise SongProblem {
   let start = self.used
   guard count <= self.limit - start else {
-    raise OverLimit(Exhausted(CompiledSize, at))
+    raise OverLimit(Exhausted(CompiledSize, at~, limit=self.limit))
   }
   if count > self.words.length() - start {
     let length = (start + count).max(self.words.length() * 2).min(self.limit)

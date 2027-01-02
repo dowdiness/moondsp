@@ -50,13 +50,16 @@ pub fn Refusal::to_lines(self : Refusal, path~ : String) -> Array[String] {
     path
   }
   let lines = match self {
-    Unready(OverLimit(Budget(use_)), _) =>
+    Unready(OverLimit(Song(Budget(use_))), _) =>
       [..use_.refusal_lines(), ..use_.step_lines()]
     _ => [self.message()]
   }
   lines[0] = "\{place}: \{lines[0]}"
   if self
-    is Unready(OverLimit(Budget({ budget, .. }) | Exhausted(budget, _)), _) {
+    is Unready(
+      OverLimit(Song(Budget({ budget, .. }) | Exhausted(budget, ..))),
+      _,
+    ) {
     lines.push(advice_line(budget))
   }
   if self is Unready(Answered(_, _, answer), _) {

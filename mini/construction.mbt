@@ -16,7 +16,7 @@ fn Construction::require_compilable(
   let mut remaining = limit
   for (at, visits) in self.roots {
     guard visits <= remaining else {
-      raise OverLimit(Exhausted(Construction, at))
+      raise OverLimit(Song(Exhausted(Construction, at~, limit~)))
     }
     remaining -= visits
   }

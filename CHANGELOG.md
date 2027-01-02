@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A refusal says the limit that was passed
+
+- A score that is refused before all of it is counted is told the limit, as in `compiled size (more than 131072)`.
+  ([#912](https://github.com/dowdiness/moondsp/issues/912))
+- What had two limits under one name has a name for each: `layers` (2,048) apart from `compiled size` (131,072 words),
+  and `edit matching` (524,288 words) apart from `notation`. The report lists them apart, each with its own advice.
+- A score of the API that is nested too deep is refused with the limit, and no longer with `nesting depth 0`.
+- **Breaking:** `@song.PlaybackBudget` has `Members` and `Comparison`. `@song.SongLimit::Exhausted` is
+  `Exhausted(budget, at~, limit~)`, and `Nesting` has its `limit~`. `@mini.SourceLimit` has the limits of a song in
+  `Song(SongLimit)` instead of a copy of each.
+
 ### Limits that only stop what no computer plays
 
 - A score may be much larger before it is refused. The notes that a block meets are counted at 1000 BPM whatever the

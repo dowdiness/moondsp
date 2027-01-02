@@ -22,8 +22,6 @@ pub const MEMBER_LIMIT : Int32 = 2048
 
 pub const NOTE_LIMIT : Int32 = 4096
 
-pub const PROGRAM_WORDS : Int32 = 196608
-
 pub const READ_LIMIT : Int32 = 65536
 
 pub fn common_grid(Int64, Int64) -> Int64 raise CostError
@@ -140,13 +138,13 @@ pub fn written_setting(@core.Program, Int32) -> Double
 
 // Errors
 pub suberror CostError {
-  BudgetExhausted
+  BudgetExhausted(Int32)
   NestingLimit(Int32)
   MagnitudeLimit(Double?)
 }
 
 pub suberror FollowerError {
-  Exhausted
+  Exhausted(Int32)
   EffectConflict(Int32, Int32)
 }
 

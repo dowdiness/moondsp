@@ -40,7 +40,7 @@ test "a score that is not checked as text may still look up only so much in a bl
 /// What the source spends, or `None` when it is refused.
 fn spendings_of(text : String) -> Array[@song.Spending]? raise {
   let spendings = admit(Draft(text)) catch {
-    SourceProblem::OverLimit(Budget(_)) => return None
+    SourceProblem::OverLimit(Song(Budget(_))) => return None
     error => raise error
   }
   Some(nearest_limits(spendings))
@@ -68,7 +68,7 @@ test "prop: an accepted score is within every budget it reports" {
         Some(uses) => {
           let budgets = Set(uses.map(use_ => use_.budget))
           budgets.length() == uses.length() &&
-          uses.length() == 11 &&
+          uses.length() == 13 &&
           uses.iter().all(use_ => use_.ratio() <= 1.0) &&
           uses.map(use_ => -use_.ratio()).is_sorted()
         }
@@ -90,7 +90,7 @@ test "the nearest budget is the one that refuses the next larger score" {
     size += 1
   }
   let over = try admit(Draft(pads(size))) catch {
-    SourceProblem::OverLimit(Budget(over)) => over
+    SourceProblem::OverLimit(Song(Budget(over))) => over
     error => raise error
   } noraise {
     _ => fail("expected a refusal")

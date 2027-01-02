@@ -267,10 +267,7 @@ pub impl @json.ToJson for SoundTerm
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SourceLimit {
-  Budget(@song.BudgetUse)
-  Exhausted(@song.PlaybackBudget, Int32)
-  Nesting(Int32)
-  EntryPeriod
+  Song(@song.SongLimit)
   EuclideanSteps
   NotationNodes
 }

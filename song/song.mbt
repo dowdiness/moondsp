@@ -135,7 +135,7 @@ pub fn from_pattern(
   let expr = pattern.expr()
   let seen : Set[Int32] = Set([])
   let samples : Array[@palette.Sample] = []
-  let visits = Ref(0)
+  let visits = Allowance(Construction, CONSTRUCTION_LIMIT)
   validate_pattern_expr(expr, catalog, visits, 0)
   collect_heard_samples(expr, catalog, seen, samples)
   let info : SongInfo = {
@@ -171,7 +171,7 @@ pub fn from_timeline(
   let expr_timeline = timeline.map(@score.Pattern::expr)
   let seen : Set[Int32] = Set([])
   let samples : Array[@palette.Sample] = []
-  let visits = Ref(0)
+  let visits = Allowance(Construction, CONSTRUCTION_LIMIT)
   let visited_sections : Array[@timeline.Section[@score.PatternExpr]] = []
   let section_names : Array[String] = []
   for occurrence in expr_timeline.occurrences() {
@@ -374,7 +374,7 @@ fn Song::compile_detail(
     at: self.at,
     used: self.used,
     parts: [],
-    comparison: 0,
+    comparison: Allowance(Comparison, SCORE_COMPARE_WORDS),
     origins: self.origins,
     member_origins: self.member_origins,
     effects: self.effects,

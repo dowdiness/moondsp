@@ -48,7 +48,6 @@ pub using @core {
   MEMBER_LIMIT,
   periodic_value,
   part_content,
-  PROGRAM_WORDS,
   seal,
   written_setting,
   song_duration,

@@ -115,7 +115,7 @@ test "opaque material cannot hide an over-deep control clock" {
     let text = "let a0=note(\"60\").gain(saw);\{defs}a\{names}\{".rev()".repeat(rest)}.jux(rev())"
     let result = Ok(rank_score(text)) catch { e => Err(e) }
     if depth > 256 {
-      assert_true(result is Err(OverLimit(Nesting(256))))
+      assert_true(result is Err(OverLimit(Song(Nesting(limit=256)))))
     } else {
       assert_true(result is Ok(_))
     }
@@ -146,7 +146,7 @@ test "a control is read through as many mirrors as a score can have" {
     assert_eq(value.get(), Some(gain))
   }
   let deeper = Ok(finish_score(mirrored(85))) catch { error => Err(error) }
-  assert_true(deeper is Err(OverLimit(Nesting(256))))
+  assert_true(deeper is Err(OverLimit(Song(Nesting(limit=256)))))
 }
 
 ///|
