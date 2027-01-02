@@ -423,13 +423,13 @@ test "partitioned windows at 3x preserve integer draws and 120 exact subdivision
 
 ///|
 test "depth is the maximum simultaneous evaluator path, including mapped calls" {
-  for depth in [63, 64, 65] {
+  for depth in [255, 256, 257] {
     let n = depth - 3
     let chain = Array::makei(n, i => "let a\{i+1}=a\{i};").join("")
     let input = PlaybackInput::text("let a0=note(\"60\");\{chain}a\{n}")
     let result = Ok(finish_score(input)) catch { e => Err(e) }
-    if depth > 64 {
-      assert_true(result is Err(OverLimit(Nesting(64))))
+    if depth > 256 {
+      assert_true(result is Err(OverLimit(Nesting(256))))
     } else {
       let s = result.unwrap()
       let q = @build.query_buffer()
@@ -438,9 +438,9 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
       assert_eq(@build.deepest_visit(q), s.cost.depth)
     }
   }
-  let rev = "note(\"60\")" + Array::make(31, ".rev()").join("")
+  let rev = "note(\"60\")" + Array::make(127, ".rev()").join("")
   let max = finish_score(PlaybackInput::text(rev))
-  assert_eq(max.cost.depth, 64)
+  assert_eq(max.cost.depth, 256)
   let failed = Ok(finish_score(PlaybackInput::text(rev + ".rev()"))) catch {
     e => Err(e)
   }
@@ -449,10 +449,10 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
 
 ///|
 test "separate image, comparison, window and event limits are inclusive" {
-  let input = PlaybackInput::text("note(\"60\").fast(255)")
+  let input = PlaybackInput::text("note(\"60\").fast(2047)")
   let wide = @pattern.QueryWindow::from_span(one_cycle).unwrap()
   let score = finish_score(input, window=wide)
-  assert_eq(score.cost.notes, 256)
+  assert_eq(score.cost.notes, 2048)
   for delta in [-1, 0, 1] {
     let writer : ScoreWriter = {
       words: FixedArray::make(@read.playable_words(score.program) + delta, -1),
@@ -460,12 +460,12 @@ test "separate image, comparison, window and event limits are inclusive" {
     }
     let result = Ok(writer.write_layout(input.resolve())) catch { e => Err(e) }
     assert_eq(result is Ok(_), delta >= 0)
-    let candidate = PlaybackInput::text("note(\"60\").fast(\{255+delta})")
+    let candidate = PlaybackInput::text("note(\"60\").fast(\{2047+delta})")
     let accepted = Ok(finish_score(candidate, window=wide)) catch {
       e => Err(e)
     }
     assert_eq(accepted is Ok(_), delta <= 0)
-    assert_true(finish_score(candidate).cost.notes < 256)
+    assert_true(finish_score(candidate).cost.notes < 2048)
   }
 }
 

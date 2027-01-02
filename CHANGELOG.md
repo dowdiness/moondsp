@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Limits that only stop what no computer plays
+
+- A score may be much larger before it is refused. The notes that a block meets are counted at 1000 BPM whatever the
+  tempo, so a score at 125 BPM was refused for an eighth of what it seemed to need ([measured](docs/performance/2027-01-02-looser-limits.md)). A score
+  near them can be too much for a slower computer. Then there are gaps, and the editor says that the computer was too slow.
+
+  | | Before | Now |
+  |---|---:|---:|
+  | Notes at once | 256 | 2,048 |
+  | Pattern lookups, pattern steps | 3,500 each | 28,000 each |
+  | Control reads | 8,192 | 65,536 |
+  | Nesting: of calls and brackets, and of what is played | 32, 64 | 128, 256 |
+  | Members of a score, parts of a song | 256, 128 | 2,048, 1,024 |
+  | Characters of a text | 65,536 | 262,144 |
+  | Sounds after phrases, as in `.echo(0.3)` | 64 | 256 |
+  | Calculations of the sounds of a text | 4,096 | 16,384 |
+  | `.ply(n)`, `@n` | 64, 16 | 4,096, 1,024 |
+  | Cycles until a pattern repeats | 1,024 | 10,000,000 |
+
+- Signals that only stand beside each other no longer add up to a refusal for time precision: seven with different
+  periods on one phrase were refused. Nor do small shifts on one grid, as in `.early(0.001).early(0.003)`.
+- The weights and repeats in the pattern editor go up to 1,024. They went up to 16, and the weights of a group to 256
+  together.
+- `@harmony.PlanBudget` allows 1,024 steps, 1,024 candidates for a step and 1,048,576 evaluations unless told otherwise, in place
+  of 128, 64 and 4,096, and so do the chords of a score.
+- The command writes down any number of notes that begin in one block.
+- **Breaking:** `@player.MAX_BINDING_DEPTH` and `@scheduler.MAX_BINDING_DEPTH` are gone. What holds the names of a note grows with
+  the score. The browser package still reports a note only if it is in at most 32 names.
+
 ### A plate, a bar or a bell
 
 - `@dsp.ModalBank(steps)` rings like a struck body: each `@dsp.ModeStep(hz~, decay_seconds~, sample_rate)` is a tone that
@@ -48,8 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### More layers before a score is too large
 
 - The live editor and the command no longer refuse a score for "pattern work". It counted work that playing no longer does.
-  Five to nine lines of four notes, each with `.off`, `.superimpose` and `.jux`, were refused and now play. What a block meets
-  still has limits: 256 notes at once, 3,500 pattern lookups and 3,500 pattern steps (#893,
+  Five to nine lines of four notes, each with `.off`, `.superimpose` and `.jux`, were refused and now play (#893,
   [measured](docs/performance/2027-01-01-what-the-work-limit-counts.md)).
 - **Breaking:** `@song.PLAYBACK_WORK_LIMIT` is `PLAYBACK_VISIT_LIMIT`, and no longer limits `QueryWork`, which is now only for
   what asks a pattern outside of playback. `@song.check_expr_limits` has to be given its `work_limit`, and

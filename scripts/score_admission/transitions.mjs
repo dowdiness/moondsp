@@ -73,10 +73,10 @@ export function transitions(h) {
   assert(h.player_process());
   assert.equal(epochs().size, 4);
   // The old images cost 3 visits per gain plus one release link each.
-  // The candidate reserves 70 layers × 2 notes × 29 controls × 2 = 8120 reads with no
+  // The candidate reserves 334 layers × 2 notes × 49 controls × 2 = 65,464 reads with no
   // future followers.
-  const layer = 'note("67")' + '.attack(saw)'.repeat(29);
-  const layers = Array(70).fill('a');
+  const layer = 'note("67")' + '.attack(saw)'.repeat(49);
+  const layers = Array(334).fill('a');
   const candidate = `bpm(120);delay(0.5);let a=${layer};stack(${layers.join(',')})`;
   // One more fixed control adds two reads, one for each note.
   const shifted = ['a.attack(0.1)', ...layers.slice(1)];
@@ -99,15 +99,15 @@ export function transitions(h) {
   h.player_signal_enable(0);
   // Each member can intersect two cycles. The next wider overlay is refused.
   const overlay = n => `let a=note("60");stack(${Array(n).fill('a').join(',')})`;
-  for (const n of [127, 128]) {
+  for (const n of [1023, 1024]) {
     h.player_onset_clear();
     submit(overlay(n), true);
     assert(h.player_process());
-    assert.equal(h.player_onset_count(), n);
+    assert.equal(h.player_onset_count(), 256, 'an editor is told of 256 notes in a block');
   }
-  const refused = player.compile(overlay(129));
+  const refused = player.compile(overlay(1025));
   assert.equal(refused.outcome, 'problem');
-  assert.match(JSON.parse(refused.message).message, /over the limit for notes at once \(258 of 256, 100%\)/);
+  assert.match(JSON.parse(refused.message).message, /over the limit for notes at once \(2050 of 2048, 100%\)/);
   for (const offset of [254, 255, 256]) {
     for (const replay of [false, true]) {
       h.player_onset_clear();

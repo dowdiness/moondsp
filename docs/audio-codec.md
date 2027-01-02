@@ -234,11 +234,8 @@ master, so they do not add up to the mix's. `room` and `delay` are the layer's
 average sends, weighted by the energy of its notes, and missing for a layer
 without sound.
 
-The CLI writes down the notes after each block of up to 128 frames. Mini admits
-at most 256 events per query. The scheduler first dispatches any events that
-rounded up to this block's first frame from the previous query. It clears those
-before running the current query, so the log reserves 512 slots for both sources.
-Overflow fails the run rather than dropping notes. The whole stereo PCM is held
+The CLI writes down the notes after each block of up to 128 frames, however many
+there are. The whole stereo PCM is held
 in memory.
 
 Each run replaces the files it names, and never adds to them. The CLI refuses to

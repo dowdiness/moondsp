@@ -72,7 +72,7 @@ test "logical overlay width is bounded before reading shared operands" {
     let leaf = graph.tone(@palette.default_sound, 60)
     let mut layer = leaf
     let parts = []
-    for _ in 0..<14 {
+    for _ in 0..<18 {
       parts.push(layer)
       layer = graph.overlay([layer, layer])
     }
@@ -95,7 +95,7 @@ test "logical overlay width is bounded before reading shared operands" {
       assert_eq(writer.words[table], 2)
       let row = writer.words[table + 2]
       assert_eq(writer.words[row], 1)
-      assert_eq(writer.words[row + 3], 16384 + extra)
+      assert_eq(writer.words[row + 3], CONSTRUCTION_LIMIT + extra)
     }
   }
 }

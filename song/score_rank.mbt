@@ -171,10 +171,9 @@ fn MusicGraph::write_index(
       Some(list) => [List(list)]
       None => node.children.map(child => Row(ranks[child]))
     }
-    writer.words[table.row_slot(i)] = writer.append(
-      node.record(children).to_words(),
-      at,
-    )
+    // Writing can put longer words in the place of `words`.
+    let row = writer.append(node.record(children).to_words(), at)
+    writer.words[table.row_slot(i)] = row
   }
   // `ScoreImage::rank_table` reads the last word.
   ignore(writer.append([table.0], at))

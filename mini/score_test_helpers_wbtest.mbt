@@ -1,8 +1,8 @@
 ///|
-const SCORE_WORDS : Int32 = 16384
+const SCORE_WORDS : Int32 = 131072
 
 ///|
-const SCORE_COMPARE_WORDS : Int32 = 32768
+const SCORE_COMPARE_WORDS : Int32 = 524288
 
 ///|
 const NOTE_LIMIT : Int32 = @build.NOTE_LIMIT

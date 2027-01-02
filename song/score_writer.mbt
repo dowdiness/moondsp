@@ -1,7 +1,9 @@
 ///|
 #internal(score_compilation)
 pub struct ScoreWriter {
-  words : FixedArray[Int32]
+  /// As long as what is written needs, and at most `limit`.
+  mut words : FixedArray[Int32]
+  priv limit : Int32
   mut used : Int32
   said : Said
   /// The controls that pan to each side of a `.jux`, once they are written.
@@ -9,13 +11,15 @@ pub struct ScoreWriter {
 }
 
 ///|
-/// Write into `words`, after the first `used` of them.
+/// Write into `words`, after the first `used` of them. Longer words take their place
+/// when there is no more room, up to `limit`.
 #internal(score_compilation)
 pub fn ScoreWriter::ScoreWriter(
   words : FixedArray[Int32],
   used~ : Int32 = 0,
+  limit~ : Int32 = words.length(),
 ) -> ScoreWriter {
-  { words, used, said: Said(), pans: [None, None], }
+  { words, limit, used, said: Said(), pans: [None, None], }
 }
 
 ///|
@@ -41,8 +45,14 @@ fn ScoreWriter::reserve(
   at : Int32,
 ) -> Int32 raise SongProblem {
   let start = self.used
-  guard count <= self.words.length() - start else {
+  guard count <= self.limit - start else {
     raise OverLimit(Exhausted(CompiledSize, at))
+  }
+  if count > self.words.length() - start {
+    let length = (start + count).max(self.words.length() * 2).min(self.limit)
+    let longer = FixedArray::make(length, 0)
+    self.words.blit_to(longer, len=start)
+    self.words = longer
   }
   self.used += count
   start

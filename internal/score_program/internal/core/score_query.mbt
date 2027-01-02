@@ -20,12 +20,13 @@ struct FoundNote {
   /// The copies `.ply` keeps, while it runs.
   mut first_copy : Int32
   mut copies : Int32
-  references : FixedArray[Node]
+  /// Room for as many as the score has inside one another.
+  mut references : FixedArray[Node]
   mut reference_count : Int32
 }
 
 ///|
-fn FoundNote::FoundNote() -> FoundNote {
+fn FoundNote::FoundNote(depth : Int32) -> FoundNote {
   {
     starts: Position(),
     ends: Position(),
@@ -40,27 +41,27 @@ fn FoundNote::FoundNote() -> FoundNote {
     source_start: 0.0,
     first_copy: 0,
     copies: 0,
-    references: FixedArray::make(DEPTH_LIMIT, Node(0)),
+    references: FixedArray::make(depth, Node(0)),
     reference_count: 0,
   }
 }
 
 ///|
 /// Finds the notes of one member of a score in a window of time. All that it needs is
-/// made once.
+/// made when it gets the score: see `ScoreQuery::fit`.
 struct ScoreQuery {
   mut image : ScoreImage
   /// Where the song has the part that is asked, which part that is, and in which lap.
   mut row : PartRow?
   mut part : Int32?
   mut lap : Int64
-  notes : FixedArray[FoundNote]
+  mut notes : FixedArray[FoundNote]
   mut note_count : Int32
   /// Of the note that `.ply` works on.
   copies : Copies
   /// A node at depth d changes only those at d and d + 1, and passes on no other that a
-  /// child could change. No score is admitted that is deeper than `DEPTH_LIMIT`.
-  windows : FixedArray[Window]
+  /// child could change.
+  mut windows : FixedArray[Window]
   time : Position
   /// The start of the current part, before 0 on the clock of its song.
   negative_start : Position
@@ -74,16 +75,47 @@ struct ScoreQuery {
 }
 
 ///|
+/// One with room for each score that is admitted.
 pub fn query_buffer() -> ScoreQuery {
+  let query = ScoreQuery()
+  query.fit(notes=NOTE_LIMIT, depth=DEPTH_LIMIT)
+  query
+}
+
+///|
+/// Make room for so many notes, from a score that is so deep. It never shrinks, so that only
+/// a larger score than before allocates.
+fn ScoreQuery::fit(self : ScoreQuery, notes~ : Int32, depth~ : Int32) -> Unit {
+  let { notes: made, windows, .. } = self
+  let deepest = depth.max(windows.length() - 2)
+  if deepest + 2 > windows.length() {
+    self.windows = FixedArray::makei(deepest + 2, _ => Window())
+    for note in made {
+      note.references = FixedArray::make(deepest, Node(0))
+    }
+  }
+  if notes > made.length() {
+    self.notes = FixedArray::makei(notes, i => {
+      if i < made.length() {
+        made[i]
+      } else {
+        FoundNote(deepest)
+      }
+    })
+  }
+}
+
+///|
+fn ScoreQuery::ScoreQuery() -> ScoreQuery {
   {
     image: no_image,
     row: None,
     part: None,
     lap: 0L,
-    notes: FixedArray::makei(NOTE_LIMIT, _ => FoundNote()),
+    notes: [],
     note_count: 0,
     copies: Copies(),
-    windows: FixedArray::makei(DEPTH_LIMIT + 2, _ => Window()),
+    windows: FixedArray::makei(2, _ => Window()),
     time: Position(),
     negative_start: Position(),
     entry_tick: 0L,

@@ -23,7 +23,7 @@ test("selected note weight and Rest preserve exact source and share Undo", async
   await expect.poll(() => readCode(page)).toBe(source);
 });
 
-test("note weight cannot exceed the total 256-unit notation limit", async ({ page }) => {
+test("note weights have no limit together, and one is at most 1024", async ({ page }) => {
   await page.goto("/");
   const boundary = `note("${Array(15).fill("C4@16").join(" ")} D4@15 E4")`;
   await replaceCode(page, boundary);
@@ -33,6 +33,10 @@ test("note weight cannot exceed the total 256-unit notation limit", async ({ pag
   const length = row.getByRole("spinbutton", { name: "Relative weight" });
   await length.fill("2");
   await length.press("Tab");
-  expect(await readCode(page)).toBe(boundary);
-  await expect(length).toHaveValue("1");
+  const edited = boundary.replace("E4", "E4@2");
+  await expect.poll(() => readCode(page)).toBe(edited);
+  await length.fill("1025");
+  await length.press("Tab");
+  expect(await readCode(page)).toBe(edited);
+  await expect(length).toHaveValue("2");
 });

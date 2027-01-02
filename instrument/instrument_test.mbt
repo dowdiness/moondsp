@@ -444,17 +444,17 @@ test "a text that would take for ever or fill the stack is refused" {
     Array::makei(100000, i => "let a\{i} = 0; ").join("") +
     "output 0; }",
     // Together too much, though each of them is not.
-    tower(10, 2) + it("p9(0)*decay(1)").replace(old="it", new="other"),
+    tower(12, 2) + it("p11(0)*decay(1)").replace(old="it", new="other"),
   ]
   inspect(
     texts.map(mistake).join("\n"),
     content=(
-      #|the sounds have more than 4096 calculations with every call written out | p0(x)+p0(x);
+      #|the sounds have more than 16384 calculations with every call written out | p1(x)+p1(x);
       #|this is nested deeper than 128 with every call written out | x); } sound 
       #|this is nested deeper than 128 | ((((((((((((
       #|this is nested deeper than 128 | ------------
-      #|the sounds have more than 4096 calculations with every call written out | 0; let a4097
-      #|the sounds have more than 4096 calculations with every call written out | p1(x)+p1(x);
+      #|the sounds have more than 16384 calculations with every call written out | 0; let a1638
+      #|the sounds have more than 16384 calculations with every call written out | p2(x)+p2(x);
     ),
   )
   // Long is not deep, for the player either.

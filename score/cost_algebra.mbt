@@ -302,16 +302,21 @@ fn[A] unary_time_geom(structure : PatternStructure[A]) -> TimeGeom? {
 /// loop-reset absolute ceilings (`abs`) keeps `loopCycle` sound without
 /// compounding nested loops or multiplying `slow(k)` denominators into
 /// loop endpoints.
+///
+/// Shifts that follow each other need only a grid on which all of them fit, not one that
+/// gets finer with each. All three bounds are for times on a grid of `shifts` more parts:
+/// another shift makes them as many times larger as it makes that grid finer.
 #valtype
 priv struct TimeMagnitude {
   num : Double
   den : Double
   abs : Double
+  shifts : Int64
 }
 
 ///|
 fn TimeMagnitude::unit() -> TimeMagnitude {
-  { num: 1.0, den: 1.0, abs: 0.0, }
+  { num: 1.0, den: 1.0, abs: 0.0, shifts: 1L, }
 }
 
 ///|
@@ -319,10 +324,53 @@ fn TimeMagnitude::max(
   self : TimeMagnitude,
   other : TimeMagnitude,
 ) -> TimeMagnitude {
+  if self.covers(other) {
+    self
+  } else if other.covers(self) {
+    other
+  } else {
+    {
+      num: self.num.max(other.num),
+      den: self.den.max(other.den),
+      abs: self.abs.max(other.abs),
+      shifts: @clock_grid.gcd(self.shifts, other.shifts),
+    }
+  }
+}
+
+///|
+/// Whether its bounds also hold for `other`, whatever shifts are added to both.
+fn TimeMagnitude::covers(self : TimeMagnitude, other : TimeMagnitude) -> Bool {
+  let finer = self.shifts / other.shifts
+  let k = finer.to_double()
+  finer * other.shifts == self.shifts &&
+  other.num * k <= self.num &&
+  other.den * k <= self.den &&
+  other.abs * k <= self.abs
+}
+
+///|
+/// Those of times that are `offset` earlier before the child sees them.
+fn TimeMagnitude::shifted(
+  self : TimeMagnitude,
+  offset : @time.Rational,
+) -> TimeMagnitude {
+  let finer = offset.denominator /
+    @clock_grid.gcd(self.shifts, offset.denominator)
+  let k = finer.to_double()
+  let num = self.num * k
+  let steps = offset.numerator.abs().to_double() /
+    offset.denominator.to_double()
   {
-    num: self.num.max(other.num),
-    den: self.den.max(other.den),
-    abs: self.abs.max(other.abs),
+    num,
+    den: self.den * k,
+    abs: self.abs * k + num * steps,
+    shifts: if self.shifts <= 0x7fff_ffff_ffff_ffffL / finer {
+      self.shifts * finer
+    } else {
+      // Any divisor is a grid that they fit on.
+      offset.denominator
+    },
   }
 }
 
@@ -336,7 +384,12 @@ fn TimeMagnitude::scale_uniform(
   self : TimeMagnitude,
   factor : Double,
 ) -> TimeMagnitude {
-  { num: self.num * factor, den: self.den * factor, abs: self.abs * factor, }
+  {
+    num: self.num * factor,
+    den: self.den * factor,
+    abs: self.abs * factor,
+    shifts: 1L,
+  }
 }
 
 ///|
@@ -348,6 +401,7 @@ fn TimeMagnitude::compose(
     num: self.num * provider.num,
     den: self.den * provider.den,
     abs: (self.abs * provider.num).max(provider.abs * self.den),
+    shifts: 1L,
   }
 }
 
@@ -376,6 +430,8 @@ fn TimeGeom::transform_magnitude(
   child : TimeMagnitude,
 ) -> TimeMagnitude {
   match self {
+    Affine(scale~, origin~) if scale == @time.Rational::from_int(1) =>
+      child.shifted(origin)
     Affine(scale~, origin~) => {
       let p = scale.numerator.abs().to_double()
       let q = scale.denominator.to_double()
@@ -385,20 +441,31 @@ fn TimeGeom::transform_magnitude(
         num: child.num * p * s,
         den: child.den * q * s,
         abs: (child.abs * q * s).max(child.num * p * r),
+        shifts: 1L,
       }
     }
     MirrorCycles => child
     LoopCycles(span~) => {
       let end = span.end().max(1L).to_double()
-      { num: 1.0, den: child.den, abs: child.abs.max(child.num * end), }
+      {
+        num: 1.0,
+        den: child.den,
+        abs: child.abs.max(child.num * end),
+        shifts: 1L,
+      }
     }
     // A child is in no later cycle of its own than the clock outside, and a query is cut at
     // the end of a turn.
     WholeTurns(lap~) =>
-      { ..child, abs: child.abs.max(child.num * lap.count.to_double()), }
+      {
+        ..child,
+        abs: child.abs.max(child.num * lap.count.to_double()),
+        shifts: 1L,
+      }
     RotateCycles(count~) => child.scale_uniform(count.to_double())
     ScrambleSlots(slots~) => child.scale_uniform(slots.to_double())
-    UniformSlots(count~) => { ..child, num: child.num * count.to_double(), }
+    UniformSlots(count~) =>
+      { ..child, num: child.num * count.to_double(), shifts: 1L, }
     WeightedSlots(weights~) => {
       let total = sum_weights(weights)
       let max_weight = max_weight_of(weights)
@@ -406,6 +473,7 @@ fn TimeGeom::transform_magnitude(
         num: child.num * total,
         den: child.den * max_weight,
         abs: child.abs * max_weight,
+        shifts: 1L,
       }
     }
   }
@@ -417,15 +485,18 @@ fn TimeGeom::transform_magnitude(
 fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
   let mut depth = 0
   let mut child_magnitude = TimeMagnitude::unit()
+  let mut child_notes = TimeMagnitude::unit()
   let mut has_buses = false
   for child in children {
     depth = depth.max(child.depth)
     child_magnitude = child_magnitude.max(child.magnitude)
+    child_notes = child_notes.max(child.notes)
     if child.has_buses {
       has_buses = true
     }
   }
   let magnitude = self.transform_magnitude(child_magnitude)
+  let notes = self.transform_magnitude(child_notes)
   fn pieces(
     items : Array[(NodeCost, Double)],
     per_cycle : Bool,
@@ -444,6 +515,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
       ),
       depth,
       magnitude,
+      notes,
       has_buses,
     }
   }
@@ -455,6 +527,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
         work: child.work.mapped(scale, origin),
         depth,
         magnitude,
+        notes,
         has_buses,
       }
     }
@@ -469,6 +542,7 @@ fn TimeGeom::cost(self : TimeGeom, children : Array[NodeCost]) -> NodeCost {
         work: child.work.scrambled(n),
         depth,
         magnitude,
+        notes,
         has_buses,
       }
     }
@@ -507,6 +581,12 @@ fn slot_node_cost(
   scale : Double,
   child : NodeCost,
 ) -> NodeCost {
+  let in_slot = (times : TimeMagnitude) => TimeMagnitude::{
+    num: times.num * num_factor,
+    den: times.den * den_factor,
+    abs: times.abs * den_factor,
+    shifts: 1L,
+  }
   {
     events: WidthBound::pieces(
       [(child.events, scale)],
@@ -519,11 +599,8 @@ fn slot_node_cost(
       mirror=false,
     ),
     depth: child.depth.max(1),
-    magnitude: {
-      num: child.magnitude.num * num_factor,
-      den: child.magnitude.den * den_factor,
-      abs: child.magnitude.abs * den_factor,
-    },
+    magnitude: in_slot(child.magnitude),
+    notes: in_slot(child.notes),
     has_buses: child.has_buses,
   }
 }
@@ -536,6 +613,9 @@ priv struct NodeCost {
   work : WidthBound
   depth : Int32
   magnitude : TimeMagnitude
+  /// That of its events alone. The values of controls are read at the time of an event, and
+  /// no time that one of them is calculated at goes into another.
+  notes : TimeMagnitude
   has_buses : Bool
 }
 
@@ -547,6 +627,7 @@ fn NodeCost::silent() -> NodeCost {
     work: WidthBound::constant(1.0),
     depth: 1,
     magnitude: TimeMagnitude::unit(),
+    notes: TimeMagnitude::unit(),
     has_buses: false,
   }
 }
@@ -568,6 +649,7 @@ fn NodeCost::pure() -> NodeCost {
     work: events + WidthBound::constant(1.0),
     depth: 1,
     magnitude: TimeMagnitude::unit(),
+    notes: TimeMagnitude::unit(),
     has_buses: false,
   }
 }
@@ -584,6 +666,7 @@ fn NodeCost::plied(self : NodeCost, count : @pattern.PlyCount) -> NodeCost {
     work: self.work + events + WidthBound::constant(1.0),
     depth: self.depth + 1,
     magnitude: self.magnitude.scale_uniform(n),
+    notes: self.notes.scale_uniform(n),
     has_buses: self.has_buses,
   }
 }
@@ -617,6 +700,7 @@ impl Add for NodeCost with fn add(self, other) {
     work: self.work + other.work,
     depth: self.depth.max(other.depth),
     magnitude: self.magnitude.max(other.magnitude),
+    notes: self.notes.max(other.notes),
     has_buses: self.has_buses || other.has_buses,
   }
 }
@@ -629,6 +713,7 @@ impl BitOr for NodeCost with fn lor(self, other) {
     work: self.work | other.work,
     depth: self.depth.max(other.depth),
     magnitude: self.magnitude.max(other.magnitude),
+    notes: self.notes.max(other.notes),
     has_buses: self.has_buses || other.has_buses,
   }
 }
@@ -643,6 +728,7 @@ fn NodeCost::stacked(members : Array[NodeCost]) -> NodeCost {
       work: WidthBound::constant(0.0),
       depth: 0,
       magnitude: TimeMagnitude::unit(),
+      notes: TimeMagnitude::unit(),
       has_buses: false,
     } {
     continue acc + part
@@ -664,6 +750,7 @@ fn NodeCost::merged_with(self : NodeCost, provider : NodeCost) -> NodeCost {
     WidthBound::constant(1.0),
     depth: self.depth.max(provider.depth) + 1,
     magnitude: self.magnitude.max(provider.magnitude),
+    notes: self.notes.max(provider.notes),
     has_buses: self.has_buses || provider.has_buses,
   }
 }
@@ -679,7 +766,8 @@ fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost 
     events: base.events,
     work: base.work + self.events.times(point) + WidthBound::constant(point),
     depth: self.depth.max(provider.depth) + 1,
-    magnitude: self.magnitude.compose(provider.magnitude),
+    magnitude: self.magnitude.max(self.notes.compose(provider.magnitude)),
+    notes: self.notes,
     has_buses: true,
   }
 }
@@ -691,10 +779,12 @@ fn NodeCost::merged_control(self : NodeCost, provider : SignalCost) -> NodeCost 
 fn NodeCost::merged_at_onset(self : NodeCost, provider : NodeCost) -> NodeCost {
   let merged = self.merged_with(provider)
   let requery = (provider.work + provider.events).placed_anywhere()
+  let magnitude = self.magnitude.compose(provider.magnitude)
   {
     ..merged,
     work: merged.work + requery.times(self.events.anywhere),
-    magnitude: self.magnitude.compose(provider.magnitude),
+    magnitude,
+    notes: magnitude,
     has_buses: self.has_buses,
   }
 }
@@ -711,6 +801,7 @@ fn NodeCost::retriggered_by(self : NodeCost, structure : NodeCost) -> NodeCost {
     work: merged.work + events,
     depth: merged.depth,
     magnitude: merged.magnitude,
+    notes: merged.notes,
     has_buses: self.has_buses,
   }
 }

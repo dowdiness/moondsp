@@ -1,15 +1,15 @@
 ///|
 /// How long a program may be, with all that only compares.
-pub const PROGRAM_WORDS : Int32 = 24576
+pub const PROGRAM_WORDS : Int32 = 196608
 
 ///|
-pub const MEMBER_LIMIT : Int32 = 256
+pub const MEMBER_LIMIT : Int32 = 2048
 
 ///|
-pub const NOTE_LIMIT : Int32 = 512
+pub const NOTE_LIMIT : Int32 = 4096
 
 ///|
-pub const READ_LIMIT : Int32 = 8192
+pub const READ_LIMIT : Int32 = 65536
 
 ///|
 /// A compiled score that can be played.
@@ -96,6 +96,18 @@ pub fn word_count(program : Program) -> Int32 {
 ///|
 pub fn playable_words(program : Program) -> Int32 {
   program.playable_words
+}
+
+///|
+/// How deep what it plays is at most.
+pub fn depth(program : Program) -> Int32 {
+  MeasuredRow(program.playable_words).depth(program.image)
+}
+
+///|
+/// The most notes that one block can meet.
+pub fn most_notes(program : Program) -> Int32 {
+  MeasuredRow(program.playable_words).notes(program.image)
 }
 
 ///|

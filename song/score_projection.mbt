@@ -1,6 +1,6 @@
 ///|
 /// Counts nodes on the selected path, not the calls inside a query kernel.
-const PROJECTION_DEPTH_LIMIT : Int32 = 64
+const PROJECTION_DEPTH_LIMIT : Int32 = PLAYBACK_DEPTH_LIMIT
 
 ///|
 priv enum MemberShape {

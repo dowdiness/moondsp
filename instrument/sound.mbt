@@ -79,7 +79,7 @@ type Wire = @moondsp.Signal[@moondsp.PatchControl]
 /// For one text, with every call written out. A few lines can call each other
 /// in doubles until no machine is fast enough. This is far more than one voice
 /// can play in time.
-const MAX_STEPS : Int32 = 4096
+const MAX_STEPS : Int32 = 16384
 
 ///|
 /// What one text has cost to write out so far.

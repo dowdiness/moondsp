@@ -85,7 +85,8 @@ pub fn SourceProblem::message(self : SourceProblem) -> String {
         EntryPeriod =>
           "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
         EuclideanSteps => "Euclidean rhythm exceeds \{@rhythm.MAX_STEPS} steps"
-        NotationNodes => "notation projection exceeds 256 source nodes"
+        NotationNodes =>
+          "notation projection exceeds \{NOTATION_PROJECTION_NODE_LIMIT} source nodes"
       }
   }
 }

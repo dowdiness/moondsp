@@ -58,7 +58,7 @@ test "construction saturates without expanding unused bindings" {
 ///|
 test "shared construction allowance covers layers and sections in source order" {
   let values = Array::make(300, "0").join(" ")
-  let refs = Array::make(30, "a").join(",")
+  let refs = Array::make(480, "a").join(",")
   let defs = "/* 🎵 */ let a=note(\"\{values}\");"
   let body = "stack(\{refs}).slow(1024)"
   let pattern = defs + body + "\n$: "

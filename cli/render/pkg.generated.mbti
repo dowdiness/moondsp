@@ -37,7 +37,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  TooManyOnsets(Int32)
   InvalidOnset(Int32)
   NothingRepeats
   LoopTooLong

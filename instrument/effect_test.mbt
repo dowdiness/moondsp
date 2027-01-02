@@ -462,14 +462,14 @@ test "an effect is not over while its section is silent" {
 }
 
 ///|
-test "a score has at most 64 effects" {
+test "a score has at most 256 effects" {
   let of = count => {
     let phrases = Array::make(count, "note(\"60\").thru()").join(", ")
     "stack(\{phrases})"
   }
-  inspect(problem(of(64)), content="plays")
+  inspect(problem(of(256)), content="plays")
   inspect(
-    problem(of(65)).contains("a score can have 64 sounds after patterns"),
+    problem(of(257)).contains("a score can have 256 sounds after patterns"),
     content="true",
   )
 }

@@ -10,13 +10,11 @@ import {
 }
 
 // Values
-pub const DEPTH_LIMIT : Int32 = 64
-
 pub const END_OUT_OF_RANGE : Int64 = -2
 
 pub const OPEN_END : Int64 = -1
 
-pub const READ_LIMIT : Int32 = 8192
+pub const READ_LIMIT : Int32 = 65536
 
 pub fn begin_block(@core.Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
@@ -29,6 +27,8 @@ pub fn copy_signals(@core.Follower, FixedArray[Int64]) -> Unit
 pub fn copy_span(@core.Span, to~ : @core.Span) -> Unit
 
 pub fn current(@core.Performance) -> @core.Program?
+
+pub fn depth(@core.Program) -> Int32
 
 pub fn effect_of(@core.ScoreQuery, Int32) -> Int32?
 
@@ -60,11 +60,15 @@ pub fn is_onset(@core.ScoreQuery, Int32) -> Bool
 
 pub fn is_song(@core.Program) -> Bool
 
+pub fn make_room(@core.Performance, @core.Program) -> Unit
+
 pub fn matches_candidate(@core.ScoreMatch, @core.Program) -> Bool
 
 pub fn member_count(@core.PartContent) -> Int32
 
 pub fn most_follower_reads(@core.Program, Int32) -> Int32
+
+pub fn most_notes(@core.Program) -> Int32
 
 pub fn next_member(@core.Performance) -> Bool
 

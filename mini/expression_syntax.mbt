@@ -948,7 +948,7 @@ fn Parser::read_control_pair(
 ///|
 /// How deeply calls, brackets and method chains may nest, so that recursive
 /// descent cannot exhaust the stack.
-const SYNTAX_NESTING_LIMIT : Int32 = 32
+const SYNTAX_NESTING_LIMIT : Int32 = 128
 
 ///|
 fn Parser::parse_chord_op_body(

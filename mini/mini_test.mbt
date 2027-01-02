@@ -62,7 +62,7 @@ test "relative durations distribute exact sequence timing" {
 test "relative duration weights reject invalid values, and have no limit together" {
   for
     source in [
-      "note(\"C4@0\")", "note(\"C4@-1\")", "note(\"C4@17\")", "note(\"C4@999999999999999999999999999999999999\")",
+      "note(\"C4@0\")", "note(\"C4@-1\")", "note(\"C4@1025\")", "note(\"C4@999999999999999999999999999999999999\")",
     ] {
     assert_true(try_parse(source) is Err(_))
   }
@@ -987,7 +987,7 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 
 ///|
 test "parse and parse_song refuse a text that is too long to read" {
-  let padding = " ".repeat(65536)
+  let padding = " ".repeat(262144)
   let pattern : Result[Unit, @mini.SourceProblem] = Ok(
     ignore(@mini.parse("s(\"bd\")" + padding)),
   ) catch {
@@ -1010,14 +1010,14 @@ test "parse and parse_song refuse a text that is too long to read" {
 test "a text that is too long keeps what is known of it, and reset does not" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
-  let padding = " ".repeat(65536)
+  let padding = " ".repeat(262144)
   edit_draft(draft, 0, 0, padding)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem)
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.playback_input() is Err(_))
-  assert_true(old.locate_in(draft) is Located({ start: 65542, .. }, _))
+  assert_true(old.locate_in(draft) is Located({ start: 262150, .. }, _))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(recovered, old)
@@ -1099,12 +1099,12 @@ test "Draft local depth failure preserves independent reference proofs" {
     @mini.TextEdit::TextEdit(
       from=prefix.length(),
       to=prefix.length(),
-      inserted="(".repeat(40),
+      inserted="(".repeat(140),
     ),
     @mini.TextEdit::TextEdit(
       from=prefix.length() + body.length(),
       to=prefix.length() + body.length(),
-      inserted=")".repeat(40),
+      inserted=")".repeat(140),
     ),
   ])
   assert_true(draft.playback_input() is Err(_))
@@ -3103,7 +3103,7 @@ test ".loopAt() slows pattern, sets LoopCycles, composes with .slice(), and reje
 ///|
 test "playback admission still enforces query cost limits on nested general .every()" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 16L)).unwrap()
-  let excessive = "s(\"bd sd\").every(2, fast(16).every(2, fast(16).every(2, fast(16))))"
+  let excessive = "s(\"bd sd\").every(2, fast(16).every(2, fast(16).every(2, fast(128))))"
   let result : Result[@mini.ScoreInfo, String] = Ok(
     check_declaration(excessive, window),
   ) catch {

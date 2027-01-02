@@ -4,6 +4,7 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 
 | Summary | Use it for |
 |---|---|
+| [Looser limits for a score](2027-01-02-looser-limits.md) | Time of a block near the limits that are 8 times as high, and how long large texts take to check. |
 | [The modal bank](2027-01-02-modal-bank.md) | Cost and `Float` error of `ModalBank` with 8 to 64 modes (#575). |
 | [Loudness in the report](2027-01-02-loudness.md) | How near LUFS, LU and dBTP are to FFmpeg's, and what they cost (#596). |
 | [Long texts](2027-01-02-long-texts.md) | Time for a typed letter and for texts made to be slow, up to 65,536 characters (#874). |

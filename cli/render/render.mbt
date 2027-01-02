@@ -46,7 +46,6 @@ pub(all) suberror RenderFailure {
   Start(@player.StartError)
   Unplayable(@player.FaultReason)
   RejectedNotes(Int32)
-  TooManyOnsets(Int32)
   InvalidOnset(Int32)
   NothingRepeats
   LoopTooLong
@@ -82,7 +81,6 @@ pub impl Show for RenderFailure with fn to_string(self) {
     RejectedNotes(n) => "\{@offline.RenderError::RejectedNotes(n)}"
     OutOfBounds(TooLong) =>
       "the render is longer than one array of samples holds"
-    TooManyOnsets(limit) => "more than \{limit} notes start in one block"
     InvalidOnset(seq) =>
       "invalid sample order or non-finite pitch at onset \{seq}"
     NothingRepeats =>

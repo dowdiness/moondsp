@@ -41,7 +41,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
   let long_chain = "note(\"60" + Array::make(1000, "*1").join("") + "\")"
   assert_true(
     parse_play_source(long_chain, query_window=window)
-    is Err(OverLimit(Nesting(32))),
+    is Err(OverLimit(Nesting(128))),
   )
   // A rhythm without pulses silences the step, masking large inner multipliers.
   let masked = "note(\"60" + Array::make(8, "*1000000000").join("") + "(0,1)\")"
@@ -52,7 +52,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
     Array::make(2000, ")").join("")
   let parser = Parser(deep_parens, catalog=@palette.Catalog::standard())
   let rejected = try parser.parse_syntax_expr() catch {
-    problem => problem == OverLimit(Nesting(32))
+    problem => problem == OverLimit(Nesting(128))
   } noraise {
     _ => false
   }
@@ -60,7 +60,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
   assert_true(
     parse_play_source("/* // */ " + deep_parens, query_window=window) is Err(_),
   )
-  let harmless = "/* " + Array::make(40, "(\"//").join("") + " */ note(\"60\")"
+  let harmless = "/* " + Array::make(140, "(\"//").join("") + " */ note(\"60\")"
   assert_true(parse_play_source(harmless, query_window=window) is Ok(_))
   // Unterminated block comments never publish a valid source prefix.
   for suffix in ["/*", "/* ", "/* x"] {
@@ -196,7 +196,7 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
 test "single-pattern expansion refusals report metric, measured value, and limit" {
   let window = calibrated_window()
   // Events budget.
-  guard parse_play_source("s(\"bd*10000\")", query_window=window)
+  guard parse_play_source("s(\"bd*80000\")", query_window=window)
     is Err(OverLimit(Budget(event_detail)) as event_problem) else {
     fail("expected PatternBudget for dense pattern")
   }
@@ -210,7 +210,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   let event_msg = event_problem.message()
   assert_true(
     event_msg.contains("the score is over the limit for notes at once (") &&
-    event_msg.contains(" of 256, ") &&
+    event_msg.contains(" of 2048, ") &&
     event_msg.contains("%)"),
   )
 
@@ -233,7 +233,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   )
   assert_true(
     depth_problem.message().contains("is over the limit for nesting (") &&
-    depth_problem.message().contains(" of 64, "),
+    depth_problem.message().contains(" of 256, "),
   )
 
   // Exact-time magnitude budget (huge slow factor vs modest slow factor).
@@ -261,7 +261,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
 test "sequential song sections are admitted while overlapping ones reject in Draft and playback" {
   let window = @pattern.QueryWindow::from_span(@time.Rational::from_int(1)).unwrap()
   let names = ["bd", "sd", "hh", "cp", "oh"]
-  let sections = names.map(name => "section(\"\{name}\",4,s(\"\{name}*64\"))")
+  let sections = names.map(name => "section(\"\{name}\",4,s(\"\{name}*512\"))")
   let parts = names.map(name => "part(\"p\{name}\",\"\{name}\")")
   let song = "song(" + sections.join(",") + "," + parts.join(",") + ")"
   assert_true(parse_play_source(song, query_window=window) is Ok(_))
@@ -306,7 +306,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
 test "prop: a Draft and the wire input of its text play the same, or refuse with the same problem" {
   let layers = ["bd", "sd", "hh", "cp", "oh"]
   let costly = "song(" +
-    layers.map(name => "section(\"\{name}\",4,s(\"\{name}*64\"))").join(",") +
+    layers.map(name => "section(\"\{name}\",4,s(\"\{name}*512\"))").join(",") +
     "," +
     layers.map(name => "part(\"p\{name}\",\"\{name}\",0)").join(",") +
     ")"
@@ -389,7 +389,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   let aurora_parts = Array::makei(14, i => "part(\"p\{i + 3}\", \"aurora\", 0)").join(
     ", ",
   )
-  let source = "song(section(\"intro\", 4, s(\"bd ~ sd ~\")), section(\"drift\", 4, s(\"hh*32\")), section(\"aurora\", 4, s(\"bd*512\")), part(\"p1\", \"intro\", 0), part(\"p2\", \"drift\", 0), \{aurora_parts})"
+  let source = "song(section(\"intro\", 4, s(\"bd ~ sd ~\")), section(\"drift\", 4, s(\"hh*32\")), section(\"aurora\", 4, s(\"bd*4096\")), part(\"p1\", \"intro\", 0), part(\"p2\", \"drift\", 0), \{aurora_parts})"
   guard parse_play_source(source, query_window=window)
     is Err(OverLimit(Budget(detail)) as problem) else {
     fail("expected ArrangementBudget for multi-section song")
@@ -409,7 +409,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   )
 
   // A single section or fill exceeding a block names that section.
-  let heavy_section = "song(section(\"intro\", 4, s(\"bd\")), section(\"solo\", 4, s(\"bd*10000\")), part(\"p1\", \"intro\"), part(\"p2\", \"solo\"))"
+  let heavy_section = "song(section(\"intro\", 4, s(\"bd\")), section(\"solo\", 4, s(\"bd*80000\")), part(\"p1\", \"intro\"), part(\"p2\", \"solo\"))"
   guard parse_play_source(heavy_section, query_window=window)
     is Err(OverLimit(Budget(solo_detail)) as solo_problem) else {
     fail("expected PatternBudget for oversized section")
@@ -420,7 +420,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
     solo_problem.message().contains("is over the limit for notes at once (") &&
     solo_problem.message().contains("\n    section solo "),
   )
-  let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*10000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
+  let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*80000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
   guard parse_play_source(fill_song, query_window=window)
     is Err(OverLimit(Budget(fill_detail))) else {
     fail("expected PatternBudget for oversized fill section")
@@ -432,7 +432,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
 test "a refusal shows a figure that is not a number, or too large for one" {
   let nan_problem = SourceProblem::OverLimit(
     Budget(
-      BudgetUse(budget=EventsPerBlock, usage=Measured(0.0 / 0.0), limit=256.0),
+      BudgetUse(budget=EventsPerBlock, usage=Measured(0.0 / 0.0), limit=2048.0),
     ),
   )
   assert_true(nan_problem.message().contains("NaN"))
@@ -482,7 +482,7 @@ test "realistic multi-layer song is admitted and laps shorter than a block share
   )
   assert_true(
     parse_play_source(
-      short_once.replace(old="1024", new="8192") + ".repeat()",
+      short_once.replace(old="1024", new="65536") + ".repeat()",
       query_window=calibrated_window(),
     )
     is Err(OverLimit(Budget(_))),
@@ -684,7 +684,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
       input,
       calibrated_window(),
       48000,
-      uniform_pools(max_voices=5000),
+      uniform_pools(max_voices=40000),
     ),
   ) catch {
     e => Err(e)
@@ -703,7 +703,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
   let msg = problem.message()
   assert_true(
     msg.contains("is over the limit for control reads (") &&
-    msg.contains(" of 8192") &&
+    msg.contains(" of 65536") &&
     msg.contains("in cycles 0..16"),
   )
 }
@@ -828,14 +828,14 @@ test "a budget error finds its layer below hundreds of nested stacks" {
     problem => "\{problem}"
   }
   assert_eq(
-    message, "a0 (line 1) is over the limit for nesting (916 of 64, 1431%)",
+    message, "position 127: a0 (line 1) is over the limit for pattern work (417596 of 65536, 637%)",
   )
 }
 
 ///|
 test "a budget error comes at once when every method doubles the work" {
   for tail in [".jux(rev())", ".every(2, rev())"] {
-    let doubled = "s(\"bd\")" + tail.repeat(28)
+    let doubled = "s(\"bd\")" + tail.repeat(100)
     for
       text in [
         "\{doubled}.fast(2)",
@@ -860,7 +860,7 @@ test "a budget error names a host's own instrument" {
   let pools = ReadOnlyArray::makei(pool_count + 1, _ => {
     @compiled.PoolProfile(
       keys=ReadOnlyArray::from_array(score_controls[:]),
-      max_voices=9000,
+      max_voices=72000,
       has_body=false,
     )
   })
@@ -916,10 +916,10 @@ test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stay
 }
 
 ///|
-/// Each layer costs 448 block reads: 2 notes × 14 controls × 16. A control is one, its signal
+/// Each of the 8 layers that count as one costs 448 block reads: 2 notes × 14 controls × 16. A control is one, its signal
 /// another, and it is read on its clock, through all 14 that move it.
 fn pad_stack(layers : Int32) -> String {
-  let layers = Array::make(layers, "note(\"C4\").s(\"pad\")").join(" + ")
+  let layers = Array::make(8 * layers, "note(\"C4\").s(\"pad\")").join(" + ")
   "(\{layers})" + ".attack(sine)".repeat(14) + ".late(1)".repeat(14)
 }
 
@@ -941,16 +941,14 @@ fn block_read_refusal(text : String) -> @song.BudgetUse raise {
 
 ///|
 test "the heavier of two sections far over the read budget is blamed" {
-  // The 24/28 pair is the control: both of its sections stay below the 16385
-  // at which admission stops counting.
   let control_first = block_read_refusal(two_pad_sections(28, 24))
   let control_second = block_read_refusal(two_pad_sections(24, 28))
   for
     row in [
-      (28, 24, "first", "12544", "153%"),
-      (24, 28, "second", "12544", "153%"),
-      (32, 39, "second", "17472", "213%"),
-      (39, 32, "first", "17472", "213%"),
+      (28, 24, "first", "100352", "153%"),
+      (24, 28, "second", "100352", "153%"),
+      (32, 39, "second", "139776", "213%"),
+      (39, 32, "first", "139776", "213%"),
     ] {
     let (first, second, heavier, used, percent) = row
     let over = block_read_refusal(two_pad_sections(first, second))
@@ -971,7 +969,7 @@ test "the heavier of two sections far over the read budget is blamed" {
       places.insert((line, column))
     }
     assert_eq(places.length(), 5, msg=label)
-    assert_true(label.contains("(\{used} of 8192, \{percent})"), msg=label)
+    assert_true(label.contains("(\{used} of 65536, \{percent})"), msg=label)
   }
 }
 
@@ -979,15 +977,15 @@ test "the heavier of two sections far over the read budget is blamed" {
 test "the total of block reads follows every layer of a dense stack" {
   for layers in [24, 28, 32, 36, 39] {
     let over = block_read_refusal(pad_stack(layers))
-    assert_eq(over.usage, Measured(448.0 * layers.to_double()))
+    assert_eq(over.usage, Measured(3584.0 * layers.to_double()))
   }
 }
 
 ///|
 test "a pattern that doubles again and again is refused by its text" {
   let problem_of = leaf => {
-    let lets = Array::makei(14, i => "let a\{i + 1} = a\{i} + a\{i};")
-    let text = "let a0 = \{leaf};\n\{lets.join("\n")}\na14"
+    let lets = Array::makei(18, i => "let a\{i + 1} = a\{i} + a\{i};")
+    let text = "let a0 = \{leaf};\n\{lets.join("\n")}\na18"
     match Draft(text).check_playback_within(calibrated_window()) {
       Err({ problem, .. }) => problem
       Ok(_) => fail("expected it to be too much: \{leaf}")

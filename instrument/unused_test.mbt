@@ -100,8 +100,8 @@ test "what a call can still put right is not told before it" {
 
 ///|
 test "sounds that nothing uses do not make a text too long to calculate" {
-  // 600 calculations each, 6000 together, and one text may have 4096 in what plays.
-  let long = Array::make(300, "x").join(" + ")
+  // 2400 calculations each, 24,000 together, and one text may have 16,384 in what plays.
+  let long = Array::make(1200, "x").join(" + ")
   let sounds = Array::makei(10, i => "sound p\{i}(x) { output \{long}; }\n").join(
     "",
   )
@@ -110,8 +110,8 @@ test "sounds that nothing uses do not make a text too long to calculate" {
 
 ///|
 test "what a shape of an input and a sound calculate are each short enough" {
-  // `t9` is 3067 calculations, and one text may have 4096.
-  let towers = Array::makei(10, i => {
+  // `t11` is 12,283 calculations, and one text may have 16,384.
+  let towers = Array::makei(12, i => {
     let below = "t\{i - 1}(a)"
     let sum = if i == 0 { "a" } else { "\{below} + \{below}" }
     "sound t\{i}(a) { output \{sum}; }\n"
@@ -119,14 +119,14 @@ test "what a shape of an input and a sound calculate are each short enough" {
   let call = "sound q(pitch) { output p(0.001, decay(1)); }\ns(\"q\")"
   for
     sound in [
-      "sound p(x, swell = decay(t9(x))) { output sine(440) * t9(x) * swell; }\n",
-      "sound p(x, s1 = decay(t9(x)), s2 = decay(t9(x))) { output sine(440) * s1 * s2; }\n",
+      "sound p(x, swell = decay(t11(x))) { output sine(440) * t11(x) * swell; }\n",
+      "sound p(x, s1 = decay(t11(x)), s2 = decay(t11(x))) { output sine(440) * s1 * s2; }\n",
     ] {
     assert_eq(told(towers + sound + call), None, msg=sound)
   }
   // Nor does what plays pay for a shape of a sound that nothing uses.
-  let unused = "sound u(swell = decay(t9(0.001)), x) { output sine(x) * swell; }\n"
-  let long = "sound q(pitch) { output sine(pitch) * t9(0.001) * decay(1); }\ns(\"q\")"
+  let unused = "sound u(swell = decay(t11(0.001)), x) { output sine(x) * swell; }\n"
+  let long = "sound q(pitch) { output sine(pitch) * t11(0.001) * decay(1); }\ns(\"q\")"
   assert_eq(told(towers + unused + long), None)
 }
 

@@ -143,23 +143,23 @@ test("the slider reaches the last cycle whatever the weights add up to", async (
 test("a weight that would make <> longer than the editor shows is refused, and says why", async ({ page }) => {
   await page.goto("/");
   // Names of sounds, which only their own kind of notation can read.
-  const source = 's("<bd sd@15>").gain(.2)';
+  const source = 's("<bd sd@63>").gain(.2)';
   await replaceCode(page, source);
   const weight = page.getByRole("spinbutton", { name: "Relative weight" });
   await page.locator(".structure-timing > summary").click();
   await weight.fill("2");
   await weight.press("Tab");
-  await expect(page.locator(".note-properties > .step-feedback")).toContainText("up to 16 cycles; this one repeats after 17");
+  await expect(page.locator(".note-properties > .step-feedback")).toContainText("up to 64 cycles; this one repeats after 65");
   expect(await readCode(page)).toBe(source);
   await expect(weight).toHaveValue("1");
 });
 
 test("a copy is refused when the editor could not show it", async ({ page }) => {
   await page.goto("/");
-  const long = `note("<${Array.from({ length: 16 }, () => "C4").join(" ")}>")`;
+  const long = `note("<${Array.from({ length: 64 }, () => "C4").join(" ")}>")`;
   await replaceCode(page, long);
   await page.locator(".moving-score__note-block").first().click();
   await page.getByRole("button", { name: "Duplicate" }).click();
-  await expect(page.locator(".moving-score")).toContainText("up to 16 cycles; this one repeats after 17");
+  await expect(page.locator(".moving-score")).toContainText("up to 64 cycles; this one repeats after 65");
   expect(await readCode(page)).toBe(long);
 });

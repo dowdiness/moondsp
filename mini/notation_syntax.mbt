@@ -656,7 +656,7 @@ fn[W] NotationParser::parse_layer(
 }
 
 ///|
-const NOTATION_NESTING_LIMIT : Int32 = 32
+const NOTATION_NESTING_LIMIT : Int32 = 128
 
 ///|
 fn[W] NotationParser::parse_step(

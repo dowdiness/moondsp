@@ -21,7 +21,7 @@ pub fn performance(
     grid,
     frames,
     cursor: PartCursor(),
-    query: query_buffer(),
+    query: ScoreQuery(),
     program: None,
     entry_ticks: FixedArray::make(MEMBER_LIMIT, 0L),
     next_entry_ticks: FixedArray::make(MEMBER_LIMIT, 0L),
@@ -67,7 +67,17 @@ pub fn restart(run : Performance, candidate : Program) -> Unit {
 ///|
 fn install(run : Performance, candidate : Program) -> Unit {
   detach(run)
+  // Nothing, if it was made before.
+  make_room(run, candidate)
   run.program = Some(candidate)
+}
+
+///|
+/// Make room for reading `candidate`, which allocates if it is larger than each before it.
+pub fn make_room(run : Performance, candidate : Program) -> Unit {
+  let { image, playable_words, .. } = candidate
+  let measured = MeasuredRow(playable_words)
+  run.query.fit(notes=measured.notes_made(image), depth=measured.depth(image))
 }
 
 ///|

@@ -239,21 +239,21 @@ test "the projection says how long each slot lasts and how many a step takes" {
 
 ///|
 test "the visual editor says how long a pattern it can show" {
-  let long = Array::makei(17, i => "\{60 + i}").join(" ")
+  let long = Array::makei(65, i => "\{40 + i}").join(" ")
   try @mini.project_notation("note", "<\{long}>") catch {
     problem =>
       inspect(
         problem.to_string(),
         content=(
-          #|position 0: The visual editor shows patterns of up to 16 cycles; this one repeats after 17. Edit it as text.
+          #|position 0: The visual editor shows patterns of up to 64 cycles; this one repeats after 65. Edit it as text.
         ),
       )
   } noraise {
-    _ => fail("17 cycles were shown")
+    _ => fail("65 cycles were shown")
   }
-  let sixteen = Array::makei(16, i => "\{60 + i}").join(" ")
-  guard @mini.project_notation("note", "<\{sixteen}>") is Object(fields) else {
-    fail("16 cycles were refused")
+  let longest = Array::makei(64, i => "\{40 + i}").join(" ")
+  guard @mini.project_notation("note", "<\{longest}>") is Object(fields) else {
+    fail("64 cycles were refused")
   }
-  assert_eq(fields.get("span"), Some(Json::number(16.0)))
+  assert_eq(fields.get("span"), Some(Json::number(64.0)))
 }

@@ -90,10 +90,10 @@ test "play source problems say whether the author made a mistake or exceeded a l
   }
   assert_true(repeated[at:].to_owned().has_prefix("part(\"p\",\"a\",4)"))
   // Valid but too deep for playback: a limit, with no position to blame.
-  let nested = "note(\"" + "[".repeat(40) + "60" + "]".repeat(40) + "\")"
+  let nested = "note(\"" + "[".repeat(140) + "60" + "]".repeat(140) + "\")"
   assert_true(
     parse_play_source(nested, query_window=calibrated_window())
-    is Err(OverLimit(Nesting(32))),
+    is Err(OverLimit(Nesting(128))),
   )
 }
 
@@ -155,7 +155,7 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
   assert_true(
     parse_play_source(layer, query_window=calibrated_window()) is Ok(_),
   )
-  let layers = Array::make(6, layer).join(" + ")
+  let layers = Array::make(48, layer).join(" + ")
   assert_true(
     parse_play_source(layers, query_window=calibrated_window()) is Err(_),
   )
@@ -172,9 +172,9 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
     is Ok(_),
   )
   // A block that crosses the loop boundary is divided between the two laps, so
-  // an occurrence of ~135 events/block still fits when it repeats. A second
-  // one at the same time (~270 > 256 events) does not.
-  let single_heavy = "song(section(\"a\",1,note(\"60\").fast(3000)),part(\"a1\",\"a\"))"
+  // an occurrence of ~1,070 events/block still fits when it repeats. A second
+  // one at the same time (~2,140 > 2048 events) does not.
+  let single_heavy = "song(section(\"a\",1,note(\"60\").fast(24000)),part(\"a1\",\"a\"))"
   assert_true(
     parse_play_source(single_heavy, query_window=calibrated_window()) is Ok(_),
   )
@@ -201,17 +201,17 @@ test "bounded play source accounts for cumulative layers and repeated occurrence
 test "bounded play source rejects source size and recursive depth before parsing" {
   let window = calibrated_window()
   let score = "note(\"60\")"
-  let longest = score + " ".repeat(65536 - score.length())
+  let longest = score + " ".repeat(262144 - score.length())
   assert_true(parse_play_source(longest, query_window=window) is Ok(_))
   assert_true(
     parse_play_source(longest + " ", query_window=window)
     is Err(OverLimit(Budget(_))),
   )
-  let nested = Array::make(40, "(").join("") +
+  let nested = Array::make(140, "(").join("") +
     "note(\"60\")" +
-    Array::make(40, ")").join("")
+    Array::make(140, ")").join("")
   assert_true(parse_play_source(nested, query_window=window) is Err(_))
-  let misleading_comment = "// " + Array::make(40, ")").join("") + "\n"
+  let misleading_comment = "// " + Array::make(140, ")").join("") + "\n"
   assert_true(
     parse_play_source(misleading_comment + nested, query_window=window)
     is Err(_),

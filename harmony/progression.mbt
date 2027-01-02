@@ -102,12 +102,12 @@ pub struct PlanBudget {
 }
 
 ///|
-/// Construct a planning budget with default bounds (128 steps, 64 candidates
-/// per step, 4096 total candidate evaluations).
+/// Construct a planning budget with default bounds (1024 steps, 1024 candidates
+/// per step, 1,048,576 total candidate evaluations).
 pub fn PlanBudget::PlanBudget(
-  max_steps~ : Int32 = 128,
-  max_candidates_per_step~ : Int32 = 64,
-  max_total_evaluations~ : Int32 = 4096,
+  max_steps~ : Int32 = 1024,
+  max_candidates_per_step~ : Int32 = 1024,
+  max_total_evaluations~ : Int32 = 1048576,
 ) -> PlanBudget {
   { max_steps, max_candidates_per_step, max_total_evaluations, }
 }

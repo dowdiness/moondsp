@@ -288,24 +288,24 @@ test "what cannot be played yet, or never, says why" {
 }
 
 ///|
-test "64 effects are the most, counted with names written out" {
+test "256 effects are the most, counted with names written out" {
   let doubled = (times : Int32) => {
     let names = Array::makei(times, i => "let p\{i + 1} = stack(p\{i}, p\{i}); ").join(
       "",
     )
     "let p0 = note(\"60\").echo(0.3); \{names}p\{times}"
   }
-  assert_eq(compile_with_effects(doubled(6)).effects.written.length(), 64)
+  assert_eq(compile_with_effects(doubled(8)).effects.written.length(), 256)
   inspect(
-    problem(doubled(7)),
+    problem(doubled(9)),
     content=(
-      #|20 a score can have 64 sounds after patterns, with the patterns that names stand for written out
+      #|20 a score can have 256 sounds after patterns, with the patterns that names stand for written out
     ),
   )
   inspect(
-    problem(doubled(12)),
+    problem(doubled(18)),
     content=(
-      #|position 326: the score is over the limit for notation
+      #|position 488: the score is over the limit for notation
     ),
   )
 }
@@ -352,7 +352,7 @@ test "a score whose effects read too much is refused by their name" {
   let gains = ".gain(sine)".repeat(12)
   let moves = ".late(1)".repeat(12)
   let phrase = "note(\"60\").echo(0.3)\{gains}\{moves}"
-  let text = "let p = \{phrase}; stack(\{Array::make(60, "p").join(", ")})"
+  let text = "let p = \{phrase}; stack(\{Array::make(150, "p").join(", ")})"
   let over = try compile_with_effects(text) catch {
     SourceProblem::OverLimit(Budget(over)) => over
     error => raise error
@@ -362,10 +362,10 @@ test "a score whose effects read too much is refused by their name" {
   inspect(
     over,
     content=(
-      #|the score is over the limit for control reads (31140 of 8192, 380%)
+      #|the score is over the limit for control reads (77850 of 65536, 118%)
       #|  The largest shares come from:
-      #|    p (line 1)       247%
-      #|    values of .echo  132%
+      #|    p (line 1)       77%
+      #|    values of .echo  41%
     ),
   )
 }

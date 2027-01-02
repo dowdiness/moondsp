@@ -12,7 +12,7 @@ fn report(verdict : @check.Verdict, path : String) -> String raise {
 ///|
 fn layered_song() -> String {
   let parts = [ for i in 0..<96 => "part(\"p\{i}\",\"a\",0)" ].join(",")
-  "song(section(\"a\",4,s(\"bd*256\")),\{parts})"
+  "song(section(\"a\",4,s(\"bd*2048\")),\{parts})"
 }
 
 ///|
@@ -181,7 +181,7 @@ test "check accepts a gain above unity and reports positioned warnings" {
 ///|
 test "check reports detailed expansion limit diagnostics" {
   // Single-pattern budget refusal.
-  let pat_verdict = live("s(\"bd*60000\")")
+  let pat_verdict = live("s(\"bd*480000\")")
   guard pat_verdict is Refused(Unready(OverLimit(Budget(pat_detail)), _)) else {
     fail("expected PatternBudget refusal")
   }
@@ -193,7 +193,7 @@ test "check reports detailed expansion limit diagnostics" {
       "dense.mini:1:1: the score is over the limit for notes at once (",
     ),
   )
-  assert_true(pat_text.contains(" of 256, "))
+  assert_true(pat_text.contains(" of 2048, "))
 
   // Multi-section song budget refusal names the heaviest section and cycle window.
   let song_verdict = live(layered_song())
@@ -230,40 +230,40 @@ fn rainy(ply : Int32) -> String {
 ///|
 test "a refusal starts at the call to change, and changing it makes room" {
   inspect(
-    report(live(rainy(52)), "rain.mini"),
+    report(live(rainy(416)), "rain.mini"),
     content=(
-      #|rain.mini:5:27: the score is over the limit for notes at once (319 of 256, 124%) around cycle 4
+      #|rain.mini:5:27: the score is over the limit for notes at once (2390 of 2048, 116%) around cycle 4
       #|  The largest shares come from:
-      #|    rain in ride (line 5)         116%
-      #|    chords in ride (line 2)         3%
-      #|    chords in intro (line 2)        3%
+      #|    rain in ride (line 5)         115%
+      #|    chords in ride (line 2)   under 1%
+      #|    chords in intro (line 2)  under 1%
       #|    hats in ride (line 3)     under 1%
       #|    bass in ride (line 4)     under 1%
       #|  How it adds up along the heaviest single pattern:
-      #|    5:12  s("shaker*512")                8
-      #|    5:27  .ply(52)                     298
-      #|          2 parts played in one block  319
+      #|    5:12  s("shaker*512")                 8
+      #|    5:27  .ply(416)                    2369
+      #|          2 parts played in one block  2390
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
     ),
   )
-  guard live(rainy(40)) is Accepted(near) else { fail("expected it to play") }
+  guard live(rainy(320)) is Accepted(near) else { fail("expected it to play") }
   inspect(
     near.budget_lines().join("\n"),
     content=(
-      #|It can be played live. The nearest limit is notes at once, at 98% (252 of 256), around cycle 4.
+      #|It can be played live. The nearest limit is notes at once, at 90% (1845 of 2048), around cycle 4.
       #|  The largest shares come from:
       #|    rain in ride (line 5)          89%
-      #|    chords in ride (line 2)         3%
-      #|    chords in intro (line 2)        3%
-      #|    hats in ride (line 3)           1%
+      #|    chords in ride (line 2)   under 1%
+      #|    chords in intro (line 2)  under 1%
+      #|    hats in ride (line 3)     under 1%
       #|    bass in ride (line 4)     under 1%
       #|  How it adds up along the heaviest single pattern:
-      #|    5:12  s("shaker*512")                8
-      #|    5:27  .ply(40)                     230
-      #|          2 parts played in one block  252
+      #|    5:12  s("shaker*512")                 8
+      #|    5:27  .ply(320)                    1823
+      #|          2 parts played in one block  1845
       #|  To make room, lower a *n, .ply or .fast, or play fewer layers together.
-      #|  Other limits: note copies 54%, nesting 20%, pattern steps 18%.
-      #|  Under 10%: control reads, compiled size, pattern lookups, parts, text, notation, time precision.
+      #|  Other limits: note copies 45%, pattern steps 13%.
+      #|  Under 10%: nesting, control reads, time precision, compiled size, pattern lookups, parts, text, notation.
     ),
   )
   // Well below the limit, nothing has to change.
@@ -334,9 +334,9 @@ test "check accepts valid .delay() sends and delay() declarations and rejects in
 ///|
 test "check identifies earlier peak cycle window and top contributors in multi-section songs" {
   let source =
-    #|let lead_a = s("bd*512");
-    #|let mbira_slice = s("sd*384");
-    #|let kal_motif = s("hh*256");
+    #|let lead_a = s("bd*8192");
+    #|let mbira_slice = s("sd*6144");
+    #|let kal_motif = s("hh*4096");
     #|let calm_pad = note("C4");
     #|song(
     #|  section("prism_lift", 16, lead_a),
@@ -446,7 +446,7 @@ test "check identifies earlier peak cycle window and top contributors in multi-s
 test "check handles every wrapping stack without out-of-bounds crash" {
   let source =
     #|let a = s("bd");
-    #|let b = s("sd*24000");
+    #|let b = s("sd*192000");
     #|stack(a, b).every(2, rev())
   let verdict = live(source)
   guard verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
@@ -459,8 +459,8 @@ test "check handles every wrapping stack without out-of-bounds crash" {
 ///|
 test "check splits additive layer shares and preserves section window on single-section refusal" {
   let source =
-    #|let a = s("bd*13500");
-    #|let b = s("sd*13500");
+    #|let a = s("bd*108000");
+    #|let b = s("sd*108000");
     #|song(
     #|  section("mix", 4, a + b),
     #|  part("p1", "mix", 0)
@@ -484,8 +484,8 @@ test "check splits additive layer shares and preserves section window on single-
     detail.heaviest[1].usage is Measured(used_b) else {
     fail("expected measured shares for layers a and b")
   }
-  assert_true(used_a < 200.0 && used_a > 100.0)
-  assert_true(used_b < 200.0 && used_b > 100.0)
+  assert_true(used_a < 1300.0 && used_a > 1100.0)
+  assert_true(used_b < 1300.0 && used_b > 1100.0)
 }
 
 ///|
@@ -493,8 +493,8 @@ test "check reports seam peak window intersecting both adjacent sections" {
   // Either section fits alone. Where they meet, both have notes that are cut.
   let source =
     #|song(
-    #|  section("a", 4, s("bd*22800")),
-    #|  section("b", 4, s("sd*22800")),
+    #|  section("a", 4, s("bd*184000")),
+    #|  section("b", 4, s("sd*184000")),
     #|  part("p1", "a", 0),
     #|  part("p2", "b", 4)
     #|)
@@ -520,7 +520,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
     (
       #|let kick = s("bd");
       #|let hats = s("hh*512");
-      #|kick.ply(64).ply(64).ply(8) + hats
+      #|kick.ply(64).ply(64).ply(64) + hats
     ),
   )
   guard ply_verdict is Refused(Unready(OverLimit(Budget(detail)), _)) else {
@@ -531,7 +531,7 @@ test "check attributes use-site .ply() and .slow() transforms to their layer" {
     detail.heaviest[0].source,
     @song.BudgetSource::Layer(section=None, name="kick", line=Some(1)),
   )
-  assert_true(detail.heaviest[0].usage is Measured(n) && n > 256.0)
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 2048.0)
   let slow_verdict = live(
     (
       #|let kick = s("bd");
@@ -556,7 +556,7 @@ test "check reports global arrangement peak rather than stopping at first exceed
     (
       #|let kick = s("bd");
       #|song(
-      #|  section("hot", 4, kick.ply(64).ply(64).ply(6)),
+      #|  section("hot", 4, kick.ply(64).ply(64).ply(48)),
       #|  part("a", "hot", 0),
       #|  part("b", "hot", 8),
       #|  part("c", "hot", 8)
@@ -568,12 +568,12 @@ test "check reports global arrangement peak rather than stopping at first exceed
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
   assert_eq(detail.window, Some(@time.Span::cycles(8, 12)))
-  assert_true(detail.usage is Measured(n) && n > 512.0)
+  assert_true(detail.usage is Measured(n) && n > 4096.0)
   assert_eq(
     detail.heaviest[0].source,
     @song.BudgetSource::Layer(section=Some("hot"), name="kick", line=Some(1)),
   )
-  assert_true(detail.heaviest[0].usage is Measured(n) && n > 512.0)
+  assert_true(detail.heaviest[0].usage is Measured(n) && n > 4096.0)
 }
 
 ///|
@@ -588,8 +588,8 @@ fn copied_lines(count : Int32) -> String {
 
 ///|
 test "many layers are judged by the notes that a block meets" {
-  assert_true(live(copied_lines(9)) is Accepted(_))
-  guard live(copied_lines(10)) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
+  assert_true(live(copied_lines(72)) is Accepted(_))
+  guard live(copied_lines(80)) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected too many notes at once")
   }
   assert_eq(detail.budget, EventsPerBlock)
@@ -598,21 +598,21 @@ test "many layers are judged by the notes that a block meets" {
 ///|
 test "going through the same notes again and again is limited" {
   let reversed = times => {
-    live("note(\"60\").fast(22000)" + ".rev()".repeat(times))
+    live("note(\"60\").fast(176000)" + ".rev()".repeat(times))
   }
   assert_true(reversed(12) is Accepted(_))
   guard reversed(13) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected too many steps")
   }
   assert_eq(detail.budget, QueryPasses)
-  assert_eq(detail.limit, 3500.0)
+  assert_eq(detail.limit, 28000.0)
 }
 
 ///|
 test "check preserves dominant layer across .rev() placement on stacked layers" {
   let base =
-    #|let a = s("bd").fast(360).ply(64);
-    #|let b = s("sd").fast(180).ply(64);
+    #|let a = s("bd").fast(2880).ply(64);
+    #|let b = s("sd").fast(1440).ply(64);
     #|
   assert_true(live(base + "b.rev()") is Accepted(_, ..))
   guard live(base + "a.rev()") is Refused(Unready(OverLimit(Budget(alone)), _)) else {
@@ -647,11 +647,11 @@ test "check attributes named anonymous stacks to their binding names without bra
     #|let drums = s("bd*256, sd*256");
     #|let perc = s("hh*256, cp*256");
     #|
-  guard live(defs + "drums.ply(48) + perc.ply(24)")
+  guard live(defs + "drums.ply(384) + perc.ply(192)")
     is Refused(Unready(OverLimit(Budget(direct)), _)) else {
-    fail("expected drums.ply(48) + perc.ply(24) to exceed events-per-block")
+    fail("expected drums.ply(384) + perc.ply(192) to exceed events-per-block")
   }
-  guard live(defs + "drums.fast(1).ply(48) + perc.fast(1).ply(24)")
+  guard live(defs + "drums.fast(1).ply(384) + perc.fast(1).ply(192)")
     is Refused(Unready(OverLimit(Budget(neutral)), _)) else {
     fail("expected neutral fast(1) variant to exceed events-per-block")
   }
@@ -671,31 +671,31 @@ test "check attributes named anonymous stacks to their binding names without bra
 
 ///|
 test "check collapses nested anonymous stacks onto outer branches without collision" {
-  guard live("s(\"bd*256,sd*256\").ply(48) + s(\"hh*256,cp*256\").ply(24)")
+  guard live("s(\"bd*256,sd*256\").ply(384) + s(\"hh*256,cp*256\").ply(192)")
     is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected events-per-block refusal for nested anonymous stacks")
   }
   assert_eq(detail.budget, @song.PlaybackBudget::EventsPerBlock)
   assert_eq(detail.heaviest.map(share => "\{share.source}"), [
-    "s(\"bd*256,sd*256\").ply(48) (line 1)", "s(\"hh*256,cp*256\").ply(24) (line 1)",
+    "s(\"bd*256,sd*256\").ply(384) (line 1)", "s(\"hh*256,cp*256\").ply(192) (line 1)",
   ])
   assert_true(
     detail.heaviest[0].usage is Measured(first) &&
-    first > 277.0 &&
-    first < 278.0,
+    first > 2188.0 &&
+    first < 2189.0,
   )
   assert_true(
     detail.heaviest[1].usage is Measured(second) &&
-    second > 140.0 &&
-    second < 141.0,
+    second > 1096.0 &&
+    second < 1097.0,
   )
 }
 
 ///|
 test "check preserves dominant layer across .every() boundary cost composition" {
   let defs =
-    #|let a = s("bd").fast(400).ply(64);
-    #|let b = s("sd").fast(200).ply(64);
+    #|let a = s("bd").fast(3200).ply(64);
+    #|let b = s("sd").fast(1600).ply(64);
     #|
   assert_true(live(defs + "b") is Accepted(_, ..))
   guard live(defs + "a.every(2, slow(1.5))")
@@ -719,8 +719,8 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
   let source =
     #|let kick = s("bd");
     #|let snare = s("sd");
-    #|let drums = stack(kick, s("hh*256").ply(50));
-    #|let perc = stack(snare, s("cp*256").ply(50));
+    #|let drums = stack(kick, s("hh*256").ply(400));
+    #|let perc = stack(snare, s("cp*256").ply(400));
     #|drums + perc
   guard live(source) is Refused(Unready(OverLimit(Budget(detail)), _)) else {
     fail("expected drums + perc to exceed events-per-block")
@@ -736,13 +736,13 @@ test "check reattributes anonymous branches inside mixed named stacks to their p
   )
   assert_true(
     detail.heaviest[0].usage is Measured(first) &&
-    first > 144.0 &&
-    first < 145.0,
+    first > 1139.0 &&
+    first < 1140.0,
   )
   assert_true(
     detail.heaviest[1].usage is Measured(second) &&
-    second > 144.0 &&
-    second < 145.0,
+    second > 1139.0 &&
+    second < 1140.0,
   )
 }
 
@@ -759,7 +759,7 @@ test "check counts every lap of a very short repeating song" {
       fail("expected a playback budget refusal")
     }
     let text = report(verdict, "short.mini")
-    assert_true(text.contains("(\{used} of 256, "), msg=text)
+    assert_true(text.contains("(\{used} of 2048, "), msg=text)
     assert_eq(detail.budget, EventsPerBlock)
     assert_eq(detail.heaviest[0].usage, detail.usage)
   }

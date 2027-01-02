@@ -288,6 +288,10 @@ PLAYER_TRUSTED = (
     # `key_slot` is made with room for the one key that it ever holds.
     ("7Refusal12invalid__mix", "5Array4push"),
 )
+SCORE_TRUSTED = (
+    # A score that is larger than each before it is given room when it is taken.
+    ("4core10make__room", "10ScoreQuery3fit"),
+)
 # What the score, the voices and the mix are made of. Without one of them the audit would
 # say nothing of it.
 PLAYER_REACHES = (
@@ -502,7 +506,7 @@ def score_kernel(path):
     if len(roots) != 1:
         sys.exit("missing or ambiguous native score probe")
     if not audit(functions, dict(ALIAS.findall(source)), roots,
-                 NON_ALLOCATING | REFERENCE_COUNTS, "score kernel", messages=False):
+                 NON_ALLOCATING | REFERENCE_COUNTS, "score kernel", messages=False, trusted=SCORE_TRUSTED):
         sys.exit(1)
 
 

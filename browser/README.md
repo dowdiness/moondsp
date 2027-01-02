@@ -214,7 +214,7 @@ Text without identities gets fresh ones. Too many or too few are refused.
 A score that is taken owns all future starts;
 sounding voices and carried starts retain their old clocks and origins.
 
-Source is limited to 65536 UTF-16 code units.
+Source is limited to 262,144 UTF-16 code units.
 Rejection preserves the accepted score, clocks, voices, and carried starts.
 
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.

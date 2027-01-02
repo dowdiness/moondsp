@@ -15,7 +15,8 @@ priv struct PlayedNote {
 /// The notes of each layer, in the order they start.
 priv struct LayerNotes {
   spec : @plan.RenderSpec
-  block : OnsetBlock
+  /// Those of the block being rendered, in the order they are played.
+  block : Array[StartedNote]
   mut count : Int32
   notes : FixedArray[Array[PlayedNote]]
 }
@@ -24,45 +25,44 @@ priv struct LayerNotes {
 fn LayerNotes::LayerNotes(spec : @plan.RenderSpec) -> LayerNotes {
   {
     spec,
-    block: OnsetBlock(),
+    block: [],
     count: 0,
     notes: FixedArray::makei(spec.layers.length(), _ => []),
   }
 }
 
 ///|
-/// Take a note at a frame of the performance. Allocates nothing.
+/// Take a note at a frame of the performance.
 fn LayerNotes::record(
   self : LayerNotes,
   frame : Int32,
   onset : @player.Onset,
 ) -> Unit {
   guard frame < self.spec.frames else { return }
-  self.block.record(frame, onset)
+  self.block.push(StartedNote(frame, onset))
 }
 
 ///|
-fn LayerNotes::end_block(self : LayerNotes) -> Unit raise RenderFailure {
-  let { block, .. } = self
-  block.drain(i => {
+fn LayerNotes::end_block(self : LayerNotes) -> Unit {
+  for started in self.block {
+    let { frame, note: { sound, pitch, }, playback, part_index, .. } = started
+    let { outermost, layers, .. } = started
     let note = {
       number: self.count,
-      part_index: block.part_indices[i],
-      frame: block.frames[i],
-      sound: block.sounds[i].name(),
-      pitch: block.pitches[i],
-      pan: block.playbacks[i].pan.get().unwrap_or(0.0),
+      part_index,
+      frame,
+      sound: sound.name(),
+      pitch,
+      pan: playback.pan.get().unwrap_or(0.0),
     }
     self.count += 1
-    let serials = block.serials(i)
     for layer, source in self.spec.layers {
-      if source.encloses(outermost=block.outermost[i], depth=serials.length(), i => {
-          serials[i]
-        }) {
+      if source.encloses(outermost~, depth=layers.length(), i => layers[i]) {
         self.notes[layer].push(note)
       }
     }
-  })
+  }
+  self.block.clear()
 }
 
 ///|

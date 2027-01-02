@@ -177,16 +177,16 @@ test "grid proof uses cancellation and rejects the first unsafe phase sum" {
 
 ///|
 test "a short chain can exceed row work without exceeding calls or live storage" {
-  let text = "note(\"60\").fast(5600)"
+  let text = "note(\"60\").fast(44800)"
   for n in [11, 12, 13, 30] {
     let input = PlaybackInput::text(text + Array::make(n, ".fast(1)").join(""))
     let result = Ok(finish_score(input)) catch { e => Err(e) }
     if n <= 12 {
       let score = result.unwrap()
-      assert_eq(score.cost.note_visits, 250 * (n + 2))
+      assert_eq(score.cost.note_visits, 1993 * (n + 2))
       let q = @build.query_buffer()
       query_window(q, score, 0, 0, @time.Rational(0L, 1L), score.window.span)
-      assert_eq(@build.note_visits(q), 249 * (n + 2))
+      assert_eq(@build.note_visits(q), 1992 * (n + 2))
     } else {
       assert_true(result is Err(OverLimit(Budget({ budget: QueryPasses, .. }))))
     }
@@ -422,5 +422,29 @@ test "growth overflow reports Overflow instead of the limit value" {
       assert_eq(use_.usage, Overflow)
     }
     _ => fail("expected TimePrecision Overflow")
+  }
+}
+
+///|
+test "small shifts share a grid, and the signals of a phrase have nothing to do with each other" {
+  let shifts = "note(\"60 62\").early(0.001).early(0.003).early(0.007)"
+  let score = finish_score(PlaybackInput::text(shifts))
+  let q = @build.query_buffer()
+  query_window(q, score, 0, 0, @time.Rational(1L, 4L), @time.Rational(1L, 1L))
+  let starts = [
+    for i in 0..<@build.note_count(q) => {
+      @build.components(@build.note_starts(@build.note(q, i)))
+    }
+  ]
+  // 0.489 and 0.989. The one of -0.011 is before the window.
+  assert_eq(starts[starts.length() - 2:].to_owned(), [
+    (0L, 489L, 1000L),
+    (0L, 989L, 1000L),
+  ])
+  // Cycles whose product is 215,656,441.
+  let signals = "note(\"60 62\").gain(sine.slow(7)).pan(saw.slow(11)).lpf(sine.range(100, 900).slow(13)).room(sine.slow(17)).delay(sine.slow(19)).hpf(sine.range(20, 90).slow(23)).attack(sine.range(0.01, 0.1).slow(29))"
+  for text in [shifts, signals] {
+    ignore(finish_score(PlaybackInput::text(text)))
+    assert_true(Draft(text).check_playback_within(calibrated_window()) is Ok(_))
   }
 }

@@ -113,26 +113,25 @@ test "the editor and playback compiler agree on transformed stacks and silent la
 
 ///|
 /// Both take what an operation does to a period from one place, so they can be wrong
-/// together. A period is at most 1024 cycles.
+/// together. A period is at most 10,000,000 cycles.
 test "what each operation does to a period" {
   let window = @pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap()
   for
     (loops, source) in [
-      (true, ".slow(512).slow(2)"),
-      // 1536
-      (false, ".slow(512).slow(3)"),
-      // 3072 / 3
-      (true, ".slow(1024).slow(3).fast(3)"),
-      // 1536
-      (false, ".slow(1024).slow(3).fast(2)"),
-      // The least number that 255 and 4 both divide is 1020, and for 299 and 4 it is 1196.
-      (true, ".slow(255).every(4, rev())"),
-      (true, ".slow(255).iter(4)"),
-      (false, ".slow(299).iter(4)"),
+      (true, ".slow(5000000).slow(2)"),
+      // 15,000,000
+      (false, ".slow(5000000).slow(3)"),
+      // 3,000,000 / 3
+      (true, ".slow(1000000).slow(3).fast(3)"),
+      // The least number that 2,499,999 and 4 both divide is 9,999,996, and for 2,500,001
+      // and 4 it is 10,000,004.
+      (true, ".slow(2499999).every(4, rev())"),
+      (true, ".slow(2499999).iter(4)"),
+      (false, ".slow(2500001).iter(4)"),
       // Two cycles, whatever it repeats.
-      (true, ".slow(3000).loopCycle(0, 2)"),
-      (true, ".slow(1024).rev()"),
-      (false, ".slow(1025).rev()"),
+      (true, ".slow(3000000).loopCycle(0, 2)"),
+      (true, ".slow(10000000).rev()"),
+      (false, ".slow(10000001).rev()"),
     ] {
     @debug.assert_eq(
       admitted_and_played("s(\"bd\")\{source}", window),

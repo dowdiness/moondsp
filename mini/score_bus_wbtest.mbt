@@ -105,12 +105,17 @@ test "a large absolute cycle does not round saw up to the next cycle" {
 
 ///|
 test "opaque material cannot hide an over-deep control clock" {
-  for depth in [63, 64, 65] {
-    let defs = Array::makei(depth - 1, i => "let a\{i+1}=a\{i}.rev();").join("")
-    let text = "let a0=note(\"60\").gain(saw);\{defs}a\{depth-1}.jux(rev())"
+  for depth in [255, 256, 257] {
+    // Names of 60 mirrors each, as one call after another can only go so deep.
+    let names = (depth - 1) / 60
+    let rest = (depth - 1) % 60
+    let defs = Array::makei(names, i => {
+      "let a\{i+1}=a\{i}\{".rev()".repeat(60)};"
+    }).join("")
+    let text = "let a0=note(\"60\").gain(saw);\{defs}a\{names}\{".rev()".repeat(rest)}.jux(rev())"
     let result = Ok(rank_score(text)) catch { e => Err(e) }
-    if depth > 64 {
-      assert_true(result is Err(OverLimit(Nesting(64))))
+    if depth > 256 {
+      assert_true(result is Err(OverLimit(Nesting(256))))
     } else {
       assert_true(result is Ok(_))
     }
@@ -125,7 +130,7 @@ test "a control is read through as many mirrors as a score can have" {
     let names = Array::makei(count, i => "let a\{i + 1}=a\{i}.rev();").join("")
     PlaybackInput::text("let a0=note(\"60\").gain(saw);\{names}a\{count}")
   }
-  for expected in [(19, 61, 0.75), (20, PLAYBACK_DEPTH_LIMIT, 0.25)] {
+  for expected in [(83, 253, 0.75), (84, PLAYBACK_DEPTH_LIMIT, 0.25)] {
     let (count, depth, gain) = expected
     let score = finish_score(mirrored(count))
     assert_eq(score.cost.depth, depth)
@@ -140,8 +145,8 @@ test "a control is read through as many mirrors as a score can have" {
     )
     assert_eq(value.get(), Some(gain))
   }
-  let deeper = Ok(finish_score(mirrored(21))) catch { error => Err(error) }
-  assert_true(deeper is Err(OverLimit(Nesting(64))))
+  let deeper = Ok(finish_score(mirrored(85))) catch { error => Err(error) }
+  assert_true(deeper is Err(OverLimit(Nesting(256))))
 }
 
 ///|

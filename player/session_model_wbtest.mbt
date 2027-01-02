@@ -301,10 +301,10 @@ test "live evaluation refusal preserves the old render and the same cue can rest
     tracked(player, source).start()
     render_blocks(player, 90)
   }
-  // 70 layers × 2 notes × 29 controls × 2 = 8120 onset reads fit alone. Two old
+  // 334 layers × 2 notes × 49 controls × 2 = 65,464 onset reads fit alone. Two old
   // routes at 48 reads each already exceed the remaining 72, even during release.
-  let layer = "note(\"67\")" + ".attack(saw)".repeat(29)
-  let layers = Array::make(70, "a").join(",")
+  let layer = "note(\"67\")" + ".attack(saw)".repeat(49)
+  let layers = Array::make(334, "a").join(",")
   let candidate = "bpm(120);delay(0.5);let a=\{layer};stack(\{layers})"
   let cue = tracked(p, candidate)
   assert_true(
@@ -358,8 +358,8 @@ test "prop: distinct releasing scores put a replacement one read either side of 
       if seed.2 {
         p.pause()
       }
-      let layer = "note(\"67\")" + ".attack(saw)".repeat(29)
-      let layers = Array::make(70, "a")
+      let layer = "note(\"67\")" + ".attack(saw)".repeat(49)
+      let layers = Array::make(334, "a")
       layers[0] += ".attack(0.1)".repeat(shift)
       let next = tracked(
         p,
@@ -376,7 +376,7 @@ test "prop: distinct releasing scores put a replacement one read either side of 
           ReplaceError::EvaluationLimit => true
           error => raise error
         }
-        assert_eq(refused, 8120 + 2 * shift + 3 * 22 + n > 8192)
+        assert_eq(refused, 65464 + 2 * shift + 3 * 22 + n > 65536)
         assert_eq(p.bpm(), if refused { 1000.0 } else { 120.0 })
         assert_position(p, n * 128)
         if seed.2 {

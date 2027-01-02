@@ -12,11 +12,11 @@ import {
 }
 
 // Values
-pub const MAX_PERIOD : Int64 = 1024
+pub const MAX_PERIOD : Int64 = 10000000
 
-pub const PLY_COUNT_LIMIT : Int32 = 64
+pub const PLY_COUNT_LIMIT : Int32 = 4096
 
-pub const SLOT_WEIGHT_LIMIT : Int32 = 16
+pub const SLOT_WEIGHT_LIMIT : Int32 = 1024
 
 pub fn[A] every(@time.CycleCount, (Pat[A]) -> Pat[A], Pat[A]) -> Pat[A]
 

@@ -97,10 +97,9 @@ The rest is measured from playing the score.
 $ moondsp examples/kalimba-garden.mini
 A song of 40 cycles at 84 bpm.
 
-It can be played live. The nearest limit is nesting, at 28% (18 of 64), in cycles 36..40.
+It can be played live. The nearest limit is nesting, at 7% (18 of 256), in cycles 36..40.
   The largest share comes from keys in fade (line 6).
-  Other limits: notes at once 17%, note copies 13%, compiled size 12%.
-  Under 10%: pattern lookups, pattern steps, notation, parts, control reads, text, time precision.
+  Under 10%: notes at once, note copies, compiled size, pattern lookups, pattern steps, parts, text, notation, control reads, time precision.
 
 Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
@@ -149,9 +148,9 @@ set it one note's length after the start of that part, and no later than its end
 $ moondsp tests/cram/fixtures/two-layers.mini
 A song of 2 cycles at 120 bpm.
 
-It can be played live. The nearest limit is nesting, at 18% (12 of 64), in cycles 1..2.
+It can be played live. The nearest limit is nesting, at 4% (12 of 256), in cycles 1..2.
   The largest share comes from keys in b (line 2).
-  Under 10%: notes at once, parts, note copies, compiled size, pattern lookups, pattern steps, notation, text, control reads, time precision.
+  Under 10%: notes at once, parts, note copies, compiled size, pattern lookups, text, pattern steps, notation, control reads, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
@@ -182,8 +181,8 @@ $ echo 's("bd ~ sd ~").gain(1.5)' | moondsp -
 A pattern at 120 bpm that repeats every cycle.
 Warning at 1:16: gain 1.5 is above unity (1) and may clip
 
-It can be played live. The nearest limit is nesting, at 10% (7 of 64).
-  Under 10%: compiled size, notes at once, note copies, pattern lookups, notation, pattern steps, text, control reads, time precision, parts.
+It can be played live. The nearest limit is nesting, at 2% (7 of 256).
+  Under 10%: compiled size, notes at once, note copies, pattern lookups, pattern steps, notation, text, control reads, time precision, parts.
 
 Played once, it lasts 2.0 s.
 The sound peaks at -9.2 dB and never clips.
@@ -443,10 +442,10 @@ tests/cram/fixtures/mistake.mini:2:33: The saw signal is inside the pattern quot
 
 ```mooncram
 $ moondsp tests/cram/fixtures/over-limit.mini
-tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (466 of 256, 182%) in cycles 0..4
+tests/cram/fixtures/over-limit.mini: section a is over the limit for notes at once (2377 of 2048, 116%) in cycles 0..4
   How it adds up along the heaviest single pattern:
-    1:20  s("bd*256")                     5
-          96 parts played in one block  466
+    1:20  s("bd*2048")                    25
+          96 parts played in one block  2377
   To make room, lower a *n, .ply or .fast, or play fewer layers together.
 [2]
 ```
@@ -455,24 +454,24 @@ The refusal starts at the call that multiplies the count the most, and the steps
 call does to the count.
 
 ```mooncram
-$ printf 'let g = s("hh*64").ply(12).fast(4).fast(8);\n$: g\n$: s("bd*4")\n' | moondsp -
--:1:35: the score is over the limit for notes at once (278 of 256, 108%)
+$ printf 'let g = s("hh*64").ply(12).fast(4).fast(64);\n$: g\n$: s("bd*4")\n' | moondsp -
+-:1:35: the score is over the limit for notes at once (2189 of 2048, 106%)
   The largest shares come from:
-    g (line 1)              107%
+    g (line 1)              106%
     s("bd*4") (line 3)  under 1%
   How it adds up along the heaviest single pattern:
-     1:9  s("hh*64")             3
-    1:19  .ply(12)              11
-    1:27  .fast(4)              37
-    1:35  .fast(8)             276
-     2:4  2 patterns together  278
+     1:9  s("hh*64")              3
+    1:19  .ply(12)               11
+    1:27  .fast(4)               37
+    1:35  .fast(64)            2187
+     2:4  2 patterns together  2189
   To make room, lower a *n, .ply or .fast, or play fewer layers together.
 [2]
 ```
 
 ```mooncram
-$ python3 -c "print('s(\"bd\")' + ' ' * 66000)" | moondsp -
--: the score is over the limit for text (66008 of 65536, 100%)
+$ python3 -c "print('s(\"bd\")' + ' ' * 263000)" | moondsp -
+-: the score is over the limit for text (263008 of 262144, 100%)
   To make room, shorten the source.
 [2]
 ```

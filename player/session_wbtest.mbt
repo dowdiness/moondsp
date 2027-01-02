@@ -227,7 +227,7 @@ test "workload rejection preserves the accepted song voices and all clocks" {
   assert_true(submit(player, HELD_NOTE) is None)
   render_blocks(player, 1)
   let rejected = [
-    "note(\"60\").fast(100000)", "note(\"60\").every(1000000,fast(100000))", "song(section(\"a\",1,s(\"bd(1,100000)\")),part(\"r\",\"a\"))",
+    "note(\"60\").fast(1000000)", "note(\"60\").every(1000000,fast(1000000))", "song(section(\"a\",1,s(\"bd(1,100000)\")),part(\"r\",\"a\"))",
     "note(\"60\").slow(1000000000).slow(1000000000)",
   ]
   for source in rejected {
@@ -326,7 +326,7 @@ test "unterminated comments cannot publish source tempo or stop sounding voices"
 test "source material budget rejects future occurrences before publishing Ready" {
   let player = test_player()
   assert_true(submit(player, HELD_NOTE, restart=false) is None)
-  let parts = [ for i in 0..<100 => "part(\"p\{i}\",\"a\")" ]
+  let parts = [ for i in 0..<700 => "part(\"p\{i}\",\"a\")" ]
   let oversized = "song(section(\"a\",1,stack(note(\"60\"),note(\"62\"),note(\"64\")))," +
     parts.join(",") +
     ")"

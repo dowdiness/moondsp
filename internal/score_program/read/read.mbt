@@ -2,6 +2,9 @@
 pub using @core {
   type Program,
   READ_LIMIT,
+  make_room,
+  most_notes,
+  depth,
   onset_reads,
   type PartContent,
   type ControlReader,
@@ -32,7 +35,6 @@ pub using @core {
   part_repetition,
   copy_bindings,
   copy_signals,
-  DEPTH_LIMIT,
   type Span,
   span,
   project_span,

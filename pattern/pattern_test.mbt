@@ -441,11 +441,13 @@ test "WeightedSlots rejects empty, out-of-range, and oversized weights" {
     is Err(InvalidWeight(InvalidSlotWeight(0))),
   )
   assert_true(
-    (Ok(@pattern.WeightedSlots([(p, 17)])) catch { e => Err(e) })
-    is Err(InvalidWeight(InvalidSlotWeight(17))),
+    (Ok(@pattern.WeightedSlots([(p, 1025)])) catch { e => Err(e) })
+    is Err(InvalidWeight(InvalidSlotWeight(1025))),
   )
   assert_true(
-    (Ok(@pattern.WeightedSlots(Array::make(17, (p, 16)))) catch { e => Err(e) })
+    (Ok(@pattern.WeightedSlots(Array::make(17, (p, 1024)))) catch {
+      e => Err(e)
+    })
     is Ok(_),
   )
 }

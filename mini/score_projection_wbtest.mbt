@@ -155,20 +155,20 @@ test "aliases preserve independent clocks through nested transforms" {
 
 ///|
 test "member capacity counts shared sections per occurrence before writing the directory" {
-  let parts = Array::makei(85, i => "part(\"p\{i}\",\"s\")")
+  let parts = Array::makei(682, i => "part(\"p\{i}\",\"s\")")
   let prefix = "song(section(\"s\",1,chord(\"C\")),section(\"t\",1,"
-  for extra in 0..<=2 {
+  for extra in 1..<=3 {
     let tail = Array::makei(extra, i => ",part(\"x\{i}\",\"t\")").join("")
     let text = prefix + "note(\"60\")),\{parts.join(",")}\{tail})"
     let tracked = PlaybackInput::text(text).resolve()
-    let writer : ScoreWriter = { words: FixedArray::make(2048, -1), used: 0, }
+    let writer : ScoreWriter = { words: FixedArray::make(65536, -1), used: 0, }
     let result = Ok(writer.write_layout(tracked)) catch { e => Err(e) }
-    if extra == 2 {
+    if extra == 3 {
       assert_eq(
         result,
         Err(OverLimit(Exhausted(CompiledSize, prefix.length()))),
       )
-      let expr : ScoreWriter = { words: FixedArray::make(2048, -1), used: 15, }
+      let expr : ScoreWriter = { words: FixedArray::make(65536, -1), used: 15, }
       ignore(expr.write_expressions(tracked))
       assert_eq(writer.used, expr.used)
     } else {
@@ -180,7 +180,7 @@ test "member capacity counts shared sections per occurrence before writing the d
 
 ///|
 test "depth counts reference paths and placement, but stops at a single material" {
-  for depth in [63, 64, 65] {
+  for depth in [255, 256, 257] {
     let defs = Array::makei(depth - 3, i => "let x\{i+1}=x\{i};").join("")
     let prefix = "let x0=note(\"60\");" + defs
     let root = "x\{depth-3}"
@@ -191,12 +191,15 @@ test "depth counts reference paths and placement, but stops at a single material
         (root + ".every(2,rev())", 1),
       ] {
       let tracked = PlaybackInput::text(prefix + body).resolve()
-      let writer : ScoreWriter = { words: FixedArray::make(2048, -1), used: 0, }
+      let writer : ScoreWriter = {
+        words: FixedArray::make(65536, -1),
+        used: 0,
+      }
       let result = Ok(writer.write_layout(tracked)) catch { e => Err(e) }
-      if height <= 64 {
+      if height <= 256 {
         assert_true(result is Ok(_))
       } else {
-        assert_eq(result, Err(OverLimit(Nesting(64))))
+        assert_eq(result, Err(OverLimit(Nesting(256))))
       }
     }
   }
@@ -210,7 +213,10 @@ test "projection keeps raw stack positions, duplicates, and individual chord ton
       let layers = Array::make(n, "stack(silence(),a)").join(",")
       let text = "let a=chord(\"C\");stack(\{layers}).fast(2).gain(0.5)"
       let tracked = PlaybackInput::text(text).resolve()
-      let writer : ScoreWriter = { words: FixedArray::make(2048, -1), used: 0, }
+      let writer : ScoreWriter = {
+        words: FixedArray::make(65536, -1),
+        used: 0,
+      }
       writer.write_layout(tracked)
       let image = writer.image()
       let rows = member_rows(image)

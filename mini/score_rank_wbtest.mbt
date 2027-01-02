@@ -13,7 +13,7 @@ fn joint_ranks(a : RankCursor, b : RankCursor) -> Unit {
 
 ///|
 fn rank_score(text : String) -> RankCursor raise {
-  let writer : ScoreWriter = { words: FixedArray::make(16384, -1), used: 0, }
+  let writer : ScoreWriter = { words: FixedArray::make(131072, -1), used: 0, }
   writer.write_layout(PlaybackInput::text(text).resolve())
   let image = writer.image()
   let cursor = @build.rank_cursor(image, writer.used)

@@ -18,8 +18,6 @@ import {
 }
 
 // Values
-pub const MAX_BINDING_DEPTH : Int32 = 64
-
 pub fn at(@port.Candidate[PatternScheduler], @meter.Tempo, sounds~ : ReadOnlyArray[PoolSpec], effects~ : PlayableEffects) -> PlayableScore raise FitError
 
 pub fn comparison(@port.Key, Exchange) -> @port.Pair raise ReplaceError

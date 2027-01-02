@@ -26,6 +26,18 @@ const texts = {
   // 244 notes begin in each block. Then each of them also goes through 29 transforms.
   "notes": fastest(`note("60").fast(22000)`),
   "notes, 29 rev": fastest(`note("60").fast(22000)${".rev()".repeat(29)}`),
+  // The limits are for 1000 bpm. These are near them, at a tempo of music, where a block has an eighth.
+  "notes, 125 bpm": `bpm(125);\nnote("60").fast(180000)`,
+  "notes, 24 rev, 125 bpm": `bpm(125);\nnote("60").fast(90000)${".rev()".repeat(24)}`,
+  // All at one moment, twice a second, and nothing between.
+  "1000 notes at once, 125 bpm": `bpm(125);\nlet a = note("60").gain(0.001);\nstack(${Array(1000).fill("a").join(",")})`,
+  // Values that are read in each block whatever the tempo: of sounds that are held, and of what
+  // follows a phrase, each through all that moves it.
+  "held notes, 64,000 reads": `bpm(125);\nlet a = note("60").slow(64).s("pad").gain(0.001)${".attack(sine)".repeat(14)}${".late(1)".repeat(14)};\nstack(${Array(136).fill("a").join(",")})`,
+  "effects, 64,000 reads": `sound echo(signal, time) { output signal + 0.5 * self.ago(time); }\nbpm(125);\nlet a = note("60").echo(0.01)${".gain(sine)".repeat(12)}${".late(1)".repeat(12)};\nstack(${Array(125).fill("a").join(",")})`,
+  "effects, nothing read": `sound echo(signal, time) { output signal + 0.5 * self.ago(time); }\nbpm(125);\nlet a = note("60").echo(0.01);\nstack(${Array(125).fill("a").join(",")})`,
+  // Notes and the members of a score that they are in, as many as there can be at once.
+  "1020 members, 125 bpm": `bpm(125);\nstack(${Array.from({ length: 1020 }, (_, i) => `note("${30 + i % 60}").slow(64).gain(${(i % 17 + 1) / 100000})`).join(",")})`,
   // A note and 999 rests, 0.1, 1, 10 and 100 times in a block.
   "rests 9": rests(9),
   "rests 90": rests(90),
