@@ -34,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Clock::advance` ends the open block once it has moved time.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
 
+### Held notes, in a render
+
+- A note with `.hold`, or with `.decay` and no `.sustain`, allocated on the audio thread when it started. Its sound is now
+  asked before (#749). So did a player whose clock came to its end.
+- The native check of a render covers `Player::process`: the score, the voices, the effects and the mix, and what reports
+  the voices to the host.
+
 ### A range after a short pause
 
 - `--cycles` and `Cue::start_at` sound as the whole score does also where a section comes back after a short pause, and what

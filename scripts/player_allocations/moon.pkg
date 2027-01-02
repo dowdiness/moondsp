@@ -1,4 +1,5 @@
-// Run by scripts/check-render-allocations.sh.
+// Run by scripts/check-render-allocations.sh and check-native-player-allocations.sh, and read by
+// check-native-render-allocations.py.
 import {
   "dowdiness/moondsp/sound_bank",
   "dowdiness/moondsp",
