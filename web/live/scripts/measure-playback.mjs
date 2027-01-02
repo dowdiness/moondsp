@@ -4,6 +4,7 @@
 import { availableParallelism } from "node:os";
 import { chromium, firefox, webkit } from "@playwright/test";
 import { preview } from "vite";
+import { dense } from "./dense-score.mjs";
 
 const [name = "chromium", seconds = "8", ...chosen] = process.argv.slice(2);
 const launch = {
@@ -27,6 +28,11 @@ const pasts = (pitch, time) => `${Array.from({ length: 12 }, (_, i) =>
   `sound s${i}(pitch) { output 0.3 * sine(pitch) * decay(0.2) + 0.5 * self.ago(${time} - ${i} / 100); }`).join("\n")}
   stack(${short(pitch)}, ${Array.from({ length: 12 }, (_, i) => `note("${48 + i}").s("s${i}").gain(0.1)`).join(", ")})`;
 const texts = {
+  // For the size of a compiled score. 50 layers are near the limit.
+  dense5: [60, 72].map(pitch => dense(5, { before: [short(pitch)] })),
+  dense11: [60, 72].map(pitch => dense(11, { before: [short(pitch)] })),
+  dense22: [60, 72].map(pitch => dense(22, { before: [short(pitch)] })),
+  dense50: [60, 72].map(pitch => dense(50, { before: [short(pitch)] })),
   short: [short(60), short(72)],
   long: [long(60), long(72)],
   copies: [copies(60), copies(72)],
