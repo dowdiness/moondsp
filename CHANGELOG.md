@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### More layers before a score is too large
+
+- The live editor and the command no longer refuse a score for "pattern work". It counted work that playing no longer does.
+  Five to nine lines of four notes, each with `.off`, `.superimpose` and `.jux`, were refused and now play. What a block meets
+  still has limits: 256 notes at once, 3,500 pattern lookups and 3,500 pattern steps (#893,
+  [measured](docs/performance/2027-01-01-what-the-work-limit-counts.md)).
+- **Breaking:** `@song.PLAYBACK_WORK_LIMIT` is `PLAYBACK_VISIT_LIMIT`, and no longer limits `QueryWork`, which is now only for
+  what asks a pattern outside of playback. `@song.check_expr_limits` has to be given its `work_limit`, and
+  `@score.QueryCost` has no `fixed_work`.
+
 ### A clock's block is read through the block
 
 - **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or

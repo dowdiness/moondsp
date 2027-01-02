@@ -30,6 +30,9 @@ const NOTATION_PROJECTION_NODE_LIMIT : Int32 = 256
 const NOTATION_PROJECTION_EVENT_LIMIT : Int32 = 256
 
 ///|
+const NOTATION_PROJECTION_WORK_LIMIT : Double = 3500.0
+
+///|
 const NOTATION_PROJECTION_CYCLE_LIMIT : Int32 = 16
 
 ///|
@@ -355,7 +358,12 @@ fn[W] project_notation_full(
       "The visual editor shows patterns of up to \{NOTATION_PROJECTION_CYCLE_LIMIT} cycles; this one repeats after \{span_value.to_int()}. Edit it as text.",
     )
   }
-  @song.check_expr_limits(expr, span_value, from_cycle_start=true) catch {
+  @song.check_expr_limits(
+    expr,
+    span_value,
+    work_limit=NOTATION_PROJECTION_WORK_LIMIT,
+    from_cycle_start=true,
+  ) catch {
     err => raise SourceProblem::from_song(err)
   }
   let span = span_value.to_int()
@@ -376,7 +384,12 @@ fn[W] project_notation_full(
       word=word_expr,
       combine=(s, _) => @score.PatternExpr(Combine(s)),
     )
-    @song.check_expr_limits(rest_expr, span_value, from_cycle_start=true) catch {
+    @song.check_expr_limits(
+      rest_expr,
+      span_value,
+      work_limit=NOTATION_PROJECTION_WORK_LIMIT,
+      from_cycle_start=true,
+    ) catch {
       err => raise SourceProblem::from_song(err)
     }
     let rest_result = query_projected_events(

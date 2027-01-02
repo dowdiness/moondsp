@@ -458,6 +458,7 @@ most 256 emitted events over a window of at most 16 cycles. Explicit chord
 voices count individually toward the same event bound, which counts the events
 the projection query returns. Before querying, it checks the query cost the
 notation's pattern document carries for its zero-aligned, whole-cycle window
-against the player's work, call-depth and exact-time limits; it does not weaken
+against a limit of its own for that work, and the player's for nesting and exact
+time; it does not weaken
 runtime admission for arbitrary playback queries. Projection errors disable
 unsafe graphical edits without preventing ordinary text editing.
