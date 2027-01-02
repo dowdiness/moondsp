@@ -446,7 +446,7 @@ name of a ready part and replaces it below that line. `soften` can also stand
 - A sound plays 12 notes at once. One more takes the voice of an older one.
 - A text defines at most 33 sounds that a score can play, and a sound has at most
   41 inputs that the score can give a value.
-- A score has at most 8192 characters, and its sounds count.
+- A text has at most 65536 characters, its sounds and comments included.
 - The sounds of a text take at most 4096 steps to write out. Each number, name,
   call and calculation is one, again each time its sound is used. A few lines that
   use each other in doubles would otherwise take for ever to read.

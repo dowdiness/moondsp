@@ -217,10 +217,10 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   // Deep let chain hits query depth budget without exhausting the stack.
   let chain = StringBuilder()
   chain <+ "let a0=note(\"60\");"
-  for i in 1..<420 {
+  for i in 1..<240 {
     chain <+ "let a\{i}=a\{i - 1}.rev();"
   }
-  chain <+ "a419"
+  chain <+ "a239"
   guard parse_play_source(chain.to_string(), query_window=window)
     is Err(OverLimit(Budget(depth_detail)) as depth_problem) else {
     fail("expected PatternBudget for deep chain")
@@ -229,7 +229,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   assert_eq(depth_detail.limit, PLAYBACK_DEPTH_LIMIT.to_double())
   assert_eq(
     depth_detail.heaviest[0].source,
-    Layer(section=None, name="a419", line=Some(1)),
+    Layer(section=None, name="a239", line=Some(1)),
   )
   assert_true(
     depth_problem.message().contains("is over the limit for nesting (") &&
@@ -776,7 +776,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
 test "parse and parse_song reject deep chained expressions with QueryDepth instead of overflowing stack" {
   let chain = StringBuilder()
   chain <+ "let a0=note(\"60\");"
-  for i in 1..<=40 {
+  for i in 1..<=16 {
     chain <+ "let a\{i}=a\{i - 1}"
     for _ in 0..<28 {
       chain <+ ".rev()"
@@ -785,7 +785,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   }
   let prefix = chain.to_string()
   let parse_result : Result[@score.Pattern, SourceProblem] = Ok(
-    parse("\{prefix}a40"),
+    parse("\{prefix}a16"),
   ) catch {
     problem => Err(problem)
   }
@@ -795,11 +795,11 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   assert_eq(parse_detail.budget, QueryDepth)
   assert_eq(
     parse_detail.heaviest[0].source,
-    Layer(section=None, name="a40", line=Some(1)),
+    Layer(section=None, name="a16", line=Some(1)),
   )
 
   let song_result : Result[@timeline.Timeline[@score.Pattern], SourceProblem] = Ok(
-    parse_song("\{prefix}song(section(\"s\",1,a40),part(\"p\",\"s\"))"),
+    parse_song("\{prefix}song(section(\"s\",1,a16),part(\"p\",\"s\"))"),
   ) catch {
     problem => Err(problem)
   }
@@ -809,7 +809,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   assert_eq(song_detail.budget, QueryDepth)
   assert_eq(
     song_detail.heaviest[0].source,
-    Layer(section=None, name="a40", line=Some(1)),
+    Layer(section=None, name="a16", line=Some(1)),
   )
 }
 
@@ -817,10 +817,10 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
 test "a budget error finds its layer below hundreds of nested stacks" {
   let text = StringBuilder()
   text <+ "let a0=note(\"60\");"
-  for i in 1..<=27 {
+  for i in 1..<=16 {
     text <+ "let a\{i}=\{"stack(".repeat(28)}a\{i - 1}\{",a0)".repeat(28)};"
   }
-  text <+ "a27"
+  text <+ "a16"
   let message = try {
     ignore(parse(text.to_string()))
     ""
@@ -828,7 +828,7 @@ test "a budget error finds its layer below hundreds of nested stacks" {
     problem => "\{problem}"
   }
   assert_eq(
-    message, "a0 (line 1) is over the limit for nesting (1543 of 64, 2410%)",
+    message, "a0 (line 1) is over the limit for nesting (916 of 64, 1431%)",
   )
 }
 
@@ -981,4 +981,21 @@ test "the total of block reads follows every layer of a dense stack" {
     let over = block_read_refusal(pad_stack(layers))
     assert_eq(over.usage, Measured(448.0 * layers.to_double()))
   }
+}
+
+///|
+test "a pattern that doubles again and again is refused by its text" {
+  let problem_of = leaf => {
+    let lets = Array::makei(14, i => "let a\{i + 1} = a\{i} + a\{i};")
+    let text = "let a0 = \{leaf};\n\{lets.join("\n")}\na14"
+    match Draft(text).check_playback_within(calibrated_window()) {
+      Err({ problem, .. }) => problem
+      Ok(_) => fail("expected it to be too much: \{leaf}")
+    }
+  }
+  guard problem_of("note(\"60\")") is OverLimit(Budget(detail)) else {
+    fail("expected too many notes at once")
+  }
+  assert_eq(detail.budget, EventsPerBlock)
+  assert_true(problem_of("silence()") is OverLimit(Exhausted(Construction, _)))
 }

@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0 is the tone below the root. `quantize(root, note)` is the nearest tone, the lower of two equally near.
 - Both always give a tone of the scale inside MIDI and allocate nothing, so a pad's press may call them.
 
+### More layers before a score is too large
+
+- The live editor and the command no longer refuse a score for "pattern work". It counted work that playing no longer does.
+  Five to nine lines of four notes, each with `.off`, `.superimpose` and `.jux`, were refused and now play. What a block meets
+  still has limits: 256 notes at once, 3,500 pattern lookups and 3,500 pattern steps (#893,
+  [measured](docs/performance/2027-01-01-what-the-work-limit-counts.md)).
+- **Breaking:** `@song.PLAYBACK_WORK_LIMIT` is `PLAYBACK_VISIT_LIMIT`, and no longer limits `QueryWork`, which is now only for
+  what asks a pattern outside of playback. `@song.check_expr_limits` has to be given its `work_limit`, and
+  `@score.QueryCost` has no `fixed_work`.
+
 ### A clock's block is read through the block
 
 - **Breaking:** `@transport.Clock::next_block(frames)` takes the place of `begin_block` and returns the `Block` it opened, or
@@ -30,6 +40,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is the clock's position in the pattern of the last block it read, so after an edit it shows the old pattern until that read.
 - `Clock::advance` ends the open block once it has moved time.
 - Reading only the hits allocates nothing on WasmGC any more: `next_onset` built a value for every hit.
+
+### Held notes, in a render
+
+- A note with `.hold`, or with `.decay` and no `.sustain`, allocated on the audio thread when it started. Its sound is now
+  asked before (#749). So did a player whose clock came to its end.
+- The native check of a render covers `Player::process`: the score, the voices, the effects and the mix, and what reports
+  the voices to the host.
+
+### A range after a short pause
+
+- `--cycles` and `Cue::start_at` sound as the whole score does also where a section comes back after a short pause, and what
+  an effect of it remembers is not silence, as in `signal * (1 - signal).ago(0.3)`. In the whole score it was still awake,
+  and in the range it started anew (#880). They then play the end of the section before the pause too, and so on if there
+  was a short pause before that one. Any other range starts where it did.
+- They also play enough before a range for a host's instrument whose voices ring in a shared body.
+
+### Longer texts
+
+- A text can have 65,536 characters, where it was 8,192 (#874). Sounds, comments and the score share them. What a score
+  may cost is limited as before: notes at once, control reads, notation, compiled size, the steps of its sounds and their
+  past.
+- A letter typed in a long song is checked in about a fifth of the time: 56 ms where it was 296 ms, for 49,000 characters
+  in the web editor.
+- Names of names, more than 512 inside each other, are refused. JavaScript could run out of its stack with them.
 
 ### The step of a note, in a render
 

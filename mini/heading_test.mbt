@@ -70,7 +70,7 @@ test "a text that is too long is refused with its length, and not read" {
   )
   assert_eq(read_texts.length(), 1)
   // One of the signs of two units is where the heading ended.
-  for long in ["🎹".repeat(4097), "x" + "🎹".repeat(4096)] {
+  for long in ["🎹".repeat(32769), "x" + "🎹".repeat(32768)] {
     let end = draft.state().text().length()
     edit_draft(draft, 0, end, long)
     guard draft.state().diagnostic()

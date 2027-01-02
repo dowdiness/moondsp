@@ -45,5 +45,6 @@ Each was built and measured ([record](../performance/2026-12-29-the-engine-in-a-
 - Unconfirmed: Safari, a phone, and a tab in the background. None was tried.
 - On a computer that was busy on all cores, sound was missing in some runs. In the WebKit of the
   test program it was also missing on a quiet one, and there even on pages without the engine.
-- The limit for pattern work was made for the callback and is not yet measured again
-  ([#893](https://github.com/dowdiness/moondsp/issues/893)).
+- What a block may ask of a score was measured again in the worker on 2027-01-01
+  ([record](../performance/2027-01-01-what-the-work-limit-counts.md)). Unconfirmed: whether a
+  plugin, which has the deadline of a callback, can afford the same.
