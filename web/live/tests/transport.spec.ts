@@ -94,6 +94,21 @@ test("a change while paused is shown at once, and the music stays where it is", 
   expect(session.shown.at(-1)).toMatchObject({ state: "Paused", samplePosition, tempo: 90 });
 });
 
+test("the parts of a song are told where the music stands, also after a change while paused", async () => {
+  const song = (bpm: number) => `bpm(${bpm}); song(section("a", 1/8, note("60")), section("b", 4, note("62")), part("intro", "a"), part("verse", "b"))`;
+  const session = new Session();
+  session.start(song(480));
+  await session.listen(1);
+  expect(session.shown.at(-1)!.parts).toEqual([{ id: "intro", cycle: 0 }]);
+  // A cycle lasts 187.5 blocks at 480 bpm.
+  await session.listen(250);
+  const { cyclePosition, parts } = session.shown.at(-1)!;
+  expect(parts).toEqual([{ id: "verse", cycle: Math.floor(cyclePosition - 1 / 8) }]);
+  session.transport.pause();
+  session.text(song(240));
+  expect(session.shown.at(-1)).toMatchObject({ state: "Paused", cyclePosition, parts, tempo: 240 });
+});
+
 test("a start that is refused gives the old run back, playing or paused", () => {
   for (const isPaused of [false, true]) {
     const session = new Session();

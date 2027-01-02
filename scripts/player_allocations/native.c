@@ -13,6 +13,7 @@ void prepare_active_pattern(int32_t observe);
 void prepare_active_song(int32_t observe);
 void prepare_active_signal_pattern(int32_t observe);
 void prepare_active_effects(int32_t observe);
+void prepare_active_holds(int32_t observe);
 void reset_observed(void);
 int32_t observed_count(void);
 int32_t observed_voice_count(void);
@@ -161,5 +162,6 @@ int main(int argc, char **argv) {
   failed |= run_active("prepare_active_song", prepare_active_song, blocks, 0);
   failed |= run_active("prepare_active_signal_pattern", prepare_active_signal_pattern, blocks, 1);
   failed |= run_active("prepare_active_effects", prepare_active_effects, blocks, 0);
+  failed |= run_active("prepare_active_holds", prepare_active_holds, blocks, 0);
   return failed;
 }

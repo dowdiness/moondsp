@@ -97,3 +97,32 @@ test "player_reset clears the last error" {
   assert_eq(submit_for_test(HELD_NOTE), Accepted)
   assert_eq(playback_host.last_error, "")
 }
+
+///|
+test "the exports tell each part that plays, and 0 past the last" {
+  assert_true(player_init_for_test())
+  assert_eq(
+    submit_for_test(
+      "song(section(\"a\", 4, note(\"60\")), part(\"low\", \"a\"), part(\"サビ\", \"a\", 1))",
+    ),
+    Accepted,
+  )
+  // One cycle is 2 s, and so is in the second of the first part.
+  render_for_test(760)
+  let count = player_parts()
+  let told = [
+    for i in 0..<count => {
+      let id = [
+        for at in 0..<player_part_id_length(i) => player_part_id_char(i, at)
+      ]
+      (id, player_part_cycle(i))
+    }
+  ]
+  assert_eq(told, [([108, 111, 119], 1.0), ([0x30b5, 0x30d3], 0.0)])
+  for index in [-1, count] {
+    assert_eq(player_part_cycle(index), 0.0)
+    assert_eq(player_part_id_length(index), 0)
+    assert_eq(player_part_id_char(index, 0), 0)
+  }
+  assert_eq(player_part_id_char(0, 3), 0)
+}

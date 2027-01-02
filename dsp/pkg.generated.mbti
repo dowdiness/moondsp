@@ -51,6 +51,8 @@ pub fn semitones_to_ratio_f(Float) -> Float
 
 pub fn turns(Double) -> Double
 
+pub fn unipolar(Float) -> Float
+
 // Errors
 #derive(@debug.Debug)
 pub suberror DspValueError {
@@ -81,6 +83,7 @@ pub suberror DspValueError {
   InvalidCompressorRatio(Double)
   InvalidMakeupGainDb(Double)
   InvalidDynamicsTime(Double)
+  InvalidMode(Double, Double)
 }
 pub impl Show for DspValueError
 
@@ -285,6 +288,21 @@ pub(all) struct FrameCount(Int32)
 type FrequencyRatio
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
 
+type Lfo
+pub fn Lfo::Lfo(LfoShape, seed? : UInt32) -> Self
+pub fn Lfo::copy_state_from(Self, Self) -> Unit
+pub fn Lfo::fill(Self, MutArrayView[Float], step~ : PhaseStep) -> Unit
+pub fn Lfo::reset(Self) -> Unit
+pub fn Lfo::tick(Self, step~ : PhaseStep) -> Float
+
+#derive(Eq)
+pub(all) enum LfoShape {
+  Sine
+  Triangle
+  RandomWalk
+  RandomSteps
+}
+
 type MasterDynamics
 pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self
 pub fn MasterDynamics::config(Self) -> MasterDynamicsConfig
@@ -306,6 +324,25 @@ pub fn MasterDynamicsConfig::MasterDynamicsConfig(drive? : Double, threshold_db?
 pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
+
+type ModalBank
+pub fn ModalBank::ModalBank(ArrayView[ModeStep]) -> Self
+pub fn ModalBank::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn ModalBank::reset(Self) -> Unit
+pub fn ModalBank::set_pickup(Self, Int32, Float) -> Unit
+pub fn ModalBank::set_step(Self, Int32, ModeStep) -> Unit
+pub fn ModalBank::set_strike(Self, Int32, Float) -> Unit
+pub fn ModalBank::tick(Self, Float) -> Float
+
+#derive(Eq, @debug.Debug)
+type ModeStep
+pub fn ModeStep::ModeStep(hz~ : Double, decay_seconds~ : Double, SampleRate) -> Self raise DspValueError
+
+type MonoReverb
+pub fn MonoReverb::MonoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
+pub fn MonoReverb::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn MonoReverb::reset(Self) -> Unit
+pub fn MonoReverb::tick(Self, Float) -> Float
 
 pub struct MutStereoView {
   left : MutArrayView[Float]

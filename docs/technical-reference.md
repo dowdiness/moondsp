@@ -1491,14 +1491,14 @@ wraps. Each query uses only the most recently accepted program.
 
 | Admission resource | Limit |
 |---|---|
-| Source text | 8,192 UTF-16 code units |
+| Source text | 65,536 UTF-16 code units |
 | Lexical and notation nesting | 32 levels; each notation modifier is one level |
 | Query call depth | 64 nested calls |
 | Euclidean rhythm | 128 steps |
 | Arrangement | 128 occurrences, including fills |
 | Placed members | 256 per incoming score, including future occurrences |
 | Events | 256 per block query |
-| Query work | 3,500 calls and 3,500 row passes, 512 intermediate rows |
+| Finding notes | 3,500 lookups and 3,500 steps, 512 note copies |
 | Control evaluation | 8,192 units shared by onset reads and reserved follower costs |
 | Exact-time growth | At most 10,000,000 along a compiled path, subject to the phase grid check |
 

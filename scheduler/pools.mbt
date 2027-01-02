@@ -20,9 +20,18 @@ pub(all) struct PoolSpec {
 }
 
 ///|
+/// The controls of an envelope, without its hold.
+let shape_parts : ReadOnlyArray[@control.Control] = [
+  Attack,
+  Decay,
+  Sustain,
+  Release,
+]
+
+///|
 /// Whether a score shapes its notes by the parts of one envelope.
 fn PoolSpec::takes_shape(self : PoolSpec) -> Bool {
-  self.patch.takes_shape(hold=Hold, parts=[Attack, Decay, Sustain, Release])
+  self.patch.takes_shape(hold=Hold, parts=shape_parts)
 }
 
 ///|
@@ -33,6 +42,32 @@ pub fn PoolSpec::tail(
   self : PoolSpec,
   given : (@control.Control) -> (Double, Double)?,
 ) -> Double? {
+  self.over_after(given, patch => patch.tail(given))
+}
+
+///|
+/// An upper bound of the seconds from the written end of a note until its voice is free, but
+/// for a block, or `None` if nothing says that it ever is. Until then it plays into its
+/// effect, if only silence. `given` is as for `tail`.
+pub fn PoolSpec::finishes_after(
+  self : PoolSpec,
+  given : (@control.Control) -> (Double, Double)?,
+) -> Double? {
+  self.over_after(given, patch => patch.finishes_after(given))
+}
+
+///|
+/// From the written end of a note to what `seconds` says of a patch, of its voice and then of
+/// the body that all voices ring in.
+fn PoolSpec::over_after(
+  self : PoolSpec,
+  given : (@control.Control) -> (Double, Double)?,
+  seconds : (@moondsp.Patch[@control.Control]) -> Double?,
+) -> Double? {
+  guard seconds(self.patch) is Some(voice) &&
+    self.body.map_or(Some(0.0), seconds) is Some(body) else {
+    return None
+  }
   let most = key => given(key).map_or(0.0, range => range.1)
   let hold = most(Hold)
   // A shape has its own hold. Any other sound is held from the start of its note on, and
@@ -42,7 +77,7 @@ pub fn PoolSpec::tail(
   } else {
     0.0
   }
-  self.patch.tail(given).map(tail => held + tail)
+  Some(held + voice + body)
 }
 
 ///|
@@ -127,6 +162,9 @@ priv struct PoolDefaults {
   begin : @control.ControlValue
   end : @control.ControlValue
   speed : @control.ControlValue
+  hold : @control.ControlValue
+  attack : @control.ControlValue
+  sustain : @control.ControlValue
 }
 
 ///|
@@ -138,9 +176,13 @@ priv struct PoolLayout {
   trigger_keys : ReadOnlyArray[@control.Control]
   defaults : PoolDefaults
   takes_shape : Bool
+  /// Whether its envelope can be told to stay up for a time.
+  takes_hold : Bool
 }
 
 ///|
+/// Not on the audio thread. What a note needs to know of its sound is read here, as asking the
+/// patch for it allocates.
 fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
   let params : Array[@control.Control] = []
   let bound = match spec.body {
@@ -153,6 +195,9 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
     }
   }
   let keys = spec.keys()
+  let takes_hold = shape_parts.all(part => {
+    spec.patch.bindings().bindings(part) is Some(_)
+  })
   {
     schema: @read.Schema(ReadOnlyArray::from_array(params)),
     keys,
@@ -163,8 +208,12 @@ fn PoolLayout::PoolLayout(spec : PoolSpec) -> PoolLayout {
       begin: spec.default_value(Begin),
       end: spec.default_value(End),
       speed: spec.default_value(Speed),
+      hold: spec.default_value(Hold),
+      attack: spec.default_value(Attack),
+      sustain: spec.default_value(Sustain),
     },
     takes_shape: spec.takes_shape(),
+    takes_hold,
   }
 }
 

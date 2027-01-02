@@ -1,6 +1,7 @@
 ///|
-/// The longest text that is read, in UTF-16 code units.
-const MAX_SOURCE_LENGTH : Int32 = 8192
+/// The longest text that is read, in UTF-16 code units. Only so that a text pasted by mistake
+/// is refused before anything reads it: what a score costs is counted in it, not in its text.
+const MAX_SOURCE_LENGTH : Int32 = 65536
 
 ///|
 const DRAFT_IDENTITY_MAX : Int64 = 9007199254740991L

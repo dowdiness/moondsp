@@ -46,7 +46,7 @@ In moondsp's layered design, `browser` is what a page, a worker or an AudioWorkl
 | **Graph Host (Render & Errors)** | `graph_host_process`, `graph_host_sample`, `graph_host_error_length`, `graph_host_error_char`, `graph_host_error_code`, `graph_host_error_node_index` | Render 128-sample block, retrieve output samples, read primitive error fields |
 | **Scores** | `text_clear`, `text_push`, `score_identity_push`, `score_compile`, `score_word_count`, `score_word`, `score_words_expect`, `score_word_push`, `score_take`, `score_restart` | Compile a text to numbers, and play the score that they are, here or in another instance |
 | **Scheduler Playback** | `player_init`, `player_process`, `player_left_sample`, `player_right_sample` | Stereo rendering |
-| **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, and dropped notes without exposing route internals |
+| **Scheduler Status** | `player_state`, `player_mode`, `player_bpm`, `player_sample_position`, `player_cycle_position`, `player_parts`, `player_part_cycle`, `player_part_id_length`, `player_part_id_char`, `player_rejected_count` | Read transport state, accepted source mode/tempo, render position, the playing parts of a song, and dropped notes without exposing route internals |
 | **Playback Diagnostics** | `player_error_length`, `player_error_char` | Diagnostic messages for playback host inspection |
 
 ## Public surfaces
@@ -214,7 +214,7 @@ Text without identities gets fresh ones. Too many or too few are refused.
 A score that is taken owns all future starts;
 sounding voices and carried starts retain their old clocks and origins.
 
-Source is limited to 8192 UTF-16 code units.
+Source is limited to 65536 UTF-16 code units.
 Rejection preserves the accepted score, clocks, voices, and carried starts.
 
 `player_state` reports 0 Empty, 1 Ready, 2 Playing, 3 Paused, 4 Ended, or 5 Fault.

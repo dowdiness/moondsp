@@ -34,9 +34,9 @@ signal processing leaf layer:
 | Category | Types / Primitives | Key operations |
 |---|---|---|
 | **Context & Buffers** | `DspContext`, `SampleRate`, `AudioBuffer`, `StereoBuffer`, `StereoView`, `MutStereoView` | `SampleRate(hz)`, `DspContext::make_buffer`, `AudioBuffer::filled`, `AudioBuffer::wrap`, `AudioBuffer::fill`, `AudioBuffer::set`, `AudioBuffer::get`, `AudioBuffer::all`, `AudioBuffer::any`, `AudioBuffer::view`, `AudioBuffer::mut_view`, `StereoBuffer::view`, `StereoBuffer::mut_view`, `sanitize_buffer` |
-| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::fill_waveform`, `Oscillator::tick_sine`, `Noise::fill`, `Noise::tick`, `Noise::reset` |
-| **Envelopes & Modulation** | `Adsr`, `Shape`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `EnvStage` | `StageTime::seconds(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::fill`, `Adsr::tick`, `Adsr::set_attack`, `Adsr::set_decay`, `Adsr::set_sustain`, `Adsr::set_release`, `Shape::gate_on`, `Shape::gate_off`, `Shape::tick`, `Shape::is_idle`, `Shape::reset`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset` |
-| **Filters & Space** | `Svf`, `FilterMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `CutoffFrequency::nearest_hz(hz, sample_rate)`, `Svf(q~)`, `Svf::set_q`, `Svf::tick`, `Svf::tick_mode`, `Svf::process_in_place`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process` |
+| **Generators** | `Oscillator`, `PhaseStep`, `Noise`, `Waveform`, `ModalBank`, `ModeStep` | `PhaseStep::from_hz(freq_hz, sample_rate)`, `Oscillator::fill_waveform`, `Oscillator::tick_sine`, `Noise::fill`, `Noise::tick`, `Noise::reset`, `ModeStep(hz~, decay_seconds~, sample_rate)`, `ModalBank(steps)`, `ModalBank::set_step`, `ModalBank::set_strike`, `ModalBank::set_pickup`, `ModalBank::tick` |
+| **Envelopes & Modulation** | `Adsr`, `Shape`, `StageTime`, `SustainLevel`, `StepSmoother`, `SmoothingTime`, `Ramp`, `RampTime`, `Lfo`, `LfoShape`, `EnvStage` | `StageTime::seconds(seconds, sample_rate)`, `SustainLevel(level)`, `SmoothingTime::seconds(seconds, sample_rate)`, `RampTime::seconds(seconds, sample_rate)`, `Adsr::gate_on`, `Adsr::gate_on_with`, `Adsr::gate_off`, `Adsr::fill`, `Adsr::tick`, `Adsr::set_attack`, `Adsr::set_decay`, `Adsr::set_sustain`, `Adsr::set_release`, `Shape::gate_on`, `Shape::gate_off`, `Shape::tick`, `Shape::is_idle`, `Shape::reset`, `StepSmoother::set_target`, `StepSmoother::tick`, `StepSmoother::current`, `Ramp::set_target`, `Ramp::tick`, `Ramp::reset`, `Lfo(shape, seed?)`, `Lfo::tick`, `Lfo::fill`, `Lfo::reset`, `unipolar` |
+| **Filters & Space** | `Svf`, `FilterMode`, `CutoffFrequency`, `QFactor`, `PanPosition`, `StereoReverb`, `MonoReverb` | `CutoffFrequency::hz(hz, sample_rate)`, `QFactor(q)`, `CutoffFrequency::nearest_hz(hz, sample_rate)`, `Svf(q~)`, `Svf::set_q`, `Svf::tick`, `Svf::tick_mode`, `Svf::process_in_place`, `PanPosition(position)`, `PanPosition::gains`, `StereoReverb(sample_rate, decay_seconds~, damping~)`, `StereoReverb::process`, `MonoReverb(sample_rate, decay_seconds?, damping?)`, `MonoReverb::tick`, `MonoReverb::process_in_place` |
 | **Dynamics & Routing** | `Mix`, `DelayLine`, `DelaySamples`, `FractionalDelayLine`, `FractionalDelaySamples`, `FeedbackAmount` | `DelaySamples(samples~, capacity~)`, `FractionalDelaySamples(samples~, capacity~)`, `FeedbackAmount(amount)`, `Mix::process`, `DelayLine::process_in_place`, `DelayLine::tick`, `DelayLine::set_feedback`, `FractionalDelayLine::read`, `FractionalDelayLine::write`, `FractionalDelayLine::tick`, `FractionalDelayLine::tick_with_delay`, `FractionalDelayLine::process_modulated_in_place`, `FeedbackAmount::max` |
 | **Algebraic Patching** | `ArithSym`, `DspSym`, `FilterSym`, `DelaySym`, `StereoSym` | Finally-tagless traits: `constant`, `oscillator`, `adsr`, `filter`, `delay`, `pan`, `output` |
 
@@ -111,6 +111,7 @@ smaller of the context block size and the buffer length.
 |---|---|
 | `Oscillator` | Sine, saw, square, and triangle waveforms |
 | `Noise` | Seeded white-noise source |
+| `ModalBank` | Modes that a strike sets ringing, each with its own pitch and decay: a plate, a bar or a bell |
 | `Adsr` | Gate-driven attack, decay, sustain, and release |
 | `Shape` | A level that rises, holds, falls and is let go. With only a decay it falls 60 dB in its time, whatever the length of the note |
 | `Svf` | Low-pass, high-pass, and band-pass filtering, steady or with its cutoff moving every sample |
@@ -120,7 +121,9 @@ smaller of the context block size and the buffer length.
 | `PanPosition` | Equal-power pan gains (`PanPosition::gains` -> `StereoGains`) |
 | `StepSmoother` | Glide a `PhaseStep` one-pole toward a target, exactly in whole Q0.32 units |
 | `Ramp` | Move a `Float` control in a straight line to a target over a fixed length, then rest |
+| `Lfo` | Move something slowly: a sine, a triangle, a smooth random drift or held random values, in [-1, 1] |
 | `StereoReverb` | Shared stereo reverb processing |
+| `MonoReverb` | A small mono room in `Float`, for an embedded target |
 
 Stateful processors provide `reset()` when their history must be cleared.
 
@@ -237,6 +240,34 @@ test "modulated fractional delay sweeps smoothly" {
 A feedback loop always needs stored state. Do not build an instantaneous cycle;
 use `DelayLine`, `FractionalDelayLine`, or the graph package's feedback model
 to provide the delay.
+
+### Hold what was heard, and read it
+
+Leave out `write` and a `FractionalDelayLine` holds its last samples, for as many
+read heads as you like. Position `p` in it, where 0 is the oldest sample, lies
+`capacity - p` samples behind the last write. The newest is at `capacity - 1`: past
+it a head stands still, so a loop joins its own ends.
+
+```mbt check
+///|
+test "two heads read a held capture" {
+  let line = @dsp.FractionalDelayLine(
+    FractionalDelaySamples(samples=1.0, capacity=4),
+  )
+  for sample in ([0.1, 0.2, 0.3, 0.4, 0.5] : Array[Float]) {
+    line.write(sample)
+  }
+  let at = (position : Double) => line.read(4.0 - position)
+
+  assert_eq(at(0.0), 0.2)
+  assert_eq(at(3.0), 0.5)
+  assert_true((at(1.5) - 0.35).abs() < 1.0e-6)
+}
+```
+
+120 ms at 48 kHz are 5,760 samples, or 23,040 bytes. Neither `read` nor `write`
+allocates. Read before you write in the same sample: after the write, each delay
+means the sample after it. `frozen_reads_test.mbt` has the details.
 
 ## Real-time allocation rule
 

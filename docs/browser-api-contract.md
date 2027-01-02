@@ -780,6 +780,7 @@ scheduler pattern/song playback (production `browser/`, moonbit_dsp.wasm):
   sample_bank_capacity, sample_bank_count, sample_bank_name_length, sample_bank_name_char,
   sample_layout_stage, sample_layout_commit, sample_reserve, sample_load_begin, sample_load_append, sample_load_commit,
   player_left_sample, player_right_sample, player_sample_position, player_cycle_position,
+  player_parts, player_part_cycle, player_part_id_length, player_part_id_char,
   text_clear, text_push,
   score_identity_push, score_compile, score_word_count, score_word,
   score_words_expect, score_word_push, score_take, score_restart,
@@ -965,6 +966,7 @@ The browser facade and both JS/wasm-gc export lists provide:
 | `player_bpm()` | Accepted tempo, at 0.001-BPM precision |
 | `player_sample_position()` | Next unrendered sample, or retained terminal sample in Ended |
 | `player_cycle_position()` | Zero-based absolute musical cycles from the piecewise transport clock |
+| `player_parts()` | Finds the parts of the song that play at that position and returns how many. `player_part_cycle(i)` is the zero-based cycle that a part's section is in, as `loopCycle` counts, and `player_part_id_length(i)` and `player_part_id_char(i, at)` spell its ID as the song writes it; past the last part they return 0. None between parts, before the start, after the end and in a pattern. It allocates |
 | `player_rejected_count()` | Notes dropped since the last transport reset because an onset value was out of range or its voice pool could not play it. Pause and Ended retain the count. Starting a new run or stopping clears it. |
 
 `PlaybackMode` is a public value enum defined in `browser`. It carries
@@ -1260,7 +1262,7 @@ Rest timing uses a temporary compiler probe: replace only each one-code-unit
 query that compiled pattern and map its origins back to original rest nodes.
 This preserves offsets, weights, nesting, repetition, and original sounded
 events without interpreting timing in JavaScript. Both drafts are temporary.
-Input is bounded to 8,192 UTF-16 code units and the combined event/rest
+Input is bounded to 65,536 UTF-16 code units and the combined event/rest
 projection to 256 occurrences, counted on the queried events. Before
 querying, the player's work, call-depth and exact-time limits apply to the
 query cost of the whole projected span from cycle 0. Failure returns empty roots/nodes/events/rests and `span: 1`;
@@ -1269,7 +1271,7 @@ modify the user's draft, or run on the audio thread.
 
 Player sources are subject to the
 [structural admission limits](technical-reference.md#browser-player-ownership-and-source-updates):
-8,192 code units, bounded nesting and query depth, 128-step Euclidean rhythms,
+65,536 code units, bounded nesting and query depth, 128-step Euclidean rhythms,
 128 occurrences, 256 placed members per candidate and the sealed query bounds
 at the maximum tempo of 1000 BPM.
 Admission bounds every query the score can make, including future callback

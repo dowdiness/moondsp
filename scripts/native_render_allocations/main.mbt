@@ -419,6 +419,50 @@ fn probe_waveshaper() -> Double {
       hold.reset()
     }
   }
+  let moved = @dsp.AudioBuffer::filled(64)
+  for
+    shape in ([Sine, Triangle, RandomWalk, RandomSteps] : Array[@dsp.LfoShape]) {
+    let lfo = @dsp.Lfo(shape, seed=7)
+    let copy = @dsp.Lfo(shape)
+    for i in 0..<400 {
+      let step = @dsp.PhaseStep::from_float_turns(Float::from_int(i) * 0.001)
+      sum += @dsp.unipolar(lfo.tick(step~)).to_double()
+      if i % 100 == 0 {
+        copy.copy_state_from(lfo)
+        copy.fill(moved.mut_view(), step~)
+        sum += moved.get(63).to_double()
+        lfo.reset()
+      }
+    }
+  }
+  let room = @dsp.MonoReverb(sample_rate) catch { _ => abort("no room") }
+  for i in 0..<400 {
+    sum += room.tick(Float::from_int(i % 40 - 20) * 0.1).to_double()
+    if i == 200 {
+      room.reset()
+    }
+  }
+  room.process_in_place(moved.mut_view())
+  sum += moved.get(63).to_double() + room.tick((0.0 : Float) / 0.0).to_double()
+  let modes = [
+    for hz in [311.0, 1234.0] => {
+      @dsp.ModeStep(hz~, decay_seconds=1.0, sample_rate) catch {
+        _ => abort("no mode")
+      }
+    }
+  ]
+  let bank = @dsp.ModalBank(modes)
+  for i in 0..<400 {
+    sum += bank.tick(if i % 100 == 0 { 1.0 } else { 0.0 }).to_double()
+    if i % 150 == 0 {
+      bank.set_step(0, modes[1])
+      bank.set_strike(1, 0.5)
+      bank.set_pickup(1, 0.25)
+      bank.reset()
+    }
+  }
+  bank.process_in_place(moved.mut_view())
+  sum += moved.get(63).to_double() + bank.tick((0.0 : Float) / 0.0).to_double()
   let comb = @dsp.Comb(sample_rate)
   for i in 0..<400 {
     let exc : Float = if i % 100 == 0 { 1.0 } else { 0.0 }
@@ -499,7 +543,8 @@ fn main {
     probe_voice_parts() +
     probe_note_changes() +
     probe_euclid_random() +
-    probe_rational(),
+    probe_rational() +
+    probe_scale(),
   )
 }
 
@@ -776,6 +821,31 @@ fn probe_euclid_random() -> Double {
     }
   }
   sum
+}
+
+///|
+/// Every pad of eight in every scale, on a root that moves, as an instrument
+/// asks for them when a pad is pressed.
+fn probe_scale() -> Double {
+  let scales : FixedArray[@harmony.Scale] = [
+    Major,
+    NaturalMinor,
+    MajorPentatonic,
+    MinorPentatonic,
+    Dorian,
+    Mixolydian,
+    Lydian,
+  ]
+  let mut sum = 0
+  for i in 0..<1024 {
+    let scale = scales[i % scales.length()]
+    let root = @pitch.MidiNote::clamped(ROOT + i % 12)
+    let note = scale.degree_to_midi(root, i % 17 - 4)
+    sum = sum +
+      note.number +
+      scale.quantize(@harmony.PitchClass(i), @pitch.MidiNote::clamped(i % 128)).number
+  }
+  sum.to_double()
 }
 
 ///|

@@ -122,6 +122,7 @@ jobs:
       - name: Check sample exports, playback and reopening
         run: |
           python3 scripts/check-render-endings.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe
+          MOONDSP=_build/native/release/build/dowdiness/moondsp-cli/main/main.exe python3 -B examples/resynthesis/test_layer.py
           scripts/check-local-samples.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe
           python3 scripts/check-stereo-samples.py _build/native/release/build/dowdiness/moondsp-cli/main/main.exe "$RUNNER_TEMP/stereo"
       - uses: actions/setup-node@v4

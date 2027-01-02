@@ -34,11 +34,11 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
 
-pub const PLAYBACK_WORK_LIMIT : Double = 3500.0
+pub const PLAYBACK_VISIT_LIMIT : Double = 3500.0
 
 pub const STEP_FACTOR : Double = 1.5
 
-pub fn check_expr_limits(@score.PatternExpr, Double, work_limit? : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, step_root? : CostStepNode) -> Unit raise SongProblem
+pub fn check_expr_limits(@score.PatternExpr, Double, work_limit~ : Double, time_scale? : Double, from_cycle_start? : Bool, anchors? : @score.SourceAnchors, culprit_source? : (@score.CostCulprit, String?) -> BudgetSource?, step_root? : CostStepNode) -> Unit raise SongProblem
 
 pub fn check_part_limit(Int32) -> Spending raise SongProblem
 

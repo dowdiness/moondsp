@@ -467,9 +467,10 @@ priv enum InputCall {
 
 ///|
 /// Whether `.name(…)` can mean an input `name` of the instrument, if it has one.
+/// `called` is the method of Mini with that name.
 /// Only a sound of the text can take the name of a method, and none takes `s`.
-fn is_input_method(instrument : @palette.Instrument, name : String) -> Bool {
-  match (parse_vocab(name) : Method?) {
+fn is_input_method(instrument : @palette.Instrument, called : Method?) -> Bool {
+  match called {
     None => true
     Some(Instrument) => false
     Some(_) => instrument.origin is Text
@@ -493,7 +494,7 @@ fn Parser::read_input(
   let called : Method? = parse_vocab(name)
   guard self.catalog
     .instruments()
-    .any(each => is_input_method(each, name) && each.control(name) is Some(_)) else {
+    .any(each => is_input_method(each, called) && each.control(name) is Some(_)) else {
     return None
   }
   let read = () => {

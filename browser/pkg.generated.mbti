@@ -62,6 +62,14 @@ pub fn player_onset_enable(Int32) -> Unit
 
 pub fn player_onset_field(Int32, Int32) -> Double
 
+pub fn player_part_cycle(Int32) -> Double
+
+pub fn player_part_id_char(Int32, Int32) -> Int32
+
+pub fn player_part_id_length(Int32) -> Int32
+
+pub fn player_parts() -> Int32
+
 pub fn player_process() -> Bool
 
 pub fn player_rejected_count() -> Int32

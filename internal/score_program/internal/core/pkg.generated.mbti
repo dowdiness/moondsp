@@ -165,6 +165,10 @@ pub fn part_content(Program, Int32) -> PartContent
 
 pub fn part_count(Program) -> Int32
 
+pub fn part_cycle(Program, Int32, Int64) -> Int64?
+
+pub fn part_id(Program, Int32) -> String
+
 pub fn part_index(ScoreQuery) -> Int32?
 
 pub fn part_repetition(ScoreQuery) -> Int64

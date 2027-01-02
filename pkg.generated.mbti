@@ -101,11 +101,21 @@ pub using @vocab {type InputSlot}
 
 pub using @pitch {type InvalidRootPitch}
 
+pub using @dsp {type Lfo}
+
+pub using @dsp {type LfoShape}
+
 pub using @control {type LocalParam}
 
 pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
+
+pub using @dsp {type ModalBank}
+
+pub using @dsp {type ModeStep}
+
+pub using @dsp {type MonoReverb}
 
 pub using @engine {type MountedPatch}
 

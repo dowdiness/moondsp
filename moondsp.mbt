@@ -23,6 +23,8 @@ pub using @dsp {
   type Oscillator,
   type PulseWidth,
   type Noise,
+  type ModalBank,
+  type ModeStep,
   type SamplePlayer,
   type PcmLayout,
   type Pcm,
@@ -49,6 +51,7 @@ pub using @dsp {
   type FractionalDelaySamples,
   type FeedbackAmount,
   type StereoReverb,
+  type MonoReverb,
   type StereoDelay,
   type StereoDelayConfig,
   type MasterDynamics,
@@ -59,6 +62,8 @@ pub using @dsp {
   type SmoothingTime,
   type Ramp,
   type RampTime,
+  type Lfo,
+  type LfoShape,
 
   // DSP primitives — stateless
   type PanPosition,
