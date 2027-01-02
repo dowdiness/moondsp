@@ -69,6 +69,7 @@ fn Exchange::install(self : Exchange, entries : ReadOnlyArray[Int32]) -> Unit {
   // The sounds first, so that no effect is kept for notes that give way.
   self.sounds.commit()
   self.effects.commit()
+  owner.compiled.make_room(@session.program(self.score.source))
   owner.compiled.entries = entries
 }
 

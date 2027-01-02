@@ -97,7 +97,8 @@ test("a chord chosen in a rest preserves its repetitions and can be cleared and 
 
 test("a denser chord cannot exceed the notation projection boundary or leave stale controls", async ({ page }) => {
   await page.goto("/");
-  const source = `chord("${Array(85).fill("C").join(" ")}")`;
+  // 2,040 of 2,048 notes. One chord of five tones adds 16.
+  const source = `chord("[${Array(85).fill("C").join(" ")}]*8")`;
   await replaceCode(page, source);
   await page.locator(".step-pad").first().click();
   await choose(page, "quality", "maj9");
@@ -105,7 +106,7 @@ test("a denser chord cannot exceed the notation projection boundary or leave sta
   await expect(quality(page)).toHaveValue("");
   await expect(page.locator(".note-properties > .step-feedback")).toBeVisible();
   await choose(page, "root", "F");
-  await expect.poll(() => readCode(page)).toBe(source.replace('"C ', '"F '));
+  await expect.poll(() => readCode(page)).toBe(source.replace("[C ", "[F "));
   await expect(page.locator(".chord-controls__tones")).toHaveText("F4 · A4 · C5");
 });
 

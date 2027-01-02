@@ -16,7 +16,7 @@ test("a mistake marks its place in the code; a score too large to play marks whe
   await replaceCode(page, 'note("c4 ?? e4")');
   await expect(page.locator(".cm-diagnostic")).toHaveText("?");
   await expect(page.locator("#draft-status")).toHaveAttribute("data-state", "invalid");
-  const layered = `song(section("a",4,s("bd*256")),${Array.from({ length: 96 }, (_, i) => `part("p${i}","a",0)`).join(",")})`;
+  const layered = `song(section("a",4,s("bd*2048")),${Array.from({ length: 96 }, (_, i) => `part("p${i}","a",0)`).join(",")})`;
   await replaceCode(page, layered);
   await page.locator("#start").click();
   await expect(page.locator("#draft-status")).toHaveAttribute("data-state", "over-limit");
@@ -24,7 +24,7 @@ test("a mistake marks its place in the code; a score too large to play marks whe
   await expect(page.locator("#log")).toContainText('section a is over the limit for notes at once (');
   // Parts played together are written in no one place.
   await expect(page.locator(".cm-diagnostic")).toHaveCount(0);
-  await replaceCode(page, 's("hh*64").ply(64).fast(8)');
+  await replaceCode(page, 's("hh*64").ply(64).fast(64)');
   await expect(page.locator("#draft-status")).toHaveAttribute("data-state", "over-limit");
   await expect(page.locator(".cm-diagnostic")).toHaveText(".");
 });

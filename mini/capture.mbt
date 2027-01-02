@@ -1,7 +1,8 @@
 ///|
 /// Cap the total work of an offline capture, regardless of the number of
 /// onsets kept. This bounds intermediate events and alias expansion, not
-/// the time available to one realtime audio block.
+/// the time available to one realtime audio block. An event counts at least once in it, so
+/// what passes has no more events than `ScoreReader` reads.
 const CAPTURE_WORK_LIMIT : Double = 65536.0
 
 ///|

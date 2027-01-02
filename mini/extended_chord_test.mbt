@@ -182,7 +182,7 @@ test "notation projection retains exact source spans for extended, slash and nam
 
   // Dense multi-voice extended chords remain bounded by the query expansion limit
   let over_limit = @mini.project_notation(
-    "chord", "Cm9/G/2 Abmaj7#11@2 {C3,Eb3,G3,Bb3,D4}(3,8)",
+    "chord", "Cm9/G/2 Abmaj7#11@2 {C3,Eb3,G3,Bb3,D4}(3,8)*512",
   ) catch {
     _ => Json::null()
   }

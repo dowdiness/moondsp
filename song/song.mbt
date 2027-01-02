@@ -28,7 +28,7 @@ pub fn Song::catalog(self : Song) -> @palette.Catalog {
 
 ///|
 fn ScoreWriter::scratch() -> ScoreWriter {
-  ScoreWriter(FixedArray::make(SCORE_WORDS, 0))
+  ScoreWriter(FixedArray::make(1024, 0), limit=SCORE_WORDS)
 }
 
 ///|
@@ -366,10 +366,7 @@ fn Song::compile_detail(
     }
   }
   let ticks = 240000L * request.hz.to_int64()
-  let buffer = FixedArray::make(SCORE_WORDS, 0)
-  for i in 0..<self.used {
-    buffer[i] = self.words[i]
-  }
+  let buffer = FixedArray::makei(self.used, i => self.words[i])
   let analyzer = cost_analyzer(ScoreImage(buffer))
   let audit : ScoreAudit = {
     catalog: self.catalog,

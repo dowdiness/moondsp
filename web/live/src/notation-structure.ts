@@ -260,8 +260,10 @@ function requireAtomOrGroup(node: NotationNode): void {
 function weightModifier(node: NotationNode): NotationModifier | undefined {
   return node.modifiers.find(mod => mod.kind === "weight");
 }
+/** The longest step that the notation takes. */
+export const MAX_WEIGHT = 1024;
 function boundedWeight(value: number): void {
-  if (!Number.isInteger(value) || value < 1 || value > 16) refuse("Weight must be an integer from 1 to 16");
+  if (!Number.isInteger(value) || value < 1 || value > MAX_WEIGHT) refuse(`Weight must be an integer from 1 to ${MAX_WEIGHT}`);
 }
 function sourceChange(from: number, to: number, insert: string): SourceChange[] {
   return [{ from, to, insert }];
@@ -284,7 +286,7 @@ export function splitNode(content: string, projection: NotationProjection, index
 
 export function repeatNode(content: string, projection: NotationProjection, index: number, count: number): Edit<SourceChange[]> {
   return attempt(() => {
-    if (!Number.isInteger(count) || count < 1 || count > 16) refuse("Repeat count must be an integer from 1 to 16");
+    if (!Number.isInteger(count) || count < 1) refuse("Repeat count must be an integer from 1");
     const node = nodeAt(projection, index);
     requireAtomOrGroup(node);
     const repeats = node.modifiers.filter(mod => mod.kind === "repeat");
@@ -307,16 +309,6 @@ export function weightNode(content: string, projection: NotationProjection, inde
     const node = nodeAt(projection, index);
     requireAtomOrGroup(node);
     const mod = weightModifier(node);
-    if (node.parent !== null) {
-      const parent = nodeAt(projection, node.parent);
-      if (parent.kind === "sequence") {
-        const sum = parent.children.reduce((total, childIndex) => {
-          const child = nodeAt(projection, childIndex);
-          return total + (childIndex === index ? weight : child.weight);
-        }, 0);
-        if (sum > 256) refuse("Sibling weights cannot exceed 256");
-      }
-    }
     if (mod) return weight === 1
       ? sourceChange(mod.from, mod.to, "")
       : [replaceNumeric(mod, content, weight)];
@@ -344,8 +336,8 @@ export function boundaryInfo(projection: NotationProjection, index: number): Bou
   if (right === undefined) return null;
   const weights = node.weight + projection.nodes[right].weight;
   const of = parent.slot === "cycle" ? weights : SHARE_PARTS;
-  // A step holds at most 16 cycles, and leaves at least one to the other.
-  const most = parent.slot === "cycle" ? Math.min(16, of - 1) : of - 1;
+  // A step leaves at least one cycle to the other.
+  const most = parent.slot === "cycle" ? Math.min(MAX_WEIGHT, of - 1) : of - 1;
   const least = of - most;
   return least < most ? { right, at: node.weight * of / weights, of, least, most } : null;
 }
@@ -386,6 +378,7 @@ function moveCycles(weights: readonly number[], left: number, at: number): numbe
 /**
  * The least weights that divide the pair at `left` nearest to `ratio`. Scaling
  * all weights together makes finer ratios possible and moves no other boundary.
+ * It makes none greater than 16, unless one was before.
  */
 function nearestShares(weights: readonly number[], left: number, ratio: number): number[] {
   const divisor = weights.reduce((common, weight) => greatestCommonDivisor(common, weight));
@@ -393,10 +386,11 @@ function nearestShares(weights: readonly number[], left: number, ratio: number):
   const pair = baseline[left] + baseline[left + 1];
   let best = baseline;
   let bestError = Infinity;
-  const maxScale = Math.min(...baseline.map(weight => Math.floor(16 / weight)), Math.floor(256 / baseline.reduce((a, b) => a + b, 0)));
+  const greatest = Math.max(16, ...baseline);
+  const maxScale = Math.min(...baseline.map(weight => Math.floor(greatest / weight)));
   for (let scale = 1; scale <= maxScale; scale++) {
     const total = pair * scale;
-    for (let first = Math.max(1, total - 16); first <= Math.min(16, total - 1); first++) {
+    for (let first = Math.max(1, total - greatest); first <= Math.min(greatest, total - 1); first++) {
       const error = Math.abs(first / total - ratio);
       if (error < bestError - Number.EPSILON || (Math.abs(error - bestError) <= Number.EPSILON && first < best[left])) {
         best = baseline.map((weight, i) => i === left ? first : i === left + 1 ? total - first : weight * scale);

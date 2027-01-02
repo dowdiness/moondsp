@@ -71,7 +71,7 @@ test ".ply(1) is identity and invalid counts produce diagnostics" {
       ("s(\"bd\").ply(0)", "positive integer"),
       ("s(\"bd\").ply(-2)", "positive integer"),
       ("s(\"bd\").ply(1.5)", "integer"),
-      ("s(\"bd\").ply(65)", "at most"),
+      ("s(\"bd\").ply(4097)", "at most"),
       ("s(\"bd\").every(4, ply(0))", "positive integer"),
     ] {
     match compile_text(pair.0) {
@@ -187,13 +187,13 @@ test ".ply(n) multiplicative expansion is accounted for before playback" {
     is Ok(_),
   )
   assert_true(
-    @mini.Draft("s(\"bd sd cp hh\").ply(16).ply(16)").check_playback_within(
+    @mini.Draft("s(\"bd sd cp hh\").ply(16).ply(128)").check_playback_within(
       one_cycle,
     )
     is Err(_),
   )
   assert_true(
-    @mini.Draft("s(\"bd sd cp hh\").fast(8).ply(16).ply(4)").check_playback_within(
+    @mini.Draft("s(\"bd sd cp hh\").fast(8).ply(16).ply(32)").check_playback_within(
       one_cycle,
     )
     is Err(_),

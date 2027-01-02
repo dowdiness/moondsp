@@ -14,7 +14,8 @@ priv struct CompiledPlayback {
   control_reader : @read.ControlReader
   follow_feed : FollowFeed
   effect_reader : @read.EffectReader
-  rows : FixedArray[NoteRow]
+  /// The notes that start in a block, and before it those that are carried into it.
+  mut rows : FixedArray[NoteRow]
   run : @read.Performance
   mut stop : Int64
   /// The frame from which on no note starts, whatever the score has there.
@@ -33,7 +34,7 @@ fn CompiledPlayback::CompiledPlayback(
 ) -> CompiledPlayback {
   let control_reader = @read.control_reader()
   let session = @session.create(clock.grid(), frames)
-  let rows = FixedArray::makei(256, _ => NoteRow(controls.length()))
+  let rows = FixedArray::make(1, NoteRow(controls.length()))
   {
     pools: [],
     session,
@@ -94,6 +95,37 @@ fn CompiledPlayback::reset(self : CompiledPlayback) -> Unit {
     for row in pool.notes {
       @read.retire(row.binding)
       row.note.is_held = false
+    }
+  }
+}
+
+///|
+/// Make room for the notes of a score that is taken, in the pools that it has by now. Only
+/// this allocates, and only for a score larger than each before it.
+fn CompiledPlayback::make_room(
+  self : CompiledPlayback,
+  program : @read.Program,
+) -> Unit {
+  @read.make_room(self.run, program)
+  let { rows, .. } = self
+  let most = @read.most_notes(program)
+  if most > rows.length() {
+    let slots = rows[0].serials.length()
+    self.rows = FixedArray::makei(most, i => {
+      if i < rows.length() {
+        rows[i]
+      } else {
+        NoteRow(slots)
+      }
+    })
+  }
+  let depth = @read.depth(program)
+  for row in self.rows {
+    row.onset.fit(depth)
+  }
+  for pool in self.pools {
+    for row in pool.notes {
+      row.onset.fit(depth)
     }
   }
 }
@@ -204,10 +236,6 @@ pub fn reader_count(input : PlayableScore) -> Int32 {
 }
 
 ///|
-/// Maximum nesting depth of enclosing `let` definitions recorded per onset.
-pub const MAX_BINDING_DEPTH : Int32 = @read.DEPTH_LIMIT
-
-///|
 /// Dispatch-time sample slice bounds (`[0, 1]`) and resolved signed playback
 /// rate (waveform frames per output frame).
 #valtype
@@ -271,7 +299,8 @@ struct Onset {
   mut slice_end : @control.ControlValue
   mut slice_rate : @control.ControlValue
   mut count : Int32
-  bindings : FixedArray[Int64]
+  /// Room for as many `let`s as the score has inside one another.
+  mut bindings : FixedArray[Int64]
 }
 
 ///|
@@ -293,8 +322,23 @@ fn Onset::Onset() -> Onset {
     slice_end: absent,
     slice_rate: absent,
     count: 0,
-    bindings: FixedArray::make(3 * @read.DEPTH_LIMIT, 0L),
+    bindings: [],
   }
+}
+
+///|
+/// Make room for the `let`s around a note in a score that is so deep. Keeps those of a note
+/// that sounds.
+fn Onset::fit(self : Onset, depth : Int32) -> Unit {
+  let { bindings, .. } = self
+  guard bindings.length() < 3 * depth else { return }
+  self.bindings = FixedArray::makei(3 * depth, i => {
+    if i < bindings.length() {
+      bindings[i]
+    } else {
+      0L
+    }
+  })
 }
 
 ///|

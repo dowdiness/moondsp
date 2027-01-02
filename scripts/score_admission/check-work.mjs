@@ -101,7 +101,7 @@ const work = {
   installed(restart) {
     if (restart) carry = 0;
     active = candidate;
-    assert(active.reads + sum(active.pools) <= 8192);
+    assert(active.reads + sum(active.pools) <= 65536);
   },
   begin(pending) {
     assert(!block && active);
@@ -127,16 +127,16 @@ const work = {
       assert(block[key] >= 0 && block[key] <= active[key], `${key}: ${block[key]} > ${active[key]}`);
     }
     assert.equal(block.pools.length, active.pools.length);
-    assert(fresh <= block.events && pending <= fresh && fresh <= 256);
+    assert(fresh <= block.events && pending <= fresh && fresh <= 2048);
     assert.equal(block.dispatched, carry + fresh - pending);
-    assert(block.dispatched <= 512 && reads + sum(block.pools) <= 8192);
-    if (active.reads === 8120 && sum(active.pools) > 0) {
+    assert(block.dispatched <= 4096 && reads + sum(block.pools) <= 65536);
+    if (active.reads === 65464 && sum(active.pools) > 0) {
       saturated.push(sum(block.pools));
     }
     if (carry && fresh > pending) mixed++;
-    if (fresh === 128) {
-      assert.equal(active.events, 256);
-      assert.equal(block.events, 128);
+    if (fresh === 1024) {
+      assert.equal(active.events, 2048);
+      assert.equal(block.events, 1024);
     }
     peakDispatch = Math.max(peakDispatch, block.dispatched);
     windows++;
@@ -157,7 +157,7 @@ function run(module) {
   }, score_take(...args) {
     candidate = undefined;
     const answer = h.score_take(...args);
-    if (candidate?.reads >= 8120) cuts.push([candidate.reads + sum(candidate.pools), answer === 0]);
+    if (candidate?.reads >= 65464) cuts.push([candidate.reads + sum(candidate.pools), answer === 0]);
     return answer;
   } });
   return pcm;
@@ -171,9 +171,9 @@ try {
   assert.equal(windows, 0, 'the program that ships has no probes');
   assert.deepEqual(run(instrument(root)), expected);
   assert(!block);
-  assert(mixed === 4 && peakDispatch === 128);
+  assert(mixed === 4 && peakDispatch === 1024);
   assert.deepEqual(saturated, [71, 72], 'old followers consume the full reserved remainder');
-  assert.deepEqual(cuts, [[8193, false], [8122, true], [8191, true], [8120, true], [8192, true],
-    [8120, true], [8193, false], [8120, true]]);
-  console.log(`ok ${windows} measured windows, ${mixed} with carry + fresh dispatch, reservations 8191/8192/8193`);
+  assert.deepEqual(cuts, [[65537, false], [65466, true], [65535, true], [65464, true], [65536, true],
+    [65464, true], [65537, false], [65464, true]]);
+  console.log(`ok ${windows} measured windows, ${mixed} with carry + fresh dispatch, reservations 65535/65536/65537`);
 } finally { rmSync(root, { recursive: true }); }

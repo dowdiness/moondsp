@@ -25,15 +25,15 @@ test "a score that is not checked as text may still look up only so much in a bl
   let song = times => {
     PlaybackInput::text("note(\"60\{" ~".repeat(999)}\").fast(\{times})").to_song()
   }
-  ignore(song(36).compile(request()))
-  let over = try song(90).compile(request()) catch {
+  ignore(song(290).compile(request()))
+  let over = try song(720).compile(request()) catch {
     @song.SongProblem::OverLimit(Budget(over)) => over
     error => raise error
   } noraise {
     _ => fail("expected a refusal")
   }
   assert_eq(over.budget, QueryCalls)
-  assert_eq(over.limit, 3500.0)
+  assert_eq(over.limit, 28000.0)
 }
 
 ///|
@@ -81,7 +81,7 @@ test "prop: an accepted score is within every budget it reports" {
 ///|
 test "the nearest budget is the one that refuses the next larger score" {
   let pads = (n : Int32) => {
-    "stack(\{Array::make(n, "note(\"C4\").s(\"pad\").lpf(900).gain(0.1).ply(16)").join(",")})"
+    "stack(\{Array::make(n, "note(\"C4\").s(\"pad\").lpf(900).gain(0.1).ply(1024)").join(",")})"
   }
   let mut nearest = None
   let mut size = 1

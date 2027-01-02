@@ -51,6 +51,12 @@ let voice : @read.Follower = @read.follower()
 let keys : ReadOnlyArray[@control.Control] = [Gain,Pan]
 let pool : @read.Reservation = @read.reservation(128)
 
+/// The first time that a score is the largest yet, it is given room.
+#export_name("make_room")
+pub fn make_room() -> Unit {
+  for score in [a, b, split] { @core.restart(run,score) }
+}
+
 /// Rows of one block after another of notes that are split.
 #export_name("split_notes")
 pub fn split_notes(n : Int) -> Int {
@@ -105,6 +111,9 @@ for (const path of process.argv.slice(2)) {
   const {instance:{exports:e}} = await WebAssembly.instantiate(fs.readFileSync(path), {spectest:{print_char(){}}});
   const counters = Object.entries(e).filter(([k])=>k.startsWith('alloc:'));
   if (results.length) assert.ok(counters.length > 0);
+  e.make_room();
+  // Else the counters would not see an allocation either.
+  if (results.length) assert.ok(counters.some(([,c])=>c.value));
   for (const [,counter] of counters) counter.value = 0n;
   results.push(e.exercise(1000));
   // Per pair: steps cost 4, gain 0.5 then 1; reflected ramp costs 3,

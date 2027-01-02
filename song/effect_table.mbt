@@ -114,7 +114,7 @@ fn EffectTable::side(
 
 ///|
 /// How many can run in time, if all of them sound at once.
-const EFFECT_LIMIT : Int32 = 64
+const EFFECT_LIMIT : Int32 = 256
 
 ///|
 /// The number of the effect that `call`, which is known as `atom`, writes. An effect

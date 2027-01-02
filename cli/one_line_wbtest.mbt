@@ -48,7 +48,7 @@ test "paths, names and quoted source cannot forge a report line" {
     assert_no_forged_line("note(\"60\").voiceLead(\"\{forged}\")", "-")
     // An over-limit report writes real line breaks around the section names.
     let sections = [
-      for i in 1..<3 => "section(\"\{forged}\{i}\", 4, s(\"bd*256\"))"
+      for i in 1..<3 => "section(\"\{forged}\{i}\", 4, s(\"bd*2048\"))"
     ].join(", ")
     let parts = [
       for i in 0..<120 => "part(\"p\{i}\", \"\{forged}\{i % 2 + 1}\", 0)"

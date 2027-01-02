@@ -50,10 +50,10 @@ fn rows(use_ : @song.BudgetUse) -> Array[String] {
 
 ///|
 /// A block is 1/90 of a cycle at most. Its ends cut into two notes, whatever
-/// splits them: 64/90 + 2, 64*12/90 + 2, 4 times that share, 8 times that.
+/// splits them: 64/90 + 2, 64*12/90 + 2, 4 times that share, 64 times that.
 test "each call counts what the score would spend if it ended there" {
   let over = over_limit(
-    "let g = s(\"hh*64\").ply(12).fast(4).fast(8); $: g\n$: s(\"bd*4\")",
+    "let g = s(\"hh*64\").ply(12).fast(4).fast(64); $: g\n$: s(\"bd*4\")",
   )
   debug_inspect(
     rows(over),
@@ -62,12 +62,12 @@ test "each call counts what the score would spend if it ended there" {
       #|  "1:9 s(\"hh*64\") 3",
       #|  "1:19 .ply(12) 11",
       #|  "1:27 .fast(4) 37",
-      #|  "1:35 .fast(8) 276",
-      #|  "1:48 2 patterns together 278",
+      #|  "1:35 .fast(64) 2187",
+      #|  "1:49 2 patterns together 2189",
       #|]
     ),
   )
-  assert_eq(over.figures(), "278 of 256")
+  assert_eq(over.figures(), "2189 of 2048")
   assert_eq(OverLimit(Budget(over)).at(), Some(34))
 }
 
@@ -111,7 +111,7 @@ test "a call that adds a changed copy is one step" {
 
 ///|
 test "a stack goes on with its heaviest pattern" {
-  let heavy = "s(\"hh*128\").ply(45)"
+  let heavy = "s(\"hh*128\").ply(360)"
   let texts = [
     "stack(s(\"bd\"), \{heavy}, \{heavy}, s(\"sd\"), \{heavy}, \{heavy}, \{heavy})",
     "$: s(\"bd\")\n$: \{heavy}\n$: \{heavy}\n$: \{heavy}\n$: \{heavy}\n$: \{heavy}\n$: s(\"sd\")",
@@ -121,7 +121,7 @@ test "a stack goes on with its heaviest pattern" {
     let over = over_limit(text)
     let steps = over.steps
     assert_eq(steps.length(), 3)
-    assert_eq(steps[1].code, ".ply(45)")
+    assert_eq(steps[1].code, ".ply(360)")
     assert_eq(steps[2].code, "7 patterns together")
     assert_eq(steps[2].usage, over.usage)
   }
@@ -130,11 +130,11 @@ test "a stack goes on with its heaviest pattern" {
 ///|
 test "parts that sound together are the last step, in no one place" {
   let parts = Array::makei(96, i => "part(\"p\{i}\",\"a\",0)").join(",")
-  let over = over_limit("song(section(\"a\",4,s(\"bd*256\")),\{parts})")
+  let over = over_limit("song(section(\"a\",4,s(\"bd*2048\")),\{parts})")
   debug_inspect(
     rows(over),
     content=(
-      #|["1:20 s(\"bd*256\") 5", "- 96 parts played in one block 466"]
+      #|["1:20 s(\"bd*2048\") 25", "- 96 parts played in one block 2377"]
     ),
   )
   assert_true(OverLimit(Budget(over)).at() is None)
@@ -269,35 +269,35 @@ fn refused_at(text : String) -> String raise {
 ///|
 test "a refusal starts at the largest multiplier, or at a literal over the limit" {
   assert_eq(
-    refused_at("s(\"hh*64\").ply(64).fast(8).fast(2)"),
-    ".ply(64).fast(8).fast(2)",
+    refused_at("s(\"hh*64\").ply(256).fast(8).fast(2)"),
+    ".ply(256).fast(8).fast(2)",
   )
-  // 180 more, then 182 more.
-  assert_eq(refused_at("s(\"hh*256\").ply(64).fast(2)"), ".ply(64).fast(2)")
+  // 1454 more, then 1456 more.
+  assert_eq(refused_at("s(\"hh*256\").ply(512).fast(2)"), ".ply(512).fast(2)")
   assert_eq(
-    refused_at("s(\"hh*30000\").ply(3).fast(2)"),
-    "s(\"hh*30000\").ply(3).fast(2)",
+    refused_at("s(\"hh*240000\").ply(3).fast(2)"),
+    "s(\"hh*240000\").ply(3).fast(2)",
   )
   // The other pattern adds too little to be the cause.
   assert_eq(
-    refused_at("stack(s(\"hh*23000\"), s(\"bd\"))"),
-    "s(\"hh*23000\"), s(\"bd\"))",
+    refused_at("stack(s(\"hh*184300\"), s(\"bd\"))"),
+    "s(\"hh*184300\"), s(\"bd\"))",
   )
 }
 
 ///|
 test "a chord progression goes on through its voicing methods" {
   debug_inspect(
-    rows(over_limit("(chord(\"Am7*64 Dm7*64\").range(\"C3 C5\")).ply(64)")),
+    rows(over_limit("(chord(\"Am7*64 Dm7*64\").range(\"C3 C5\")).ply(512)")),
     content=(
-      #|["1:2 chord(\"Am7*64 Dm7*64\").rang… 14", "1:40 .ply(64) 378"]
+      #|["1:2 chord(\"Am7*64 Dm7*64\").rang… 14", "1:40 .ply(512) 2967"]
     ),
   )
   assert_eq(
     refused_at(
-      "let c = chord(\"Am7*4 Dm7*4\").range(\"C3 C5\"); c.voiceLead().ply(3).fast(1000)",
+      "let c = chord(\"Am7*4 Dm7*4\").range(\"C3 C5\"); c.voiceLead().ply(3).fast(8000)",
     ),
-    ".fast(1000)",
+    ".fast(8000)",
   )
 }
 
@@ -336,12 +336,12 @@ test "how often a section plays decides which is followed" {
 
 ///|
 test "of equal patterns the first is followed" {
-  let line = "s(\"hh*128\").ply(60)"
+  let line = "s(\"hh*128\").ply(480)"
   assert_eq(
     over_limit("stack(\{line},\{line},\{line},\{line})").steps[1].position.map(p => {
       p.column
     }),
-    Some("stack(\{line}".length() - ".ply(60)".length() + 1),
+    Some("stack(\{line}".length() - ".ply(480)".length() + 1),
   )
 }
 
@@ -361,7 +361,7 @@ test "a long way is shown by its larger changes" {
 ///|
 test "what stands before an effect is blamed by its own name" {
   // The other pattern alone would be named if the first had none.
-  let text = "$: s(\"hh*128\").ply(60).echo(0.3).fast(4)\n$: s(\"hh*4\")"
+  let text = "$: s(\"hh*128\").ply(60).echo(0.3).fast(32)\n$: s(\"hh*4\")"
   let over = over_limit(text)
   assert_eq(
     "\{over.heaviest[0].source}",
@@ -376,7 +376,7 @@ test "a page gets the place of every problem that has one" {
     "at": 17,
     "message": "the score is over the limit for notation",
   })
-  let text = "s(\"hh*64\").ply(64).fast(8).fast(2)"
+  let text = "s(\"hh*64\").ply(256).fast(8).fast(2)"
   guard! OverLimit(Budget(over_limit(text))).wire_json()
     is { "kind": "over-limit", "at": Number(at, ..), .. }
   assert_eq(at, 10)
@@ -388,7 +388,7 @@ test "a page gets the place of every problem that has one" {
 /// heaviest pattern. The way is of that one pattern, and says so.
 test "the way is of one pattern, whatever heads the shares" {
   let over = over_limit(
-    "let a = s(\"hh*64\").ply(12).fast(9);\n$: a\n$: a.rev()\n$: a.late(1/8)\n$: s(\"bd*64\").ply(12).fast(18)",
+    "let a = s(\"hh*64\").ply(12).fast(72);\n$: a\n$: a.rev()\n$: a.late(1/8)\n$: s(\"bd*64\").ply(12).fast(144)",
     catalog=@palette.Catalog::standard(),
   )
   assert_eq("\{over.heaviest[0].source}", "a (line 1)")
@@ -398,8 +398,8 @@ test "the way is of one pattern, whatever heads the shares" {
       #|[
       #|  "5:4 s(\"bd*64\") 3",
       #|  "5:14 .ply(12) 11",
-      #|  "5:22 .fast(18) 156",
-      #|  "2:4 4 patterns together 393",
+      #|  "5:22 .fast(144) 1231",
+      #|  "2:4 4 patterns together 3081",
       #|]
     ),
   )

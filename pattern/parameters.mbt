@@ -134,7 +134,7 @@ pub fn Scramble::is_identity(self : Scramble) -> Bool {
 
 ///|
 /// The largest repeat count one `ply` transform may apply to each event.
-pub const PLY_COUNT_LIMIT : Int32 = 64
+pub const PLY_COUNT_LIMIT : Int32 = 4096
 
 ///|
 /// Why a repeat count cannot construct a `PlyCount`.
@@ -163,7 +163,7 @@ pub fn PlyCount::PlyCount(value : Int32) -> PlyCount raise PlyCountError {
 
 ///|
 /// The largest share one slot of a weighted sequence may take.
-pub const SLOT_WEIGHT_LIMIT : Int32 = 16
+pub const SLOT_WEIGHT_LIMIT : Int32 = 1024
 
 ///|
 #derive(Eq, Debug)

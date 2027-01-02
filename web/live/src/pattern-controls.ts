@@ -9,7 +9,7 @@ import { mountMovingScore } from "./moving-score";
 import { mountChordControls } from "./chord-controls";
 import { DEFAULT_CHORD } from "./chord-model";
 import {
-  projectNotation, leafNodes, splitNode, repeatNode, weightNode, moveBoundary, boundaryInfo, sourceRangeNodes,
+  projectNotation, leafNodes, splitNode, repeatNode, weightNode, MAX_WEIGHT, moveBoundary, boundaryInfo, sourceRangeNodes,
   keepingSelection, mapPosition, boundaryText, type Edit, type NotationProjection, type SourceChange,
 } from "./notation-structure";
 import { applyNotationEdit } from "./notation-edit";
@@ -201,9 +201,9 @@ class PatternWidgetDOM {
     this.properties.setAttribute("aria-label", "Selected step");
     this.selectionLabel.className = "note-selection";
     this.scope.className = "structure-scope";
-    const lengthLabel = this.numberControl(this.length, "Weight", "Relative weight", 1, 16, 1,
+    const lengthLabel = this.numberControl(this.length, "Weight", "Relative weight", 1, MAX_WEIGHT, 1,
       () => this.editStructure("weight", this.length.valueAsNumber));
-    const repeatLabel = this.numberControl(this.repeat, "Repeat", "Repeat selected source", 1, 16, 1,
+    const repeatLabel = this.numberControl(this.repeat, "Repeat", "Repeat selected source", 1, 1024, 1,
       () => this.editStructure("repeat", this.repeat.valueAsNumber));
     this.share.type = "range";
     this.share.step = "1";
@@ -441,8 +441,6 @@ class PatternWidgetDOM {
     const step = this.pattern.steps?.[this.selected];
     const node = this.pattern.structure?.nodes[this.pattern.selectedNode ?? -1];
     const parent = node?.parent === null ? null : this.pattern.structure?.nodes[node?.parent ?? -1];
-    const siblings = parent?.kind === "sequence" ? parent.children : [];
-    const total = siblings.reduce((sum, index) => sum + (this.pattern.structure?.nodes[index].weight ?? 1), 0);
     this.selectionLabel.textContent = node?.kind === "group" ? "Group" : step?.rest ? "Rest" : step?.value ?? "";
     const selectedRange = this.pattern.structure ? sourceRangeNodes(this.pattern.structure,
       this.pattern.selectionFrom - this.pattern.contentFrom, this.pattern.selectionTo - this.pattern.contentFrom) : [];
@@ -451,7 +449,6 @@ class PatternWidgetDOM {
     this.selectionLabel.hidden = this.pattern.notationKind === "chord" && !!step && !multiple && !unsupportedSelection;
     if (multiple) this.selectionLabel.textContent = `${selectedRange.length} source steps`;
     this.length.value = String(node?.weight ?? 1);
-    this.length.max = String(Math.min(16, 256 - total + (node?.weight ?? 1)));
     this.length.disabled = unsupportedSelection || multiple || !node;
     this.length.title = parent?.slot === "cycle" ? "Cycles this step lasts; changes how long its group lasts"
       : "Relative share within the parent group; changes the other shares too";

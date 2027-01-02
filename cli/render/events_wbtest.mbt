@@ -5,15 +5,14 @@ fn push_test_onset(
   note : @palette.Note,
   playback~ : @player.OnsetPlayback = @player.OnsetPlayback::empty(),
 ) -> Unit {
-  let { block, .. } = log
-  let i = block.used
-  block.used += 1
-  if i < block.frames.length() {
-    block.frames[i] = frame
-    block.sounds[i] = note.sound
-    block.pitches[i] = note.pitch
-    block.playbacks[i] = playback
-  }
+  log.block.push({
+    frame,
+    note,
+    playback,
+    part_index: None,
+    outermost: 0L,
+    layers: [],
+  })
 }
 
 ///|
@@ -249,9 +248,9 @@ test "event export rejects infinite pitches" {
 }
 
 ///|
-test "a full block keeps ties, checks order across blocks and never writes a partial overflow" {
+test "a block keeps ties and checks the order across blocks" {
   let log = empty_log()
-  let n = log.block.frames.length()
+  let n = 3000
   for _ in 0..<n {
     push_test_onset(log, 10, @palette.Note(@palette.kick))
   }
@@ -264,17 +263,6 @@ test "a full block keeps ties, checks order across blocks and never writes a par
   } noraise {
     _ => fail("expected invalid order")
   }
-  let overflow = empty_log()
-  for _ in 0..<(n + 1) {
-    push_test_onset(overflow, 11, @palette.Note(@palette.kick))
-  }
-  try overflow.end_block() catch {
-    TooManyOnsets(limit) => assert_eq(limit, n)
-    error => raise error
-  } noraise {
-    _ => fail("expected capacity error")
-  }
-  assert_true(overflow.lines().is_empty())
 }
 
 ///|
@@ -642,7 +630,7 @@ test "part_json and resolve_layers reject out-of-range metadata instead of falli
   } noraise {
     _ => fail("expected InvalidOnset for out-of-range part_index")
   }
-  try resolve_layers(5, Map([]), [99L][:]) catch {
+  try resolve_layers(5, Map([]), [99L]) catch {
     InvalidOnset(5) => ()
     error => raise error
   } noraise {

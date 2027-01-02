@@ -9,8 +9,8 @@ fn rational_of_pos(pos : @clock_grid.Position) -> @time.Rational {
 }
 
 ///|
-test "outside a song, loopCycle(0, 1024) is accepted and loopCycle(0, 1025) is refused with EntryPeriod" {
-  let ok_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 1024)")
+test "outside a song, loopCycle(0, 10000000) is accepted and loopCycle(0, 10000001) is refused with EntryPeriod" {
+  let ok_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 10000000)")
   let ok_score = finish_score(ok_input)
   let q = @build.query_buffer()
   query_window(
@@ -23,7 +23,7 @@ test "outside a song, loopCycle(0, 1024) is accepted and loopCycle(0, 1025) is r
   )
   assert_eq(@build.note_count(q), 2)
 
-  let bad_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 1025)")
+  let bad_input = PlaybackInput::text("s(\"bd sd\").loopCycle(0, 10000001)")
   let bad_result = Ok(finish_score(bad_input)) catch { e => Err(e) }
   assert_true(bad_result is Err(OverLimit(EntryPeriod)))
 }

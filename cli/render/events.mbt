@@ -1,81 +1,30 @@
 ///|
-/// The notes of the block being rendered, in the order they are played. An observer
-/// fills it without allocating.
-priv struct OnsetBlock {
-  /// Also those that do not fit.
-  mut used : Int32
-  frames : FixedArray[Int32]
-  sounds : FixedArray[@palette.Sound]
-  pitches : FixedArray[Double]
-  playbacks : FixedArray[@player.OnsetPlayback]
-  part_indices : FixedArray[Int32?]
-  outermost : FixedArray[Int64]
-  layer_counts : FixedArray[Int32]
-  layer_serials : FixedArray[Int64]
+/// What is known of a note when it starts.
+priv struct StartedNote {
+  frame : Int32
+  note : @palette.Note
+  playback : @player.OnsetPlayback
+  part_index : Int32?
+  outermost : Int64
+  /// The serials of the `let`s around it, the outermost first.
+  layers : Array[Int64]
 }
 
 ///|
-fn OnsetBlock::OnsetBlock() -> OnsetBlock {
-  // PatternScheduler drains and clears the previous query's carried notes
-  // before querying once more. Each result can dispatch at most once.
-  let capacity = 2 * @mini.MAX_EVENTS_PER_QUERY
-  {
-    used: 0,
-    frames: FixedArray::make(capacity, 0),
-    sounds: FixedArray::make(capacity, @palette.default_sound),
-    pitches: FixedArray::make(capacity, 0.0 / 0.0),
-    playbacks: FixedArray::make(capacity, @player.OnsetPlayback::empty()),
-    part_indices: FixedArray::make(capacity, None),
-    outermost: FixedArray::make(capacity, 0L),
-    layer_counts: FixedArray::make(capacity, 0),
-    layer_serials: FixedArray::make(capacity * @player.MAX_BINDING_DEPTH, 0L),
-  }
-}
-
-///|
-/// Take a note that starts at `frame`. Allocates nothing.
-fn OnsetBlock::record(
-  self : OnsetBlock,
+fn StartedNote::StartedNote(
   frame : Int32,
   event : @player.Onset,
-) -> Unit {
-  let i = self.used
-  self.used += 1
-  guard i < self.frames.length() else { return }
-  self.frames[i] = frame
-  self.sounds[i] = event.sound()
-  self.pitches[i] = event.pitch()
-  self.playbacks[i] = event.playback()
-  self.part_indices[i] = event.part_index()
-  self.outermost[i] = event.outermost_serial()
-  let depth = event.definition_count().min(@player.MAX_BINDING_DEPTH)
-  self.layer_counts[i] = depth
-  let base = i * @player.MAX_BINDING_DEPTH
-  for j in 0..<depth {
-    self.layer_serials[base + j] = event.definition_serial(j)
+) -> StartedNote {
+  {
+    frame,
+    note: { sound: event.sound(), pitch: event.pitch(), },
+    playback: event.playback(),
+    part_index: event.part_index(),
+    outermost: event.outermost_serial(),
+    layers: Array::makei(event.definition_count(), i => {
+      event.definition_serial(i)
+    }),
   }
-}
-
-///|
-/// The serials of the `let`s around note `i`.
-fn OnsetBlock::serials(self : OnsetBlock, i : Int32) -> ArrayView[Int64] {
-  let base = i * @player.MAX_BINDING_DEPTH
-  self.layer_serials[base:base + self.layer_counts[i]]
-}
-
-///|
-/// Give each of its notes to `take`, and empty it.
-fn OnsetBlock::drain(
-  self : OnsetBlock,
-  take : (Int32) -> Unit raise RenderFailure,
-) -> Unit raise RenderFailure {
-  guard self.used <= self.frames.length() else {
-    raise TooManyOnsets(self.frames.length())
-  }
-  for i in 0..<self.used {
-    take(i)
-  }
-  self.used = 0
 }
 
 ///|
@@ -87,7 +36,8 @@ priv struct OnsetLog {
   rows : StringBuilder
   mut written : Int32
   mut previous : Int32
-  block : OnsetBlock
+  /// Those of the block being rendered, in the order they are played.
+  block : Array[StartedNote]
   outline : ArrayView[@mini.PartOutline]
   definitions : Map[Int64, String]
 }
@@ -109,42 +59,37 @@ fn OnsetLog::OnsetLog(
     rows: StringBuilder(),
     written: 0,
     previous: 0,
-    block: OnsetBlock(),
+    block: [],
     outline: info.outline(),
     definitions,
   }
 }
 
 ///|
-/// Take a note at a frame of the performance. Allocates nothing.
+/// Take a note at a frame of the performance.
 fn OnsetLog::record(
   self : OnsetLog,
   frame : Int32,
   event : @player.Onset,
 ) -> Unit {
   guard self.from <= frame && frame < self.until else { return }
-  self.block.record(frame - self.from, event)
+  self.block.push(StartedNote(frame - self.from, event))
 }
 
 ///|
 /// Write the block's notes, in the order they were played.
 fn OnsetLog::end_block(self : OnsetLog) -> Unit raise RenderFailure {
-  let { block, .. } = self
-  block.drain(i => {
+  for started in self.block {
+    let { frame, note, playback, part_index, layers, .. } = started
     let seq = self.written
-    let frame = block.frames[i]
     guard frame >= self.previous else { raise InvalidOnset(seq) }
-    let part = part_json(seq, self.outline, block.part_indices[i])
-    let layers = resolve_layers(seq, self.definitions, block.serials(i))
-    let note = @palette.Note::{
-      sound: block.sounds[i],
-      pitch: block.pitches[i],
-    }
-    self.rows <+
-      "\{onset_line(seq, frame, note, part, layers, block.playbacks[i])}\n"
+    let part = part_json(seq, self.outline, part_index)
+    let layers = resolve_layers(seq, self.definitions, layers)
+    self.rows <+ "\{onset_line(seq, frame, note, part, layers, playback)}\n"
     self.previous = frame
     self.written += 1
-  })
+  }
+  self.block.clear()
 }
 
 ///|
@@ -165,7 +110,7 @@ fn part_json(
 fn resolve_layers(
   seq : Int32,
   definitions : Map[Int64, String],
-  serials : ArrayView[Int64],
+  serials : Array[Int64],
 ) -> Array[String] raise RenderFailure {
   let layers : Array[String] = []
   for serial in serials {

@@ -1491,20 +1491,20 @@ wraps. Each query uses only the most recently accepted program.
 
 | Admission resource | Limit |
 |---|---|
-| Source text | 65,536 UTF-16 code units |
-| Lexical and notation nesting | 32 levels; each notation modifier is one level |
-| Query call depth | 64 nested calls |
+| Source text | 262,144 UTF-16 code units |
+| Lexical and notation nesting | 128 levels; each notation modifier is one level |
+| Query call depth | 256 nested calls |
 | Euclidean rhythm | 128 steps |
-| Arrangement | 128 occurrences, including fills |
-| Placed members | 256 per incoming score, including future occurrences |
-| Events | 256 per block query |
-| Finding notes | 3,500 lookups and 3,500 steps, 512 note copies |
-| Control evaluation | 8,192 units shared by onset reads and reserved follower costs |
+| Arrangement | 1,024 occurrences, including fills |
+| Placed members | 2,048 per incoming score, including future occurrences |
+| Events | 2,048 per block query |
+| Finding notes | 28,000 lookups and 28,000 steps, 4,096 note copies |
+| Control evaluation | 65,536 units shared by onset reads and reserved follower costs |
 | Exact-time growth | At most 10,000,000 along a compiled path, subject to the phase grid check |
 
 Unterminated block comments reject rather than accepting a valid source prefix.
-Nesting is bounded once, where the recursive-descent parser descends: 32
-levels of calls and brackets, and 32 levels in quoted notation.
+Nesting is bounded once, where the recursive-descent parser descends: 128
+levels of calls and brackets, and 128 levels in quoted notation.
 Parsing produces the whole source without lowering it; admission then costs
 each document for the player's window, so a Draft that learns its player later
 re-checks admission without parsing again.

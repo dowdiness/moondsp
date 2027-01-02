@@ -232,7 +232,7 @@ test ".struct supports '-' tie notation for sustained durations" {
 
 ///|
 test ".struct rejects invalid '-' tie placements with clear diagnostics" {
-  let too_many_ties = "t" + " -".repeat(16)
+  let too_many_ties = "t" + " -".repeat(1024)
   let cases : Array[(String, String)] = [
     ("note(\"C4\").struct(\"- t ~\")", "a tie '-' must follow a step"),
     ("note(\"C4\").struct(\"[- t]\")", "a tie '-' must follow a step"),

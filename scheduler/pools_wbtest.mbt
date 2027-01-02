@@ -148,14 +148,14 @@ test "a row has room for the sound with the most controls" {
   let scheduler = PatternScheduler(@port.key, tempo=@meter.Tempo(120.0), ctx~, sounds=[
     sound("a", 100.0),
   ])
-  let rows = scheduler.compiled.rows
-  rows[3].serials[2] = 5L
+  let row = scheduler.compiled.pools[0].notes[0]
+  row.serials[2] = 5L
   scheduler.compiled.set_pools(scheduler.compiled.pools)
-  assert_eq(rows[3].serials.length(), controls.length())
-  rows[3].fit(controls.length() + 7)
-  assert_eq(rows[3].serials.length(), controls.length() + 7)
-  assert_eq(rows[3].serials[2], 5L)
-  assert_eq(rows[3].serials[controls.length() + 6], 0L)
+  assert_eq(row.serials.length(), controls.length())
+  row.fit(controls.length() + 7)
+  assert_eq(row.serials.length(), controls.length() + 7)
+  assert_eq(row.serials[2], 5L)
+  assert_eq(row.serials[controls.length() + 6], 0L)
 }
 
 ///|

@@ -1,5 +1,5 @@
 ///|
-pub const DEPTH_LIMIT : Int32 = 64
+pub const DEPTH_LIMIT : Int32 = 256
 
 ///|
 pub const FINEST_GRID : Int64 = 10000000L

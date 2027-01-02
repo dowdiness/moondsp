@@ -454,7 +454,7 @@ The projection covers the quoted notation, not outer expression transforms,
 arrangements, or the accepted playback state.
 
 Projection has independent source/depth/node and query-work bounds, with at
-most 256 emitted events over a window of at most 16 cycles. Explicit chord
+most 2,048 emitted events over a window of at most 64 cycles. Explicit chord
 voices count individually toward the same event bound, which counts the events
 the projection query returns. Before querying, it checks the query cost the
 notation's pattern document carries for its zero-aligned, whole-cycle window

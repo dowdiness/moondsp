@@ -161,22 +161,26 @@ test "PatternExpr::can_loop enforces MAX_PERIOD boundary per layer" {
   let slow_37 = PatternExpr(
     Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(37)))),
   )
-  let slow_1024 = PatternExpr(
-    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1024)))),
+  let slow_longest = PatternExpr(
+    Combine(
+      Slow(bd, @pattern.TimeScale(@time.Rational(@pattern.MAX_PERIOD, 1L))),
+    ),
   )
-  let slow_1025 = PatternExpr(
-    Combine(Slow(bd, @pattern.TimeScale(@time.Rational::from_int(1025)))),
+  let slow_longer = PatternExpr(
+    Combine(
+      Slow(bd, @pattern.TimeScale(@time.Rational(@pattern.MAX_PERIOD + 1L, 1L))),
+    ),
   )
-  let ok_stack = PatternExpr(Combine(Stack([slow_33, slow_1024])))
-  let over_stack = PatternExpr(Combine(Stack([slow_33, slow_1025])))
+  let ok_stack = PatternExpr(Combine(Stack([slow_33, slow_longest])))
+  let over_stack = PatternExpr(Combine(Stack([slow_33, slow_longer])))
   let coprime_stack = PatternExpr(Combine(Stack([slow_33, slow_37])))
   let controlled_coprime = PatternExpr(
     Control(coprime_stack, Common(Gain), Leaf(Value(0.5))),
   )
-  let jux_over = PatternExpr(Jux(slow_1025, slow_33))
-  let jux_ok = PatternExpr(Jux(slow_33, slow_1024))
-  assert_true(slow_1024.can_loop())
-  assert_false(slow_1025.can_loop())
+  let jux_over = PatternExpr(Jux(slow_longer, slow_33))
+  let jux_ok = PatternExpr(Jux(slow_33, slow_longest))
+  assert_true(slow_longest.can_loop())
+  assert_false(slow_longer.can_loop())
   assert_true(ok_stack.can_loop())
   assert_false(over_stack.can_loop())
   assert_true(coprime_stack.can_loop())
@@ -218,7 +222,10 @@ test "PatternExpr::can_loop applies transforms per Stack layer and matches silen
   let silent_seq = PatternExpr(Combine(Sequence([silent, silent])))
   let slow_silent_seq = PatternExpr(
     Combine(
-      Slow(silent_seq, @pattern.TimeScale(@time.Rational::from_int(1025))),
+      Slow(
+        silent_seq,
+        @pattern.TimeScale(@time.Rational(@pattern.MAX_PERIOD + 1L, 1L)),
+      ),
     ),
   )
   assert_false(PatternExpr(Combine(Stack([bd, slow_silent_seq]))).can_loop())

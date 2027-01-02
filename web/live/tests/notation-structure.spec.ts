@@ -257,17 +257,21 @@ test("a boundary in <> moves by whole cycles and keeps how long the group lasts"
   expect(projectNotation("note", edited).span).toBe(projection.span);
   // A pointer between two cycles takes the nearer one.
   expect(apply(content, applied(moveBoundary(content, projection, c, 2.4)))).toBe("<C4@2 D4@2 E4>");
-  // A step holds at most 16 cycles, and the other keeps the rest.
+  // A step leaves at least one cycle to the other.
   const wide = "[<C4@14 D4@6>]*2";
   const wideProjection = projectNotation("note", wide);
   const [wideC] = leafNodes(wideProjection);
-  expect(boundaryInfo(wideProjection, wideC)).toMatchObject({ at: 14, of: 20, least: 4, most: 16 });
-  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 16)))).toBe("[<C4@16 D4@4>]*2");
-  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 4)))).toBe("[<C4@4 D4@16>]*2");
-  expect(moveBoundary(wide, wideProjection, wideC, 17)).toMatchObject({ ok: false });
-  const full = projectNotation("note", "[<C4@16 D4@16>]*2");
+  expect(boundaryInfo(wideProjection, wideC)).toMatchObject({ at: 14, of: 20, least: 1, most: 19 });
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 19)))).toBe("[<C4@19 D4@1>]*2");
+  expect(apply(wide, applied(moveBoundary(wide, wideProjection, wideC, 1)))).toBe("[<C4@1 D4@19>]*2");
+  expect(moveBoundary(wide, wideProjection, wideC, 20)).toMatchObject({ ok: false });
+  const full = projectNotation("note", "[<C4@32 D4@32>]*2");
   expect(full.error).toBeNull();
-  expect(boundaryInfo(full, leafNodes(full)[0])).toBeNull();
+  expect(boundaryInfo(full, leafNodes(full)[0])).toMatchObject({ at: 32, of: 64, least: 1, most: 63 });
+  // In shares too, a step that was already longer than 16 can change.
+  const long = "C4@100 D4@20";
+  const longProjection = projectNotation("note", long);
+  expect(apply(long, applied(moveBoundary(long, longProjection, leafNodes(longProjection)[0], 10)))).toBe("C4@3 D4@3");
   // Weights with a common divisor are cycles too, and are not reduced.
   const even = "<C4@2 D4@2>";
   const evenProjection = projectNotation("note", even);

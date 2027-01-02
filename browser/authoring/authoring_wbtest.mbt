@@ -209,7 +209,7 @@ test "explicit chord projection keeps all pitches on one complete source atom" {
 ///|
 test "rest probes share the projection event and expansion bounds" {
   let boundary = @json.parse(
-    project_notation(factory_catalog(), "note", "[~ 60]*128"),
+    project_notation(factory_catalog(), "note", "[~ 60]*1024"),
   )
   guard boundary is Object(fields) &&
     fields.get("error") == Some(Json::null()) &&
@@ -217,9 +217,9 @@ test "rest probes share the projection event and expansion bounds" {
     fields.get("rests") is Some(Array(rests)) else {
     fail("expected a projection at the combined event limit")
   }
-  assert_eq(events.length(), 128)
-  assert_eq(rests.length(), 128)
-  for content in ["[~ 60]*129", "[~*256 ~*256]*16"] {
+  assert_eq(events.length(), 1024)
+  assert_eq(rests.length(), 1024)
+  for content in ["[~ 60]*1025", "[~*256 ~*256]*16"] {
     let rejected = @json.parse(
       project_notation(factory_catalog(), "note", content),
     )

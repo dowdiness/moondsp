@@ -287,6 +287,9 @@ pub struct TimeBounds {
   grid : Int64
   /// It bounds the denominators that whole notes bring in, whatever the grid is.
   finest_division : Int64
+  /// The part of it from shifts that nothing divided since. Another shift that fits on the
+  /// same grid makes it no finer.
+  shifts : Int64
   /// How far from the cycle of the tick the clock of the node can be.
   farthest_cycle : Int64
 }
@@ -294,7 +297,7 @@ pub struct TimeBounds {
 ///|
 /// Those of the clock on which `grid` ticks are one cycle.
 pub fn TimeBounds::TimeBounds(grid : Int64) -> TimeBounds {
-  { grid, finest_division: 1L, farthest_cycle: 0L, }
+  { grid, finest_division: 1L, shifts: 1L, farthest_cycle: 0L, }
 }
 
 ///|
@@ -306,7 +309,7 @@ fn TimeBounds::divided(
   guard factor <= @core.FINEST_GRID / self.finest_division else {
     raise MagnitudeLimit(None)
   }
-  { ..self, finest_division: self.finest_division * factor, }
+  { ..self, finest_division: self.finest_division * factor, shifts: 1L, }
 }
 
 ///|
@@ -359,7 +362,8 @@ fn TimeBounds::shifted(
   num~ : Int64,
   den~ : Int64,
 ) -> TimeBounds raise CostError {
-  let divided = self.divided(den)
+  let finer = den / @clock_grid.gcd(self.shifts, den)
+  let divided = { ..self.divided(finer), shifts: self.shifts * finer, }
   let grid = common_grid(self.grid, den)
   let distance = num.abs()
   guard distance >= 0L else { raise MagnitudeLimit(None) }

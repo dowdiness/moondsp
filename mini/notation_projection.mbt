@@ -24,16 +24,16 @@ priv struct NotationProjectionNode {
 }
 
 ///|
-const NOTATION_PROJECTION_NODE_LIMIT : Int32 = 256
+const NOTATION_PROJECTION_NODE_LIMIT : Int32 = 2048
 
 ///|
-const NOTATION_PROJECTION_EVENT_LIMIT : Int32 = 256
+const NOTATION_PROJECTION_EVENT_LIMIT : Int32 = 2048
 
 ///|
-const NOTATION_PROJECTION_WORK_LIMIT : Double = 3500.0
+const NOTATION_PROJECTION_WORK_LIMIT : Double = 28000.0
 
 ///|
-const NOTATION_PROJECTION_CYCLE_LIMIT : Int32 = 16
+const NOTATION_PROJECTION_CYCLE_LIMIT : Int32 = 64
 
 ///|
 /// The source tree the editor draws, children before their parents.

@@ -12,7 +12,7 @@ pub struct Period {
 }
 
 ///|
-pub const MAX_PERIOD : Int64 = 1024L
+pub const MAX_PERIOD : Int64 = 10000000L
 
 ///|
 pub fn Period::Period(cycles : @time.Rational) -> Period raise InvalidPeriod {

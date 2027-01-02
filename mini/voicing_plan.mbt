@@ -1,13 +1,13 @@
 ///|
 /// Per-score voicing planning budgets.
-const MAX_SCORE_PLANS : Int32 = 32
+const MAX_SCORE_PLANS : Int32 = 1024
 
 ///|
-const MAX_SCORE_EVALUATIONS : Int32 = 16384
+const MAX_SCORE_EVALUATIONS : Int32 = 1048576
 
 ///|
 /// Upper bound on total expanded note steps produced by one `.arp(...)` call.
-const MAX_ARP_EXPANDED_STEPS : Int32 = 4096
+const MAX_ARP_EXPANDED_STEPS : Int32 = 65536
 
 ///|
 priv struct ScorePlanner {

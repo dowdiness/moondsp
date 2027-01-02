@@ -603,14 +603,14 @@ test "an effect goes on through a text with a mistake" {
 
 ///|
 test "what rings out counts among the reads of a block, and a refusal changes nothing" {
-  // 32 effects, and what is said to each is read in each block. One text of them fits.
-  let names = Array::makei(5, i => "let p\{i + 1} = stack(p\{i}, p\{i}); ").join(
+  // 64 effects, and what is said to each is read in each block. One text of them fits.
+  let names = Array::makei(6, i => "let p\{i + 1} = stack(p\{i}, p\{i}); ").join(
     "",
   )
   let steps = Array::makei(16, i => "0.\{100 + i}").join(" ")
-  let after = ".gain(\"\{steps}\")".repeat(12)
+  let after = ".gain(\"\{steps}\")".repeat(48)
   let text = time => {
-    "let p0 = note(\"c4\").s(\"held\").more(\{time})\{after}; \{names}p5"
+    "let p0 = note(\"c4\").s(\"held\").more(\{time})\{after}; \{names}p6"
   }
   let performance = Performance(text("1"))
   performance.cue().start()

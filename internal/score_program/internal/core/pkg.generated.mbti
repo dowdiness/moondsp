@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub const DEPTH_LIMIT : Int32 = 64
+pub const DEPTH_LIMIT : Int32 = 256
 
 pub const END_OUT_OF_RANGE : Int64 = -2
 
@@ -19,15 +19,15 @@ pub const FINEST_GRID : Int64 = 10000000
 
 pub const MAX_TIME : Int64 = 9223372036854775807
 
-pub const MEMBER_LIMIT : Int32 = 256
+pub const MEMBER_LIMIT : Int32 = 2048
 
-pub const NOTE_LIMIT : Int32 = 512
+pub const NOTE_LIMIT : Int32 = 4096
 
 pub const OPEN_END : Int64 = -1
 
-pub const PROGRAM_WORDS : Int32 = 24576
+pub const PROGRAM_WORDS : Int32 = 196608
 
-pub const READ_LIMIT : Int32 = 8192
+pub const READ_LIMIT : Int32 = 65536
 
 pub fn begin_block(Performance, Int64, @meter.Tempo, up_to? : @meter.BlockFrames) -> @meter.ClockStatus
 
@@ -52,6 +52,8 @@ pub fn copy_span(Span, to~ : Span) -> Unit
 pub fn current(Performance) -> Program?
 
 pub fn deepest_visit(ScoreQuery) -> Int32
+
+pub fn depth(Program) -> Int32
 
 pub fn detach(Performance) -> Unit
 
@@ -105,6 +107,8 @@ pub fn joint_ranks(RankCursor, RankCursor) -> Unit
 
 pub fn loop_predecessors(ScoreMatch) -> Predecessors?
 
+pub fn make_room(Performance, Program) -> Unit
+
 pub fn mark_sets(@layout.ScoreImage, @layout.RouteStep, ArrayView[@control.Control]) -> Bool
 
 pub fn matches_candidate(ScoreMatch, Program) -> Bool
@@ -112,6 +116,8 @@ pub fn matches_candidate(ScoreMatch, Program) -> Bool
 pub fn member_count(PartContent) -> Int32
 
 pub fn most_follower_reads(Program, Int32) -> Int32
+
+pub fn most_notes(Program) -> Int32
 
 pub fn next_member(Performance) -> Bool
 

@@ -486,8 +486,7 @@ const FADE_SECONDS : Double = 0.005
 const LEAVING_SECONDS : Double = 0.05
 
 ///|
-/// How many effects can ring out when their score is over, as many as a score can have, and
-/// how many sounds.
+/// How many effects can ring out when their score is over, and how many sounds.
 const RINGING_LIMIT : Int32 = 64
 
 ///|

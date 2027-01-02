@@ -87,7 +87,7 @@ function measureCapacity() {
     assert.equal(b.player_onset_count(), 128);
     b.player_onset_clear();
     const edit = performance.now();
-    assert.equal(player.compile('note("60").fast(100000)').outcome, 'problem');
+    assert.equal(player.compile('note("60").fast(1000000)').outcome, 'problem');
     const refused = performance.now();
     assert.ok(b.player_process());
     const done = performance.now();

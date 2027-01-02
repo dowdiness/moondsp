@@ -14,7 +14,7 @@ import {
 }
 
 // Values
-pub const CONSTRUCTION_LIMIT : Int32 = 16384
+pub const CONSTRUCTION_LIMIT : Int32 = 262144
 
 pub const DEFAULT_DELAY_DAMPING : Double = 0.35
 
@@ -30,11 +30,11 @@ pub const DEFAULT_MASTER_DRIVE : Double = 0.0
 
 pub const MAX_COST_STEPS : Int32 = 10
 
-pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+pub const MAX_EVENTS_PER_QUERY : Int32 = 2048
 
-pub const PLAYBACK_DEPTH_LIMIT : Int32 = 64
+pub const PLAYBACK_DEPTH_LIMIT : Int32 = 256
 
-pub const PLAYBACK_VISIT_LIMIT : Double = 3500.0
+pub const PLAYBACK_VISIT_LIMIT : Double = 28000.0
 
 pub const STEP_FACTOR : Double = 1.5
 
@@ -250,12 +250,12 @@ pub(all) enum ScoreLayout {
 }
 
 pub struct ScoreWriter {
-  words : FixedArray[Int32]
+  mut words : FixedArray[Int32]
   mut used : Int32
   said : Said
   // private fields
 }
-pub fn ScoreWriter::ScoreWriter(FixedArray[Int32], used? : Int32) -> Self
+pub fn ScoreWriter::ScoreWriter(FixedArray[Int32], used? : Int32, limit? : Int32) -> Self
 pub fn ScoreWriter::write_source_expressions(Self, ReadOnlyArray[@score.PatternExpr], SourceMap) -> Array[(Int32, @identity.ContentSeed)] raise SongProblem
 pub fn ScoreWriter::write_source_pattern_layout(Self, LocatedExpr, ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem
 pub fn ScoreWriter::write_source_timeline_layout(Self, @timeline.Timeline[LocatedExpr], ReadOnlyArray[@score.PatternExpr], SourceMap, info~ : SongInfo) -> Unit raise SongProblem

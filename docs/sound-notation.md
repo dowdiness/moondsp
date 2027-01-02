@@ -446,15 +446,15 @@ name of a ready part and replaces it below that line. `soften` can also stand
 - A sound plays 12 notes at once. One more takes the voice of an older one.
 - A text defines at most 33 sounds that a score can play, and a sound has at most
   41 inputs that the score can give a value.
-- A text has at most 65536 characters, its sounds and comments included.
-- The sounds of a text take at most 4096 steps to write out. Each number, name,
+- A text has at most 262,144 characters, its sounds and comments included.
+- The sounds of a text take at most 16,384 steps to write out. Each number, name,
   call and calculation is one, again each time its sound is used. A few lines that
   use each other in doubles would otherwise take for ever to read.
 - A time ago that a score can set is at most 2 seconds. There is no such limit after a phrase.
 - All times ago of a text add up to at most 348 seconds, which take 64 MB. One in a sound
   that notes play counts 12 times, as each of 12 notes keeps its own past. One after a phrase
   counts twice, for two ears. A `.comb` counts as 0.05 seconds ago. A `.delay` before an effect counts 4 seconds, and a `.room` 0.6.
-- At most 64 sounds stand after phrases, counted after the names of the score are written out.
+- At most 256 sounds stand after phrases, counted after the names of the score are written out.
 - Values are nested less than 128 deep, counted in the same way.
 
 ## From MoonBit

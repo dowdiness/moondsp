@@ -16,7 +16,7 @@ import {
 }
 
 // Values
-pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+pub const MAX_EVENTS_PER_QUERY : Int32 = 2048
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @palette.Catalog) -> PatternSlice raise CaptureError
 

@@ -420,25 +420,26 @@ fn signal_shape_code(shape : @score.SignalShape) -> Int32 {
 
 ///|
 /// Construction limit and saturating visit counter shared with `mini/`.
-pub const CONSTRUCTION_LIMIT : Int32 = 16384
+pub const CONSTRUCTION_LIMIT : Int32 = 262144
 
 ///|
-pub const MAX_EVENTS_PER_QUERY : Int32 = 256
+pub const MAX_EVENTS_PER_QUERY : Int32 = 2048
 
 ///|
 pub const PLAYBACK_DEPTH_LIMIT : Int32 = @build.DEPTH_LIMIT
 
 ///|
 /// How many nodes a block may visit to find its notes, and how often it may go through
-/// one again. Calculated from what one visit takes, both together are about a fifth of a
-/// block: docs/performance/2027-01-01-what-the-work-limit-counts.md.
-pub const PLAYBACK_VISIT_LIMIT : Double = 3500.0
+/// one again. That of a block at 1000 BPM is counted, which has 8 times as much as one at
+/// 125 BPM: docs/performance/2027-01-02-looser-limits.md.
+pub const PLAYBACK_VISIT_LIMIT : Double = 28000.0
 
 ///|
-const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 128
+const PLAYBACK_OCCURRENCE_LIMIT : Int32 = 1024
 
 ///|
-const PATTERN_EXPR_MAX_DEPTH : Int32 = 128
+/// How deep what is written calls itself. JavaScript gives up before 510.
+const PATTERN_EXPR_MAX_DEPTH : Int32 = 256
 
 ///|
 fn add_visits(total : Int32, added : Int32) -> Int32 {
