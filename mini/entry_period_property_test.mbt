@@ -45,7 +45,8 @@ test "the editor refuses what cannot loop, while inspection still works" {
       }
       let input = @mini.PlaybackInput::text(source)
       let inspected = Some(input.reader().events()) catch { _ => None }
-      (edited == Some(OverLimit(EntryPeriod))) == !loops && inspected is Some(_)
+      (edited == Some(OverLimit(Song(EntryPeriod)))) == !loops &&
+      inspected is Some(_)
     },
     max_success=300,
   )

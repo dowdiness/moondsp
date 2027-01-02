@@ -543,7 +543,7 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(
     match draft.check_playback_within(window) {
       Ok(_) => false
-      Err(diagnostic) => diagnostic.problem is OverLimit(Budget(_))
+      Err(diagnostic) => diagnostic.problem is OverLimit(Song(Budget(_)))
     },
   )
   // The player stays known while an edit leaves the text unparsable, so
@@ -553,7 +553,8 @@ test "Draft prepares notation that is only over a playback limit and refuses it 
   assert_true(draft.state().diagnostic() is Some(_))
   edit_draft(draft, end - 1, end - 1, ")")
   assert_true(
-    draft.state().diagnostic().map(d => d.problem) is Some(OverLimit(Budget(_))),
+    draft.state().diagnostic().map(d => d.problem)
+    is Some(OverLimit(Song(Budget(_)))),
   )
   // A Euclidean rhythm over 128 steps breaks a notation rule, so the Draft
   // refuses it before any player is known.
@@ -1002,8 +1003,10 @@ test "parse and parse_song refuse a text that is too long to read" {
   ) catch {
     problem => Err(problem)
   }
-  assert_true(pattern is Err(OverLimit(Budget({ budget: TextLength, .. }))))
-  assert_true(song is Err(OverLimit(Budget({ budget: TextLength, .. }))))
+  assert_true(
+    pattern is Err(OverLimit(Song(Budget({ budget: TextLength, .. })))),
+  )
+  assert_true(song is Err(OverLimit(Song(Budget({ budget: TextLength, .. })))))
 }
 
 ///|
@@ -1014,7 +1017,7 @@ test "a text that is too long keeps what is known of it, and reset does not" {
   edit_draft(draft, 0, 0, padding)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem)
-    is Some(OverLimit(Budget({ budget: TextLength, .. }))),
+    is Some(OverLimit(Song(Budget({ budget: TextLength, .. })))),
   )
   assert_true(draft.playback_input() is Err(_))
   assert_true(old.locate_in(draft) is Located({ start: 262150, .. }, _))

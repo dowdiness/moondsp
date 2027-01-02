@@ -26,8 +26,12 @@ pub(all) enum PlaybackBudget {
   SongParts
   /// Visits when lowering and measuring the score.
   Construction
-  /// Members and words of the compiled score.
+  /// Layers and chord notes, in each part that plays them.
+  Members
+  /// Words of the compiled score.
   CompiledSize
+  /// Words that are compared to find what an edit keeps.
+  Comparison
 }
 
 ///|
@@ -328,6 +332,38 @@ pub fn Spending::explain(self : Spending) -> BudgetUse {
   })
   let steps = ReadOnlyArray::from_array(telling_steps(steps, usage))
   { budget, usage, limit, window, heaviest, steps, }
+}
+
+///|
+/// What is left of a budget that is counted while it is spent, and so refuses before all
+/// is counted.
+priv struct Allowance {
+  budget : PlaybackBudget
+  limit : Int32
+  mut left : Int32
+}
+
+///|
+fn Allowance::Allowance(budget : PlaybackBudget, limit : Int32) -> Allowance {
+  { budget, limit, left: limit, }
+}
+
+///|
+/// `at` is where the text is that there is no more left for.
+fn Allowance::spend(
+  self : Allowance,
+  count : Int32,
+  at~ : Int32,
+) -> Unit raise SongProblem {
+  guard count <= self.left else {
+    raise OverLimit(Exhausted(self.budget, at~, limit=self.limit))
+  }
+  self.left -= count
+}
+
+///|
+fn Allowance::spent(self : Allowance) -> Int32 {
+  self.limit - self.left
 }
 
 ///|

@@ -11,7 +11,7 @@ fn over_limit(
   catalog~ : @palette.Catalog = with_effects,
 ) -> @song.BudgetUse raise {
   match Draft(text, catalog~).check_playback_within(block_window()) {
-    Err({ problem: OverLimit(Budget(over)), .. }) => over
+    Err({ problem: OverLimit(Song(Budget(over))), .. }) => over
     _ => fail("expected a refusal: \{text}")
   }
 }
@@ -68,7 +68,7 @@ test "each call counts what the score would spend if it ended there" {
     ),
   )
   assert_eq(over.figures(), "2189 of 2048")
-  assert_eq(OverLimit(Budget(over)).at(), Some(34))
+  assert_eq(OverLimit(Song(Budget(over))).at(), Some(34))
 }
 
 ///|
@@ -137,7 +137,7 @@ test "parts that sound together are the last step, in no one place" {
       #|["1:20 s(\"bd*2048\") 25", "- 96 parts played in one block 2377"]
     ),
   )
-  assert_true(OverLimit(Budget(over)).at() is None)
+  assert_true(OverLimit(Song(Budget(over))).at() is None)
 }
 
 ///|
@@ -205,7 +205,7 @@ test "prop: the way ends at the whole, and each step before it tells something" 
           .find_first(spending => spending.budget == budget)
           .unwrap()
           .explain()
-        Err({ problem: OverLimit(Budget(over)), .. }) => over
+        Err({ problem: OverLimit(Song(Budget(over))), .. }) => over
         Err({ problem: OverLimit(_), .. }) => return true
         Err(_) => return false
       }
@@ -262,7 +262,7 @@ test "the compiled count of notes has the steps of the text" {
 ///|
 /// Where a refusal of `text` starts, as the code from there on.
 fn refused_at(text : String) -> String raise {
-  guard! OverLimit(Budget(over_limit(text))).at() is Some(at)
+  guard! OverLimit(Song(Budget(over_limit(text)))).at() is Some(at)
   text[at:].to_owned()
 }
 
@@ -371,16 +371,19 @@ test "what stands before an effect is blamed by its own name" {
 
 ///|
 test "a page gets the place of every problem that has one" {
-  assert_eq(OverLimit(Exhausted(Construction, 17)).wire_json(), {
-    "kind": "over-limit",
-    "at": 17,
-    "message": "the score is over the limit for notation",
-  })
+  assert_eq(
+    OverLimit(Song(Exhausted(Construction, at=17, limit=1000))).wire_json(),
+    {
+      "kind": "over-limit",
+      "at": 17,
+      "message": "the score is over the limit for notation (more than 1000)",
+    },
+  )
   let text = "s(\"hh*64\").ply(256).fast(8).fast(2)"
-  guard! OverLimit(Budget(over_limit(text))).wire_json()
+  guard! OverLimit(Song(Budget(over_limit(text)))).wire_json()
     is { "kind": "over-limit", "at": Number(at, ..), .. }
   assert_eq(at, 10)
-  assert_true(OverLimit(EntryPeriod).wire_json() is { "at": Null, .. })
+  assert_true(OverLimit(Song(EntryPeriod)).wire_json() is { "at": Null, .. })
 }
 
 ///|

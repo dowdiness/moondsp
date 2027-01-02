@@ -1,8 +1,4 @@
 ///|
-/// How long a program may be, with all that only compares.
-pub const PROGRAM_WORDS : Int32 = 196608
-
-///|
 pub const MEMBER_LIMIT : Int32 = 2048
 
 ///|

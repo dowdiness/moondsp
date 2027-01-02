@@ -40,6 +40,6 @@ test "the deepest pattern of the library is written without filling the stack" {
       error => Err(error)
     }
     assert_eq(written is Ok(_), depth == 254)
-    assert_true(written is (Ok(_) | Err(OverLimit(Nesting(_)))))
+    assert_true(written is (Ok(_) | Err(OverLimit(Nesting(..)))))
   }
 }

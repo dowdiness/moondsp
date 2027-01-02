@@ -9,28 +9,6 @@ fn packed_id(words : FixedArray[Int32], at : Int32) -> String {
 }
 
 ///|
-fn test_calibrated_window() -> @pattern.QueryWindow {
-  @pattern.QueryWindow::from_span(@time.Rational(1L, 120L)).unwrap()
-}
-
-///|
-let test_pool_count : Int32 = 1 + @palette.standard_instruments.length()
-
-///|
-fn test_uniform_pools(
-  keys~ : ReadOnlyArray[@control.Control] = @control.Control::all(),
-  max_voices~ : Int32 = 1,
-) -> ReadOnlyArray[@compiled.PoolProfile] {
-  ReadOnlyArray::from_array(
-    [
-      for _ in 0..<test_pool_count => {
-        @compiled.PoolProfile(keys~, max_voices~, has_body=false)
-      }
-    ],
-  )
-}
-
-///|
 test "format_bound_number preserves non-finite and extreme doubles" {
   let nan = 0.0 / 0.0
   assert_eq(format_bound_number(nan), nan.to_string())
@@ -87,7 +65,10 @@ test "logical overlay width is bounded before reading shared operands" {
     graph.members.push((0, root))
     let result = Ok(graph.write_index(writer, 42)) catch { e => Err(e) }
     if extra > 0 {
-      assert_eq(result, Err(OverLimit(Exhausted(Construction, 42))))
+      assert_eq(
+        result,
+        Err(OverLimit(Exhausted(Construction, at=42, limit=CONSTRUCTION_LIMIT))),
+      )
       assert_eq(writer.used, 1)
     } else {
       assert_true(result is Ok(_))
@@ -119,7 +100,10 @@ test "a shared route costs one table per fork, not one binding per leaf" {
       e => Err(e)
     }
     if capacity < 18 {
-      assert_eq(result, Err(OverLimit(Exhausted(CompiledSize, 42))))
+      assert_eq(
+        result,
+        Err(OverLimit(Exhausted(CompiledSize, at=42, limit=capacity))),
+      )
       continue
     }
     assert_eq(result, Ok(()))
@@ -180,7 +164,7 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
         at: 0,
         used: song.used,
         parts: costs,
-        comparison: 0,
+        comparison: Allowance(Comparison, SCORE_COMPARE_WORDS),
         origins: OriginTable::Programmatic(section_names=[]),
         member_origins: [],
         effects: { written: [], sections: [], },
@@ -222,67 +206,31 @@ test "sealed peaks equal direct interval intersections across multiple wraps" {
 }
 
 ///|
-test "sealing checks final image capacity including follower maxima" {
-  let song = from_pattern(@score.note(60.0))
-  let window = test_calibrated_window()
-  let ticks = 240000L * 48000L
-  let prefix = song.used
-  for delta in [-1, 0, 1] {
-    let used = @build.PROGRAM_WORDS - 9 - test_pool_count + delta
-    let words = FixedArray::make(@build.PROGRAM_WORDS, 0)
-    for i in 0..<prefix {
-      words[i] = song.words[i]
-    }
-    words[used - 1] = song.words[prefix - 1]
-    let audit : ScoreAudit = {
-      catalog: @palette.Catalog::standard(),
-      analyzer: cost_analyzer(words),
-      at: 17,
-      used,
-      parts: [],
-      comparison: 0,
-      origins: OriginTable::Programmatic(section_names=[]),
-      member_origins: [],
-      effects: { written: [], sections: [], },
-    }
-    assert_true(audit.measure(window, ticks, LivePlayback))
-    let result = Ok(
-      audit.seal(window, ticks, test_uniform_pools(keys=[Gain]), LivePlayback),
-    ) catch {
-      e => Err(e)
-    }
-    if delta > 0 {
-      assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 17))))
-    } else {
-      let finished = result.unwrap()
-      assert_eq(
-        @read.word_count(finished.program),
-        @build.PROGRAM_WORDS + delta,
-      )
-      assert_eq(
-        @read.most_follower_reads(finished.program, test_pool_count - 1),
-        0,
-      )
-    }
+test "an allowance is spent to the last, and a refusal spends nothing" {
+  let allowance = Allowance(Comparison, 10)
+  allowance.spend(3, at=1)
+  for count in [8, 0x7fff_ffff] {
+    let refused = Ok(allowance.spend(count, at=12)) catch { e => Err(e) }
+    assert_eq(refused, Err(OverLimit(Exhausted(Comparison, at=12, limit=10))))
+    assert_eq(allowance.spent(), 3)
   }
+  allowance.spend(7, at=1)
+  assert_eq(allowance.spent(), 10)
 }
 
 ///|
-test "comparison word limit is inclusive" {
-  let song = from_pattern(@score.note(60.0))
-  for delta in [-1, 0, 1] {
-    let audit : ScoreAudit = {
-      catalog: @palette.Catalog::standard(),
-      analyzer: cost_analyzer(song.words),
-      at: 12,
-      used: song.used,
-      parts: [],
-      comparison: SCORE_COMPARE_WORDS - 7,
-      origins: OriginTable::Programmatic(section_names=[]),
-      member_origins: [],
-      effects: { written: [], sections: [], },
+test "a programmatic score that is too deep is refused with the limit" {
+  fn nested(depth : Int32) -> @score.Pattern {
+    let mut pattern = @score.note(60.0)
+    for _ in 0..<depth {
+      pattern = @score.sequence([pattern, @score.note(61.0)])
     }
-    let fit = Ok(audit.compare_words(7 + delta)) catch { e => Err(e) }
-    assert_eq(fit is Ok(_), delta <= 0)
+    pattern
   }
+  let refused = Ok(from_pattern(nested(PATTERN_EXPR_MAX_DEPTH + 1))) catch {
+    e => Err(e)
+  }
+  guard! refused is Err(problem)
+  assert_eq(problem, OverLimit(Nesting(limit=256)))
+  assert_eq(problem.message(), "source exceeds nesting depth 256")
 }

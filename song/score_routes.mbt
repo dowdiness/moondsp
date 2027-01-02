@@ -243,7 +243,7 @@ fn ScoreWriter::write_routes(
       by : @layout.ClockStands,
     ) -> @layout.ClockStep raise SongProblem {
       guard depth < PLAYBACK_DEPTH_LIMIT else {
-        raise OverLimit(Nesting(PLAYBACK_DEPTH_LIMIT))
+        raise OverLimit(Nesting(limit=PLAYBACK_DEPTH_LIMIT))
       }
       ClockStep(self.append(@layout.clock_words(by, outward=clock), at))
     }

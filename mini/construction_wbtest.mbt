@@ -19,7 +19,17 @@ test "expansion counts each use independently of unused storage" {
       ignore(parser.resolve_material())
       for delta in [-1, 0, 1] {
         let expected = if delta < 0 {
-          Err(OverLimit(Exhausted(Construction, defs.length())))
+          Err(
+            OverLimit(
+              Song(
+                Exhausted(
+                  Construction,
+                  at=defs.length(),
+                  limit=expanded + delta,
+                ),
+              ),
+            ),
+          )
         } else {
           Ok(())
         }
@@ -50,7 +60,7 @@ test "construction saturates without expanding unused bindings" {
   let used = parse_source(defs + "a70", catalog~)
   assert_true(
     (Ok(used.construction.require_compilable()) catch { e => Err(e) })
-    is Err(OverLimit(Exhausted(Construction, at))) &&
+    is Err(OverLimit(Song(Exhausted(Construction, at~, ..)))) &&
     at == defs.length(),
   )
 }
@@ -70,7 +80,9 @@ test "shared construction allowance covers layers and sections in source order" 
     ] {
     let text = prefix + body + suffix
     let expected = SourceProblem::OverLimit(
-      Exhausted(Construction, prefix.length()),
+      Song(
+        Exhausted(Construction, at=prefix.length(), limit=CONSTRUCTION_LIMIT),
+      ),
     )
     let input = PlaybackInput::text(text)
     let draft = Draft(text)
@@ -181,8 +193,8 @@ test "names of names of names are refused before they exhaust the stack" {
   }
   // `silence()`, `z` and `a0`, each name after that, and the last use.
   assert_true(chain("", 509) is Ok(_))
-  assert_true(chain("", 510) is Err(OverLimit(Nesting(512))))
+  assert_true(chain("", 510) is Err(OverLimit(Song(Nesting(limit=512)))))
   // A name and a stack for each.
   assert_true(chain("+z", 250) is Ok(_))
-  assert_true(chain("+z", 3000) is Err(OverLimit(Nesting(512))))
+  assert_true(chain("+z", 3000) is Err(OverLimit(Song(Nesting(limit=512)))))
 }

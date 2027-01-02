@@ -179,7 +179,7 @@ fn Parser::parse_syntax_expr(
   depth~ : Int32 = 0,
 ) -> MiniExpr raise SourceProblem {
   guard depth < SYNTAX_NESTING_LIMIT else {
-    raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
+    raise OverLimit(Song(Nesting(limit=SYNTAX_NESTING_LIMIT)))
   }
   let start = self.pos
   let first = self.parse_syntax_chain(depth)
@@ -233,7 +233,7 @@ fn Parser::parse_syntax_chain(
     self.skip_whitespace()
     chain_depth += 1
     guard chain_depth < SYNTAX_NESTING_LIMIT else {
-      raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
+      raise OverLimit(Song(Nesting(limit=SYNTAX_NESTING_LIMIT)))
     }
     let node = self.parse_method(expr, dot, chain_depth)
     expr = { span: { start, end: self.pos, }, node, }
@@ -578,7 +578,7 @@ fn Parser::parse_transform_chain(
   while true {
     chain_depth += 1
     guard chain_depth < SYNTAX_NESTING_LIMIT else {
-      raise OverLimit(Nesting(SYNTAX_NESTING_LIMIT))
+      raise OverLimit(Song(Nesting(limit=SYNTAX_NESTING_LIMIT)))
     }
     let step_start = self.pos
     let name = self.read_ident()

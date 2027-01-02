@@ -4,17 +4,22 @@ fn semantic_atom_name(kind : String, value : String) -> String {
 }
 
 ///|
+/// Go to one more place of a score, `depth` deep.
+fn visit(visits : Allowance, depth : Int32) -> Unit raise SongProblem {
+  guard depth <= PATTERN_EXPR_MAX_DEPTH else {
+    raise OverLimit(Nesting(limit=PATTERN_EXPR_MAX_DEPTH))
+  }
+  visits.spend(1, at=0)
+}
+
+///|
 fn[L] validate_pattern_tree(
   tree : @score.PatternTree[L],
   validate_leaf : (L) -> Unit raise SongProblem,
-  visits : Ref[Int32],
+  visits : Allowance,
   depth : Int32,
 ) -> Unit raise SongProblem {
-  guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
-  visits.val = add_visits(visits.val, 1)
-  guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(Exhausted(Construction, 0))
-  }
+  visit(visits, depth)
   match tree {
     Leaf(leaf) => validate_leaf(leaf)
     Combine(structure) =>
@@ -81,14 +86,10 @@ fn require_issued(
 fn validate_pattern_expr(
   expr : @score.PatternExpr,
   catalog : @palette.Catalog,
-  visits : Ref[Int32],
+  visits : Allowance,
   depth : Int32,
 ) -> Unit raise SongProblem {
-  guard depth <= PATTERN_EXPR_MAX_DEPTH else { raise OverLimit(Nesting(0)) }
-  visits.val = add_visits(visits.val, 1)
-  guard visits.val <= CONSTRUCTION_LIMIT else {
-    raise OverLimit(Exhausted(Construction, 0))
-  }
+  visit(visits, depth)
   fn visit_child(child : @score.PatternExpr) -> Unit raise SongProblem {
     validate_pattern_expr(child, catalog, visits, depth + 1)
   }

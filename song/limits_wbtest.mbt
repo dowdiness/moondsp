@@ -3,7 +3,7 @@ test "what has no room is not half written" {
   let writer = ScoreWriter(FixedArray::make(3, 77))
   assert_eq(writer.append([1, 2], 0), 0)
   let result = Ok(writer.append([3, 4], 42)) catch { e => Err(e) }
-  assert_true(result is Err(OverLimit(Exhausted(CompiledSize, 42))))
+  assert_true(result is Err(OverLimit(Exhausted(CompiledSize, at=42, limit=3))))
   assert_eq(writer.used, 2)
   assert_eq(writer.words[2], 77)
 }

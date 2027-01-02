@@ -1497,6 +1497,9 @@ wraps. Each query uses only the most recently accepted program.
 | Euclidean rhythm | 128 steps |
 | Arrangement | 1,024 occurrences, including fills |
 | Placed members | 2,048 per incoming score, including future occurrences |
+| Compiled score | 131,072 words |
+| Lowering and measuring | 262,144 visits each |
+| Matching an edit | 524,288 words that are compared |
 | Events | 2,048 per block query |
 | Finding notes | 28,000 lookups and 28,000 steps, 4,096 note copies |
 | Control evaluation | 65,536 units shared by onset reads and reserved follower costs |

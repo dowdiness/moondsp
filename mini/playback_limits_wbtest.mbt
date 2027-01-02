@@ -41,7 +41,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
   let long_chain = "note(\"60" + Array::make(1000, "*1").join("") + "\")"
   assert_true(
     parse_play_source(long_chain, query_window=window)
-    is Err(OverLimit(Nesting(128))),
+    is Err(OverLimit(Song(Nesting(limit=128)))),
   )
   // A rhythm without pulses silences the step, masking large inner multipliers.
   let masked = "note(\"60" + Array::make(8, "*1000000000").join("") + "(0,1)\")"
@@ -52,7 +52,7 @@ test "bounded parser nesting, silent rhythm masking, and comment safety" {
     Array::make(2000, ")").join("")
   let parser = Parser(deep_parens, catalog=@palette.Catalog::standard())
   let rejected = try parser.parse_syntax_expr() catch {
-    problem => problem == OverLimit(Nesting(128))
+    problem => problem == OverLimit(Song(Nesting(limit=128)))
   } noraise {
     _ => false
   }
@@ -164,7 +164,7 @@ test "exponential alias DAG is rejected before lowering" {
       dag.to_string(),
       query_window=@pattern.QueryWindow::from_span(@time.Rational(1L, 90L)).unwrap(),
     )
-    is Err(OverLimit(Budget(_))),
+    is Err(OverLimit(Song(Budget(_)))),
   )
 }
 
@@ -176,7 +176,7 @@ test "MergeControl admission rejects provider magnitude overflow and lowers chai
       "note(\"~ 60\").gain(\"[0.5 0.5]/1073741824/1073741824/16\")",
       query_window=window,
     )
-    is Err(OverLimit(Budget(_))),
+    is Err(OverLimit(Song(Budget(_)))),
   )
   let chained = "note(\"60\")" + Array::make(25, ".gain(0.5)").join("")
   let playable = parse_play_source(chained, query_window=window).unwrap()
@@ -197,7 +197,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   let window = calibrated_window()
   // Events budget.
   guard parse_play_source("s(\"bd*80000\")", query_window=window)
-    is Err(OverLimit(Budget(event_detail)) as event_problem) else {
+    is Err(OverLimit(Song(Budget(event_detail))) as event_problem) else {
     fail("expected PatternBudget for dense pattern")
   }
   assert_eq(event_detail.budget, EventsPerBlock)
@@ -222,7 +222,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
   }
   chain <+ "a239"
   guard parse_play_source(chain.to_string(), query_window=window)
-    is Err(OverLimit(Budget(depth_detail)) as depth_problem) else {
+    is Err(OverLimit(Song(Budget(depth_detail))) as depth_problem) else {
     fail("expected PatternBudget for deep chain")
   }
   assert_eq(depth_detail.budget, QueryDepth)
@@ -241,7 +241,7 @@ test "single-pattern expansion refusals report metric, measured value, and limit
       "note(\"60\").every(2, slow(999999937))",
       query_window=window,
     )
-    is Err(OverLimit(Budget(mag_detail)) as mag_problem) else {
+    is Err(OverLimit(Song(Budget(mag_detail))) as mag_problem) else {
     fail("expected PatternBudget for magnitude overflow")
   }
   assert_eq(mag_detail.budget, TimePrecision)
@@ -275,7 +275,8 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
     parts.map(part => part.replace(old=")", new=",0)")).join(",") +
     ")"
   assert_true(
-    parse_play_source(layered, query_window=window) is Err(OverLimit(Budget(_))),
+    parse_play_source(layered, query_window=window)
+    is Err(OverLimit(Song(Budget(_)))),
   )
   guard draft.edit(
       EditTransaction(base=draft.state().version(), edits=[
@@ -288,7 +289,7 @@ test "sequential song sections are admitted while overlapping ones reject in Dra
   guard state.diagnostic() is Some(diagnostic) else {
     fail("expected admission diagnostic")
   }
-  assert_true(diagnostic.problem is OverLimit(Budget(_)))
+  assert_true(diagnostic.problem is OverLimit(Song(Budget(_))))
   assert_true(draft.playback_input() is Err(_))
 
   // A Draft that learns its player later reports the same at the same version.
@@ -363,7 +364,7 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   let twelve_primes = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41]
   assert_true(
     parse_play_source(coprime_song_source(twelve_primes), query_window=window)
-    is Err(OverLimit(Budget({ budget: TimePrecision, .. }))),
+    is Err(OverLimit(Song(Budget({ budget: TimePrecision, .. })))),
   )
   // 16 coprime sections overflow Int64 during Song construction itself.
   let sixteen_primes = [
@@ -371,7 +372,7 @@ test "coprime section lengths whose denominator LCM exceeds magnitude limit are 
   ]
   assert_true(
     parse_play_source(coprime_song_source(sixteen_primes), query_window=window)
-    is Err(OverLimit(Budget({ budget: TimePrecision, .. }))),
+    is Err(OverLimit(Song(Budget({ budget: TimePrecision, .. })))),
   )
   // Modest coprime sections within budget are admitted.
   assert_true(
@@ -391,7 +392,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   )
   let source = "song(section(\"intro\", 4, s(\"bd ~ sd ~\")), section(\"drift\", 4, s(\"hh*32\")), section(\"aurora\", 4, s(\"bd*4096\")), part(\"p1\", \"intro\", 0), part(\"p2\", \"drift\", 0), \{aurora_parts})"
   guard parse_play_source(source, query_window=window)
-    is Err(OverLimit(Budget(detail)) as problem) else {
+    is Err(OverLimit(Song(Budget(detail))) as problem) else {
     fail("expected ArrangementBudget for multi-section song")
   }
   assert_eq(detail.heaviest[0].source, Section(name="aurora"))
@@ -411,7 +412,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   // A single section or fill exceeding a block names that section.
   let heavy_section = "song(section(\"intro\", 4, s(\"bd\")), section(\"solo\", 4, s(\"bd*80000\")), part(\"p1\", \"intro\"), part(\"p2\", \"solo\"))"
   guard parse_play_source(heavy_section, query_window=window)
-    is Err(OverLimit(Budget(solo_detail)) as solo_problem) else {
+    is Err(OverLimit(Song(Budget(solo_detail))) as solo_problem) else {
     fail("expected PatternBudget for oversized section")
   }
   assert_eq(solo_detail.heaviest[0].source, Section(name="solo"))
@@ -422,7 +423,7 @@ test "multi-section song expansion refusal names the heaviest section and bound"
   )
   let fill_song = "song(section(\"a\", 4, s(\"bd\")), section(\"fill.heavy\", 2, s(\"bd*80000\")), part(\"p1\", \"a\", 0), part(\"p2\", \"a\", 8), fill(\"gap\", \"fill.heavy\"))"
   guard parse_play_source(fill_song, query_window=window)
-    is Err(OverLimit(Budget(fill_detail))) else {
+    is Err(OverLimit(Song(Budget(fill_detail)))) else {
     fail("expected PatternBudget for oversized fill section")
   }
   assert_eq(fill_detail.heaviest[0].source, Section(name="fill.heavy"))
@@ -431,8 +432,14 @@ test "multi-section song expansion refusal names the heaviest section and bound"
 ///|
 test "a refusal shows a figure that is not a number, or too large for one" {
   let nan_problem = SourceProblem::OverLimit(
-    Budget(
-      BudgetUse(budget=EventsPerBlock, usage=Measured(0.0 / 0.0), limit=2048.0),
+    Song(
+      Budget(
+        BudgetUse(
+          budget=EventsPerBlock,
+          usage=Measured(0.0 / 0.0),
+          limit=2048.0,
+        ),
+      ),
     ),
   )
   assert_true(nan_problem.message().contains("NaN"))
@@ -485,7 +492,7 @@ test "realistic multi-layer song is admitted and laps shorter than a block share
       short_once.replace(old="1024", new="65536") + ".repeat()",
       query_window=calibrated_window(),
     )
-    is Err(OverLimit(Budget(_))),
+    is Err(OverLimit(Song(Budget(_)))),
   )
 }
 
@@ -498,7 +505,7 @@ test "arrangement admission reports overflow and rejects rational arithmetic ove
       "song(section(\"a\", 1/9000000, s(\"bd\")), part(\"p\", \"a\")).repeat()",
       query_window=long_window,
     )
-    is Err(OverLimit(Budget(detail))) else {
+    is Err(OverLimit(Song(Budget(detail)))) else {
     fail("expected a playback budget refusal")
   }
   assert_eq(detail.usage, Overflow)
@@ -513,7 +520,7 @@ test "arrangement admission reports overflow and rejects rational arithmetic ove
   let fractional_song = "song(section(\"a\", 1/3, s(\"bd\")), section(\"b\", 1/3, s(\"sd\")), part(\"p1\", \"a\"), part(\"p2\", \"b\"))"
   assert_true(
     parse_play_source(fractional_song, query_window=overflow_window)
-    is Err(OverLimit(Budget({ budget: TimePrecision, .. }))),
+    is Err(OverLimit(Song(Budget({ budget: TimePrecision, .. })))),
   )
 }
 
@@ -541,7 +548,7 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let melody = note("C4@4 D4@4 E4@4 F4@4").slow(8).fast(1.37).fast(100000);
     #|song(section("glitch_bloom", 8, beat + melody), part("p1", "glitch_bloom"))
   guard parse_play_source(stacked_section, query_window=window)
-    is Err(OverLimit(Budget(detail)) as problem) else {
+    is Err(OverLimit(Song(Budget(detail))) as problem) else {
     fail("expected PatternBudget for over-precision melody layer")
   }
   assert_eq(detail.budget, TimePrecision)
@@ -564,7 +571,7 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let mix = (beat + melody).gain(0.8);
     #|song(section("glitch_bloom", 8, mix), part("p1", "glitch_bloom"))
   guard parse_play_source(wrapped_mix, query_window=window)
-    is Err(OverLimit(Budget(mix_detail))) else {
+    is Err(OverLimit(Song(Budget(mix_detail)))) else {
     fail("expected PatternBudget for wrapped mix")
   }
   assert_eq(
@@ -579,7 +586,7 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let melody = motif.slow(8).fast(10000000);
     #|song(section("glitch_bloom", 8, beat + melody), part("p1", "glitch_bloom"))
   guard parse_play_source(transformed_motif, query_window=window)
-    is Err(OverLimit(Budget(motif_detail))) else {
+    is Err(OverLimit(Song(Budget(motif_detail)))) else {
     fail("expected PatternBudget for transformed motif")
   }
   assert_eq(
@@ -592,7 +599,7 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|$: s("bd ~ sd ~")
     #|$: note("C4/1000000000/1000000000")
   guard parse_play_source(unnamed_stack, query_window=window)
-    is Err(OverLimit(Budget(stack_detail)) as stack_problem) else {
+    is Err(OverLimit(Song(Budget(stack_detail))) as stack_problem) else {
     fail("expected PatternBudget for unnamed stack")
   }
   assert_eq(
@@ -610,7 +617,7 @@ test "time-precision and expansion refusals identify the offending layer" {
       "chord(\"Cmaj7\").slow(100000000)",
       query_window=window,
     )
-    is Err(OverLimit(Budget(chord_detail))) else {
+    is Err(OverLimit(Song(Budget(chord_detail)))) else {
     fail("expected PatternBudget for standalone chord")
   }
   assert_true(chord_detail.heaviest.is_empty())
@@ -619,7 +626,7 @@ test "time-precision and expansion refusals identify the offending layer" {
     #|let pad = chord("Cmaj7").slow(100000000);
     #|beat + pad
   guard parse_play_source(named_chord, query_window=window)
-    is Err(OverLimit(Budget(pad_detail))) else {
+    is Err(OverLimit(Song(Budget(pad_detail)))) else {
     fail("expected PatternBudget for named chord layer")
   }
   assert_eq(
@@ -689,7 +696,7 @@ test "ScoreAudit::seal catches single-score BlockReads with onset plus follower 
   ) catch {
     e => Err(e)
   }
-  guard outcome is Err(OverLimit(Budget(detail)) as problem) else {
+  guard outcome is Err(OverLimit(Song(Budget(detail))) as problem) else {
     fail("expected BudgetUse(BlockReads) from ScoreAudit::seal")
   }
   assert_eq(detail.budget, BlockReads)
@@ -716,7 +723,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   ) catch {
     problem => Err(problem)
   }
-  guard chord_result is Err(OverLimit(Budget(chord_detail))) else {
+  guard chord_result is Err(OverLimit(Song(Budget(chord_detail)))) else {
     fail("expected PlaybackBudget for standalone chord via parse")
   }
   assert_true(chord_detail.heaviest.is_empty())
@@ -731,7 +738,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   ) catch {
     problem => Err(problem)
   }
-  guard pad_result is Err(OverLimit(Budget(pad_detail))) else {
+  guard pad_result is Err(OverLimit(Song(Budget(pad_detail)))) else {
     fail("expected PlaybackBudget for named chord via parse")
   }
   assert_eq(
@@ -745,7 +752,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   ) catch {
     problem => Err(problem)
   }
-  guard stack_result is Err(OverLimit(Budget(stack_detail))) else {
+  guard stack_result is Err(OverLimit(Song(Budget(stack_detail)))) else {
     fail("expected PlaybackBudget for anonymous stack via parse")
   }
   assert_eq(
@@ -763,7 +770,7 @@ test "parse and parse_song attribute lowerability failures via PatternExpr::quer
   ) catch {
     problem => Err(problem)
   }
-  guard song_result is Err(OverLimit(Budget(song_detail))) else {
+  guard song_result is Err(OverLimit(Song(Budget(song_detail)))) else {
     fail("expected PlaybackBudget for named chord via parse_song")
   }
   assert_eq(
@@ -789,7 +796,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   ) catch {
     problem => Err(problem)
   }
-  guard parse_result is Err(OverLimit(Budget(parse_detail))) else {
+  guard parse_result is Err(OverLimit(Song(Budget(parse_detail)))) else {
     fail("expected PlaybackBudget for deep chained parse")
   }
   assert_eq(parse_detail.budget, QueryDepth)
@@ -803,7 +810,7 @@ test "parse and parse_song reject deep chained expressions with QueryDepth inste
   ) catch {
     problem => Err(problem)
   }
-  guard song_result is Err(OverLimit(Budget(song_detail))) else {
+  guard song_result is Err(OverLimit(Song(Budget(song_detail)))) else {
     fail("expected PlaybackBudget for deep chained parse_song")
   }
   assert_eq(song_detail.budget, QueryDepth)
@@ -845,7 +852,7 @@ test "a budget error comes at once when every method doubles the work" {
         ignore(parse(text))
         false
       } catch {
-        OverLimit(Budget(_)) => true
+        OverLimit(Song(Budget(_))) => true
         _ => false
       }
       assert_true(refused, msg=text)
@@ -890,7 +897,7 @@ test "loopCycle admission separates denominator scaling and nested loop resets f
       "note(\"C4\").loopCycle(2147483647)", "note(\"C4\").loopCycle(4096).slow(4096)",
     ] {
     guard Draft(rejected).check_playback_within(window) is Err(diagnostic) &&
-      diagnostic.problem is OverLimit(Budget(detail)) else {
+      diagnostic.problem is OverLimit(Song(Budget(detail))) else {
       fail("expected TimePrecision refusal for " + rejected)
     }
     assert_eq(detail.budget, TimePrecision)
@@ -910,7 +917,7 @@ test "refusing 24 distinct every(2, fast(p)) factors with a non-zero window stay
   }
   let window = @pattern.QueryWindow::from_span(@time.Rational(2L, 45L)).unwrap()
   guard Draft(buf.to_string()).check_playback_within(window) is Err(diagnostic) &&
-    diagnostic.problem is OverLimit(Budget(_)) else {
+    diagnostic.problem is OverLimit(Song(Budget(_))) else {
     fail("expected Budget refusal for 24 distinct every(2, fast(p)) factors")
   }
 }
@@ -932,7 +939,8 @@ fn two_pad_sections(first : Int32, second : Int32) -> String {
 ///|
 fn block_read_refusal(text : String) -> @song.BudgetUse raise {
   try finish_score(PlaybackInput::text(text)) catch {
-    SourceProblem::OverLimit(Budget({ budget: BlockReads, .. } as over)) => over
+    SourceProblem::OverLimit(Song(Budget({ budget: BlockReads, .. } as over))) =>
+      over
     error => raise error
   } noraise {
     score => fail("not refused: \{score.cost.reads}")
@@ -991,9 +999,11 @@ test "a pattern that doubles again and again is refused by its text" {
       Ok(_) => fail("expected it to be too much: \{leaf}")
     }
   }
-  guard problem_of("note(\"60\")") is OverLimit(Budget(detail)) else {
+  guard problem_of("note(\"60\")") is OverLimit(Song(Budget(detail))) else {
     fail("expected too many notes at once")
   }
   assert_eq(detail.budget, EventsPerBlock)
-  assert_true(problem_of("silence()") is OverLimit(Exhausted(Construction, _)))
+  assert_true(
+    problem_of("silence()") is OverLimit(Song(Exhausted(Construction, ..))),
+  )
 }

@@ -207,7 +207,7 @@ fn Parser::append_expression(
     depth = depth.max(self.expressions[child.0].depth + 1)
   })
   guard depth <= EXPRESSION_NESTING_LIMIT else {
-    raise OverLimit(Nesting(EXPRESSION_NESTING_LIMIT))
+    raise OverLimit(Song(Nesting(limit=EXPRESSION_NESTING_LIMIT)))
   }
   let visits = self.expanded_visits(node)
   let id = ExprId(self.expressions.length())

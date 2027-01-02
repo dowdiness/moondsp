@@ -87,8 +87,8 @@ the limit on, the report also shows how each call along the heaviest single patt
 changes the count, and how to make room.
 
 A limit counts what the score spends in its most demanding audio block, but
-`text`, `parts`, `notation` and `compiled size` count the whole score. Some
-rules have no share to report, such as a pattern that repeats only after more
+`text`, `parts`, `notation`, `layers`, `compiled size` and `edit matching` count
+the whole score. Some rules have no share to report, such as a pattern that repeats only after more
 than 1024 cycles.
 
 The rest is measured from playing the score.
@@ -99,7 +99,7 @@ A song of 40 cycles at 84 bpm.
 
 It can be played live. The nearest limit is nesting, at 7% (18 of 256), in cycles 36..40.
   The largest share comes from keys in fade (line 6).
-  Under 10%: notes at once, note copies, compiled size, pattern lookups, pattern steps, parts, text, notation, control reads, time precision.
+  Under 10%: notes at once, note copies, layers, compiled size, pattern lookups, pattern steps, parts, text, notation, control reads, edit matching, time precision.
 
 Played once, it lasts 114.3 s.
 The sound peaks at -15.1 dB and never clips.
@@ -150,7 +150,7 @@ A song of 2 cycles at 120 bpm.
 
 It can be played live. The nearest limit is nesting, at 4% (12 of 256), in cycles 1..2.
   The largest share comes from keys in b (line 2).
-  Under 10%: notes at once, parts, note copies, compiled size, pattern lookups, text, pattern steps, notation, control reads, time precision.
+  Under 10%: notes at once, parts, note copies, compiled size, layers, pattern lookups, text, pattern steps, notation, control reads, edit matching, time precision.
 
 Played once, it lasts 4.8 s, including 0.8 s of ringing.
 The sound peaks at -14.3 dB and never clips.
@@ -182,7 +182,7 @@ A pattern at 120 bpm that repeats every cycle.
 Warning at 1:16: gain 1.5 is above unity (1) and may clip
 
 It can be played live. The nearest limit is nesting, at 2% (7 of 256).
-  Under 10%: compiled size, notes at once, note copies, pattern lookups, pattern steps, notation, text, control reads, time precision, parts.
+  Under 10%: compiled size, notes at once, note copies, layers, pattern lookups, pattern steps, edit matching, text, notation, control reads, time precision, parts.
 
 Played once, it lasts 2.0 s.
 The sound peaks at -9.2 dB and never clips.

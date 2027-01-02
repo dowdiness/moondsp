@@ -258,11 +258,11 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
 
       assert_true(
         (Ok(@mini.parse(pattern_source)) catch { e => Err(e) })
-        is Err(OverLimit(Budget(_))),
+        is Err(OverLimit(Song(Budget(_)))),
       )
       assert_true(
         (Ok(@mini.parse_song(song_source)) catch { e => Err(e) })
-        is Err(OverLimit(Budget(_))),
+        is Err(OverLimit(Song(Budget(_)))),
       )
       let pattern_input = @mini.PlaybackInput::text(pattern_source)
       let pattern_problem : @mini.SourceProblem? = try
@@ -272,14 +272,14 @@ test "exponential let DAG is rejected before lowering in parse, parse_snapshot, 
       } noraise {
         _ => None
       }
-      assert_true(pattern_problem is Some(OverLimit(Budget(_))))
+      assert_true(pattern_problem is Some(OverLimit(Song(Budget(_)))))
       let song_input = @mini.PlaybackInput::text(song_source)
       let song_problem : @mini.SourceProblem? = try song_input.reader() catch {
         problem => Some(problem)
       } noraise {
         _ => None
       }
-      assert_true(song_problem is Some(OverLimit(Budget(_))))
+      assert_true(song_problem is Some(OverLimit(Song(Budget(_)))))
       true
     },
     observe=c => {

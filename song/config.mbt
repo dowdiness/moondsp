@@ -187,10 +187,11 @@ pub fn SongInfo::from_output(
 pub(all) enum SongLimit {
   /// A playback budget with measured usage and heaviest contributors.
   Budget(BudgetUse)
-  /// A compilation or construction budget ran out at source offset `Int32` (`0` for programmatic songs).
-  Exhausted(PlaybackBudget, Int32)
-  /// Pattern nesting depth exceeded the limit at source offset `Int32`.
-  Nesting(Int32)
+  /// A compilation or construction budget ran out at source offset `at` (`0` for programmatic songs),
+  /// before all was counted.
+  Exhausted(PlaybackBudget, at~ : Int32, limit~ : Int32)
+  /// Brackets, calls, or patterns nested deeper than this.
+  Nesting(limit~ : Int32)
   /// A looping pattern repeats only after more than `@pattern.MAX_PERIOD` cycles.
   EntryPeriod
 }
@@ -208,17 +209,22 @@ pub(all) suberror SongProblem {
 }
 
 ///|
+pub fn SongLimit::message(self : SongLimit) -> String {
+  match self {
+    Budget(use_) => "\{use_}"
+    Exhausted(budget, limit~, ..) =>
+      "the score is over the limit for \{budget} (more than \{limit})"
+    Nesting(limit~) => "source exceeds nesting depth \{limit}"
+    EntryPeriod =>
+      "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
+  }
+}
+
+///|
 pub fn SongProblem::message(self : SongProblem) -> String {
   match self {
     Invalid(_, message) | Internal(message) => message
-    OverLimit(limit) =>
-      match limit {
-        Budget(use_) => "\{use_}"
-        Exhausted(budget, _) => "the score is over the limit for \{budget}"
-        Nesting(depth) => "source exceeds nesting depth \{depth}"
-        EntryPeriod =>
-          "pattern repeats only after more than \{@pattern.MAX_PERIOD} cycles"
-      }
+    OverLimit(limit) => limit.message()
   }
 }
 

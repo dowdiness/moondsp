@@ -117,7 +117,7 @@ test "layout capacity charges one shared section and exactly one row per occurre
         let writer : ScoreWriter = { words, used: 0, }
         let result = Ok(writer.write_layout(tracked)) catch { e => Err(e) }
         if delta < 0 {
-          guard result is Err(OverLimit(Exhausted(CompiledSize, at))) &&
+          guard result is Err(OverLimit(Song(Exhausted(CompiledSize, at~, ..)))) &&
             at == prefix.length() else {
             return false
           }

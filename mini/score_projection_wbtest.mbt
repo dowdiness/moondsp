@@ -72,7 +72,7 @@ fn check_material_clocks(text : String) -> Unit raise {
   match parsed.body() {
     Pattern(expr) => {
       if !expr.can_loop() {
-        assert_true(result is Err(OverLimit(EntryPeriod)), msg=text)
+        assert_true(result is Err(OverLimit(Song(EntryPeriod))), msg=text)
         return
       }
       result.unwrap()
@@ -166,7 +166,13 @@ test "member capacity counts shared sections per occurrence before writing the d
     if extra == 3 {
       assert_eq(
         result,
-        Err(OverLimit(Exhausted(CompiledSize, prefix.length()))),
+        Err(
+          OverLimit(
+            Song(
+              Exhausted(Members, at=prefix.length(), limit=@build.MEMBER_LIMIT),
+            ),
+          ),
+        ),
       )
       let expr : ScoreWriter = { words: FixedArray::make(65536, -1), used: 15, }
       ignore(expr.write_expressions(tracked))
@@ -199,7 +205,7 @@ test "depth counts reference paths and placement, but stops at a single material
       if height <= 256 {
         assert_true(result is Ok(_))
       } else {
-        assert_eq(result, Err(OverLimit(Nesting(256))))
+        assert_eq(result, Err(OverLimit(Song(Nesting(limit=256)))))
       }
     }
   }
@@ -239,7 +245,7 @@ test "projection keeps raw stack positions, duplicates, and individual chord ton
         used: 0,
       }
       (Ok(short.write_layout(tracked)) catch { e => Err(e) })
-      is Err(OverLimit(Exhausted(CompiledSize, _)))
+      is Err(OverLimit(Song(Exhausted(CompiledSize, ..))))
     },
     max_success=40,
   )

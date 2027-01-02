@@ -75,15 +75,12 @@ fn MusicGraph::ordered_groups(
   for (_, root) in self.members {
     needed[root] = true
   }
-  let mut remaining = CONSTRUCTION_LIMIT
+  let visits = Allowance(Construction, CONSTRUCTION_LIMIT)
   for i = nodes.length() - 1; i >= 0; i = i - 1 {
     let node = nodes[i]
     if node.operation is Stack {
       if needed[i] {
-        guard node.arity <= remaining else {
-          raise OverLimit(Exhausted(Construction, at))
-        }
-        remaining -= node.arity
+        visits.spend(node.arity, at~)
       }
       for child in node.children {
         if !(nodes[child].operation is Stack) {
@@ -100,7 +97,7 @@ fn MusicGraph::ordered_groups(
   order.sort_by((a, b) => nodes[a].height.compare(nodes[b].height))
   let ranks = FixedArray::make(nodes.length(), -1)
   let groups : Array[Int32] = []
-  let mut key_words = SCORE_COMPARE_WORDS
+  let comparison = Allowance(Comparison, SCORE_COMPARE_WORDS)
   let mut first = 0
   while first < order.length() {
     let height = nodes[order[first]].height
@@ -108,11 +105,7 @@ fn MusicGraph::ordered_groups(
     while first < order.length() && nodes[order[first]].height == height {
       let id = order[first]
       let node = nodes[id]
-      let size = 4 + node.values.length() + node.arity
-      guard size <= key_words else {
-        raise OverLimit(Exhausted(Construction, at))
-      }
-      key_words -= size
+      comparison.spend(4 + node.values.length() + node.arity, at~)
       let key = node.record([]).key()
       let pending = [id]
       while pending.pop() is Some(i) {

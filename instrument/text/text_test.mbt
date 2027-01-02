@@ -343,7 +343,7 @@ test "a text that is too long is refused before its sounds are read" {
   try
     @text.read(text, @presets.standard(), @palette.Catalog::standard())
   catch {
-    OverLimit(Budget({ budget: TextLength, .. })) => ()
+    OverLimit(Song(Budget({ budget: TextLength, .. }))) => ()
     problem => fail(problem.message())
   } noraise {
     _ => fail("read")

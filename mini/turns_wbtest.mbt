@@ -24,5 +24,5 @@ test "turns nested too deep are refused, by the score's limits or the reader's" 
   }
   assert_true(problem(5) is None)
   assert_true(problem(127) is Some(OverLimit(_)))
-  assert_true(problem(129) is Some(OverLimit(Nesting(128))))
+  assert_true(problem(129) is Some(OverLimit(Song(Nesting(limit=128)))))
 }

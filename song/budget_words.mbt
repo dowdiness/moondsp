@@ -41,7 +41,9 @@ pub fn PlaybackBudget::label(self : PlaybackBudget) -> String {
     TextLength => "text"
     SongParts => "parts"
     Construction => "notation"
+    Members => "layers"
     CompiledSize => "compiled size"
+    Comparison => "edit matching"
   }
 }
 
@@ -61,7 +63,10 @@ pub fn PlaybackBudget::advice(self : PlaybackBudget) -> String {
     SongParts => "use fewer parts, or leave fewer gaps between them"
     Construction =>
       "write fewer notes and transforms, counting each use of a let"
-    CompiledSize => "use fewer parts, or fewer layers in each"
+    Members => "stack fewer patterns and chord notes, or use fewer parts"
+    CompiledSize =>
+      "write fewer notes, or name a phrase with let where it repeats"
+    Comparison => "use fewer parts, or fewer layers in each"
   }
 }
 

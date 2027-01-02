@@ -290,7 +290,6 @@ fn check_program(text : String) -> CompiledScore raise {
     @read.playable_words(score.program) <= SCORE_WORDS,
   )
   assert_eq(@read.word_count(score.program), w.0.length())
-  assert_true(w.0.length() <= @build.PROGRAM_WORDS)
   score
 }
 
@@ -429,7 +428,7 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
     let input = PlaybackInput::text("let a0=note(\"60\");\{chain}a\{n}")
     let result = Ok(finish_score(input)) catch { e => Err(e) }
     if depth > 256 {
-      assert_true(result is Err(OverLimit(Nesting(256))))
+      assert_true(result is Err(OverLimit(Song(Nesting(limit=256)))))
     } else {
       let s = result.unwrap()
       let q = @build.query_buffer()
@@ -444,7 +443,7 @@ test "depth is the maximum simultaneous evaluator path, including mapped calls" 
   let failed = Ok(finish_score(PlaybackInput::text(rev + ".rev()"))) catch {
     e => Err(e)
   }
-  assert_true(failed is Err(OverLimit(Nesting(_))))
+  assert_true(failed is Err(OverLimit(Song(Nesting(..)))))
 }
 
 ///|
