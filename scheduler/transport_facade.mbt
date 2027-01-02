@@ -409,6 +409,93 @@ pub fn PlayableScore::start_for(
 }
 
 ///|
+/// An effect that is another one after it slept, as its past is no silence.
+pub(all) struct Sleeper {
+  section : Int32
+  /// The samples until it surely sleeps, once its section and the notes of it are over.
+  awake : Int64
+  /// The samples after which nothing of it is as it is because of what was before them,
+  /// nor is whether it sleeps.
+  forgets : Int64
+}
+
+///|
+/// How early to start, at `from` or before it, so that what is heard from `at` up to `until`
+/// has each of `sleepers` awake when it is so in the whole score. `from` is a multiple of the
+/// block, as what it gives. Ends what plays.
+///
+/// One that is not over its last section when that comes back goes on, and knows what was
+/// before. So if it can still be awake then, the end of that section is played too, and
+/// enough before it. After a longer pause it starts anew in any case.
+pub fn PlayableScore::start_awake(
+  self : PlayableScore,
+  from : Int64,
+  at~ : Int64,
+  until~ : Int64?,
+  sleepers~ : ArrayView[Sleeper],
+) -> Int64 {
+  guard !sleepers.is_empty() && from > 0L else { return from }
+  let owner = @session.owner(self.source)
+  let { compiled: { run, .. }, block_frames, .. } = owner
+  owner.reset_transport()
+  self.begin(owner)
+  defer owner.reset_transport()
+  let size = block_frames.count().to_int64()
+  let width = owner.clock.grid().block_ticks(block_frames, self.tempo)
+  let span = @read.span()
+  // Of each sleeper: the block after the last one in which its section or a note of it
+  // plays, or 0 before the first.
+  let ends = FixedArray::make(sleepers.length(), 0L)
+  // When each pause is over in which one of them may stay awake, and how early to start for
+  // that.
+  let pauses : Array[(Int64, Int64)] = []
+  let add = (i : Int32, back : Int64) => {
+    let over = ends[i] * size
+    let { awake, forgets, .. } = sleepers[i]
+    if ends[i] > 0L && over < back && back - over <= awake {
+      pauses.push((back, (over - forgets).max(0L) / size * size))
+    }
+  }
+  let last = until.unwrap_or(at)
+  let mut block = 0L
+  while block * size < last &&
+        @read.begin_block(run, block * width, self.tempo) is Completed {
+    while @read.next_member(run) {
+      let notes = @read.notes(run)
+      let section = self.effects.sections[@read.part_index(notes).unwrap_or(0)]
+      for i, sleeper in sleepers {
+        guard sleeper.section == section else { continue }
+        add(i, block * size)
+        ends[i] = ends[i].max(block + 1L)
+        for note in 0..<@read.note_count(notes) {
+          guard @read.is_onset(notes, note) &&
+            @read.project_span(notes, note, span) is Completed else {
+            continue
+          }
+          ends[i] = ends[i].max(@read.finish_tick(span) / width + 1L)
+        }
+      }
+    }
+    block += 1L
+  }
+  if until is None {
+    // Nobody knows what is heard after `at`, so they may come back at once.
+    for i in 0..<sleepers.length() {
+      add(i, at + 1L)
+    }
+  }
+  // To start earlier can be to start in the pause before.
+  let mut from = from
+  for i in pauses.length()>..0 {
+    let (back, start) = pauses[i]
+    if back > from {
+      from = from.min(start)
+    }
+  }
+  from
+}
+
+///|
 pub fn PlayableScore::sounds(self : PlayableScore) -> ArrayView[PoolSpec] {
   self.sounds
 }

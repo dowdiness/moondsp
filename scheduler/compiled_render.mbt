@@ -54,10 +54,10 @@ fn PatternScheduler::dispatch(
   let c = self.compiled
   let row = c.rows[index]
   let { voices: pool, notes, layout, .. } = c.pools[row.pool]
-  let { takes_shape, .. } = layout
+  let { takes_shape, takes_hold, defaults, .. } = layout
   let hold = if takes_shape {
     // One that never ends is a shape without a hold.
-    let own = pool.default_value(Hold).unwrap_or(@moondsp.FOREVER)
+    let own = defaults.hold.unwrap_or(@moondsp.FOREVER)
     let seconds = row.value(Hold).unwrap_or(own)
     if seconds < @moondsp.FOREVER {
       @control.ControlValue(seconds)
@@ -78,9 +78,7 @@ fn PatternScheduler::dispatch(
   } else {
     let hz = self.sample_rate.hz()
     let hold = hold.unwrap_or(0.0)
-    let attack = row
-      .value(Attack)
-      .unwrap_or(pool.default_value(Attack).unwrap_or(0.0))
+    let attack = row.value(Attack).unwrap_or(defaults.attack.unwrap_or(0.0))
     if takes_shape {
       // A shape rounds each of its parts.
       at + physical_samples(attack, hz) + physical_samples(hold, hz)
@@ -88,9 +86,7 @@ fn PatternScheduler::dispatch(
       at + physical_samples(attack + hold, hz)
     }
   }
-  let is_held_by_time = !hold.is_absent() &&
-    !takes_shape &&
-    pool_supports_hold(pool)
+  let is_held_by_time = !hold.is_absent() && !takes_shape && takes_hold
   note.earliest = if takes_shape || is_held_by_time { held } else { 0L }
   if is_held_by_time {
     note.share = 0.0
@@ -105,7 +101,7 @@ fn PatternScheduler::dispatch(
     // Without a level of its own to stay at, what falls goes on to 0.
     if !row.value(Decay).is_absent() &&
       row.value(Sustain).is_absent() &&
-      pool.default_value(Sustain) is Some(1.0) {
+      defaults.sustain.unwrap_or(0.0) == 1.0 {
       row.controls[Sustain] = 0.0
     }
     // Without a hold, what is struck would sound in full, though the note has no length.

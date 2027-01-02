@@ -4,6 +4,7 @@
 priv struct MiniSources {
   /// The whole source.
   text : String
+  lines : TextLines
   catalog : @palette.Catalog
   /// Where the author wrote what sounds, for finding the line of an onset.
   origins : SourceMap?
@@ -71,6 +72,7 @@ fn MiniSources::MiniSources(
   }
   {
     text: parser.input,
+    lines: TextLines(parser.input),
     catalog,
     origins,
     roots,
@@ -200,7 +202,7 @@ fn MiniSources::layer_source(
   name : String,
   section? : String,
 ) -> @song.BudgetSource {
-  let line = self.names.get(name).map(at => TextPosition(self.text, at).line)
+  let line = self.names.get(name).map(at => self.lines.position(at).line)
   Layer(section~, name~, line~)
 }
 
@@ -217,7 +219,7 @@ fn MiniSources::branch_source(
     return None
   }
   let branch = branches[index - 1]
-  let position = TextPosition(self.text, branch.span.start)
+  let position = self.lines.position(branch.span.start)
   Some(
     Branch(
       section~,

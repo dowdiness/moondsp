@@ -223,6 +223,20 @@ pub struct PlanStats {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum Scale {
+  Major
+  NaturalMinor
+  MajorPentatonic
+  MinorPentatonic
+  Dorian
+  Mixolydian
+  Lydian
+}
+pub fn Scale::degree_to_midi(Self, @pitch.MidiNote, Int32) -> @pitch.MidiNote
+pub fn Scale::intervals(Self) -> ReadOnlyArray[@pitch.Interval]
+pub fn Scale::quantize(Self, PitchClass, @pitch.MidiNote) -> @pitch.MidiNote
+
+#derive(Eq, @debug.Debug)
 pub(all) enum Spacing {
   Close
   Drop2

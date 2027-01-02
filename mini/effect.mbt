@@ -236,7 +236,7 @@ fn Parser::beside(
   dot : Int32,
   original : ExprId,
   copy : ExprId,
-) -> ExprId {
+) -> ExprId raise SourceProblem {
   let sides = if self.expressions[original.0].has_effect &&
     !self.sounds_apart(original, copy) {
     Sides::Joined

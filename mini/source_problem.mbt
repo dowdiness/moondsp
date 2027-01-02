@@ -29,7 +29,6 @@ pub(all) enum SourceLimit {
 }
 
 ///|
-/// Refuse a text that is too long to read.
 fn refuse_over(spendings : Array[@song.Spending]) -> Unit raise SourceProblem {
   @song.refuse_over(spendings) catch {
     err => raise SourceProblem::from_song(err)
@@ -37,7 +36,8 @@ fn refuse_over(spendings : Array[@song.Spending]) -> Unit raise SourceProblem {
 }
 
 ///|
-fn check_length(text : String) -> Unit raise SourceProblem {
+/// Refuse a text that is too long, before anything else reads it.
+pub fn check_length(text : String) -> Unit raise SourceProblem {
   refuse_over([
     @song.Spending::counted(TextLength, text.length(), MAX_SOURCE_LENGTH),
   ])
