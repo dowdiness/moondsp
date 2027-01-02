@@ -987,7 +987,7 @@ test "Draft invalid transactions are atomic including UTF-16 boundaries" {
 
 ///|
 test "parse and parse_song refuse a text that is too long to read" {
-  let padding = " ".repeat(8192)
+  let padding = " ".repeat(65536)
   let pattern : Result[Unit, @mini.SourceProblem] = Ok(
     ignore(@mini.parse("s(\"bd\")" + padding)),
   ) catch {
@@ -1010,14 +1010,14 @@ test "parse and parse_song refuse a text that is too long to read" {
 test "a text that is too long keeps what is known of it, and reset does not" {
   let draft = @mini.Draft("note(\"60\")")
   let old = TestOrigin::from_event(draft_events(draft)[0])
-  let padding = " ".repeat(8192)
+  let padding = " ".repeat(65536)
   edit_draft(draft, 0, 0, padding)
   assert_true(
     draft.state().diagnostic().map(diagnostic => diagnostic.problem)
     is Some(OverLimit(Budget({ budget: TextLength, .. }))),
   )
   assert_true(draft.playback_input() is Err(_))
-  assert_true(old.locate_in(draft) is Located({ start: 8198, .. }, _))
+  assert_true(old.locate_in(draft) is Located({ start: 65542, .. }, _))
   edit_draft(draft, 0, padding.length(), "")
   let recovered = TestOrigin::from_event(draft_events(draft)[0])
   assert_eq(recovered, old)

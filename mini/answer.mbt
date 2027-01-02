@@ -89,7 +89,7 @@ fn[T : Vocab] calls_with_own(
   }
   for instrument in catalog.instruments() {
     for control in instrument.controls {
-      if is_input_method(instrument, control.name) {
+      if is_input_method(instrument, parse_vocab(control.name)) {
         own(
           control.name,
           "an input of '\{instrument.sound.name()}'; \{control.default} without it",
