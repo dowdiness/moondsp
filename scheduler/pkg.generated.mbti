@@ -172,6 +172,7 @@ pub fn PlayableScore::effects(Self) -> PlayableEffects
 pub fn PlayableScore::exchange(Self, between? : () -> Unit) -> Exchange
 pub fn PlayableScore::restart(Self) -> Unit
 pub fn PlayableScore::sounds(Self) -> ArrayView[PoolSpec]
+pub fn PlayableScore::start_awake(Self, Int64, at~ : Int64, until~ : Int64?, sleepers~ : ArrayView[Sleeper]) -> Int64
 pub fn PlayableScore::start_for(Self, Int64, sections~ : ArrayView[Int32]) -> (Int64, Int32?)
 pub fn PlayableScore::tempo(Self) -> @meter.Tempo
 pub fn PlayableScore::with_tempo(Self, @meter.Tempo) -> Self raise FitError
@@ -183,6 +184,7 @@ pub(all) struct PoolSpec {
   voices : Int32
 }
 pub fn PoolSpec::check(Self, @dsp.DspContext) -> Unit raise @voice.VoicePoolError
+pub fn PoolSpec::finishes_after(Self, (@control.Control) -> (Double, Double)?) -> Double?
 pub fn PoolSpec::keys(Self) -> ReadOnlyArray[@control.Control]
 pub fn PoolSpec::tail(Self, (@control.Control) -> (Double, Double)?) -> Double?
 
@@ -193,6 +195,12 @@ pub struct SampleSlice {
   start : @value.ControlValue
   end : @value.ControlValue
   rate : @value.ControlValue
+}
+
+pub(all) struct Sleeper {
+  section : Int32
+  awake : Int64
+  forgets : Int64
 }
 
 // Type aliases

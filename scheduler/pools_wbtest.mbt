@@ -129,6 +129,17 @@ test "a pool remembers what its sounding voices play and what the next ones will
 }
 
 ///|
+test "a note is over when the body that it rings in is" {
+  let tail = (spec : PoolSpec) => spec.tail(_ => None).unwrap()
+  let finishes = (spec : PoolSpec) => spec.finishes_after(_ => None).unwrap()
+  let alone = sound("a", 100.0)
+  // A lowpass at 20 Hz rings for 8.63 nepers, of 1 / (2 pi 20) s * max(2 q, 1 / q) each.
+  let in_body = sound("a", 100.0, body=20.0)
+  assert_true(tail(in_body) > tail(alone) + 0.06)
+  assert_true(finishes(in_body) > finishes(alone) + 0.06)
+}
+
+///|
 test "a row has room for the sound with the most controls" {
   let ctx = @moondsp.DspContext(
     sample_rate=@moondsp.SampleRate(8000.0),

@@ -33,6 +33,32 @@ pub fn PoolSpec::tail(
   self : PoolSpec,
   given : (@control.Control) -> (Double, Double)?,
 ) -> Double? {
+  self.over_after(given, patch => patch.tail(given))
+}
+
+///|
+/// An upper bound of the seconds from the written end of a note until its voice is free, but
+/// for a block, or `None` if nothing says that it ever is. Until then it plays into its
+/// effect, if only silence. `given` is as for `tail`.
+pub fn PoolSpec::finishes_after(
+  self : PoolSpec,
+  given : (@control.Control) -> (Double, Double)?,
+) -> Double? {
+  self.over_after(given, patch => patch.finishes_after(given))
+}
+
+///|
+/// From the written end of a note to what `seconds` says of a patch, of its voice and then of
+/// the body that all voices ring in.
+fn PoolSpec::over_after(
+  self : PoolSpec,
+  given : (@control.Control) -> (Double, Double)?,
+  seconds : (@moondsp.Patch[@control.Control]) -> Double?,
+) -> Double? {
+  guard seconds(self.patch) is Some(voice) &&
+    self.body.map_or(Some(0.0), seconds) is Some(body) else {
+    return None
+  }
   let most = key => given(key).map_or(0.0, range => range.1)
   let hold = most(Hold)
   // A shape has its own hold. Any other sound is held from the start of its note on, and
@@ -42,7 +68,7 @@ pub fn PoolSpec::tail(
   } else {
     0.0
   }
-  self.patch.tail(given).map(tail => held + tail)
+  Some(held + voice + body)
 }
 
 ///|
