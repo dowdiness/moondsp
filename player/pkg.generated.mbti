@@ -144,6 +144,7 @@ pub fn Player::observe_voices(Self, ((Int32, @scheduler.Onset, @voice.VoiceSlice
 pub fn Player::output(Self) -> @dsp.StereoView
 pub fn Player::pause(Self) -> Unit raise PlayError
 pub fn Player::play(Self) -> Unit raise PlayError
+pub fn Player::playing_parts(Self) -> Array[@scheduler.PlayingPart]
 pub fn Player::process(Self, up_to? : Int32) -> FaultReason?
 pub fn Player::query_window(Self) -> @pattern.QueryWindow
 pub fn Player::reclaim_samples(Self) -> Unit
@@ -187,6 +188,8 @@ pub using @scheduler {type FitError}
 pub using @scheduler {type Onset}
 
 pub using @scheduler {type OnsetPlayback}
+
+pub using @scheduler {type PlayingPart}
 
 pub using @scheduler {type SampleError}
 

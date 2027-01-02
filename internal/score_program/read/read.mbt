@@ -50,6 +50,8 @@ pub using @core {
   effect_reads,
   part_content,
   part_count,
+  part_id,
+  part_cycle,
   member_count,
   control_reader,
   word_count,

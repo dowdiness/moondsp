@@ -224,6 +224,12 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     #|  section("b", 4, stack(s("bd*4").room(0.3).echo(0.07, "1.4 0.5"), s("hh*8").delay(0.4)).room(0.2).echo(0.3)
     #|    .hpf(300).pan(tri).room(0.2).delay("0.1 0.3").duck(0.5).fadeOut(4)),
     #|  part("p1", "a"), part("p2", "b"))
+  prepare_text(text, observe)
+}
+
+///|
+/// Play a score with the sounds that its text writes.
+fn prepare_text(text : String, observe : Int32) -> Unit {
   let { score: source, sounds, .. } = @instrument.read(
     text,
     @presets.standard(),
@@ -239,6 +245,18 @@ pub fn prepare_active_effects(observe : Int32) -> Unit {
     observe=observe != 0,
     sounds~,
   )
+}
+
+///|
+/// Notes that are held for a time, that fall without a level of their own to stay at, and that
+/// give their sound a shape.
+#export_name("prepare_active_holds")
+pub fn prepare_active_holds(observe : Int32) -> Unit {
+  let text =
+    #|sound ping(pitch, envelope = attack(0.01).decay(0.1)) { output sine(pitch) * envelope; }
+    #|bpm(240); stack(note("C2*8").s("bass").hold("0.02 0.05"), note("G2*4").s("bass").attack(0.01).hold(0.05),
+    #|  note("C3*4").decay(0.1), note("G3*8").s("ping").hold("0.02 0.05"), note("C4*3").s("ping"))
+  prepare_text(text, observe)
 }
 
 ///|

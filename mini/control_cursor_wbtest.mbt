@@ -223,8 +223,8 @@ test "the scores that test the limit of reads come close to it, and to no other 
     ),
   )
   assert_eq(score.cost.reads, 8120)
-  assert_true(score.cost.node_visits.to_double() <= PLAYBACK_WORK_LIMIT)
-  assert_true(score.cost.note_visits.to_double() <= PLAYBACK_WORK_LIMIT)
+  assert_true(score.cost.node_visits.to_double() <= PLAYBACK_VISIT_LIMIT)
+  assert_true(score.cost.note_visits.to_double() <= PLAYBACK_VISIT_LIMIT)
   assert_true(score.cost.notes <= MAX_EVENTS_PER_QUERY)
   assert_true(score.cost.notes_made <= NOTE_LIMIT)
   assert_true(score.cost.depth <= PLAYBACK_DEPTH_LIMIT)

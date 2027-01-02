@@ -17,6 +17,9 @@ if (!launch) throw new Error(`Not a browser: ${name}`);
 const short = pitch => `note("${pitch}*128").gain(0.1)`;
 const long = pitch => `stack(${[short(pitch), ...Array.from({ length: 40 }, (_, i) =>
   `note("${40 + i} ~ [${50 + i} ${52 + i}] ~").gain(0.02).lpf(sine.range(300, 3000)).pan(tri).release(0.3)`)].join(",")})`;
+// Eight copies of each line, and nearly as many notes at once as there may be.
+const copies = pitch => `stack(${[short(pitch), ...Array.from({ length: 8 }, (_, i) =>
+  `note("${40 + i} ${43 + i} ${47 + i} ${50 + i}").off(0.125, fast(2)).superimpose(rev()).jux(rev()).gain(0.02)`)].join(",")})`;
 // What a sound remembers is memory that has to be made when the sound is changed.
 const echo = (pitch, time) => `sound echo(signal, time) { output signal + 0.6 * self.ago(time); }
   stack(${short(pitch)}, note("c3 e3 g3 e3").gain(0.2).echo(${time}))`;
@@ -26,6 +29,7 @@ const pasts = (pitch, time) => `${Array.from({ length: 12 }, (_, i) =>
 const texts = {
   short: [short(60), short(72)],
   long: [long(60), long(72)],
+  copies: [copies(60), copies(72)],
   echo: [echo(60, 170), echo(72, 169)],
   pasts: [pasts(60, 2), pasts(72, 1.9)],
 };

@@ -138,6 +138,13 @@ pub fn part_count(program : Program) -> Int32 {
 }
 
 ///|
+/// The ID of a part of a song.
+pub fn part_id(program : Program, part : Int32) -> String {
+  let { image, .. } = program
+  image.name_text(image.part(part).name(image))
+}
+
+///|
 pub fn is_song(program : Program) -> Bool {
   !program.is_pattern
 }

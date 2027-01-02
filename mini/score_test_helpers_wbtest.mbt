@@ -11,7 +11,7 @@ const NOTE_LIMIT : Int32 = @build.NOTE_LIMIT
 const PLAYBACK_DEPTH_LIMIT : Int32 = @song.PLAYBACK_DEPTH_LIMIT
 
 ///|
-const PLAYBACK_WORK_LIMIT : Double = @song.PLAYBACK_WORK_LIMIT
+const PLAYBACK_VISIT_LIMIT : Double = @song.PLAYBACK_VISIT_LIMIT
 
 ///|
 let playback_magnitude_limit : Double = @build.FINEST_GRID.to_double()

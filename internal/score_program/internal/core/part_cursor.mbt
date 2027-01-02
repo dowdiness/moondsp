@@ -120,6 +120,29 @@ fn PartCursor::enter_part(self : PartCursor) -> Bool {
 }
 
 ///|
+/// The cycle of its section, from 0, that a part of a song is in at `tick`, or `None` while
+/// the part does not play. At its end it does not play any more.
+pub fn part_cycle(program : Program, part : Int32, tick : Int64) -> Int64? {
+  let { image, ticks, .. } = program
+  guard is_song(program) else { return None }
+  let row = image.part(part)
+  let at = Position()
+  at.from_tick(tick, ticks)
+  let lap = if image.kind() is RepeatingSong {
+    lap_at(tick, ticks, image.song_length_num(), image.song_length_den(), After)
+  } else {
+    0L
+  }
+  subtract_laps(at, image, lap)
+  guard at_or_after(at, row.start_num(image), row.start_den(image)) &&
+    !at_or_after(at, row.end_num(image), row.end_den(image)) else {
+    return None
+  }
+  row.enter_clock(image, at, 0L)
+  Some(at.cycle)
+}
+
+///|
 /// Go from the clock of a song, `lap` laps after its start, to that of the section.
 fn PartRow::enter_clock(
   self : PartRow,

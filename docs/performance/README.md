@@ -5,7 +5,10 @@ Keep decision-bearing results here, not a file per benchmark run. These summarie
 | Summary | Use it for |
 |---|---|
 | [The modal bank](2027-01-02-modal-bank.md) | Cost and `Float` error of `ModalBank` with 8 to 64 modes (#575). |
+| [Loudness in the report](2027-01-02-loudness.md) | How near LUFS, LU and dBTP are to FFmpeg's, and what they cost (#596). |
+| [Long texts](2027-01-02-long-texts.md) | Time for a typed letter and for texts made to be slow, up to 65,536 characters (#874). |
 | [`ScoreReader` in place of `ScoreVM`](2027-01-01-score-reader.md) | Cost of reading a score without a player, for notation, captures and a phrase (#892). |
+| [What the limit for pattern work counts](2027-01-01-what-the-work-limit-counts.md) | Time of a lookup, a step and a note in three browsers, and what the limit of 3,500 refuses without need (#893). |
 | [Strings](2026-12-31-strings.md) | Tuning, decay and cost of `.comb` beside a loop, the cost of a vibrato in the pitch itself, and the rejected `fb_sine` (#842). |
 | [Names read by a pattern](2026-12-31-names-read-by-a-pattern.md) | Cost of reading note names, chord names and identifiers with a regular expression in place of a loop, and the rejected `get_view`. |
 | [Sounds that nothing uses](2026-12-31-sounds-that-nothing-uses.md) | Cost of telling what is wrong in a sound before it is used (#806). |

@@ -42,11 +42,8 @@ function measureCase([name, text, accepted]) {
   const player = host(b);
   for (let trial = 1; trial <= 3; trial++) {
     times.length = 0;
-    // The 8,193-character case is refused before it is compiled.
-    if (text.length <= 8192) {
-      for (const c of text) p.push(c.codePointAt(0));
-      assert.equal(!!p.measure(), accepted);
-    }
+    for (const c of text) p.push(c.codePointAt(0));
+    assert.equal(!!p.measure(), accepted);
     const stages = times.slice(1).map((end, i) => end - times[i]);
     const before = performance.now();
     const compiled = player.compile(text);
@@ -62,7 +59,7 @@ function measureCase([name, text, accepted]) {
       render = (performance.now() - start) / 375;
     }
     const reason = compiled.message;
-    if (!accepted) assert.match(reason, /over the limit|exceeds 8192/);
+    if (!accepted) assert.match(reason, /over the limit/);
     console.log(JSON.stringify({ name, trial, chars: text.length, accepted, reason,
       stages, compile: pushed - before, restart: done - pushed, render }));
   }

@@ -20,6 +20,8 @@ pub const MAX_EVENTS_PER_QUERY : Int32 = 256
 
 pub fn capture_pattern(String, @pattern.QueryWindow, catalog? : @palette.Catalog) -> PatternSlice raise CaptureError
 
+pub fn check_length(String) -> Unit raise SourceProblem
+
 pub fn compile(String, catalog? : @palette.Catalog) -> @song.Song raise SourceProblem
 
 pub fn methods_after(String, catalog? : @palette.Catalog) -> Array[Call]

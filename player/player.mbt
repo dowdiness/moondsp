@@ -151,6 +151,10 @@ priv enum Session {
 }
 
 ///|
+/// Made before it is needed, as a render comes to it.
+let exhausted : Session = Fault(TransportExhausted)
+
+///|
 priv enum Phase {
   Ready
   Playing
@@ -236,6 +240,7 @@ pub using @scheduler {
   type FitError,
   type Onset,
   type OnsetPlayback,
+  type PlayingPart,
   type SampleError,
   type SampleSlice,
 }
@@ -605,7 +610,7 @@ pub fn Player::process(
     ) {
     Completed => ()
     Exhausted => {
-      self.session = Fault(TransportExhausted)
+      self.session = exhausted
       return Some(TransportExhausted)
     }
   }
@@ -725,6 +730,18 @@ pub fn Player::cycle_position(self : Player) -> Double {
     Empty | Selected(phase=Ready, ..) | Fault(_) => 0.0
     Selected(phase=Playing | Paused, ..) => self.scheduler.cycle_position()
     Selected(phase=Ended, ..) => self.end.cycle()
+  }
+}
+
+///|
+/// The parts of the song that play now, each with the cycle that it is in. There are none
+/// between two parts, before the start and after the end. Allocates, so it is not for the
+/// audio thread.
+pub fn Player::playing_parts(self : Player) -> Array[PlayingPart] {
+  match self.session {
+    Selected(selection~, phase=Playing | Paused) =>
+      selection.playback.playing_parts()
+    _ => []
   }
 }
 
