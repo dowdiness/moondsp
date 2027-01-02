@@ -111,6 +111,8 @@ pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
 
+pub using @dsp {type MonoReverb}
+
 pub using @engine {type MountedPatch}
 
 pub using @dsp {type MutStereoView}

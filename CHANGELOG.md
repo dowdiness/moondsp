@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A small room for an embedded target
+
+- `@dsp.MonoReverb(sample_rate, decay_seconds?, damping?)` is a mono reverb that works in `Float` and remembers 12.4 KB at
+  22,050 Hz (#719). It gives only the reverb, allocates nothing once it is made, and noise comes out about as loud as it
+  goes in, whatever the decay, and quieter with damping.
+
 ### A wave to move something slowly
 
 - `@dsp.Lfo(shape, seed?)` plays a sine, a triangle, a `RandomWalk`, which goes smoothly to a new random value in each

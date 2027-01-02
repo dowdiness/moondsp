@@ -324,6 +324,12 @@ pub fn MasterDynamicsConfig::default() -> Self
 pub fn MasterDynamicsConfig::glue(drive? : Double, compression? : Double) -> Self raise DspValueError
 pub fn MasterDynamicsConfig::is_transparent(Self) -> Bool
 
+type MonoReverb
+pub fn MonoReverb::MonoReverb(SampleRate, decay_seconds? : Double, damping? : Double) -> Self raise DspValueError
+pub fn MonoReverb::process_in_place(Self, MutArrayView[Float]) -> Unit
+pub fn MonoReverb::reset(Self) -> Unit
+pub fn MonoReverb::tick(Self, Float) -> Float
+
 pub struct MutStereoView {
   left : MutArrayView[Float]
   right : MutArrayView[Float]
