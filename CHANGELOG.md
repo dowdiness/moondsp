@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A plate, a bar or a bell
+
+- `@dsp.ModalBank(steps)` rings like a struck body: each `@dsp.ModeStep(hz~, decay_seconds~, sample_rate)` is a tone that
+  falls by itself (#575). Another strike weight changes only what is struck from then on, and another pickup weight only
+  what is heard. It works in `Float` and allocates nothing once it is made.
+- `DspValueError` has a new case, `InvalidMode`.
+
 ### A small room for an embedded target
 
 - `@dsp.MonoReverb(sample_rate, decay_seconds?, damping?)` is a mono reverb that works in `Float` and remembers 12.4 KB at

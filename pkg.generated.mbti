@@ -111,6 +111,10 @@ pub using @dsp {type MasterDynamics}
 
 pub using @dsp {type MasterDynamicsConfig}
 
+pub using @dsp {type ModalBank}
+
+pub using @dsp {type ModeStep}
+
 pub using @dsp {type MonoReverb}
 
 pub using @engine {type MountedPatch}

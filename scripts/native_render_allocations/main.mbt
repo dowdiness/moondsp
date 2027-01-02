@@ -444,6 +444,25 @@ fn probe_waveshaper() -> Double {
   }
   room.process_in_place(moved.mut_view())
   sum += moved.get(63).to_double() + room.tick((0.0 : Float) / 0.0).to_double()
+  let modes = [
+    for hz in [311.0, 1234.0] => {
+      @dsp.ModeStep(hz~, decay_seconds=1.0, sample_rate) catch {
+        _ => abort("no mode")
+      }
+    }
+  ]
+  let bank = @dsp.ModalBank(modes)
+  for i in 0..<400 {
+    sum += bank.tick(if i % 100 == 0 { 1.0 } else { 0.0 }).to_double()
+    if i % 150 == 0 {
+      bank.set_step(0, modes[1])
+      bank.set_strike(1, 0.5)
+      bank.set_pickup(1, 0.25)
+      bank.reset()
+    }
+  }
+  bank.process_in_place(moved.mut_view())
+  sum += moved.get(63).to_double() + bank.tick((0.0 : Float) / 0.0).to_double()
   let comb = @dsp.Comb(sample_rate)
   for i in 0..<400 {
     let exc : Float = if i % 100 == 0 { 1.0 } else { 0.0 }
