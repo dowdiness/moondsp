@@ -59,6 +59,8 @@ pub using @dsp {
   type SmoothingTime,
   type Ramp,
   type RampTime,
+  type Lfo,
+  type LfoShape,
 
   // DSP primitives — stateless
   type PanPosition,

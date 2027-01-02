@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### A wave to move something slowly
+
+- `@dsp.Lfo(shape, seed?)` plays a sine, a triangle, a `RandomWalk`, which goes smoothly to a new random value in each
+  cycle, or `RandomSteps`, which jumps to one, as a sample-and-hold of noise (#721). It works in `Float`, allocates nothing once it is made, and the same
+  seed gives the same values. `tick(step~)` takes the rate, so the rate can move too. `@dsp.unipolar` maps its [-1, 1] to [0, 1].
+
 ### The cycle of a part
 
 - While a song plays, the playback details of the web editor say which cycle each part is in, as in `verse: cycle 5`. That is

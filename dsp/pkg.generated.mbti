@@ -51,6 +51,8 @@ pub fn semitones_to_ratio_f(Float) -> Float
 
 pub fn turns(Double) -> Double
 
+pub fn unipolar(Float) -> Float
+
 // Errors
 #derive(@debug.Debug)
 pub suberror DspValueError {
@@ -284,6 +286,21 @@ pub(all) struct FrameCount(Int32)
 #derive(Compare, Eq, @debug.Debug)
 type FrequencyRatio
 pub fn FrequencyRatio::FrequencyRatio(Double) -> Self raise DspValueError
+
+type Lfo
+pub fn Lfo::Lfo(LfoShape, seed? : UInt32) -> Self
+pub fn Lfo::copy_state_from(Self, Self) -> Unit
+pub fn Lfo::fill(Self, MutArrayView[Float], step~ : PhaseStep) -> Unit
+pub fn Lfo::reset(Self) -> Unit
+pub fn Lfo::tick(Self, step~ : PhaseStep) -> Float
+
+#derive(Eq)
+pub(all) enum LfoShape {
+  Sine
+  Triangle
+  RandomWalk
+  RandomSteps
+}
 
 type MasterDynamics
 pub fn MasterDynamics::MasterDynamics(SampleRate, config? : MasterDynamicsConfig) -> Self
