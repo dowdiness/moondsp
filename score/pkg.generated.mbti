@@ -12,6 +12,7 @@ import {
 }
 
 // Values
+pub fn common_period(@time.Rational?, @time.Rational?) -> @time.Rational?
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -27,6 +28,13 @@ pub(all) suberror UnknownSound {
 pub impl Show for UnknownSound
 
 // Types and methods
+pub(all) enum ClockMap {
+  Scale(@pattern.TimeScale)
+  WholeCycles(Int32)
+  FixedCycles(Int32)
+}
+pub fn ClockMap::apply(Self, @time.Rational?) -> @time.Rational?
+
 pub(all) enum ControlInput {
   Value(Double)
   Signal(SignalShape, low~ : Double, high~ : Double, rate~ : @pattern.TimeScale)
